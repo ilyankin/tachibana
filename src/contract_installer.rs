@@ -33,6 +33,18 @@ pub enum ContractDictionaryKind {
     Kanji,
 }
 
+impl From<&DictionaryKind> for ContractDictionaryKind {
+    fn from(kind: &DictionaryKind) -> Self {
+        match kind {
+            DictionaryKind::Terms => Self::Terms,
+            DictionaryKind::Frequency => Self::Frequency,
+            DictionaryKind::Pitch => Self::Pitch,
+            DictionaryKind::Ipa => Self::Ipa,
+            DictionaryKind::Kanji => Self::Kanji,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ContractInstalledDictionary {
     pub dictionary_id: String,
@@ -302,17 +314,7 @@ fn describe(
     let size_bytes = fs::metadata(sqlite::snapshot_file(root, &row.snapshot))
         .map(|meta| meta.len())
         .unwrap_or(0);
-    let kinds = info
-        .kinds
-        .iter()
-        .map(|kind| match kind {
-            DictionaryKind::Terms => ContractDictionaryKind::Terms,
-            DictionaryKind::Frequency => ContractDictionaryKind::Frequency,
-            DictionaryKind::Pitch => ContractDictionaryKind::Pitch,
-            DictionaryKind::Ipa => ContractDictionaryKind::Ipa,
-            DictionaryKind::Kanji => ContractDictionaryKind::Kanji,
-        })
-        .collect();
+    let kinds = info.kinds.iter().map(ContractDictionaryKind::from).collect();
     ContractInstalledDictionary {
         dictionary_id: row.dictionary.to_string(),
         snapshot_id: row.snapshot.to_string(),

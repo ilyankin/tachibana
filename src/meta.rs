@@ -3,6 +3,7 @@
 //! Dictionaries disagree on the shape of the third row element; the parsers accept every form the
 //! Yomitan schema allows and report anything else as an error naming the problem.
 
+use crate::{DictionaryId, SnapshotId};
 use serde_json::{Value, value::RawValue};
 
 /// One frequency value of a term, optionally restricted to a reading.
@@ -33,6 +34,87 @@ pub struct PitchAccent {
 pub struct PitchRow {
     pub reading: String,
     pub accents: Vec<PitchAccent>,
+}
+
+/// The dictionary a metadata row came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MetaSource {
+    pub dictionary_id: DictionaryId,
+    pub snapshot_id: SnapshotId,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourcedFrequency {
+    pub source: MetaSource,
+    pub value: FrequencyValue,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourcedPitch {
+    pub source: MetaSource,
+    pub row: PitchRow,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourcedIpa {
+    pub source: MetaSource,
+    pub reading: String,
+    pub transcriptions: Vec<String>,
+}
+
+/// Everything the installed dictionaries know about one term and reading.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TermMeta {
+    pub frequencies: Vec<SourcedFrequency>,
+    pub pitches: Vec<SourcedPitch>,
+    pub ipa: Vec<SourcedIpa>,
+}
+
+/// A row of `tag_bank`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TagRow {
+    pub name: String,
+    pub category: String,
+    pub order: i64,
+    pub notes: String,
+    pub score: i64,
+}
+
+/// A stored row applies when it names no reading, or names this one (hiragana and katakana are equal).
+pub fn reading_matches(row_reading: &str, key_reading: &str) -> bool {
+    row_reading.is_empty() || to_hiragana(row_reading) == to_hiragana(key_reading)
+}
+
+fn to_hiragana(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            '\u{30A1}'..='\u{30F6}' => char::from_u32(c as u32 - 0x60).unwrap_or(c),
+            _ => c,
+        })
+        .collect()
+}
+
+pub fn parse_ipa(data: &RawValue) -> Result<(String, Vec<String>), String> {
+    let value: Value = serde_json::from_str(data.get()).map_err(|error| error.to_string())?;
+    let object = value.as_object().ok_or("ipa data must be an object")?;
+    let reading = object
+        .get("reading")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    let transcriptions = object
+        .get("transcriptions")
+        .and_then(Value::as_array)
+        .ok_or("ipa data has no transcriptions array")?
+        .iter()
+        .filter_map(|item| match item {
+            Value::String(text) => Some(text.clone()),
+            Value::Object(object) => object.get("ipa").and_then(Value::as_str).map(str::to_owned),
+            _ => None,
+        })
+        .collect();
+    Ok((reading, transcriptions))
 }
 
 pub fn parse_frequency(data: &RawValue) -> Result<FrequencyValue, String> {
@@ -194,6 +276,25 @@ mod tests {
         assert_eq!(accent.position, PitchPosition::Pattern("LHH".into()));
         assert_eq!((accent.nasal.clone(), accent.devoice.clone()), (vec![2], vec![1, 3]));
         assert_eq!(accent.tags, ["x"]);
+    }
+
+    #[test]
+    fn ipa_accepts_objects_and_plain_strings() {
+        let (reading, transcriptions) = parse_ipa(&raw(
+            r#"{"reading":"にほん","transcriptions":[{"ipa":"[nihon]","tags":[]},"[nihoN]"]}"#,
+        ))
+        .unwrap();
+        assert_eq!((reading.as_str(), transcriptions.as_slice()), ("にほん", ["[nihon]".to_owned(), "[nihoN]".to_owned()].as_slice()));
+        assert!(parse_ipa(&raw(r#"{"reading":"か"}"#)).is_err());
+    }
+
+    #[test]
+    fn readings_compare_across_kana_and_empty_matches_all() {
+        assert!(reading_matches("", "みる"));
+        assert!(reading_matches("ミル", "みる"));
+        assert!(reading_matches("みる", "ミル"));
+        assert!(!reading_matches("みる", "ひる"));
+        assert!(!reading_matches("みる", ""));
     }
 
     #[test]

@@ -6,6 +6,7 @@ use crate::import::yomitan::ArchiveSummary;
 use crate::{
     DictionaryId, DictionaryInfo, DictionaryKind, EntryId, EntryRef, Error, FormOfLink, FrequencyDictionary,
     LookupHit, MatchKind, Metadata, SnapshotId, content,
+    meta::TagRow,
     model::{Entry, FormOf, SourceLocation, TermEntry},
     ranking::{RankedHit, Score, compare_scores},
 };
@@ -263,6 +264,8 @@ impl Writer {
 
 pub(crate) struct Reader {
     connection: Connection,
+    has_term_meta: bool,
+    has_tags: bool,
     /// Present when `bodies.json` holds zstd frames (snapshot version 2).
     bodies: Option<std::sync::Mutex<zstd::bulk::Decompressor<'static>>>,
     pub info: DictionaryInfo,
@@ -301,6 +304,17 @@ fn load_summary(
         ));
     }
     Ok((info, metadata))
+}
+
+fn has_table(connection: &Connection, name: &str) -> Result<bool, Error> {
+    Ok(connection
+        .query_row(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1",
+            [name],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
 }
 
 fn open_body_codec(
@@ -367,8 +381,12 @@ impl Reader {
         )?;
         let (info, metadata) = load_summary(&connection, dictionary, snapshot)?;
         let bodies = open_body_codec(&connection)?;
+        let has_term_meta = has_table(&connection, "term_meta")?;
+        let has_tags = has_table(&connection, "tags")?;
         Ok(Self {
             connection,
+            has_term_meta,
+            has_tags,
             bodies,
             info,
             metadata,
@@ -621,6 +639,37 @@ impl Reader {
         let record: TermEntry = serde_json::from_slice(&json).map_err(json_error)?;
         let meanings = content::kolobok_meanings(&record).map_err(json_error)?;
         Ok(Entry::new(source, record, meanings))
+    }
+
+    /// Raw `(mode, reading, data)` rows of a term in insertion order; empty for snapshots without metadata.
+    pub fn term_meta_rows(&self, term: &str) -> Result<Vec<(String, String, String)>, Error> {
+        if !self.has_term_meta {
+            return Ok(Vec::new());
+        }
+        let mut statement = self
+            .connection
+            .prepare_cached("SELECT mode, reading, data FROM term_meta WHERE term = ?1 ORDER BY id")?;
+        let rows = statement.query_map([term], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    pub fn tags(&self) -> Result<Vec<TagRow>, Error> {
+        if !self.has_tags {
+            return Ok(Vec::new());
+        }
+        let mut statement = self
+            .connection
+            .prepare_cached("SELECT name, category, ord, notes, score FROM tags ORDER BY ord, name")?;
+        let rows = statement.query_map([], |row| {
+            Ok(TagRow {
+                name: row.get(0)?,
+                category: row.get(1)?,
+                order: row.get(2)?,
+                notes: row.get(3)?,
+                score: row.get(4)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// JSON bytes of a stored body; a value of the wrong type or a broken frame is a corrupt store.

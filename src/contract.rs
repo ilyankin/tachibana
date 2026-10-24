@@ -313,6 +313,8 @@ pub struct ContractDictionaryInfo {
     pub resource_count: u64,
     pub source_sha256: String,
     pub uninterpreted_banks: Vec<String>,
+    pub kinds: Vec<ContractDictionaryKind>,
+    pub frequency_mode: Option<String>,
 }
 
 impl From<&DictionaryInfo> for ContractDictionaryInfo {
@@ -327,6 +329,143 @@ impl From<&DictionaryInfo> for ContractDictionaryInfo {
             resource_count: info.resource_count,
             source_sha256: info.source_sha256.clone(),
             uninterpreted_banks: info.uninterpreted_banks.clone(),
+            kinds: info.kinds.iter().map(ContractDictionaryKind::from).collect(),
+            frequency_mode: info.frequency_mode.clone(),
+        }
+    }
+}
+
+/// A term and reading to look up metadata for. An empty reading matches only rows without a reading.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TermKey {
+    pub term: String,
+    pub reading: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractFrequency {
+    pub dictionary_id: String,
+    pub snapshot_id: String,
+    pub dictionary_title: String,
+    pub value: Option<i64>,
+    pub display: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractPitchAccent {
+    /// Mora after which the pitch falls; 0 is heiban. `None` when the dictionary gave a pattern.
+    pub downstep: Option<u32>,
+    /// `H`/`L` per mora when the dictionary gave a pattern.
+    pub pattern: Option<String>,
+    pub nasal: Vec<u32>,
+    pub devoice: Vec<u32>,
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractPitch {
+    pub dictionary_id: String,
+    pub snapshot_id: String,
+    pub dictionary_title: String,
+    pub reading: String,
+    pub accents: Vec<ContractPitchAccent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractIpa {
+    pub dictionary_id: String,
+    pub snapshot_id: String,
+    pub dictionary_title: String,
+    pub reading: String,
+    pub transcriptions: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractTermMeta {
+    pub term: String,
+    pub reading: String,
+    pub frequencies: Vec<ContractFrequency>,
+    pub pitches: Vec<ContractPitch>,
+    pub ipa: Vec<ContractIpa>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractTag {
+    pub name: String,
+    pub category: String,
+    pub order: i64,
+    pub notes: String,
+    pub score: i64,
+}
+
+impl ContractTermMeta {
+    fn from_engine(key: &TermKey, meta: crate::meta::TermMeta) -> Self {
+        use crate::meta::PitchPosition;
+        Self {
+            term: key.term.clone(),
+            reading: key.reading.clone(),
+            frequencies: meta
+                .frequencies
+                .into_iter()
+                .map(|item| ContractFrequency {
+                    dictionary_id: item.source.dictionary_id.to_string(),
+                    snapshot_id: item.source.snapshot_id.to_string(),
+                    dictionary_title: item.source.title,
+                    value: item.value.value,
+                    display: item.value.display,
+                })
+                .collect(),
+            pitches: meta
+                .pitches
+                .into_iter()
+                .map(|item| ContractPitch {
+                    dictionary_id: item.source.dictionary_id.to_string(),
+                    snapshot_id: item.source.snapshot_id.to_string(),
+                    dictionary_title: item.source.title,
+                    reading: item.row.reading,
+                    accents: item
+                        .row
+                        .accents
+                        .into_iter()
+                        .map(|accent| {
+                            let (downstep, pattern) = match accent.position {
+                                PitchPosition::Downstep(value) => (Some(value), None),
+                                PitchPosition::Pattern(text) => (None, Some(text)),
+                            };
+                            ContractPitchAccent {
+                                downstep,
+                                pattern,
+                                nasal: accent.nasal,
+                                devoice: accent.devoice,
+                                tags: accent.tags,
+                            }
+                        })
+                        .collect(),
+                })
+                .collect(),
+            ipa: meta
+                .ipa
+                .into_iter()
+                .map(|item| ContractIpa {
+                    dictionary_id: item.source.dictionary_id.to_string(),
+                    snapshot_id: item.source.snapshot_id.to_string(),
+                    dictionary_title: item.source.title,
+                    reading: item.reading,
+                    transcriptions: item.transcriptions,
+                })
+                .collect(),
+        }
+    }
+}
+
+impl From<crate::meta::TagRow> for ContractTag {
+    fn from(row: crate::meta::TagRow) -> Self {
+        Self {
+            name: row.name,
+            category: row.category,
+            order: row.order,
+            notes: row.notes,
+            score: row.score,
         }
     }
 }
@@ -1329,6 +1468,63 @@ impl HostSession {
             path: request.path.clone(),
             bytes,
         })
+    }
+
+    /// Frequency, pitch and IPA data for each key, in key order.
+    pub fn term_meta_batch(
+        &self,
+        request_id: u64,
+        keys: &[TermKey],
+    ) -> Result<Vec<ContractTermMeta>, ContractError> {
+        let registration = self.cancellations.register(request_id);
+        let cancelled = |error| ContractError::from_engine(Some(request_id), error);
+        registration.token.check().map_err(cancelled)?;
+        let session = self.lock_session();
+        registration.token.check().map_err(cancelled)?;
+        let pairs: Vec<(&str, &str)> = keys
+            .iter()
+            .map(|key| (key.term.as_str(), key.reading.as_str()))
+            .collect();
+        let found = session.term_meta(&pairs).map_err(cancelled)?;
+        Ok(keys
+            .iter()
+            .zip(found)
+            .map(|(key, meta)| ContractTermMeta::from_engine(key, meta))
+            .collect())
+    }
+
+    /// Tag definitions of one pinned snapshot; empty when the dictionary had no `tag_bank`.
+    pub fn tags(&self, request_id: u64, snapshot_id: &str) -> Result<Vec<ContractTag>, ContractError> {
+        let registration = self.cancellations.register(request_id);
+        let failed = |error| ContractError::from_engine(Some(request_id), error);
+        registration.token.check().map_err(failed)?;
+        let snapshot = SnapshotId::from_str(snapshot_id).map_err(failed)?;
+        let session = self.lock_session();
+        Ok(session
+            .tags(&snapshot)
+            .map_err(failed)?
+            .into_iter()
+            .map(ContractTag::from)
+            .collect())
+    }
+
+    /// Loads several articles under one lock; the first failure aborts the call.
+    pub fn articles(
+        &self,
+        request_id: u64,
+        entries: &[ContractEntryRef],
+    ) -> Result<Vec<ContractArticle>, ContractError> {
+        let registration = self.cancellations.register(request_id);
+        let failed = |error| ContractError::from_engine(Some(request_id), error);
+        let mut session = self.lock_session();
+        let mut articles = Vec::with_capacity(entries.len());
+        for entry in entries {
+            registration.token.check().map_err(failed)?;
+            let reference = entry.to_engine(Some(request_id))?;
+            let loaded = session.load_article(&reference).map_err(failed)?;
+            articles.push(ContractArticle::from_engine(entry, &loaded, Some(request_id))?);
+        }
+        Ok(articles)
     }
 
     fn lock_session(&self) -> std::sync::MutexGuard<'_, LookupSession> {

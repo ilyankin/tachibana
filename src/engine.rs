@@ -7,7 +7,9 @@ use crate::{
     ranking::RankedHit,
     storage::{catalog, sqlite::Reader},
 };
+use crate::meta::{self, MetaSource, SourcedFrequency, SourcedIpa, SourcedPitch, TagRow, TermMeta};
 use rusqlite::TransactionBehavior;
+use serde_json::value::RawValue;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -330,6 +332,56 @@ impl LookupSession {
             });
         }
         crate::lookup::lookup_at(self, text, utf8, options)
+    }
+
+    /// Frequency, pitch and IPA rows for each `(term, reading)` key, in key order. Dictionaries without
+    /// metadata contribute nothing.
+    pub fn term_meta(&self, keys: &[(&str, &str)]) -> Result<Vec<TermMeta>, Error> {
+        keys.iter()
+            .map(|&(term, reading)| {
+                let mut found = TermMeta::default();
+                for reader in &self.readers {
+                    let source = MetaSource {
+                        dictionary_id: reader.info.dictionary_id.clone(),
+                        snapshot_id: reader.info.snapshot_id.clone(),
+                        title: reader.info.title.clone(),
+                    };
+                    for (mode, row_reading, data) in reader.term_meta_rows(term)? {
+                        if !meta::reading_matches(&row_reading, reading) {
+                            continue;
+                        }
+                        let data: Box<RawValue> = serde_json::from_str(&data)
+                            .map_err(|error| Error::InvalidStore(error.to_string()))?;
+                        let corrupt = |message: String| Error::InvalidStore(format!("term_meta row of {term}: {message}"));
+                        match mode.as_str() {
+                            "freq" => found.frequencies.push(SourcedFrequency {
+                                source: source.clone(),
+                                value: meta::parse_frequency(&data).map_err(corrupt)?,
+                            }),
+                            "pitch" => found.pitches.push(SourcedPitch {
+                                source: source.clone(),
+                                row: meta::parse_pitch(&data).map_err(corrupt)?,
+                            }),
+                            "ipa" => {
+                                let (reading, transcriptions) = meta::parse_ipa(&data).map_err(corrupt)?;
+                                found.ipa.push(SourcedIpa {
+                                    source: source.clone(),
+                                    reading,
+                                    transcriptions,
+                                });
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Ok(found)
+            })
+            .collect()
+    }
+
+    /// Rows of the snapshot's `tag_bank`; empty when it had none.
+    pub fn tags(&self, snapshot: &SnapshotId) -> Result<Vec<TagRow>, Error> {
+        self.reader(snapshot)?.tags()
     }
 
     /// Returns original resource bytes, including uninterpreted bank files and CSS.
