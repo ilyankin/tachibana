@@ -14,6 +14,8 @@ sha2 = "0.10"
 tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
 unicode-normalization = "0.1"
+# Article bodies are stored compressed; the checkout in the collection is used by path like sudachi.
+zstd = { path = "../06-import-compression/zstd-rs", default-features = false, features = ["zdict_builder"] }
 # Sudachi analyzer for context ranking; path to the collection's upstream checkout.
 sudachi = { path = "../02-language/sudachi-rs/sudachi", optional = true }
 

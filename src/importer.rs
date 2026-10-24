@@ -61,7 +61,13 @@ impl Importer {
         let source_hash = checksum(&mut source, options)?;
         source.rewind()?;
         let path = staging.path().join(sqlite::FILE);
-        let mut writer = sqlite::Writer::create(&path)?;
+        let body_dictionary = sqlite::train_dictionary(&yomitan::sample_bodies(
+            &mut source,
+            options,
+            sqlite::SAMPLE_ROWS,
+        )?);
+        source.rewind()?;
+        let mut writer = sqlite::Writer::create(&path, &body_dictionary)?;
         let mut entries = 0;
         let mut meta_rows = 0;
         let mut resources_started = false;

@@ -237,6 +237,49 @@ pub(crate) fn visit_archive(
     })
 }
 
+/// Serialized bodies of the first `limit` term rows, used to train the compression dictionary.
+pub(crate) fn sample_bodies(
+    reader: impl Read + Seek,
+    options: &ImportOptions,
+    limit: usize,
+) -> Result<Vec<Vec<u8>>, Error> {
+    let mut archive = ZipArchive::new(reader).map_err(Error::Zip)?;
+    let mut banks = Vec::new();
+    for index in 0..archive.len() {
+        let name = archive
+            .by_index(index)
+            .map_err(Error::Zip)?
+            .name()
+            .map_err(Error::Zip)?
+            .into_owned();
+        if let Some(number) = bank_number(&name, "term_bank_")? {
+            banks.push((number, name));
+        }
+    }
+    banks.sort();
+    let mut samples = Vec::new();
+    let mut total = 0;
+    for (_, name) in banks {
+        if samples.len() >= limit {
+            break;
+        }
+        let bytes = read_file(&mut archive, &name, options, &mut total)?;
+        let rows: Vec<Box<RawValue>> = serde_json::from_slice(&bytes).map_err(|source| Error::Json {
+            file: name.clone(),
+            source,
+        })?;
+        for raw in rows.into_iter().take(limit - samples.len()) {
+            // Rows that do not parse are reported by the real pass with their location.
+            if let Ok(record) = serde_json::from_str::<TermEntry>(raw.get()) {
+                if let Ok(json) = serde_json::to_vec(&record) {
+                    samples.push(json);
+                }
+            }
+        }
+    }
+    Ok(samples)
+}
+
 /// Counts decoded bytes against the archive limit; the flag tells a limit stop from a broken file.
 struct CountingReader<'a, R> {
     inner: R,

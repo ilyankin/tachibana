@@ -7,8 +7,8 @@ use std::{fs::File, ops::RangeInclusive, path::Path, time::Duration};
 
 /// Catalog layout: 1 has no per-dictionary `enabled` flag, 2 adds it.
 pub(crate) const CATALOG_VERSION: i64 = 2;
-/// Snapshot layout written by this build.
-pub(crate) const SNAPSHOT_VERSION: i64 = 1;
+/// Snapshot layout written by this build: 2 stores article bodies zstd-compressed.
+pub(crate) const SNAPSHOT_VERSION: i64 = 2;
 pub(crate) const CATALOG_APP: i64 = 0x4a504341;
 pub(crate) const SNAPSHOT_APP: i64 = 0x4a504449;
 

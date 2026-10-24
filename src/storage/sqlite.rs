@@ -17,6 +17,24 @@ use std::sync::Arc;
 
 pub(crate) const FILE: &str = "dictionary.sqlite3";
 
+/// `metadata.bodies_codec` of snapshots whose `bodies.json` holds zstd frames.
+const BODY_CODEC: &str = "zstd-dict-1";
+/// Starting values; the import measurements of wave 1 decide the final ones.
+pub(crate) const DICTIONARY_BYTES: usize = 65_536;
+pub(crate) const SAMPLE_ROWS: usize = 4_000;
+const COMPRESSION_LEVEL: i32 = 3;
+/// Largest article body a reader accepts after decompression.
+const MAX_BODY_BYTES: u64 = 64 * 1024 * 1024;
+
+/// Trains the shared dictionary on serialized bodies; too little data gives an empty dictionary.
+pub(crate) fn train_dictionary(samples: &[Vec<u8>]) -> Vec<u8> {
+    let total: usize = samples.iter().map(Vec::len).sum();
+    if samples.len() < 64 || total < DICTIONARY_BYTES * 2 {
+        return Vec::new();
+    }
+    zstd::dict::from_samples(samples, DICTIONARY_BYTES).unwrap_or_default()
+}
+
 #[derive(Serialize, Deserialize)]
 struct Manifest {
     dictionary_id: String,
@@ -63,10 +81,11 @@ pub(crate) struct Writer {
     connection: Connection,
     entries: i64,
     meta_rows: i64,
+    compressor: zstd::bulk::Compressor<'static>,
 }
 
 impl Writer {
-    pub fn create(path: &Path) -> Result<Self, Error> {
+    pub fn create(path: &Path, dictionary: &[u8]) -> Result<Self, Error> {
         let connection = Connection::open(path)?;
         initialize(&connection, SNAPSHOT_APP, SNAPSHOT_VERSION)?;
         connection.execute_batch("
@@ -76,7 +95,8 @@ impl Writer {
                 term TEXT NOT NULL, reading TEXT NOT NULL, effective_reading TEXT NOT NULL,
                 rules TEXT NOT NULL, definition_tags TEXT, score TEXT NOT NULL,
                 sequence INTEGER NOT NULL, term_tags TEXT NOT NULL, UNIQUE(bank,row)) STRICT;
-            CREATE TABLE bodies(entry_id INTEGER PRIMARY KEY REFERENCES entries(id), json TEXT NOT NULL) STRICT;
+            CREATE TABLE bodies(entry_id INTEGER PRIMARY KEY REFERENCES entries(id), json ANY NOT NULL) STRICT;
+            CREATE TABLE codec(dict BLOB NOT NULL) STRICT;
             CREATE TABLE form_of(entry_id INTEGER NOT NULL REFERENCES entries(id), position INTEGER NOT NULL,
                 term TEXT NOT NULL, rules_json TEXT NOT NULL, PRIMARY KEY(entry_id,position)) STRICT;
             CREATE TABLE resources(path TEXT PRIMARY KEY, data BLOB NOT NULL) STRICT;
@@ -85,10 +105,18 @@ impl Writer {
             CREATE TABLE tags(name TEXT PRIMARY KEY, category TEXT NOT NULL, ord INTEGER NOT NULL,
                 notes TEXT NOT NULL, score INTEGER NOT NULL) STRICT;
         ")?;
+        connection.execute("INSERT INTO codec VALUES (?1)", [dictionary])?;
+        let compressor = if dictionary.is_empty() {
+            zstd::bulk::Compressor::new(COMPRESSION_LEVEL)
+        } else {
+            zstd::bulk::Compressor::with_dictionary(COMPRESSION_LEVEL, dictionary)
+        }
+        .map_err(Error::Io)?;
         Ok(Self {
             connection,
             entries: 0,
             meta_rows: 0,
+            compressor,
         })
     }
 
@@ -110,9 +138,10 @@ impl Writer {
                 record.term_tags
             ])?;
         let json = serde_json::to_string(record).map_err(json_error)?;
+        let packed = self.compressor.compress(json.as_bytes()).map_err(Error::Io)?;
         self.connection
             .prepare_cached("INSERT INTO bodies VALUES (?1,?2)")?
-            .execute(params![self.entries, json])?;
+            .execute(params![self.entries, packed])?;
         for (position, form) in record.form_of().enumerate() {
             self.connection
                 .prepare_cached("INSERT INTO form_of VALUES (?1,?2,?3,?4)")?
@@ -185,6 +214,7 @@ impl Writer {
                 serde_json::to_string(&manifest).map_err(json_error)?,
             ),
             ("index", summary.metadata.raw_json().get().to_owned()),
+            ("bodies_codec", BODY_CODEC.to_owned()),
         ] {
             self.connection
                 .execute("INSERT INTO metadata VALUES (?1,?2)", params![key, value])?;
@@ -233,6 +263,8 @@ impl Writer {
 
 pub(crate) struct Reader {
     connection: Connection,
+    /// Present when `bodies.json` holds zstd frames (snapshot version 2).
+    bodies: Option<std::sync::Mutex<zstd::bulk::Decompressor<'static>>>,
     pub info: DictionaryInfo,
     pub metadata: Metadata,
 }
@@ -269,6 +301,28 @@ fn load_summary(
         ));
     }
     Ok((info, metadata))
+}
+
+fn open_body_codec(
+    connection: &Connection,
+) -> Result<Option<std::sync::Mutex<zstd::bulk::Decompressor<'static>>>, Error> {
+    let codec: Option<String> = connection
+        .query_row("SELECT value FROM metadata WHERE key='bodies_codec'", [], |r| r.get(0))
+        .optional()?;
+    match codec.as_deref() {
+        None => Ok(None),
+        Some(BODY_CODEC) => {
+            let dictionary: Vec<u8> = connection.query_row("SELECT dict FROM codec", [], |r| r.get(0))?;
+            let decompressor = if dictionary.is_empty() {
+                zstd::bulk::Decompressor::new()
+            } else {
+                zstd::bulk::Decompressor::with_dictionary(&dictionary)
+            }
+            .map_err(Error::Io)?;
+            Ok(Some(std::sync::Mutex::new(decompressor)))
+        }
+        Some(other) => Err(Error::InvalidStore(format!("unknown body codec: {other}"))),
+    }
 }
 
 /// Cheap read of a snapshot's summary without the lookup functions a full `Reader` installs.
@@ -312,8 +366,10 @@ impl Reader {
             },
         )?;
         let (info, metadata) = load_summary(&connection, dictionary, snapshot)?;
+        let bodies = open_body_codec(&connection)?;
         Ok(Self {
             connection,
+            bodies,
             info,
             metadata,
         })
@@ -555,15 +611,36 @@ impl Reader {
     pub fn article(&self, reference: &EntryRef) -> Result<Entry, Error> {
         let row = self.connection.query_row(
             "SELECT e.bank,e.row,b.json FROM entries e JOIN bodies b ON b.entry_id=e.id WHERE e.id=?1",
-            [reference.entry.0],|row| Ok((row.get::<_,u64>(0)?,row.get::<_,usize>(1)?,row.get::<_,String>(2)?))
+            [reference.entry.0],|row| Ok((row.get::<_,u64>(0)?,row.get::<_,usize>(1)?,row.get::<_,rusqlite::types::Value>(2)?))
         ).optional()?.ok_or(Error::EntryNotFound(reference.entry.0))?;
         let source = SourceLocation {
             bank: row.0,
             row: row.1,
         };
-        let record: TermEntry = serde_json::from_str(&row.2).map_err(json_error)?;
+        let json = self.body_json(row.2)?;
+        let record: TermEntry = serde_json::from_slice(&json).map_err(json_error)?;
         let meanings = content::kolobok_meanings(&record).map_err(json_error)?;
         Ok(Entry::new(source, record, meanings))
+    }
+
+    /// JSON bytes of a stored body; a value of the wrong type or a broken frame is a corrupt store.
+    fn body_json(&self, stored: rusqlite::types::Value) -> Result<Vec<u8>, Error> {
+        use rusqlite::types::Value;
+        match (&self.bodies, stored) {
+            (None, Value::Text(text)) => Ok(text.into_bytes()),
+            (Some(decompressor), Value::Blob(frame)) => {
+                let size = zstd::zstd_safe::get_frame_content_size(&frame)
+                    .ok()
+                    .flatten()
+                    .filter(|size| *size <= MAX_BODY_BYTES)
+                    .ok_or_else(|| Error::InvalidStore("article body frame has no valid size".into()))?;
+                let mut decompressor = decompressor.lock().unwrap_or_else(|e| e.into_inner());
+                decompressor
+                    .decompress(&frame, size as usize)
+                    .map_err(|error| Error::InvalidStore(format!("article body does not decompress: {error}")))
+            }
+            _ => Err(Error::InvalidStore("article body has an unexpected storage type".into())),
+        }
     }
 
     pub fn resource(&self, path: &str) -> Result<Option<Vec<u8>>, Error> {
