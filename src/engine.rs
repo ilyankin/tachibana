@@ -23,7 +23,7 @@ impl Engine {
     pub fn open(root: impl AsRef<Path>) -> Result<Self, Error> {
         let root = root.as_ref().canonicalize()?;
         let connection = catalog::open(&root, false)?;
-        catalog::active(&connection)?;
+        catalog::active(&connection, false)?;
         Ok(Self {
             root,
             frequency: None,
@@ -49,7 +49,7 @@ impl Engine {
         let mut connection = catalog::open(&self.root, false)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
         let mut readers = Vec::new();
-        for (dictionary, snapshot) in catalog::active(&transaction)? {
+        for (dictionary, snapshot) in catalog::active(&transaction, true)? {
             readers.push(Reader::open(
                 &self.root,
                 &dictionary,

@@ -1,4 +1,6 @@
-use super::{SNAPSHOT_APP, initialize, integer, json_error, open_existing, validate};
+use super::{
+    SNAPSHOT_APP, SNAPSHOT_VERSION, initialize, integer, json_error, open_existing, validate,
+};
 use crate::InflectionClass;
 use crate::import::yomitan::ArchiveSummary;
 use crate::{
@@ -51,7 +53,7 @@ pub(crate) struct Writer {
 impl Writer {
     pub fn create(path: &Path) -> Result<Self, Error> {
         let connection = Connection::open(path)?;
-        initialize(&connection, SNAPSHOT_APP)?;
+        initialize(&connection, SNAPSHOT_APP, SNAPSHOT_VERSION)?;
         connection.execute_batch("
             BEGIN IMMEDIATE;
             CREATE TABLE metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -198,7 +200,7 @@ impl Reader {
             &root.join("snapshots").join(snapshot.as_str()).join(FILE),
             false,
         )?;
-        validate(&connection, SNAPSHOT_APP, "snapshot")?;
+        validate(&connection, SNAPSHOT_APP, "snapshot", 1..=SNAPSHOT_VERSION)?;
         connection.create_collation("jp_score", compare_scores)?;
         connection.create_scalar_function(
             "jp_frequency",
