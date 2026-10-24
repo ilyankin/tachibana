@@ -34,6 +34,7 @@ mod installation;
 mod japanese_lookup;
 mod language;
 mod lookup;
+pub mod meta;
 pub mod model;
 mod ranking;
 mod storage;

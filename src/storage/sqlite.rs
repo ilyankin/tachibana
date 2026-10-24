@@ -4,7 +4,7 @@ use super::{
 use crate::InflectionClass;
 use crate::import::yomitan::ArchiveSummary;
 use crate::{
-    DictionaryId, DictionaryInfo, EntryId, EntryRef, Error, FormOfLink, FrequencyDictionary,
+    DictionaryId, DictionaryInfo, DictionaryKind, EntryId, EntryRef, Error, FormOfLink, FrequencyDictionary,
     LookupHit, MatchKind, Metadata, SnapshotId, content,
     model::{Entry, FormOf, SourceLocation, TermEntry},
     ranking::{RankedHit, Score, compare_scores},
@@ -27,6 +27,12 @@ struct Manifest {
     source_sha256: String,
     uninterpreted_banks: Vec<String>,
     importer_version: String,
+    #[serde(default)]
+    meta_rows: u64,
+    #[serde(default)]
+    kinds: Vec<DictionaryKind>,
+    #[serde(default)]
+    frequency_mode: Option<String>,
 }
 
 impl Manifest {
@@ -41,6 +47,14 @@ impl Manifest {
             resource_count: self.resources,
             source_sha256: self.source_sha256.clone(),
             uninterpreted_banks: self.uninterpreted_banks.clone(),
+            // Snapshots written before wave 1 only ever held terms.
+            kinds: if self.kinds.is_empty() && self.entries > 0 {
+                vec![DictionaryKind::Terms]
+            } else {
+                self.kinds.clone()
+            },
+            meta_count: self.meta_rows,
+            frequency_mode: self.frequency_mode.clone(),
         })
     }
 }
@@ -48,6 +62,7 @@ impl Manifest {
 pub(crate) struct Writer {
     connection: Connection,
     entries: i64,
+    meta_rows: i64,
 }
 
 impl Writer {
@@ -65,10 +80,15 @@ impl Writer {
             CREATE TABLE form_of(entry_id INTEGER NOT NULL REFERENCES entries(id), position INTEGER NOT NULL,
                 term TEXT NOT NULL, rules_json TEXT NOT NULL, PRIMARY KEY(entry_id,position)) STRICT;
             CREATE TABLE resources(path TEXT PRIMARY KEY, data BLOB NOT NULL) STRICT;
+            CREATE TABLE term_meta(id INTEGER PRIMARY KEY, term TEXT NOT NULL, reading TEXT NOT NULL,
+                mode TEXT NOT NULL, data TEXT NOT NULL) STRICT;
+            CREATE TABLE tags(name TEXT PRIMARY KEY, category TEXT NOT NULL, ord INTEGER NOT NULL,
+                notes TEXT NOT NULL, score INTEGER NOT NULL) STRICT;
         ")?;
         Ok(Self {
             connection,
             entries: 0,
+            meta_rows: 0,
         })
     }
 
@@ -106,6 +126,28 @@ impl Writer {
         Ok(())
     }
 
+    pub fn meta(&mut self, term: &str, reading: &str, mode: &str, data: &str) -> Result<(), Error> {
+        self.meta_rows = self.meta_rows.checked_add(1).ok_or(Error::InvalidLimit)?;
+        self.connection
+            .prepare_cached("INSERT INTO term_meta VALUES (?1,?2,?3,?4,?5)")?
+            .execute(params![self.meta_rows, term, reading, mode, data])?;
+        Ok(())
+    }
+
+    pub fn tag(
+        &self,
+        name: &str,
+        category: &str,
+        order: i64,
+        notes: &str,
+        score: i64,
+    ) -> Result<(), Error> {
+        self.connection
+            .prepare_cached("INSERT OR REPLACE INTO tags VALUES (?1,?2,?3,?4,?5)")?
+            .execute(params![name, category, order, notes, score])?;
+        Ok(())
+    }
+
     pub fn resource(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
         self.connection
             .prepare_cached("INSERT INTO resources VALUES (?1,?2)")?
@@ -120,8 +162,9 @@ impl Writer {
         snapshot: &SnapshotId,
         source_sha256: String,
     ) -> Result<DictionaryInfo, Error> {
-        if summary.entries == 0 {
-            return Err(Error::InvalidArchive("empty term dictionary".into()));
+        if summary.entries == 0 && summary.meta_rows == 0 && !summary.kinds.contains(&DictionaryKind::Kanji)
+        {
+            return Err(Error::InvalidArchive("dictionary has no usable data".into()));
         }
         let manifest = Manifest {
             dictionary_id: dictionary.to_string(),
@@ -132,6 +175,9 @@ impl Writer {
             source_sha256,
             uninterpreted_banks: summary.uninterpreted_banks.clone(),
             importer_version: env!("CARGO_PKG_VERSION").to_owned(),
+            meta_rows: summary.meta_rows,
+            kinds: summary.kinds.clone(),
+            frequency_mode: frequency_mode(&summary.metadata),
         };
         for (key, value) in [
             (
@@ -147,6 +193,7 @@ impl Writer {
             "
             CREATE INDEX term_lookup ON entries(term);
             CREATE INDEX reading_lookup ON entries(effective_reading);
+            CREATE INDEX term_meta_lookup ON term_meta(term);
         ",
         )?;
         for (table, expected) in [
@@ -154,6 +201,7 @@ impl Writer {
             ("bodies", summary.entries),
             ("form_of", summary.form_of),
             ("resources", summary.resources),
+            ("term_meta", summary.meta_rows),
         ] {
             let actual: u64 =
                 self.connection
@@ -189,6 +237,11 @@ pub(crate) struct Reader {
     pub metadata: Metadata,
 }
 
+
+fn frequency_mode(metadata: &Metadata) -> Option<String> {
+    let index: serde_json::Value = serde_json::from_str(metadata.raw_json().get()).ok()?;
+    index.get("frequencyMode")?.as_str().map(str::to_owned)
+}
 
 /// Manifest and `index.json` of a snapshot, checked against the identity the catalog expects.
 fn load_summary(

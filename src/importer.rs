@@ -63,10 +63,12 @@ impl Importer {
         let path = staging.path().join(sqlite::FILE);
         let mut writer = sqlite::Writer::create(&path)?;
         let mut entries = 0;
+        let mut meta_rows = 0;
         let mut resources_started = false;
         progress(ImportProgress {
             phase: ImportPhase::Terms,
             entries,
+            meta_rows,
         });
         let summary = yomitan::visit_archive(&mut source, options, |item| {
             match item {
@@ -76,13 +78,36 @@ impl Importer {
                     progress(ImportProgress {
                         phase: ImportPhase::Terms,
                         entries,
+                        meta_rows,
                     });
                 }
+                ArchiveItem::Meta {
+                    term,
+                    reading,
+                    mode,
+                    data,
+                } => {
+                    writer.meta(&term, &reading, mode.as_str(), &data)?;
+                    meta_rows += 1;
+                    progress(ImportProgress {
+                        phase: ImportPhase::Meta,
+                        entries,
+                        meta_rows,
+                    });
+                }
+                ArchiveItem::Tag {
+                    name,
+                    category,
+                    order,
+                    notes,
+                    score,
+                } => writer.tag(&name, &category, order, &notes, score)?,
                 ArchiveItem::Resource { path, bytes } => {
                     if !resources_started {
                         progress(ImportProgress {
                             phase: ImportPhase::Resources,
                             entries,
+                            meta_rows,
                         });
                         resources_started = true;
                     }
@@ -101,6 +126,7 @@ impl Importer {
         progress(ImportProgress {
             phase: ImportPhase::ReadyToPublish,
             entries,
+            meta_rows,
         });
         options.cancellation.check()?;
         let published = parent.join(snapshot.as_str());
@@ -117,6 +143,7 @@ impl Importer {
         progress(ImportProgress {
             phase: ImportPhase::Publishing,
             entries,
+            meta_rows,
         });
         options.cancellation.check()?;
         transaction.commit()?;

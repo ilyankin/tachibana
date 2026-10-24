@@ -143,6 +143,7 @@ impl ContractError {
             | Error::InvalidEntry { .. }
             | Error::UnsupportedFormat(_)
             | Error::MissingTermBanks
+            | Error::InvalidMeta { .. }
             | Error::InvalidStore(_)
             | Error::UnsupportedStorageVersion { .. }
             | Error::InvalidArchive(_)

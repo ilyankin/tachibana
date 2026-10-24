@@ -61,7 +61,6 @@ pub(crate) fn create(root: &Path) -> Result<(), Error> {
 pub(crate) struct CatalogRow {
     pub dictionary: DictionaryId,
     pub snapshot: SnapshotId,
-    pub ordinal: i64,
     pub enabled: bool,
 }
 
@@ -117,7 +116,7 @@ pub(crate) fn rows(connection: &Connection) -> Result<Vec<CatalogRow>, Error> {
         "1"
     };
     let mut statement = connection.prepare(&format!(
-        "SELECT d.id, a.snapshot_id, d.ordinal, {enabled} FROM dictionaries d
+        "SELECT d.id, a.snapshot_id, {enabled} FROM dictionaries d
          JOIN active a ON a.dictionary_id=d.id ORDER BY d.ordinal,d.id"
     ))?;
     let found = statement.query_map([], |row| {
@@ -125,16 +124,14 @@ pub(crate) fn rows(connection: &Connection) -> Result<Vec<CatalogRow>, Error> {
             row.get::<_, String>(0)?,
             row.get::<_, String>(1)?,
             row.get::<_, i64>(2)?,
-            row.get::<_, i64>(3)?,
         ))
     })?;
     let mut result = Vec::new();
     for row in found {
-        let (dictionary, snapshot, ordinal, enabled) = row?;
+        let (dictionary, snapshot, enabled) = row?;
         result.push(CatalogRow {
             dictionary: dictionary.parse()?,
             snapshot: snapshot.parse()?,
-            ordinal,
             enabled: enabled != 0,
         });
     }

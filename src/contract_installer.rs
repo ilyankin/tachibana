@@ -4,7 +4,7 @@
 //! [`ImportJob::progress`] from another; sessions opened earlier keep their pinned snapshots.
 
 use crate::{
-    CancellationToken, DictionaryId, DictionaryInfo, Error, ImportLimits, ImportOptions,
+    CancellationToken, DictionaryId, DictionaryInfo, DictionaryKind, Error, ImportLimits, ImportOptions,
     ImportPhase, ImportProgress, Importer,
     contract::{ContractError, ContractErrorCode},
     storage::{
@@ -111,12 +111,14 @@ impl ImportJob {
     fn update(&self, progress: ImportProgress) {
         let phase = match progress.phase {
             ImportPhase::Terms => 1,
+            ImportPhase::Meta => 2,
             ImportPhase::Resources => 3,
             ImportPhase::ReadyToPublish => 4,
             ImportPhase::Publishing => 5,
         };
         self.phase.store(phase, Ordering::Relaxed);
         self.entries.store(progress.entries, Ordering::Relaxed);
+        self.meta_rows.store(progress.meta_rows, Ordering::Relaxed);
     }
 
     fn finish(&self) {
@@ -300,10 +302,17 @@ fn describe(
     let size_bytes = fs::metadata(sqlite::snapshot_file(root, &row.snapshot))
         .map(|meta| meta.len())
         .unwrap_or(0);
-    let mut kinds = Vec::new();
-    if info.entry_count > 0 {
-        kinds.push(ContractDictionaryKind::Terms);
-    }
+    let kinds = info
+        .kinds
+        .iter()
+        .map(|kind| match kind {
+            DictionaryKind::Terms => ContractDictionaryKind::Terms,
+            DictionaryKind::Frequency => ContractDictionaryKind::Frequency,
+            DictionaryKind::Pitch => ContractDictionaryKind::Pitch,
+            DictionaryKind::Ipa => ContractDictionaryKind::Ipa,
+            DictionaryKind::Kanji => ContractDictionaryKind::Kanji,
+        })
+        .collect();
     ContractInstalledDictionary {
         dictionary_id: row.dictionary.to_string(),
         snapshot_id: row.snapshot.to_string(),
@@ -311,9 +320,9 @@ fn describe(
         revision: info.revision.clone(),
         kinds,
         entry_count: info.entry_count,
-        meta_count: 0,
+        meta_count: info.meta_count,
         enabled: row.enabled,
-        frequency_mode: None,
+        frequency_mode: info.frequency_mode.clone(),
         attribution: attribution.to_owned(),
         size_bytes,
         source_sha256: info.source_sha256.clone(),

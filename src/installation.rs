@@ -101,6 +101,21 @@ pub struct DictionaryInfo {
     pub source_sha256: String,
     /// Preserved as raw resources, not interpreted as semantic banks.
     pub uninterpreted_banks: Vec<String>,
+    pub kinds: Vec<DictionaryKind>,
+    /// Rows of the interpreted `term_meta` banks (frequency, pitch, IPA).
+    pub meta_count: u64,
+    /// `frequencyMode` of `index.json`: `rank-based` or `occurrence-based`.
+    pub frequency_mode: Option<String>,
+}
+
+/// What an installed dictionary contains, in canonical order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum DictionaryKind {
+    Terms,
+    Frequency,
+    Pitch,
+    Ipa,
+    Kanji,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -151,6 +166,7 @@ pub struct ImportOptions {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImportPhase {
     Terms,
+    Meta,
     Resources,
     ReadyToPublish,
     Publishing,
@@ -160,4 +176,5 @@ pub enum ImportPhase {
 pub struct ImportProgress {
     pub phase: ImportPhase,
     pub entries: u64,
+    pub meta_rows: u64,
 }

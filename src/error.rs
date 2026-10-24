@@ -16,6 +16,12 @@ pub enum Error {
     },
     UnsupportedFormat(u32),
     MissingTermBanks,
+    /// A `term_meta_bank` or `tag_bank` row that cannot be used; `row` is one-based.
+    InvalidMeta {
+        file: String,
+        row: usize,
+        message: String,
+    },
     Storage(Box<dyn std::error::Error + Send + Sync>),
     InvalidStore(String),
     UnsupportedStorageVersion {
@@ -66,7 +72,12 @@ impl fmt::Display for Error {
                 )
             }
             Self::UnsupportedFormat(format) => write!(f, "expected Yomitan format 3, got {format}"),
-            Self::MissingTermBanks => write!(f, "dictionary has no term_bank_N.json files"),
+            Self::MissingTermBanks => {
+                write!(f, "dictionary has no term, term_meta or kanji banks")
+            }
+            Self::InvalidMeta { file, row, message } => {
+                write!(f, "invalid {file}, row {row}: {message}")
+            }
             Self::Storage(source) => write!(f, "storage error: {source}"),
             Self::InvalidStore(message) => write!(f, "invalid installed dictionary: {message}"),
             Self::UnsupportedStorageVersion { kind, version } => {
