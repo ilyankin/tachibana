@@ -820,6 +820,9 @@ pub struct ContractJapaneseLookupOptions {
     pub auxiliary_morphology: bool,
     #[serde(default)]
     pub kansai_morphology: bool,
+    /// See `JapaneseLookupOptions::forward_span_chars`; 0 keeps the order by span length.
+    #[serde(default)]
+    pub forward_span_chars: u32,
     /// Requires a position request and an engine built with a context analyzer.
     #[serde(default)]
     pub context_ranking: bool,
@@ -843,6 +846,7 @@ impl Default for ContractJapaneseLookupOptions {
             connective_morphology: defaults.connective_morphology,
             auxiliary_morphology: defaults.auxiliary_morphology,
             kansai_morphology: defaults.kansai_morphology,
+            forward_span_chars: defaults.forward_span_chars as u32,
             context_ranking: defaults.context_ranking,
         }
     }
@@ -882,6 +886,8 @@ impl ContractJapaneseLookupOptions {
             connective_morphology: true,
             auxiliary_morphology: true,
             kansai_morphology: false,
+            // The app profile: the word under the finger comes first (decision 0017).
+            forward_span_chars: 2,
             ..Self::variant_c_lexical()
         }
     }
@@ -891,6 +897,8 @@ impl ContractJapaneseLookupOptions {
         Self {
             ranking: JapaneseRanking::FrequencyGuarded,
             diversify_spans: true,
+            // The evaluated context profile keeps the order by span length; the analyzer decides the span.
+            forward_span_chars: 0,
             context_ranking: true,
             ..Self::extended()
         }
@@ -918,6 +926,7 @@ impl ContractJapaneseLookupOptions {
             connective_morphology: self.connective_morphology,
             auxiliary_morphology: self.auxiliary_morphology,
             kansai_morphology: self.kansai_morphology,
+            forward_span_chars: self.forward_span_chars as usize,
             context_ranking: self.context_ranking,
             cancellation,
         }

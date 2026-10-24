@@ -61,6 +61,13 @@ pub struct JapaneseLookupOptions {
     /// Include Kansai -へん/-ひん and う-onbin te/past forms (買うて, 買うた). Disabled by
     /// default: no evaluated text contains them.
     pub kansai_morphology: bool,
+    /// With a tap position: when a span that starts at the tap and has at least this many characters has a hit,
+    /// the spans that start at the tap are listed before the spans that start earlier, and the result limit is
+    /// spent on them first. A word the reader taps usually starts at the tap; a span that starts earlier
+    /// often carries the particle before the word (`ふとうしろ` gives `とうしろ`). Spans that start earlier stay
+    /// in the list, so a tap inside a compound still finds it. 0 keeps the order by length only; only the
+    /// ranked orders (not `SourceOrder`) use it.
+    pub forward_span_chars: usize,
     /// Reorder the returned hits by the session's `ContextAnalyzer`. Requires a text
     /// position; analyzes the whole text on every call. Disabled by default.
     pub context_ranking: bool,
@@ -100,6 +107,7 @@ impl Default for JapaneseLookupOptions {
             connective_morphology: true,
             auxiliary_morphology: true,
             kansai_morphology: false,
+            forward_span_chars: 0,
             context_ranking: false,
             cancellation: CancellationToken::default(),
         }
@@ -274,7 +282,7 @@ pub(crate) fn lookup(
         )
     });
     if options.ranking != JapaneseRanking::SourceOrder {
-        lookup_ranked(session, &candidates, options, &mut result)?;
+        lookup_ranked(session, text, position, &candidates, options, &mut result)?;
     } else {
         let mut cached: HashMap<(&str, Option<InflectionClass>), Vec<LookupHit>> = HashMap::new();
         'batches: for batch in candidates.chunks(SQL_BATCH_CANDIDATES) {
@@ -360,6 +368,8 @@ pub(crate) fn lookup(
 
 fn lookup_ranked(
     session: &LookupSession,
+    text: &str,
+    position: Option<Utf8Offset>,
     candidates: &[deinflect::Candidate],
     options: &JapaneseLookupOptions,
     result: &mut JapaneseLookupResults,
@@ -426,10 +436,21 @@ fn lookup_ranked(
     }
     // Keep the original span slots: lexical preferences must not promote a
     // different, equally long fragment across a particle or normalization boundary.
-    let positions: Vec<_> = pool
+    let mut positions: Vec<_> = pool
         .iter()
         .map(|(h, _, _, _)| (h.span.start(), h.span.end()))
         .collect();
+    if let Some(tap) = position.filter(|_| options.forward_span_chars > 0) {
+        let tap = tap.get();
+        let long_forward = positions.iter().any(|&(start, end)| {
+            start.get() == tap
+                && text[start.get()..end.get()].chars().count() >= options.forward_span_chars
+        });
+        if long_forward {
+            // Stable: the order inside the forward spans and inside the earlier spans does not change.
+            positions.sort_by_key(|&(start, _)| start.get() != tap);
+        }
+    }
     let mut groups: HashMap<_, Vec<_>> = HashMap::new();
     for item in pool {
         groups
