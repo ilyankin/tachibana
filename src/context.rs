@@ -1,0 +1,597 @@
+//! Rule-based contextual reordering of a bounded Japanese lookup pool.
+//!
+//! Port of the fixed predictor `boundaries_refined.predict(..., "combined")` from
+//! `09-experimental/context-retrieval` (see `docs/datasets/context-boundaries-v2`).
+//! A morphological analyzer proposes the tapped token's boundaries and lemmas; the
+//! rules promote matching hits and restore the lexical/frequency order whenever a
+//! guard rejects the proposal. Hits are only permuted, never added or removed.
+
+use crate::{
+    DeinflectionStep, EntryRef, Error, InflectionClass, JapaneseLookupHit, NormalizationStep,
+    Utf8Offset, Utf8Span,
+};
+use serde::{Deserialize, Serialize};
+use std::{cmp::Reverse, fmt, ops::Range};
+
+/// One analyzer morpheme over the original text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnalyzedToken {
+    pub surface: String,
+    /// Dictionary form.
+    pub lemma: String,
+    pub normalized: String,
+    /// UniDic six-level part of speech, e.g. `["動詞", "一般", "*", "*", "下一段-バ行", "連用形-一般"]`.
+    pub pos: Vec<String>,
+    /// Original UTF-8 byte span; analyzer-inserted tokens may be empty.
+    pub span: Utf8Span,
+    pub oov: bool,
+}
+
+/// Morphological analysis of the whole lookup text, tokens in text order.
+/// The rules were validated with Sudachi split mode C and SudachiDict small.
+pub trait ContextAnalyzer: fmt::Debug + Send + Sync {
+    fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error>;
+}
+
+/// A guard that kept the lexical/frequency order instead of the context proposal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum ContextFallback {
+    /// The tapped token's part of speech contradicts the inflection of a longer first hit.
+    InflectionPosConflict,
+    /// The tapped analyzer token is out of vocabulary.
+    AnalyzerOov,
+    /// A normalized first hit would be replaced by another span without analyzer support.
+    UnsupportedNormalizedSpan,
+    /// The proposal truncates a literal dictionary word at a particle or auxiliary.
+    ParticleInsideLiteralWord,
+    /// The tap is on a suffix inside a literal dictionary word aligned to lexical tokens.
+    SuffixInsideLiteralWord,
+    /// The proposal is a fragment of a literal FormOf entry aligned to lexical tokens.
+    LiteralFormOfFragment,
+    /// The same article through a shorter fragment with the same normalized key.
+    SameArticleNormalization,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContextRanking {
+    /// The returned order differs from the lexical/frequency order.
+    pub reordered: bool,
+    pub fallbacks: Vec<ContextFallback>,
+}
+
+struct Candidate<'a> {
+    span: Range<usize>,
+    surface: &'a str,
+    term: &'a str,
+    /// Hit entry, then every FormOf target, as (term, reading).
+    entries: Vec<(&'a str, &'a str)>,
+    has_form_of: bool,
+    article: &'a EntryRef,
+    steps: &'a [DeinflectionStep],
+    normalizations: &'a [NormalizationStep],
+}
+
+impl<'a> Candidate<'a> {
+    fn new(text: &'a str, found: &'a JapaneseLookupHit) -> Self {
+        let targets = found.form_of.iter().flat_map(|path| &path.steps);
+        Self {
+            span: found.span.range(),
+            surface: &text[found.span.range()],
+            term: &found.hit.term,
+            entries: std::iter::once((found.hit.term.as_str(), found.hit.reading.as_str()))
+                .chain(
+                    targets.map(|step| (step.target.term.as_str(), step.target.reading.as_str())),
+                )
+                .collect(),
+            has_form_of: found.form_of.iter().any(|path| !path.steps.is_empty()),
+            article: &found.hit.entry,
+            steps: &found.transformations,
+            normalizations: &found.normalizations,
+        }
+    }
+
+    fn literal(&self) -> bool {
+        self.steps.is_empty() && self.normalizations.is_empty() && self.term == self.surface
+    }
+
+    /// Final word of a coherent normalization chain starting at the surface.
+    fn normalization_target(&self) -> Option<&'a str> {
+        let mut word = self.surface;
+        for step in self.normalizations {
+            if step.from != word {
+                return None;
+            }
+            word = &step.to;
+        }
+        Some(word)
+    }
+
+    fn canonical_normalization(&self) -> Option<&'a str> {
+        if !self.steps.is_empty() || self.normalizations.is_empty() {
+            return None;
+        }
+        self.normalization_target()
+    }
+}
+
+#[derive(Clone)]
+struct Context<'t> {
+    /// Empty when the tap is outside every token.
+    tokens: &'t [AnalyzedToken],
+    start: Option<usize>,
+    ends: Vec<usize>,
+    lemmas: Vec<&'t str>,
+}
+
+impl<'t> Context<'t> {
+    fn new(position: Utf8Offset, tokens: &'t [AnalyzedToken]) -> Self {
+        let tap = position.get();
+        let Some(target) = tokens
+            .iter()
+            .position(|token| token.span.start().get() <= tap && tap < token.span.end().get())
+        else {
+            return Self {
+                tokens: &[],
+                start: None,
+                ends: Vec::new(),
+                lemmas: Vec::new(),
+            };
+        };
+        let token = &tokens[target];
+        let mut ends = vec![end(token)];
+        for next in &tokens[target + 1..] {
+            if pos(next, 0) != "助動詞" && !is_te(next) {
+                break;
+            }
+            ends.push(end(next));
+        }
+        let mut lemmas = vec![token.lemma.as_str()];
+        if token.normalized != token.lemma {
+            lemmas.push(&token.normalized);
+        }
+        Self {
+            tokens,
+            start: Some(begin(token)),
+            ends,
+            lemmas,
+        }
+    }
+
+    /// First token starting at the tapped token's start; may be an empty token.
+    fn target(&self) -> Option<&'t AnalyzedToken> {
+        let start = self.start?;
+        self.tokens.iter().find(|token| begin(token) == start)
+    }
+
+    fn target_index(&self) -> Option<usize> {
+        let start = self.start?;
+        self.tokens.iter().position(|token| begin(token) == start)
+    }
+
+    fn with_ends(mut self, ends: impl IntoIterator<Item = usize>) -> Self {
+        self.ends.extend(ends);
+        self.ends.sort_unstable();
+        self.ends.dedup();
+        self
+    }
+}
+
+fn begin(token: &AnalyzedToken) -> usize {
+    token.span.start().get()
+}
+
+fn end(token: &AnalyzedToken) -> usize {
+    token.span.end().get()
+}
+
+fn pos(token: &AnalyzedToken, level: usize) -> &str {
+    token.pos.get(level).map_or("", String::as_str)
+}
+
+fn is_te(token: &AnalyzedToken) -> bool {
+    matches!(token.surface.as_str(), "て" | "で")
+}
+
+fn is_kana(word: &str) -> bool {
+    word.chars()
+        .all(|c| matches!(c, 'ぁ'..='ゖ' | 'ァ'..='ヶ' | 'ー'))
+}
+
+fn hiragana(word: &str) -> String {
+    word.chars()
+        .map(|c| match c {
+            'ァ'..='ヶ' => char::from_u32(c as u32 - 0x60).unwrap_or(c),
+            _ => c,
+        })
+        .collect()
+}
+
+/// (Starts at the token and ends at an accepted boundary, entry matches a lemma).
+fn features(candidate: &Candidate, context: &Context) -> (bool, bool) {
+    let boundary =
+        context.start == Some(candidate.span.start) && context.ends.contains(&candidate.span.end);
+    let lemma = context.lemmas.iter().any(|word| {
+        let kana = is_kana(word);
+        candidate.entries.iter().any(|&(term, reading)| {
+            term == *word
+                || (kana
+                    && hiragana(if reading.is_empty() { term } else { reading }) == hiragana(word))
+        })
+    });
+    (boundary, lemma)
+}
+
+/// Adds the boundary after て/で inside ては/では/ても/でも following a 連用形 predicate.
+fn repair_particle_boundary<'t>(text: &str, context: &Context<'t>) -> Context<'t> {
+    let mut added = None;
+    if let Some(target) = context.target_index() {
+        for pair in context.tokens[target..].windows(2) {
+            let (previous, token) = (&pair[0], &pair[1]);
+            if end(previous) != begin(token) {
+                break;
+            }
+            if matches!(token.surface.as_str(), "ては" | "では" | "ても" | "でも")
+                && pos(token, 0) == "助詞"
+                && pos(token, 1) == "接続助詞"
+                && matches!(pos(previous, 0), "動詞" | "形容詞" | "助動詞")
+                && pos(previous, 5).starts_with("連用形")
+            {
+                let first = text[begin(token)..]
+                    .chars()
+                    .next()
+                    .map_or(0, char::len_utf8);
+                added = Some(begin(token) + first);
+                break;
+            }
+            if pos(token, 0) != "助動詞" && !is_te(token) {
+                break;
+            }
+        }
+    }
+    context.clone().with_ends(added)
+}
+
+/// Continues a predicate chain across a negative adjective ない after a 連用形 auxiliary.
+fn extend_negative<'t>(context: &Context<'t>) -> Context<'t> {
+    let mut added = Vec::new();
+    if let Some(target) = context.target_index()
+        && matches!(
+            pos(&context.tokens[target], 0),
+            "動詞" | "形容詞" | "助動詞"
+        )
+    {
+        for pair in context.tokens[target..].windows(2) {
+            let (before, token) = (&pair[0], &pair[1]);
+            if end(before) != begin(token) {
+                break;
+            }
+            let negative_adjective = pos(token, 0) == "形容詞"
+                && matches!(token.lemma.as_str(), "ない" | "無い")
+                && matches!(pos(before, 0), "助動詞" | "形容詞")
+                && pos(before, 5).starts_with("連用形");
+            if !(negative_adjective || pos(token, 0) == "助動詞" || is_te(token)) {
+                break;
+            }
+            added.push(end(token));
+        }
+    }
+    context.clone().with_ends(added)
+}
+
+/// Inflections of ADR 0011-0013 whose surface tail Sudachi splits into separate
+/// grammatical tokens (書け|ば, 浴び|さす, 食べ|て|みる).
+fn explains_tail(step: &DeinflectionStep) -> bool {
+    use crate::Inflection::*;
+    matches!(
+        step.inflection,
+        Appearance
+            | Conditional
+            | PastConditional
+            | Representative
+            | ContractedTeWa
+            | Simultaneous
+            | Excessive
+            | ShortCausative
+            | PoliteImperative
+            | ClassicalNegative
+            | NegativeVolitional
+            | Nominalized
+            | Seeming
+            | Contemptuous
+            | PoliteRequest
+            | Attempt
+            | DirectionalAway
+            | DirectionalToward
+            | Benefactive
+            | KansaiNegative
+    )
+}
+
+/// A grammatical token that can close an inflected word: auxiliary, conjunctive particle,
+/// たり, non-independent verb or adjective, nominal suffix or the stem of そう.
+fn tail_token(token: &AnalyzedToken) -> bool {
+    match pos(token, 0) {
+        "助動詞" => true,
+        "助詞" => {
+            pos(token, 1) == "接続助詞"
+                || (pos(token, 1) == "副助詞" && matches!(token.surface.as_str(), "たり" | "だり"))
+        }
+        "動詞" | "形容詞" => pos(token, 1) == "非自立可能",
+        "接尾辞" => matches!(pos(token, 1), "名詞的" | "形状詞的"),
+        "形状詞" => pos(token, 1) == "助動詞語幹",
+        _ => false,
+    }
+}
+
+/// Accepts the end of a hit at the tapped token whose own deinflection explains the
+/// grammatical tokens after it, so the proposal does not cut 書けば at 書け. Like
+/// -ている, a subsidiary verb after て/で keeps the analyzer boundary at て.
+fn extend_explained_tail<'t>(candidates: &[Candidate], context: &Context<'t>) -> Context<'t> {
+    let mut added = Vec::new();
+    if let (Some(start), Some(target)) = (context.start, context.target_index()) {
+        for candidate in candidates.iter().filter(|candidate| {
+            candidate.span.start == start && candidate.steps.iter().any(explains_tail)
+        }) {
+            let mut reached = end(&context.tokens[target]);
+            for token in &context.tokens[target + 1..] {
+                if begin(token) != reached
+                    || !tail_token(token)
+                    || is_te(token)
+                    || reached >= candidate.span.end
+                {
+                    break;
+                }
+                reached = end(token);
+            }
+            if reached == candidate.span.end {
+                added.push(reached);
+            }
+        }
+    }
+    context.clone().with_ends(added)
+}
+
+/// Boundary tier, lemma tier, then the original rank.
+fn proposal(candidates: &[Candidate], context: &Context) -> Vec<usize> {
+    let tiers: Vec<_> = candidates.iter().map(|c| features(c, context)).collect();
+    let mut order: Vec<usize> = (0..candidates.len()).collect();
+    order.sort_by_key(|&i| (Reverse(tiers[i].0), Reverse(tiers[i].1)));
+    order
+}
+
+fn conflicting_shortening(candidates: &[Candidate], order: &[usize], context: &Context) -> bool {
+    let Some(&first) = order.first() else {
+        return false;
+    };
+    let (baseline, proposed) = (&candidates[0], &candidates[first]);
+    let Some(last) = baseline.steps.last() else {
+        return false;
+    };
+    if first == 0
+        || context.start != Some(baseline.span.start)
+        || baseline.span.start != proposed.span.start
+        || !(baseline.span.start < proposed.span.end && proposed.span.end < baseline.span.end)
+    {
+        return false;
+    }
+    let expected = match last.required_class {
+        InflectionClass::Godan
+        | InflectionClass::Ichidan
+        | InflectionClass::Suru
+        | InflectionClass::Kuru => "動詞",
+        InflectionClass::IAdjective => "形容詞",
+    };
+    context
+        .target()
+        .is_some_and(|target| pos(target, 0) != expected)
+}
+
+/// The proposal keeps at least the common stem of the inflected surface and its lemma.
+fn reaches_stem(baseline: &Candidate, proposed: &Candidate) -> bool {
+    let (Some(first), Some(last)) = (baseline.steps.first(), baseline.steps.last()) else {
+        return false;
+    };
+    if !baseline.normalizations.is_empty() || first.from != baseline.surface {
+        return false;
+    }
+    let common: usize = baseline
+        .surface
+        .chars()
+        .zip(last.to.chars())
+        .take_while(|(a, b)| a == b)
+        .map(|(a, _)| a.len_utf8())
+        .sum();
+    common > 0 && proposed.span.end >= baseline.span.start + common
+}
+
+/// Context order with the particle repair; `true` when the POS guard vetoed it.
+fn stem_guarded(text: &str, candidates: &[Candidate], context: &Context) -> (Vec<usize>, bool) {
+    let repaired = repair_particle_boundary(text, context);
+    let order = proposal(candidates, &repaired);
+    if conflicting_shortening(candidates, &order, &repaired)
+        && reaches_stem(&candidates[0], &candidates[order[0]])
+    {
+        return ((0..candidates.len()).collect(), true);
+    }
+    (order, false)
+}
+
+/// The analyzer confirms a normalized proposal at a repaired boundary with a literal lemma.
+fn supported(text: &str, candidate: &Candidate, context: &Context) -> bool {
+    if context.target().is_none_or(|target| target.oov) || candidate.normalizations.is_empty() {
+        return false;
+    }
+    let Some(word) = candidate.normalization_target() else {
+        return false;
+    };
+    if candidate
+        .steps
+        .first()
+        .is_some_and(|step| step.from != word)
+    {
+        return false;
+    }
+    let repaired = repair_particle_boundary(text, context);
+    features(candidate, &repaired).0
+        && candidate
+            .entries
+            .iter()
+            .any(|(term, _)| repaired.lemmas.contains(term))
+}
+
+fn confidence_guarded(
+    text: &str,
+    candidates: &[Candidate],
+    context: &Context,
+    fallbacks: &mut Vec<ContextFallback>,
+) -> Vec<usize> {
+    let (order, vetoed) = stem_guarded(text, candidates, context);
+    if vetoed {
+        fallbacks.push(ContextFallback::InflectionPosConflict);
+    }
+    let Some(&first) = order.first() else {
+        return order;
+    };
+    let oov = context.target().is_some_and(|target| target.oov);
+    let normalized_span_changed =
+        !candidates[0].normalizations.is_empty() && candidates[first].span != candidates[0].span;
+    if !oov && (!normalized_span_changed || supported(text, &candidates[first], context)) {
+        return order;
+    }
+    if oov {
+        fallbacks.push(ContextFallback::AnalyzerOov);
+    }
+    if normalized_span_changed {
+        fallbacks.push(ContextFallback::UnsupportedNormalizedSpan);
+    }
+    (0..candidates.len()).collect()
+}
+
+fn particle_inside_literal_word(
+    candidates: &[Candidate],
+    order: &[usize],
+    context: &Context,
+) -> bool {
+    let Some(&first) = order.first().filter(|&&first| first != 0) else {
+        return false;
+    };
+    let (baseline, proposed) = (&candidates[0], &candidates[first]);
+    baseline.literal()
+        && baseline.span.start == proposed.span.start
+        && proposed.span.end < baseline.span.end
+        && context
+            .target()
+            .is_some_and(|target| matches!(pos(target, 0), "助詞" | "助動詞"))
+}
+
+/// Non-empty tokens exactly covering `span`, contiguous and free of grammatical tokens.
+fn literal_token_group(context: &Context, span: &Range<usize>) -> bool {
+    let group: Vec<_> = context
+        .tokens
+        .iter()
+        .filter(|token| begin(token) < end(token) && span.contains(&begin(token)))
+        .collect();
+    let (Some(first), Some(last)) = (group.first(), group.last()) else {
+        return false;
+    };
+    begin(first) == span.start
+        && end(last) == span.end
+        && group.windows(2).all(|pair| end(pair[0]) == begin(pair[1]))
+        && group
+            .iter()
+            .all(|token| !matches!(pos(token, 0), "助詞" | "助動詞" | "補助記号" | "空白"))
+}
+
+fn whole_entry_protection(
+    candidates: &[Candidate],
+    order: &[usize],
+    context: &Context,
+) -> Vec<ContextFallback> {
+    let mut reasons = Vec::new();
+    let Some(&first) = order.first().filter(|&&first| first != 0) else {
+        return reasons;
+    };
+    let (baseline, proposed) = (&candidates[0], &candidates[first]);
+    let (span, inner) = (&baseline.span, &proposed.span);
+    if !(span.start <= inner.start
+        && inner.start < inner.end
+        && inner.end <= span.end
+        && span != inner)
+    {
+        return reasons;
+    }
+    let literal = baseline.literal();
+    if literal
+        && context
+            .target()
+            .is_some_and(|target| pos(target, 0) == "接尾辞")
+        && context
+            .start
+            .is_some_and(|start| span.start < start && start == inner.start)
+        && literal_token_group(context, span)
+    {
+        reasons.push(ContextFallback::SuffixInsideLiteralWord);
+    }
+    if literal && baseline.has_form_of && literal_token_group(context, span) {
+        reasons.push(ContextFallback::LiteralFormOfFragment);
+    }
+    if inner.start == span.start
+        && baseline
+            .canonical_normalization()
+            .is_some_and(|key| proposed.canonical_normalization() == Some(key))
+        && baseline.article == proposed.article
+    {
+        reasons.push(ContextFallback::SameArticleNormalization);
+    }
+    reasons
+}
+
+/// Reorders `hits` in place by analyzer context. `tokens` must analyze `text`.
+pub(crate) fn rerank(
+    text: &str,
+    position: Utf8Offset,
+    tokens: &[AnalyzedToken],
+    hits: &mut Vec<JapaneseLookupHit>,
+) -> Result<ContextRanking, Error> {
+    for token in tokens {
+        let range = token.span.range();
+        if range.end > text.len()
+            || !text.is_char_boundary(range.start)
+            || !text.is_char_boundary(range.end)
+        {
+            return Err(Error::InvalidSpan {
+                start: range.start,
+                end: range.end,
+            });
+        }
+    }
+    let candidates: Vec<_> = hits
+        .iter()
+        .map(|found| Candidate::new(text, found))
+        .collect();
+    let context = extend_explained_tail(
+        &candidates,
+        &extend_negative(&Context::new(position, tokens)),
+    );
+    let mut fallbacks = Vec::new();
+    let mut order = confidence_guarded(text, &candidates, &context, &mut fallbacks);
+    if particle_inside_literal_word(&candidates, &order, &context) {
+        fallbacks.push(ContextFallback::ParticleInsideLiteralWord);
+        order = (0..candidates.len()).collect();
+    }
+    let protection = whole_entry_protection(&candidates, &order, &context);
+    if !protection.is_empty() {
+        fallbacks.extend(protection);
+        order = (0..candidates.len()).collect();
+    }
+    let reordered = order.iter().enumerate().any(|(slot, &index)| slot != index);
+    if reordered {
+        let mut slots: Vec<_> = hits.drain(..).map(Some).collect();
+        hits.extend(order.into_iter().filter_map(|index| slots[index].take()));
+    }
+    Ok(ContextRanking {
+        reordered,
+        fallbacks,
+    })
+}

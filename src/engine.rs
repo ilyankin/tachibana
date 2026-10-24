@@ -1,0 +1,351 @@
+use crate::{ContextAnalyzer, InflectionClass, JapaneseLookupOptions, JapaneseLookupResults};
+use crate::{
+    DictionaryInfo, Entry, EntryRef, Error, FormOfLink, FormOfOptions, FormOfResolution,
+    FrequencyDictionary, LookupAtOptions, LookupAtResults, LookupHit, LookupResults, Metadata,
+    SnapshotId, Utf8Offset, Utf16Offset,
+    import::yomitan::validate_path,
+    ranking::RankedHit,
+    storage::{catalog, sqlite::Reader},
+};
+use rusqlite::TransactionBehavior;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// Cheap, shareable descriptor of an existing installation. Does not read a ZIP.
+#[derive(Debug, Clone)]
+pub struct Engine {
+    root: PathBuf,
+    frequency: Option<Arc<FrequencyDictionary>>,
+    context: Option<Arc<dyn ContextAnalyzer>>,
+}
+
+impl Engine {
+    pub fn open(root: impl AsRef<Path>) -> Result<Self, Error> {
+        let root = root.as_ref().canonicalize()?;
+        let connection = catalog::open(&root, false)?;
+        catalog::active(&connection)?;
+        Ok(Self {
+            root,
+            frequency: None,
+            context: None,
+        })
+    }
+
+    /// Attach one immutable prior; existing engines and sessions retain their profile.
+    pub fn with_frequency_dictionary(mut self, frequency: Arc<FrequencyDictionary>) -> Self {
+        self.frequency = Some(frequency);
+        self
+    }
+
+    /// Attach the analyzer used by `JapaneseLookupOptions::context_ranking`;
+    /// existing sessions retain their analyzer.
+    pub fn with_context_analyzer(mut self, analyzer: Arc<dyn ContextAnalyzer>) -> Self {
+        self.context = Some(analyzer);
+        self
+    }
+
+    /// Each session owns its read-only connections and pins the current snapshots.
+    pub fn session(&self) -> Result<LookupSession, Error> {
+        let mut connection = catalog::open(&self.root, false)?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
+        let mut readers = Vec::new();
+        for (dictionary, snapshot) in catalog::active(&transaction)? {
+            readers.push(Reader::open(
+                &self.root,
+                &dictionary,
+                &snapshot,
+                self.frequency.clone(),
+            )?);
+        }
+        transaction.commit()?;
+        Ok(LookupSession {
+            readers,
+            frequency: self.frequency.clone(),
+            context: self.context.clone(),
+        })
+    }
+}
+
+/// A sequential lookup context. Old snapshot files are retained across updates.
+pub struct LookupSession {
+    readers: Vec<Reader>,
+    frequency: Option<Arc<FrequencyDictionary>>,
+    context: Option<Arc<dyn ContextAnalyzer>>,
+}
+
+impl LookupSession {
+    pub fn frequency_dictionary(&self) -> Option<&FrequencyDictionary> {
+        self.frequency.as_deref()
+    }
+    pub fn context_analyzer(&self) -> Option<&dyn ContextAnalyzer> {
+        self.context.as_deref()
+    }
+    pub fn dictionaries(&self) -> impl ExactSizeIterator<Item = &DictionaryInfo> {
+        self.readers.iter().map(|reader| &reader.info)
+    }
+
+    pub fn metadata(&self, snapshot: &SnapshotId) -> Result<&Metadata, Error> {
+        Ok(&self.reader(snapshot)?.metadata)
+    }
+
+    /// Deterministic installation/row order; no body JSON is read by this query.
+    pub fn lookup_exact(&mut self, query: &str, limit: usize) -> Result<LookupResults, Error> {
+        self.lookup_conditioned(query, None, limit)
+    }
+
+    pub(crate) fn lookup_conditioned(
+        &self,
+        query: &str,
+        class: Option<InflectionClass>,
+        limit: usize,
+    ) -> Result<LookupResults, Error> {
+        let probe = limit
+            .checked_add(1)
+            .filter(|&value| i64::try_from(value).is_ok())
+            .filter(|_| limit > 0)
+            .ok_or(Error::InvalidLimit)?;
+        let mut hits = Vec::new();
+        if !query.is_empty() {
+            for reader in &self.readers {
+                if hits.len() == probe {
+                    break;
+                }
+                hits.extend(reader.lookup_conditioned(query, probe - hits.len(), class)?);
+            }
+        }
+        let truncated = hits.len() > limit;
+        hits.truncate(limit);
+        Ok(LookupResults { hits, truncated })
+    }
+
+    pub(crate) fn lookup_conditioned_batch(
+        &self,
+        queries: &[(&str, Option<InflectionClass>)],
+        limit: usize,
+    ) -> Result<Vec<Vec<LookupHit>>, Error> {
+        let probe = limit
+            .checked_add(1)
+            .filter(|&value| i64::try_from(value).is_ok())
+            .filter(|_| limit > 0)
+            .ok_or(Error::InvalidLimit)?;
+        let mut hits = vec![Vec::new(); queries.len()];
+        for reader in &self.readers {
+            let mut active_indices = Vec::new();
+            let mut active_queries = Vec::new();
+            for (index, &(query, class)) in queries.iter().enumerate() {
+                if !query.is_empty() && hits[index].len() < probe {
+                    active_indices.push(index);
+                    active_queries.push((query, class));
+                }
+            }
+            if active_queries.is_empty() {
+                break;
+            }
+            for (index, found) in active_indices
+                .into_iter()
+                .zip(reader.lookup_conditioned_batch(&active_queries, probe)?)
+            {
+                let remaining = probe - hits[index].len();
+                hits[index].extend(found.into_iter().take(remaining));
+            }
+        }
+        Ok(hits)
+    }
+
+    pub(crate) fn lookup_ranked_batch(
+        &self,
+        queries: &[(&str, Option<InflectionClass>)],
+        budget: usize,
+        frequency: bool,
+    ) -> Result<(Vec<Vec<RankedHit>>, bool), Error> {
+        let mut hits = vec![Vec::new(); queries.len()];
+        let mut remaining = budget;
+        for (dictionary_order, reader) in self.readers.iter().enumerate() {
+            let found = reader.lookup_ranked_batch(queries, remaining + 1, frequency)?;
+            for (target, rows) in hits.iter_mut().zip(found) {
+                for mut row in rows {
+                    if remaining == 0 {
+                        return Ok((hits, true));
+                    }
+                    row.dictionary_order = dictionary_order;
+                    target.push(row);
+                    remaining -= 1;
+                }
+            }
+        }
+        Ok((hits, false))
+    }
+
+    /// Direct and bounded deinflected candidates for the entire query. Derived
+    /// candidates require matching dictionary rules; untagged rows are not guessed.
+    /// Does not normalize or read article bodies; follows FormOf only when
+    /// `options.form_of` is `Some(...)`.
+    /// Lexical ranking is enabled by default within each original source span;
+    /// `JapaneseRanking::SourceOrder` retains the original path/row ordering.
+    ///
+    /// ```no_run
+    /// use jp_dictionary::{Engine, JapaneseLookupOptions, Utf8Offset};
+    /// # fn main() -> Result<(), jp_dictionary::Error> {
+    /// let mut session = Engine::open("data/dictionaries")?.session()?;
+    /// for found in session.lookup_japanese("食べました", &JapaneseLookupOptions::default())?.hits {
+    ///     println!("{}: {:?}", found.hit.term, found.transformations);
+    /// }
+    /// let text = "🍡食べました。";
+    /// let position = Utf8Offset::new(text, 7)?;
+    /// for found in session.lookup_japanese_at(text, position, &JapaneseLookupOptions::default())?.hits {
+    ///     println!("{} → {}", &text[found.span.range()], found.hit.term);
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn lookup_japanese(
+        &mut self,
+        query: &str,
+        options: &JapaneseLookupOptions,
+    ) -> Result<JapaneseLookupResults, Error> {
+        crate::japanese_lookup::lookup(self, query, None, options)
+    }
+
+    /// The same linguistic pipeline over source fragments containing the tapped
+    /// scalar. Each result retains the span of its original inflected source form.
+    pub fn lookup_japanese_at(
+        &mut self,
+        text: &str,
+        position: Utf8Offset,
+        options: &JapaneseLookupOptions,
+    ) -> Result<JapaneseLookupResults, Error> {
+        crate::japanese_lookup::lookup(self, text, Some(position), options)
+    }
+
+    /// Runs [`Self::lookup_japanese_at`] at a validated UTF-16 code-unit boundary.
+    pub fn lookup_japanese_at_utf16(
+        &mut self,
+        text: &str,
+        position: Utf16Offset,
+        options: &JapaneseLookupOptions,
+    ) -> Result<JapaneseLookupResults, Error> {
+        let utf8 = position.to_utf8(text)?;
+        if utf8.get() >= text.len() {
+            return Err(Error::InvalidUtf16Position {
+                offset: position.get(),
+            });
+        }
+        crate::japanese_lookup::lookup(self, text, Some(utf8), options)
+    }
+
+    pub fn load_article(&mut self, reference: &EntryRef) -> Result<Entry, Error> {
+        self.reader(reference.snapshot())?.article(reference)
+    }
+
+    /// Follow dictionary-provided FormOf links in the source entry's pinned snapshot.
+    /// Preserves source, link ordinals, rules and ambiguous paths. Reads link metadata
+    /// and headers only; terminal does not imply that an article contains translations.
+    /// Exact and text-position lookups do not implicitly invoke this operation.
+    ///
+    /// ```no_run
+    /// use jp_dictionary::{Engine, FormOfOptions, FormOfOutcome};
+    /// # fn main() -> Result<(), jp_dictionary::Error> {
+    /// let mut session = Engine::open("data/dictionaries")?.session()?;
+    /// for hit in session.lookup_exact("喰べる", 20)?.hits {
+    ///     let resolution = session.resolve_form_of(&hit.entry, &FormOfOptions::default())?;
+    ///     for path in resolution.paths {
+    ///         if matches!(path.outcome, FormOfOutcome::Terminal) {
+    ///             if let Some(last) = path.steps.last() {
+    ///                 let article = session.load_article(&last.target.entry)?;
+    ///                 println!("{}: {:?}", article.term(), article.meanings());
+    ///             }
+    ///         }
+    ///     }
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn resolve_form_of(
+        &mut self,
+        source: &EntryRef,
+        options: &FormOfOptions,
+    ) -> Result<FormOfResolution, Error> {
+        crate::form_of::resolve(self, source, options)
+    }
+
+    pub(crate) fn form_of_links(
+        &self,
+        source: &EntryRef,
+        limit: usize,
+    ) -> Result<Vec<FormOfLink>, Error> {
+        self.reader(source.snapshot())?.form_of_links(source, limit)
+    }
+
+    pub(crate) fn form_of_targets(
+        &self,
+        snapshot: &SnapshotId,
+        term: &str,
+        limit: usize,
+    ) -> Result<Vec<LookupHit>, Error> {
+        self.reader(snapshot)?.lookup(term, limit)
+    }
+
+    /// Exact source fragments containing the scalar at `position`, including starts
+    /// to its left. Longer fragments first, then earlier starts, installation/row
+    /// order. Returns headers and original spans; never reads article bodies.
+    ///
+    /// `position` must be a UTF-8 boundary strictly inside this text. Whitespace,
+    /// punctuation and emoji are boundaries. This is not linguistic segmentation:
+    /// deinflection is available separately through `lookup_japanese_at`.
+    /// Normalization is not implemented. FormOf traversal is explicit through
+    /// `resolve_form_of`, preserving this hit's original span.
+    ///
+    /// ```no_run
+    /// use jp_dictionary::{Engine, LookupAtOptions, Utf8Offset};
+    /// # fn main() -> Result<(), jp_dictionary::Error> {
+    /// let mut session = Engine::open("data/dictionaries")?.session()?;
+    /// let text = "🍡日本へ行く。";
+    /// let position = Utf8Offset::new(text, 7)?; // 本, after the emoji and 日.
+    /// for found in session.lookup_at(text, position, &LookupAtOptions::default())?.hits {
+    ///     println!("{} → {}", &text[found.span.range()], found.hit.term);
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn lookup_at(
+        &mut self,
+        text: &str,
+        position: Utf8Offset,
+        options: &LookupAtOptions,
+    ) -> Result<LookupAtResults, Error> {
+        crate::lookup::lookup_at(self, text, position, options)
+    }
+
+    /// Runs [`Self::lookup_at`] at a validated UTF-16 code-unit boundary.
+    pub fn lookup_at_utf16(
+        &mut self,
+        text: &str,
+        position: Utf16Offset,
+        options: &LookupAtOptions,
+    ) -> Result<LookupAtResults, Error> {
+        let utf8 = position.to_utf8(text)?;
+        if utf8.get() >= text.len() {
+            return Err(Error::InvalidUtf16Position {
+                offset: position.get(),
+            });
+        }
+        crate::lookup::lookup_at(self, text, utf8, options)
+    }
+
+    /// Returns original resource bytes, including uninterpreted bank files and CSS.
+    pub fn load_resource(
+        &mut self,
+        snapshot: &SnapshotId,
+        path: &str,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        validate_path(path)?;
+        self.reader(snapshot)?.resource(path)
+    }
+
+    fn reader(&self, snapshot: &SnapshotId) -> Result<&Reader, Error> {
+        self.readers
+            .iter()
+            .find(|reader| &reader.info.snapshot_id == snapshot)
+            .ok_or_else(|| Error::SnapshotUnavailable(snapshot.to_string()))
+    }
+}

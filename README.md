@@ -1,0 +1,654 @@
+---
+updated: 2026-10-21
+---
+
+# Jp-dictionary
+
+Rust-библиотека для импорта Yomitan v3 в SQLite, точного поиска и поиска по позиции
+в тексте. ZIP нужен только при импорте. Реализованы модель источника, постоянное
+хранилище, поиск по позиции, переходы FormOf, деинфлексия с посимвольной нормализацией,
+корпусная оценка и словарное ранжирование (этапы 3а/3б/3в/3г/3д), контракт интеграции KMP/Swift с преобразованием
+координат UTF-16 ↔ UTF-8 (этап 4а) из [плана архитектуры](../docs/engine-architecture.md).
+Это самостоятельный Cargo-проект, без корневого workspace.
+
+## Использование
+
+Подключение из другого Cargo-проекта: `jp-dictionary = { path = "../jp-dictionary" }`
+в `[dependencies]`, с путём относительно его `Cargo.toml`.
+
+```rust,no_run
+use jp_dictionary::{Engine, Importer, ImportOptions};
+
+fn main() -> Result<(), jp_dictionary::Error> {
+    // Выполнить один раз. Без dictionary_id каждый импорт создаёт отдельный словарь.
+    let installed = Importer::new("data/dictionaries")?.import_yomitan(
+        "../jp-ru-kolobok-400k-v1.0.1-yomitan.zip",
+        &ImportOptions::default(),
+    )?;
+    println!("{}", installed.dictionary_id);
+
+    // Эти операции доступны и в другом процессе, без исходного ZIP.
+    let engine = Engine::open("data/dictionaries")?;
+    let mut session = engine.session()?;
+    let result = session.lookup_exact("食べる", 20)?;
+    for hit in result.hits {
+        let entry = session.load_article(&hit.entry)?;
+        println!("{} [{}]: {:?}", entry.term(), entry.reading(), entry.meanings());
+    }
+    Ok(())
+}
+```
+
+## Запуск CLI
+
+Команды пользователь выполняет из корня коллекции. Проверено 2026-10-20 на локальном
+Колобке. Нужны архив в корне, Rust (`mise exec rust@stable -- rustc --version`)
+и доступный для записи каталог приложения на локальной файловой системе.
+
+1. Импортируйте архив один раз:
+
+	 ```sh
+   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+     --bin jpdict -- import jp-ru-kolobok-400k-v1.0.1-yomitan.zip jp-dictionary/data/kolobok
+   ```
+
+Ожидаются 433 885 записей, 136 668 элементов FormOf, 238 ресурсов и ID установки.
+	 `tag_bank_1.json` отмечается как сохранённый без интерпретации. Контрольные значения
+	 проверяет [тест полного импорта](tests/kolobok_storage.rs).
+	 Каталог `data/kolobok` уже подготовлен в этой рабочей копии: переходите к шагу 2,
+	 повторный импорт без `--replace` добавит ещё один самостоятельный словарь.
+
+1. Откройте подготовленные данные в новом процессе:
+
+	 ```sh
+   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+     --bin jpdict -- lookup jp-dictionary/data/kolobok 食べる 日本 にほん __нет_такого_слова__
+   ```
+
+Для 食べる ожидается "есть", для 日本 – "Япония", для последнего запроса –
+	 "Ничего не найдено". Время открытия и поиска выводится отдельно; извлечение тела
+	 статьи не входит в таймер поиска. Само сообщение об открытии не проверяет переводы.
+
+1. Проверьте состав установки:
+
+	 ```sh
+   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+     --bin jpdict -- list jp-dictionary/data/kolobok
+   ```
+
+Вывод содержит `dictionary_id | snapshot_id | название | число записей`.
+	 Для обновления добавьте к команде импорта `--replace` и существующий dictionary_id
+	 из этого вывода. Меняется активный snapshot этого ID; другие словари не затрагиваются.
+	 Старые файлы сохраняются, но публичной команды переключения назад пока нет.
+
+1. Найдите слово по позиции внутри текста:
+
+	 ```sh
+   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+     --bin jpdict -- at jp-dictionary/data/kolobok 7 '🍡日本へ行く。'
+   ```
+
+`7` – UTF-8 byte offset символа 本: эмодзи занимает 4 байта, 日 – ещё 3.
+	 Ожидается `4..10: 日本 → 日本 [にほん]` с переводом "Япония"; далее возможны
+	 другие чтения и более короткие совпадения. Диапазон полуоткрытый `[start, end)`.
+	 Позиция `0` на эмодзи даёт "Ничего не найдено", `1` внутри его байтов – ошибку.
+
+1. Разрешите словарную ссылку в основную статью:
+
+	 ```sh
+   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+     --bin jpdict -- resolve jp-dictionary/data/kolobok 喰べる あかーん 食べました
+   ```
+
+Для 喰べる ожидается `喰べる → 食べる` и перевод "есть". Для あかーん доступны
+	 отдельные пути к あかん и 明かん по написанию/чтению. Для 食べました ожидается
+	 "Ничего не найдено": такой исходной записи в данном Колобке нет; `resolve` обходит
+	 только существующие ссылки. Команды `lookup` и `at` не следуют ссылкам автоматически.
+
+1. Найдите словоформу через ограниченную деинфлексию:
+
+	 ```sh
+   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+     --bin jpdict -- search jp-dictionary/data/kolobok 食べました 書かなかった 高くなかった
+   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+     --bin jpdict -- search-at jp-dictionary/data/kolobok 7 '🍡食べました。'
+   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+     --bin jpdict -- search-at jp-dictionary/data/kolobok --utf16 2 '🍡食べました。'
+   ```
+
+Ожидаются 食べる ("есть"), 書く ("писать"), 高い ("высокий"). В строке с эмодзи
+	 первое совпадение – `4..19: 食べました → 食べる [たべる]`; ниже возможны короткие
+	 словарные фрагменты. Для `search ... 行いた` ожидается пустая выдача.
+	 `lookup` остаётся точным, поэтому `lookup ... 食べました` по-прежнему ничего не находит.
+
+1. Запустите корпусную оценку A/B/C, `C_lexical` и `C_morphology` по [EVALUATION.md](../docs/EVALUATION.md):
+
+	 ```sh
+   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+     --bin jpdict -- eval jp-dictionary/data/kolobok docs/datasets/sdk-eval-v1.jsonl \
+     --output docs/eval-results-lexical-v1.json
+   ```
+
+Команда проверяет отсутствие утечки `document_id` между `tuning` и `held_out`, измеряет
+	 `Top-1`, `Top-3`, `Hit@5`, `Candidate recall`, `Span exact match`, `False-positive rate`,
+	 четыре корзины ошибок (`missing_entry`, `wrong_span`, `missing_candidate`, `ranking_error`),
+	 парные разницы с 95% bootstrap-интервалами по документам и задержки `cold`/`warm p50`/`p95`.
+
+Если `cargo` уже в PATH, префикс `mise exec rust@stable --` не нужен.
+Импорт не изменяет ZIP. Ошибка или отмена до публикации оставляет активную версию
+прежней. Автоматического удаления установки, старых версий и незавершённых каталогов нет.
+
+## Контракты API
+
+`Engine` – клонируемый дескриптор пути с опциональным неизменяемым профилем частот. `open` проверяет существующий каталог SQLite,
+не создаёт пустую базу. `session` открывает read-only базы активных snapshot и проверяет
+их версии. Каждая `LookupSession` владеет соединениями и используется последовательно;
+для независимых запросов создавайте разные сессии. Обновление не меняет данные уже
+открытой сессии. Порядок словарей – порядок установки.
+
+`lookup_exact(query, limit)` возвращает лёгкие заголовки без JSON-тел, положительный
+лимит обязателен. Поиск точный по написанию или эффективному чтению: пустое исходное
+reading означает написание. Строки идут в числовом порядке банков и строк; совпадение
+по обоим ключам не дублирует строку. `truncated` сообщает об усечении общей выдачи.
+`load_article(&EntryRef)` отдельно читает тело и вычисляет переводы. `EntryRef` содержит
+типизированные snapshot и ID строки, а не Yomitan sequence; ссылка из другой версии,
+не открытой этой сессией, отклоняется.
+
+`lookup_at(text, position, &options)` ищет точные фрагменты, содержащие нажатый
+Unicode-символ, включая возможное начало слова слева. Генератор
+[language::japanese](src/language/japanese.rs) не знает о SQLite; модуль
+[lookup](src/lookup.rs) передаёт исходные ключи в точный поиск и возвращает
+`TextLookupHit { hit, span }`. Тела статей по-прежнему загружаются отдельно.
+
+```rust,no_run
+use jp_dictionary::{Engine, LookupAtOptions, Utf8Offset};
+
+fn main() -> Result<(), jp_dictionary::Error> {
+    let mut session = Engine::open("data/dictionaries")?.session()?;
+    let text = "🍡日本へ行く。";
+    let position = Utf8Offset::new(text, 7)?;
+    let result = session.lookup_at(text, position, &LookupAtOptions::default())?;
+    for found in &result.hits {
+        println!("{} → {}", &text[found.span.range()], found.hit.term);
+    }
+    println!("Ограничения: {:?}", result.limits_reached);
+    Ok(())
+}
+```
+
+Позиция должна быть границей скаляра строго внутри переданного текста; конец строки
+не считается нажатым символом. `Utf8Offset` и `Utf16Offset` проверяются повторно в каждом запросе,
+поскольку не содержат ID документа. `Utf8Span` и `Utf16Span` хранят проверенные исходные границы,
+а `TextCoordinateMap` строит двусторонний индекс скалярных границ `(utf8_byte, utf16_unit)`
+для преобразований за $O(\log N)$. Смещение внутри суррогатной пары UTF-16 (`0xD800..=0xDFFF`,
+например единица `1` внутри `🍡` или `𠮷`) отклоняется с `Error::InvalidUtf16Position`.
+Для вызова из Rust по UTF-16 индексу доступны `LookupSession::lookup_at_utf16` и
+`LookupSession::lookup_japanese_at_utf16`, а для KMP/Swift — модуль [`contract`](src/contract.rs)
+([решение 0006](../docs/decisions/0006-host-contract-and-utf16.md)).
+
+Кандидаты состоят из букв, чисел, японских знаков озвончения, combining accents
+U+0300–U+036F и variation selectors. Пробелы, пунктуация и обычные emoji разделяют
+фрагменты; фразы через такие границы этот режим не ищет. Длина считается в Unicode
+scalar values, не в графемах. Политика границ не является морфологической сегментацией.
+Сначала идут более длинные фрагменты, затем более ранние начала, порядок словарей
+и строк. Одинаковая статья на разных диапазонах сохраняется отдельными совпадениями.
+Контекст, score, частоты и части речи пока не влияют на порядок.
+
+По умолчанию `LookupAtOptions` задаёт `limit = 20`, `max_word_chars = 32`,
+`max_candidates = 1024`; определения находятся в [lookup.rs](src/lookup.rs).
+Длина настраивается в пределах 1–256, остальные бюджеты должны быть положительными;
+лимит результатов с проверочным элементом должен помещаться в i64.
+`limits_reached` различает `WordLength`, `Candidates`, `Results`;
+`truncated()` сообщает о любом из них. Достижение лимита без пропуска совпадения
+не помечает выдачу `Results`. При ограниченном поиске пустая выдача не доказывает
+отсутствие более длинного слова или результата среди непросмотренных кандидатов.
+`candidates_searched` считает проверенные фрагменты. Отмена проверяется между
+этапами и запросами; отдельный SQL-вызов она не прерывает.
+
+`resolve_form_of(&EntryRef, &FormOfOptions)` отдельно обходит сохранённые словарные
+ссылки, используя только таблицу FormOf и лёгкие заголовки. Цель ищется точно по
+написанию или эффективному чтению исключительно в том же snapshot, что и исходная
+статья. Другой словарь не подставляет свою статью при отсутствии цели.
+
+```rust,no_run
+use jp_dictionary::{Engine, FormOfOptions, FormOfOutcome};
+
+fn main() -> Result<(), jp_dictionary::Error> {
+    let mut session = Engine::open("data/dictionaries")?.session()?;
+    for source in session.lookup_exact("喰べる", 20)?.hits {
+        let result = session.resolve_form_of(&source.entry, &FormOfOptions::default())?;
+        for path in &result.paths {
+            if matches!(path.outcome, FormOfOutcome::Terminal) {
+                if let Some(last) = path.steps.last() {
+                    let article = session.load_article(&last.target.entry)?;
+                    println!("{}: {:?}", article.term(), article.meanings());
+                }
+            }
+        }
+        println!("Ограничения: {:?}", result.limits_reached);
+    }
+    Ok(())
+}
+```
+
+`FormOfResolution` всегда сохраняет `source`. Каждый `FormOfPath` содержит шаги
+`link → target`: источник ссылки, её ordinal среди FormOf с нуля, исходные правила
+и заголовок цели. Разные цели и разные пути к одной статье не объединяются.
+Цикл определяется по EntryRef-предкам конкретного пути. Порядок – детерминированный
+обход в глубину, ссылки в исходном порядке, цели в порядке строк.
+
+`FormOfOutcome` различает `Terminal`, `MissingTarget`, `Cycle`, `DepthLimit`,
+`LinkLimit`, `TargetLimit`. Terminal означает только отсутствие следующих FormOf,
+не наличие перевода. Если у исходной статьи нет ссылок, возвращается Terminal
+с пустой цепочкой. Собственное содержимое исходной и промежуточных статей не теряется:
+оно доступно по их EntryRef. Исходный диапазон `lookup_at` остаётся у исходного hit,
+а не заменяется координатами словарной формы.
+
+По умолчанию `FormOfOptions` задаёт глубину 8, бюджет ссылок 64 и целей 128
+([form_of.rs](src/form_of.rs)). Глубина поддерживается в пределах 0–64; 0 запрещает
+переходы. Бюджеты ссылок и целей положительны, действуют на весь вызов и вместе
+с проверочным элементом должны помещаться в i64. Партия ссылок/целей резервирует
+бюджет перед спуском, включая ожидающие обработки соседние ветви. При исчерпании
+сохраняются частичные пути с явной причиной остановки; `truncated()` отражает
+`limits_reached`. Цикл и отсутствующая цель сами по себе не являются усечением.
+`links_read` и `targets_followed` не включают пробные строки за пределами бюджета.
+Настройки поиска в тексте и разрешения ссылок пока независимы: у каждого вызова
+свой бюджет, а токен отмены можно передать общий. Отдельный SQL-вызов не прерывается.
+Правила FormOf сохраняются как данные; их языковой смысл пока не интерпретируется.
+Обоснование и цена выбранного контракта: [решение 0004](../docs/decisions/0004-form-of-resolution.md).
+
+`lookup_japanese(query, &JapaneseLookupOptions)` проверяет всю строку, а
+`lookup_japanese_at(text, position, &options)` – фрагменты вокруг нажатия через тот же
+конвейер. [language::deinflect](src/language/deinflect.rs) и
+[language::normalize](src/language/normalize.rs) генерируют кандидатов
+без SQLite; [japanese_lookup](src/japanese_lookup.rs) опрашивает SQLite пакетами
+уникальных пар `(word, class)`, проверяет правила и задаёт порядок.
+`JapaneseLookupHit` содержит `hit`, исходный `span`, `normalizations` (`from`, `to`,
+`NormalizationRule`), `transformations` в порядке обратного анализа (`from`, `to`,
+`Inflection`, `required_class`) и `form_of` (пути `FormOfPath`, если включено
+`options.form_of = Some(FormOfOptions)`). Прямое совпадение имеет пустую цепочку;
+MatchKind относится к конечному ключу поиска, не ко всей словоформе. Тела не читаются;
+по умолчанию `options.normalization` и `options.form_of` равны `None` (в CLI `search`/`search-at`
+включены `Some(NormalizationOptions::default())` и `Some(FormOfOptions::default())`).
+
+```rust,no_run
+use jp_dictionary::{Engine, JapaneseLookupOptions, Utf8Offset};
+
+fn main() -> Result<(), jp_dictionary::Error> {
+    let mut session = Engine::open("data/dictionaries")?.session()?;
+    let text = "🍡食べました。";
+    let result = session.lookup_japanese_at(
+        text, Utf8Offset::new(text, 7)?, &JapaneseLookupOptions::default(),
+    )?;
+    for found in &result.hits {
+        println!("{} → {}: {:?}", &text[found.span.range()], found.hit.term, found.transformations);
+    }
+    println!("Ограничения: {:?}", result.limits_reached);
+    Ok(())
+}
+```
+
+Преобразованный кандидат допускается только при наличии точного токена `v1`, `v5`,
+`vs`, `vk` или `adj-i` в исходном rules. Проверка выполняется до SQL LIMIT, включая
+совпадения по чтению. Подстроки вроде `v10` не подходят; пустой/неизвестный rules
+не угадывается. Прямой поиск сохраняет такие записи, в том числе 有らない/在らない
+с чтением あらない. Это проверка класса спряжения, не контекстное определение POS.
+
+Набор покрывает вежливые, отрицательные, past/te-формы, потенциал, пассив, каузатив,
+каузатив-пассив, дезидератив (`-たい`), волитив (`-よう`/`-おう`), императив и разговорные
+вспомогательные конструкции (`-ている`/`-てる`, `-ちゃう`/`-てしまう`, `-とく`/`-ておく`) для основных
+классов глаголов и изменения i-прилагательных. Многошаговая композиция подчиняется
+6-слойному обратному автомату морфотактики (например, `食べさせられなかった → 食べさせられない → 食べさせられる → 食べる`,
+`食べたくなかった → 食べたくない → 食べたい → 食べる`). Опциональная посимвольная нормализация
+(`NormalizationOptions`) раскрывает полуширинную катакану, разложенные знаки озвончения,
+катакану в хирагану, чисто хираганное написание в катакану, знаки повтора (`々`, `ゝ`, `ゞ`, `ヽ`, `ヾ`) и разговорный знак долготы (`ー`),
+сохраняя исходный `Utf8Span` и не разрезая кластеры озвончения. Untagged-вариант с FormOf не получает класс автоматически от цели.
+
+По умолчанию `JapaneseRanking::Lexical` ранжирует статьи внутри одного исходного
+диапазона: порядок установки словарей, пути без обратного преобразования каны перед
+`HiraganaToKatakana`, совпадение написания (`Term`/`Both` перед
+`Reading`), score по убыванию, число морфологических шагов, число нормализаций.
+Числа score сравниваются точно, включая дроби, большие целые и экспоненты; их
+исходное хранение не меняется. SQL применяет это предпочтение до отсечения строк.
+Тела статей для ранжирования не читаются.
+
+Позиции диапазонов сохраняют прежний порядок: длина фрагмента по убыванию,
+отсутствие `HiraganaToKatakana`, отсутствие деинфлексии, число морфологических шагов, отсутствие нормализации,
+число нормализаций, начало, стабильный порядок правил. Это позволяет поднять
+出来る над отдельной статьёй 出来た на том же диапазоне, сохранив выбор диапазона.
+`JapaneseRanking::SourceOrder` возвращает прежний порядок путей/словарей/строк.
+Разные диапазоны и пути сохраняются. Контекстная модель не подключена.
+
+`NormalizationOptions::hiragana_to_katakana` включён в `NormalizationOptions::default()`:
+`こーひー → コーヒー` находит катаканное написание или чтение без изменения
+исходного диапазона. Направление применяется к чистой хирагане и `ー`, включая
+результат объединения озвончения и раскрытия хираганных знаков повтора. Оно
+не превращает смешанное `でカンタ` в `デカンタ` и не обращает предыдущий
+`KatakanaToHiragana`. Существующий прямой/деинфлектированный разбор того же
+диапазона предпочтительнее нового варианта: `しゃべる` сохраняет `喋る`
+выше `シャベル`. При `false` восстанавливается прежний набор преобразований.
+В старом JSON без этого поля serde использует `false`; нормализация
+целиком остаётся опциональной (`JapaneseLookupOptions::normalization = None`).
+
+`NormalizationOptions::default()` также включает четыре флага решения 0014.
+`kana_script_boundary` не переводит катакану в хирагану через переход
+хираганы в катакану внутри диапазона (`急いで|ﾀｸｼｰ`). `emphatic_sequences`
+схлопывает серии `っ`/`ー` и читает `〜` после каны как `ー` (`やっっった`, `すご〜い`).
+`nfkc` приводит полноширинную латиницу, CJK-совместимые знаки и `㍿` к NFKC.
+При этих двух флагах поиск по нажатию включает в диапазон `〜`, `～`, `~` и знаки
+U+3300–33FF, иначе они обрывали бы слово.
+`kanji_variants` заменяет 異体字 на 親字 (`國 → 国`) по таблице из 2129 пар,
+собранной из `kanji-processor` (MIT) и Unicode Unihan `kJapaneseNewVariant`
+(Unicode License v3). Тексты лицензий лежат в
+[third_party/kanji-variants](third_party/kanji-variants), их нужно включить в
+уведомления приложения. `NormalizationOptions::context_retrieval_v3()` возвращает
+профиль без этих флагов, на нём записаны замороженные пулы. Замеры — в
+[решении 0014](../docs/decisions/0014-orthographic-normalization.md).
+
+Для контекстного ранжирования доступен `diversify_spans = true`
+в `JapaneseLookupOptions` и `ContractJapaneseLookupOptions`; по умолчанию
+он выключен. До отсечения `limit` отбирается по одному лучшему хиту каждого
+исходного диапазона, затем вторые и так далее. Выбранные хиты возвращаются
+в прежнем относительном порядке. Первый ответ сохраняется, короткий диапазон
+может попасть в пул раньше множества статей длинного фрагмента. Бюджеты
+не увеличиваются; `SourceOrder` с этой опцией отклоняется. В CLI:
+`jpdict search-at <store> --diverse-spans [--frequency <zip>] <offset> <text>`.
+Результаты, нижние позиции и ограничения — в [проверке извлечения](../docs/datasets/context-retrieval-v3/README.md).
+
+### Контекстное ранжирование
+
+`context_ranking = true` переставляет найденные хиты по морфологическому разбору
+всего текста: хит, который начинается у токена под нажатием и кончается на его
+границе или на границе цепочки вспомогательных форм, поднимается выше. Если
+цепочка деинфлексии хита объясняет хвост из форм решений 0011–0013, граница
+слова продлевается через этот хвост: `書け|ば`, `浴び|さす`, `食べ|ながら`. Через
+`て` граница не продлевается: `-てみる` и `-ていく` остаются на `て`, как `-ている`. Защитные
+правила возвращают прежний порядок, если разбор противоречит словарной статье
+(список в [context.rs](src/context.rs)). Хиты не добавляются и не удаляются.
+Опция выключена по умолчанию, требует позицию в тексте и анализатор, подключённый
+к `Engine`. Без них поиск вернёт `InvalidLookupOptions`.
+
+Анализатор Sudachi собирается с `--features sudachi` и открывает системный словарь
+SudachiDict; правила проверены с SudachiDict small 20261015 в режиме C. Словарь
+в библиотеку не входит: путь к `system.dic` передаёт хост. Свой анализатор можно
+подключить через trait `ContextAnalyzer`, но числа проверки к нему не переносятся.
+
+```rust,ignore
+use jp_dictionary::{Engine, FrequencyDictionary, JapaneseLookupOptions, SudachiAnalyzer, Utf8Offset};
+use std::sync::Arc;
+
+fn main() -> Result<(), jp_dictionary::Error> {
+    let engine = Engine::open("data/dictionaries")?
+        .with_frequency_dictionary(Arc::new(FrequencyDictionary::open_yomitan("frequency.zip")?))
+        .with_context_analyzer(Arc::new(SudachiAnalyzer::open("system.dic")?));
+    let mut session = engine.session()?;
+    let text = "押したくなかった";
+    let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 0)?, &JapaneseLookupOptions::contextual())?;
+    println!("{:?}", found.context); // Some(ContextRanking { reordered, fallbacks })
+    Ok(())
+}
+```
+
+`JapaneseLookupOptions::contextual()` собирает проверенный профиль: Top-20,
+нормализация, FormOf, `FrequencyGuarded`, `diversify_spans` и контекст.
+Поле `context` результата сообщает, изменился ли порядок и какие правила его
+вернули. Ошибка анализатора приходит как `Error::ContextAnalysis`; Sudachi
+отклоняет текст длиннее 49 149 байт UTF-8, поэтому передавайте предложение
+или абзац. В CLI, при сборке с `--features sudachi`:
+`jpdict search-at <store> --diverse-spans --frequency <zip> --context <system.dic> <offset> <text>`.
+Выбор вариантов, проверка на 1330 запросах и цена — в
+[решении 0010](../docs/decisions/0010-context-ranking-in-sdk.md).
+
+`extended_morphology = true` по умолчанию добавляет `-たがる` через `-たい` и
+`-だろう`/`-でしょう` после простого сказуемого. Они используют те же классы и
+бюджеты; цепочка `食べたがらなかっただろう` требует увеличения глубины с 4 до 5.
+Для исторических A/B/C/C_lexical в eval расширение явно выключено.
+
+`stem_morphology = true` по умолчанию снимает формы, которые кончаются на основе:
+голую основу 連用形 (`持ち歩き → 持ち歩く`, `話し → 話す`, `包まれ → 包む`),
+наречную `-く` и классическую `-き` прилагательного (`強く → 強い`, `白き → 白い`),
+`-ず` (`書かず → 書く`), `-そう` (`食べそう → 食べる`, `よさそう → よい`) и короткий
+каузатив `-す`/`-さす` (`使わす → 使う`, шаг `ShortCausative`). Основа Ichidan принимается, только если
+кончается на кану ряда い/え или на иероглиф. `-てい` не разбирается как основа
+`-ている`. Опция удваивает число кандидатов на длинных строках, поэтому бюджет
+`max_candidates` исчерпывается раньше. Исторические варианты eval и замороженный
+тест контекста её выключают. Замеры на 1330 запросах — в
+[решении 0011](../docs/decisions/0011-stem-morphology.md).
+
+`connective_morphology = true` по умолчанию снимает связочные формы: `-ば`
+(`書けば`, `食べなければ`, `高ければ`), `-たら`, `-たり`, сокращённые `-ちゃ`/`-じゃ`,
+`-ながら` после 連用形 и вспомогательное `-すぎる`/`-過ぎる` (`食べすぎた`, `高すぎる`).
+Исторические варианты eval и замороженный тест контекста её выключают.
+Замеры и известная ошибка с `ー` на конце диапазона — в
+[решении 0012](../docs/decisions/0012-connective-morphology.md).
+
+`auxiliary_morphology = true` по умолчанию снимает вспомогательные глаголы и суффиксы:
+`-ちまう`, `-なさい`, `-ぬ`/`-ざる`/`-ねば`, разговорное `-ん`, `-まい`, `-さ` (`高さ → 高い`),
+`-げ`, `-やがる`, `-てください`, `-てみる`, `-ていく`, `-てくる` и `-てあげる`.
+Сокращение `-てく` не поддерживается: оно совпадает с началом `-てくれる`.
+`kansai_morphology` по умолчанию выключена. Она снимает `-へん`/`-ひん`
+(`書かへん → 書く`) и формы `買うて`, `買うた`, `買うたら`, `買うたり`. Исторические
+варианты eval и замороженный тест контекста выключают обе опции. Замеры и
+разбор покрытия НЯРС — в [решении 0013](../docs/decisions/0013-auxiliary-morphology-and-context-tails.md).
+
+Частотный профиль подключается явно, с сохранением ревизии, SHA-256 и исходного
+index. Поддерживаются числовые частоты Yomitan v3: меньший `rank-based` или
+больший `occurrence-based`, отдельно для написания и чтения. При отсутствии
+`frequencyMode` вызывайте `open_yomitan_with_options` с явным направлением.
+Отсутствующее значение не считается нулевой частотой. В режиме `FrequencyGuarded`
+после словарного score сравнивается число вспомогательных преобразований
+(потенциальность, пассив, каузатив, желание, прогрессив и похожие конструкции),
+затем частота и общая сложность пути. Обычные окончания времени и вежливости
+не увеличивают эту стоимость. Так `入れました → 入れる` опережает дополнительное
+`→ 入る`, а отдельная статья `挙げた` не получает безусловного преимущества
+перед `挙げる`. Дополнительные анализы сохраняются. `Frequency` оставлен с прежним
+порядком: score, частота, сложность пути. В обоих режимах частоты сортируются до
+SQL LIMIT внутри одного ключа; пути сравниваются в ограниченном пуле.
+
+```rust,no_run
+use jp_dictionary::{Engine, FrequencyDictionary, JapaneseLookupOptions, JapaneseRanking};
+use std::sync::Arc;
+
+fn main() -> Result<(), jp_dictionary::Error> {
+    let frequency = Arc::new(FrequencyDictionary::open_yomitan("frequency.zip")?);
+    let engine = Engine::open("data/dictionaries")?.with_frequency_dictionary(frequency);
+    let mut session = engine.session()?;
+    let mut options = JapaneseLookupOptions::default();
+    options.ranking = JapaneseRanking::FrequencyGuarded;
+    let found = session.lookup_japanese("みました", &options)?;
+    println!("{:?}", found.hits);
+    Ok(())
+}
+```
+
+Загружайте профиль один раз и разделяйте Arc между Engine/сессиями. Без профиля
+выбор Frequency или FrequencyGuarded возвращает ошибку. Большой исходный ZIP требует памяти при
+загрузке; Jiten не включён в библиотеку автоматически. Измерения и ограничения —
+в [0008](../docs/decisions/0008-frequency-and-morphology.md).
+В CLI доступен `search <store> --frequency <ZIP> <query>` и
+`search-at <store> [--utf16] --frequency <ZIP> <offset> <text>`; оба выбирают FrequencyGuarded.
+Для сравнения отдельных изменений:
+
+```sh
+mise exec rust@stable -- cargo run --offline --release --manifest-path jp-dictionary/Cargo.toml \
+  --bin jpdict -- eval jp-dictionary/data/kolobok docs/datasets/sdk-eval-v1.jsonl \
+  --frequency docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip \
+  --output /private/tmp/eval-results-frequency-guarded-v1.json
+```
+
+При наличии профиля eval добавляет C_frequency, C_morphology_frequency,
+C_frequency_guarded и C_morphology_frequency_guarded. Старые варианты сохраняют
+свои настройки. [Решение 0009](../docs/decisions/0009-guarded-frequency-ranking.md)
+содержит сравнение с Yomitan/Jiten, результаты на НЯРС и новой автоматической
+выборке; [протокол](../docs/datasets/frequency-guarded/README.md) объясняет её ограничения.
+
+По умолчанию – 20 результатов, длина 32, 1024 исходных фрагмента, общий бюджет
+4096 кандидатов, глубина 4 ([настройки](src/japanese_lookup.rs)). Длина поддерживается
+в пределах 1–256, бюджеты кандидатов – 1–65536, глубина – 0–8. Глубина 0 оставляет
+только прямые ключи и сообщает Depth, если преобразование было пропущено.
+Исходные ключи входят в общий бюджет. В режимах Lexical/Frequency/FrequencyGuarded тот же `max_candidates`
+отдельно ограничивает число закешированных заголовков и число путей в пуле
+ранжирования. Итоговый `limit` применяется после ранжирования. Generation идёт в ширину до обращения к SQL;
+`source_candidates`, `candidates_generated`, `candidates_searched` разделены.
+`limits_reached` различает WordLength, SourceCandidates, Candidates, Depth, Results, RankingCandidates,
+FormOfDepth, FormOfLinks, FormOfTargets;
+`truncated()` отражает неполный поиск, включая пустую выдачу. У целой строки сверх
+лимита длины выдача пустая с WordLength. Точные длинные ключи ищите через lookup_exact.
+Отмена проверяется между кандидатами, батчами и после поиска; отдельный SQL-вызов не прерывается.
+Бюджет общего вызова не сбрасывается для каждого фрагмента/пути, а при заданном
+`options.form_of` бюджет ссылок и целей `FormOfOptions` также разделяется между всеми
+найденными хитами запроса (`form_of_links_read`, `form_of_targets_followed`).
+Подробности: [решение 0005](../docs/decisions/0005-bounded-deinflection.md) и
+[решение 0007 о ранжировании](../docs/decisions/0007-lexical-ranking.md).
+
+`DictionaryInfo` содержит ID, счётчики, SHA-256 и `uninterpreted_banks`.
+`metadata(snapshot)` возвращает полные исходные метаданные.
+`load_resource(snapshot, path)` читает исходные байты CSS, изображений и прочих файлов;
+отсутствие ресурса – `None`. Ресурсы не извлекаются в пути из ZIP и не исполняются.
+Санитизация HTML/CSS перед показом остаётся обязанностью будущего рендерера.
+
+Для замены задайте `ImportOptions.dictionary_id = Some(id)`. Название не определяет
+идентичность. `import_yomitan_with_progress` вызывает callback в потоке импортёра;
+`CancellationToken` можно клонировать и отменить из другого потока. Отмена проверяется
+между чтениями, строками и перед коммитом, но не прерывает отдельный SQL-вызов.
+`ImportLimits` ограничивает файлы, фактические распакованные байты, размер строки
+и число записей; настройки по умолчанию см. в [installation.rs](src/installation.rs).
+
+### Контракт интеграции для KMP и Swift (`jp_dictionary::contract`)
+
+Модуль [`contract`](src/contract.rs) предоставляет потокобезопасный (`Send + Sync`) фасад
+`HostEngine` и `HostSession`, совместимый с требованиями UniFFI (`FfiConverterArc<UT>: Send + Sync`),
+Kotlin Coroutines и Swift Concurrency:
+
+- Все запросы и ответы содержат `request_id: u64` и используют типы фиксированной разрядности (`u32`, `u64`, `i64`) без заимствований, `usize`, `RawValue` или типов `rusqlite`.
+- Позиционные запросы (`TextPositionLookupRequest`, `JapanesePositionLookupRequest`) принимают `CoordinateUnit::Utf8Bytes` или `CoordinateUnit::Utf16CodeUnits`, возвращают разрешённую позицию `DualOffset { utf8, utf16 }` и для каждого совпадения — `DualSpan { utf8: ContractSpan, utf16: ContractSpan }`.
+- `HostSession::cancel(request_id)` и `HostEngine::cancel(request_id)` взводят токен отмены без ожидания мьютекса SQLite.
+- Ошибки возвращаются в виде `ContractError { code: ContractErrorCode, message, request_id }`.
+- Подробное описание и сравнение с референсами — в [0006](../docs/decisions/0006-host-contract-and-utf16.md).
+
+`ContractJapaneseLookupOptions::variant_c_lexical()` включает нормализацию,
+FormOf и новое ранжирование. `variant_c()` выбирает `SourceOrder` и отключает
+все необязательные группы морфологии. `extended()` включает их все, кроме кансайской,
+как и значения по умолчанию. Для повторения прежнего набора преобразований также
+задайте `NormalizationOptions::context_retrieval_v3()` с `hiragana_to_katakana = false`. Поля `ranking` и
+`diversify_spans` передаются через сериализуемый контракт; отсутствие
+`diversify_spans` в старом JSON означает `false`, как и отсутствие `stem_morphology`,
+`connective_morphology`, `auxiliary_morphology` или `kansai_morphology`.
+То же для `context_ranking`.
+
+`ContractJapaneseLookupOptions::contextual()` повторяет проверенный профиль. Ему нужны
+частотный словарь и анализатор Sudachi. Хост передаёт пути к ним в
+`HostEngine::open_with(root, &HostEngineConfig { frequency_dictionary, sudachi_dictionary })`.
+`HostEngine::open(root)` открывает установку без них, и тогда `FrequencyGuarded` и
+`context_ranking` возвращают `InvalidLookupOptions`. Если частотный ZIP не найден,
+`open_with` возвращает `Io`. Ошибка Sudachi или сборка без feature `sudachi` дают
+`ContextAnalysis`. Флаг перестановки и правила отката приходят в
+`JapaneseLookupResponse::context`. Rust-хост может собрать `Engine` сам и передать
+его в `HostEngine::from_engine`.
+
+## Сохранение источника
+
+`model::TermEntry` сохраняет все восемь полей исходного массива: term, reading,
+nullable definition_tags, rules, точный JSON Number score, glossary, signed sequence,
+term_tags. Повторяющийся sequence не объединяет строки. Пробелы вне JSON glossary
+и написание escapes в заголовках не обязаны совпадать побайтно.
+
+`Glossary` хранит исходный `Box<RawValue>`, различает текст, structured content,
+изображение, `FormOf` и неизвестный объект. `raw_json()` отдаёт сохранённый фрагмент,
+`json()` разбирает его по запросу. `FormOf` сохраняет цель и все правила;
+`resolve_form_of` разрешает ссылки без изменения исходной записи.
+Это не полный валидатор JSON Schema.
+
+`Metadata::raw_json()` сохраняет весь index.json, включая неизвестные и отсутствующие
+необязательные поля. `Entry::record()` отдаёт исходную запись, `source()` – банк
+и строку с единицы. `meanings()` – профиль `content::kolobok_meanings`, а не замена
+glossary. Пустая проекция не означает отсутствия исходного содержимого.
+Остальные файлы архива сохраняются как ресурсы; банки тегов, kanji и metadata
+семантически пока не поддержаны и перечисляются в отчёте.
+
+## Хранение и ограничения
+
+`catalog.sqlite3` хранит активные версии; каждая версия лежит в отдельном
+`snapshots/<uuid>/dictionary.sqlite3`. Заголовки, JSON-тела, FormOf и ресурсы разделены.
+Каталог использует WAL, подготовленные snapshot – DELETE journal без обязательных
+WAL-файлов. Нельзя вручную удалять `-wal`/`-shm` у каталога.
+Форматы проверяются по SQLite application_id и user_version; несовместимые базы
+возвращают ошибку и не пересоздаются. Подробности решения: [0002](../docs/decisions/0002-sqlite-installation.md).
+
+Один импортёр держит транзакцию публикации; конкурирующий писатель может получить
+ошибку по таймауту. После сбоя процесса до коммита остаётся старая активная версия,
+возможны неиспользуемые staging/snapshot-каталоги. Автоматической очистки нет:
+это сохраняет старые сессии, но расходует диск. Устойчивость к отключению питания
+и работа на сетевых файловых системах не проверены.
+
+Контекстное ранжирование подключается опцией `context_ranking`, а анализатор Sudachi собирается только с feature `sudachi` ([решение 0010](../docs/decisions/0010-context-ranking-in-sdk.md)); деинфлексия от анализатора не зависит. Сгенерированных внешних обёрток UniFFI/C-ABI пока нет; безопасный контракт хоста и преобразование UTF-16 ↔ UTF-8 реализованы в [`contract`](src/contract.rs) и [`text`](src/text.rs).
+`Dictionary::open` оставлен как эталонный eager ZIP-reader, который каждый раз
+загружает данные в RAM; пример `--example lookup` использует именно старый путь.
+Условия данных остаются у источников; index.json Колобка указывает CC BY-SA 4.0
+и атрибуцию Jitendex/JMdict/Tatoeba.
+
+## Проверка
+
+Из корня коллекции:
+
+```sh
+mise exec rust@stable -- cargo test --manifest-path jp-dictionary/Cargo.toml
+mise exec rust@stable -- cargo test --release --manifest-path jp-dictionary/Cargo.toml -- --ignored
+mise exec rust@stable -- cargo fmt --manifest-path jp-dictionary/Cargo.toml -- --check
+mise exec rust@stable -- cargo clippy --manifest-path jp-dictionary/Cargo.toml --all-targets -- -D warnings
+mise exec rust@stable -- cargo clippy --manifest-path jp-dictionary/Cargo.toml --all-targets --features sudachi -- -D warnings
+mise exec rust@stable -- cargo test --release --features sudachi --manifest-path jp-dictionary/Cargo.toml \
+  --test context_ranking -- --ignored --nocapture
+```
+
+Последняя команда воспроизводит 1330 сохранённых запросов эксперимента
+context-boundaries-v2: сверяет нативные пулы Top-20, порядок с контекстом и причины
+отката, затем печатает `replayed 1330 requests; reordered 184; guarded 75` и p50
+поиска. Ей нужны `data/kolobok`, `data/nyars`, ZIP частот Jiten и словарь SudachiDict
+small 20261015. Путь к словарю берётся из `JP_SDK_SUDACHI_DICTIONARY`, а без неё —
+из venv `09-experimental/context-ranking/.venv`. SHA-256 словаря тест сверяет
+с протоколом эксперимента. Первая сборка с `--features sudachi` скачивает
+24 крейта, поэтому запускайте её без `--offline`. Обычные
+[тесты контекста](tests/context_ranking.rs) работают без Sudachi: на синтетическом
+словаре и фиксированном разборе они проверяют перестановку, откаты, ошибки и контракт.
+
+[Тесты модели](tests/dictionary.rs) проверяют обратную сериализацию и проекцию.
+[Тесты установки](tests/installation.rs) проверяют отдельный процесс без ZIP,
+обновления со старой сессией, лимиты, отмену, ошибки формата и принудительный выход
+процесса до коммита каталога. Тест с повреждённым телом проверяет, что lookup его
+не читает, а load_article сообщает ошибку.
+[Тесты поиска в тексте](tests/lookup_at.rs) проверяют нажатия внутри слов, чтения,
+исходные диапазоны после emoji, supplementary kanji и combining marks, отрицательные
+случаи, лимиты, отмену, порядок, старые сессии и CLI. Генератор дополнительно
+сверяется с полным перебором фрагментов на фиксированных Unicode-строках.
+Это синтетические регрессии, не оценка качества на корпусе из [EVALUATION.md](../docs/EVALUATION.md).
+[Тесты FormOf](tests/form_of.rs) проверяют цепочки, отсутствующие цели, неоднозначность,
+циклы, независимые пути к одной статье, общие бюджеты, отмену, сохранение snapshot,
+отсутствие чтения тел и CLI. Полный SQLite-тест также проверяет реальные ссылки
+Колобка и сохранение исходных правил.
+[Тесты деинфлексии](tests/deinflection.rs) проверяют фиксированные словоформы,
+отрицательные примеры, классы до LIMIT, правила цепочек, диапазоны, порядок, бюджеты,
+отмену, ленивость, старые snapshot и CLI. Полный SQLite-тест проверяет выбранные
+реальные словоформы; корпусная оценка вариантов A/B/C проверяется в [tests/evaluation.rs](tests/evaluation.rs).
+[Тесты контракта хоста и UTF-16](tests/contract.rs) проверяют `Send + Sync`, двустороннее
+преобразование UTF-16 ↔ UTF-8 и `DualSpan` на BMP, эмодзи (`🍡`, `🧑‍💻`), иероглифах
+дополнительного плана (`𠮷`) и комбинируемых знаках озвончения (`か\u{3099}`, `ｶﾞｸｾｲ`),
+отклонение смещений внутри суррогатных пар и непарных суррогатов в `&[u16]`, двухфазную
+загрузку статей, коды `ContractErrorCode`, отмену по `request_id`, параллельные вызовы
+из нескольких потоков и сохранение snapshot после обновления словаря.
+Два ignored-теста проверяют весь Колобок через ZIP-reader и через SQLite; без
+`--ignored` они не выполняются. SHA-256 проверяемого архива:
+`f0e8a6d8823398401994d0c7738aee4dca83b225bf276f9b08282cafbbac68b7`.
+
+Если ZIP не найден, проверьте путь от текущего каталога. Если не найдена установка,
+сначала выполните импорт в выбранный каталог. При `InvalidEntry` сообщение указывает
+банк и строку: такой источник не считается успешно установленным.
+При несовместимой схеме создайте новую установку, не удаляя прежнюю; миграций пока нет.
+При `InvalidPosition` передайте UTF-8 byte offset начала символа внутри строки,
+а не порядковый номер символа или UTF-16 offset. При `WordLength`/`Candidates`
+увеличьте соответствующий бюджет в Rust API; `lookup_exact` остаётся способом
+проверить полное написание без оконного поиска.
+`MissingTarget` означает, что точной цели нет в исходном snapshot; наличие слова
+в другом словаре не меняет этого результата. `DepthLimit`/`LinkLimit`/`TargetLimit`
+означают неполное разрешение: увеличьте соответствующий бюджет в Rust API.
+`Cycle` показывает замкнувшийся путь; исходная статья и шаги остаются доступны.

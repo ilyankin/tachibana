@@ -1,0 +1,531 @@
+use jp_dictionary::{
+    CancellationToken, Dictionary, Engine, Error, ImportLimits, ImportOptions, ImportPhase,
+    Importer, MatchKind,
+};
+use rusqlite::Connection;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    fs::{self, File},
+    io::Write,
+    path::Path,
+    process::Command,
+};
+use zip::{ZipWriter, write::SimpleFileOptions};
+
+fn rows() -> Value {
+    serde_json::from_str(include_str!("fixtures/yomitan-v3-terms.json")).unwrap()
+}
+
+fn index() -> Value {
+    serde_json::from_str(include_str!("fixtures/yomitan-v3-index.json")).unwrap()
+}
+
+fn zip(path: &Path, index: Value, rows: Value, extra: &[(&str, &[u8])]) {
+    let mut archive = ZipWriter::new(File::create(path).unwrap());
+    let options = SimpleFileOptions::default();
+    for (name, data) in [
+        ("index.json", serde_json::to_vec(&index).unwrap()),
+        ("term_bank_2.json", serde_json::to_vec(&rows).unwrap()),
+    ] {
+        archive.start_file(name, options).unwrap();
+        archive.write_all(&data).unwrap();
+    }
+    for (name, bytes) in extra {
+        archive.start_file(*name, options).unwrap();
+        archive.write_all(bytes).unwrap();
+    }
+    archive.finish().unwrap();
+}
+
+fn snapshot_file(root: &Path, id: &jp_dictionary::SnapshotId) -> std::path::PathBuf {
+    root.join("snapshots")
+        .join(id.as_str())
+        .join("dictionary.sqlite3")
+}
+
+#[test]
+fn persists_source_records_resources_and_search_without_the_original_zip() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let source = temporary.path().join("dictionary.zip");
+    zip(
+        &source,
+        index(),
+        rows(),
+        &[
+            ("media/test.svg", b"<svg/>"),
+            ("styles.css", b".entry{}"),
+            ("tag_bank_1.json", b"[]"),
+        ],
+    );
+    let expected_hash = format!("{:x}", Sha256::digest(fs::read(&source).unwrap()));
+    let baseline = Dictionary::open(&source).unwrap();
+    let info = Importer::new(&root)
+        .unwrap()
+        .import_yomitan(&source, &ImportOptions::default())
+        .unwrap();
+    assert_eq!(info.entry_count, 3);
+    assert_eq!(info.form_of_count, 1);
+    assert_eq!(info.resource_count, 3);
+    assert_eq!(info.uninterpreted_banks, ["tag_bank_1.json"]);
+    assert_eq!(info.source_sha256, expected_hash);
+    fs::rename(&source, temporary.path().join("unavailable.zip")).unwrap();
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    assert_eq!(
+        serde_json::to_value(session.metadata(&info.snapshot_id).unwrap()).unwrap(),
+        index()
+    );
+    for query in [
+        "食べました",
+        "たべました",
+        "食べる",
+        "猫",
+        "ねこ",
+        "unknown",
+        "",
+    ] {
+        let found = session.lookup_exact(query, 20).unwrap();
+        assert!(!found.truncated);
+        let actual: Vec<_> = found
+            .hits
+            .iter()
+            .map(|hit| {
+                let entry = session.load_article(&hit.entry).unwrap();
+                serde_json::to_value(entry.record()).unwrap()
+            })
+            .collect();
+        let expected: Vec<_> = baseline
+            .lookup(query)
+            .map(|entry| serde_json::to_value(entry.record()).unwrap())
+            .collect();
+        assert_eq!(actual, expected);
+    }
+    assert_eq!(
+        session.lookup_exact("たべました", 10).unwrap().hits[0].matched_as,
+        MatchKind::Reading
+    );
+    assert_eq!(
+        session.lookup_exact("食べる", 10).unwrap().hits[0].matched_as,
+        MatchKind::Both
+    );
+    assert_eq!(
+        session
+            .load_resource(&info.snapshot_id, "media/test.svg")
+            .unwrap()
+            .unwrap(),
+        b"<svg/>"
+    );
+    assert_eq!(
+        session
+            .load_resource(&info.snapshot_id, "styles.css")
+            .unwrap()
+            .unwrap(),
+        b".entry{}"
+    );
+    assert!(
+        session
+            .load_resource(&info.snapshot_id, "missing")
+            .unwrap()
+            .is_none()
+    );
+
+    let child = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "subprocess_worker", "--nocapture"])
+        .env("JP_SDK_TEST_MODE", "read")
+        .env("JP_SDK_TEST_ROOT", &root)
+        .output()
+        .unwrap();
+    assert!(
+        child.status.success(),
+        "{}",
+        String::from_utf8_lossy(&child.stderr)
+    );
+    assert!(String::from_utf8_lossy(&child.stdout).contains("read-after-restart: есть"));
+}
+
+#[test]
+fn replacement_preserves_existing_sessions_and_never_reuses_their_entry_refs() {
+    let temporary = tempfile::tempdir().unwrap();
+    let source = temporary.path().join("source.zip");
+    let root = temporary.path().join("store");
+    zip(&source, index(), rows(), &[]);
+    let importer = Importer::new(&root).unwrap();
+    let first = importer
+        .import_yomitan(&source, &ImportOptions::default())
+        .unwrap();
+    let engine = Engine::open(&root).unwrap();
+    let mut old = engine.session().unwrap();
+    let old_hit = old.lookup_exact("食べる", 10).unwrap().hits.remove(0);
+    let mut changed = rows();
+    changed[1][5] = json!(["новый перевод"]);
+    zip(&source, index(), changed, &[]);
+    let second = importer
+        .import_yomitan(
+            &source,
+            &ImportOptions {
+                dictionary_id: Some(first.dictionary_id.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(first.dictionary_id, second.dictionary_id);
+    assert_ne!(first.snapshot_id, second.snapshot_id);
+    let mut new = engine.session().unwrap();
+    let new_hit = new.lookup_exact("食べる", 10).unwrap().hits.remove(0);
+    assert_ne!(old_hit.entry, new_hit.entry);
+    assert_eq!(
+        old.load_article(&old_hit.entry).unwrap().meanings(),
+        ["есть"]
+    );
+    assert_eq!(
+        new.load_article(&new_hit.entry).unwrap().meanings(),
+        ["новый перевод"]
+    );
+    assert!(matches!(
+        new.load_article(&old_hit.entry),
+        Err(Error::SnapshotUnavailable(_))
+    ));
+    assert!(snapshot_file(&root, &first.snapshot_id).is_file());
+    assert!(snapshot_file(&root, &second.snapshot_id).is_file());
+}
+
+#[test]
+fn failed_and_cancelled_replacements_leave_the_installed_version_intact() {
+    let temporary = tempfile::tempdir().unwrap();
+    let source = temporary.path().join("source.zip");
+    let root = temporary.path().join("store");
+    zip(&source, index(), rows(), &[]);
+    let importer = Importer::new(&root).unwrap();
+    let first = importer
+        .import_yomitan(&source, &ImportOptions::default())
+        .unwrap();
+    let mut damaged = rows();
+    damaged[1][5] = json!([42]);
+    zip(&source, index(), damaged, &[]);
+    let options = ImportOptions {
+        dictionary_id: Some(first.dictionary_id.clone()),
+        ..Default::default()
+    };
+    assert!(matches!(
+        importer.import_yomitan(&source, &options),
+        Err(Error::InvalidEntry { .. })
+    ));
+    zip(&source, index(), rows(), &[]);
+    for phase in [ImportPhase::Terms, ImportPhase::ReadyToPublish] {
+        let token = CancellationToken::default();
+        let options = ImportOptions {
+            cancellation: token.clone(),
+            ..options.clone()
+        };
+        let result = importer.import_yomitan_with_progress(&source, &options, |progress| {
+            if progress.phase == phase && progress.entries > 0 {
+                token.cancel();
+            }
+        });
+        assert!(matches!(result, Err(Error::Cancelled)));
+        let session = Engine::open(&root).unwrap().session().unwrap();
+        assert_eq!(
+            session.dictionaries().next().unwrap().snapshot_id,
+            first.snapshot_id
+        );
+    }
+    assert_eq!(fs::read_dir(root.join("snapshots")).unwrap().count(), 1);
+}
+
+#[test]
+fn abrupt_exit_before_publication_keeps_the_previous_version_readable() {
+    let temporary = tempfile::tempdir().unwrap();
+    let source = temporary.path().join("source.zip");
+    let root = temporary.path().join("store");
+    zip(&source, index(), rows(), &[]);
+    let info = Importer::new(&root)
+        .unwrap()
+        .import_yomitan(&source, &ImportOptions::default())
+        .unwrap();
+    for mode in ["exit-during-terms", "exit-ready", "exit-publishing"] {
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "subprocess_worker", "--nocapture"])
+            .env("JP_SDK_TEST_MODE", mode)
+            .env("JP_SDK_TEST_ROOT", &root)
+            .env("JP_SDK_TEST_SOURCE", &source)
+            .env("JP_SDK_TEST_ID", info.dictionary_id.as_str())
+            .output()
+            .unwrap();
+        assert_eq!(
+            child.status.code(),
+            Some(77),
+            "{}",
+            String::from_utf8_lossy(&child.stderr)
+        );
+        let mut session = Engine::open(&root).unwrap().session().unwrap();
+        assert_eq!(
+            session.dictionaries().next().unwrap().snapshot_id,
+            info.snapshot_id
+        );
+        let hit = session.lookup_exact("食べる", 10).unwrap().hits.remove(0);
+        assert_eq!(
+            session.load_article(&hit.entry).unwrap().meanings(),
+            ["есть"]
+        );
+    }
+}
+
+#[test]
+fn subprocess_worker() {
+    let Ok(mode) = std::env::var("JP_SDK_TEST_MODE") else {
+        return;
+    };
+    let root = std::env::var("JP_SDK_TEST_ROOT").unwrap();
+    if mode == "read" {
+        let mut session = Engine::open(root).unwrap().session().unwrap();
+        let hit = session.lookup_exact("食べる", 10).unwrap().hits.remove(0);
+        println!(
+            "read-after-restart: {}",
+            session.load_article(&hit.entry).unwrap().meanings()[0]
+        );
+        return;
+    }
+    let source = std::env::var("JP_SDK_TEST_SOURCE").unwrap();
+    let options = ImportOptions {
+        dictionary_id: Some(std::env::var("JP_SDK_TEST_ID").unwrap().parse().unwrap()),
+        ..Default::default()
+    };
+    Importer::new(root)
+        .unwrap()
+        .import_yomitan_with_progress(source, &options, |progress| {
+            if (mode == "exit-during-terms"
+                && progress.phase == ImportPhase::Terms
+                && progress.entries == 1)
+                || (mode == "exit-ready" && progress.phase == ImportPhase::ReadyToPublish)
+                || (mode == "exit-publishing" && progress.phase == ImportPhase::Publishing)
+            {
+                std::process::exit(77);
+            }
+        })
+        .unwrap();
+    panic!("child should have exited without running destructors");
+}
+
+#[test]
+fn independent_dictionaries_with_the_same_title_preserve_order_and_limits() {
+    let temporary = tempfile::tempdir().unwrap();
+    let source = temporary.path().join("source.zip");
+    zip(&source, index(), rows(), &[]);
+    let importer = Importer::new(temporary.path().join("store")).unwrap();
+    let first = importer
+        .import_yomitan(&source, &ImportOptions::default())
+        .unwrap();
+    let second = importer
+        .import_yomitan(&source, &ImportOptions::default())
+        .unwrap();
+    assert_ne!(first.dictionary_id, second.dictionary_id);
+    let mut session = Engine::open(temporary.path().join("store"))
+        .unwrap()
+        .session()
+        .unwrap();
+    let limited = session.lookup_exact("食べる", 1).unwrap();
+    assert!(limited.truncated);
+    assert_eq!(limited.hits[0].entry.snapshot(), &first.snapshot_id);
+    let all = session.lookup_exact("食べる", 2).unwrap();
+    assert!(!all.truncated);
+    assert_eq!(all.hits.len(), 2);
+    assert_eq!(all.hits[1].entry.snapshot(), &second.snapshot_id);
+    assert!(matches!(
+        session.lookup_exact("食べる", 0),
+        Err(Error::InvalidLimit)
+    ));
+}
+
+#[test]
+fn lookup_reads_only_headers_and_corrupt_bodies_fail_when_loaded() {
+    let temporary = tempfile::tempdir().unwrap();
+    let source = temporary.path().join("source.zip");
+    let root = temporary.path().join("store");
+    zip(&source, index(), rows(), &[]);
+    let info = Importer::new(&root)
+        .unwrap()
+        .import_yomitan(&source, &ImportOptions::default())
+        .unwrap();
+    let connection = Connection::open(snapshot_file(&root, &info.snapshot_id)).unwrap();
+    connection
+        .execute("UPDATE bodies SET json='broken JSON' WHERE entry_id=2", [])
+        .unwrap();
+    drop(connection);
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let hit = session.lookup_exact("食べる", 10).unwrap().hits.remove(0);
+    assert!(matches!(
+        session.load_article(&hit.entry),
+        Err(Error::InvalidStore(_))
+    ));
+}
+
+#[test]
+fn missing_foreign_and_future_stores_are_not_created_or_overwritten() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("missing");
+    assert!(Engine::open(&root).is_err());
+    assert!(!root.exists());
+    fs::create_dir(&root).unwrap();
+    assert!(Engine::open(&root).is_err());
+    assert!(!root.join("catalog.sqlite3").exists());
+    let file = root.join("catalog.sqlite3");
+    fs::write(&file, b"unrelated file").unwrap();
+    assert!(Engine::open(&root).is_err());
+    assert!(Importer::new(&root).is_err());
+    assert_eq!(fs::read(&file).unwrap(), b"unrelated file");
+
+    let valid = temporary.path().join("valid");
+    Importer::new(&valid).unwrap();
+    let connection = Connection::open(valid.join("catalog.sqlite3")).unwrap();
+    connection.pragma_update(None, "user_version", 99).unwrap();
+    drop(connection);
+    assert!(matches!(
+        Engine::open(&valid),
+        Err(Error::UnsupportedStorageVersion {
+            kind: "catalog",
+            version: 99
+        })
+    ));
+    assert!(Importer::new(&valid).is_err());
+}
+
+#[test]
+fn future_or_missing_snapshot_files_are_reported_without_recreation() {
+    let temporary = tempfile::tempdir().unwrap();
+    let source = temporary.path().join("source.zip");
+    let root = temporary.path().join("store");
+    zip(&source, index(), rows(), &[]);
+    let info = Importer::new(&root)
+        .unwrap()
+        .import_yomitan(&source, &ImportOptions::default())
+        .unwrap();
+    let path = snapshot_file(&root, &info.snapshot_id);
+    let connection = Connection::open(&path).unwrap();
+    connection.pragma_update(None, "user_version", 99).unwrap();
+    drop(connection);
+    assert!(matches!(
+        Engine::open(&root).unwrap().session(),
+        Err(Error::UnsupportedStorageVersion {
+            kind: "snapshot",
+            version: 99
+        })
+    ));
+    fs::rename(&path, path.with_extension("unavailable")).unwrap();
+    assert!(Engine::open(&root).unwrap().session().is_err());
+    assert!(!path.exists());
+}
+
+#[test]
+fn archive_limits_and_unsafe_paths_cannot_publish_a_dictionary() {
+    let temporary = tempfile::tempdir().unwrap();
+    let source = temporary.path().join("source.zip");
+    let root = temporary.path().join("store");
+    let importer = Importer::new(&root).unwrap();
+    zip(&source, index(), rows(), &[]);
+    for limits in [
+        ImportLimits {
+            max_entries: 1,
+            ..Default::default()
+        },
+        ImportLimits {
+            max_file_bytes: 1,
+            ..Default::default()
+        },
+        ImportLimits {
+            max_row_bytes: 1,
+            ..Default::default()
+        },
+        ImportLimits {
+            max_files: 1,
+            ..Default::default()
+        },
+    ] {
+        assert!(matches!(
+            importer.import_yomitan(
+                &source,
+                &ImportOptions {
+                    limits,
+                    ..Default::default()
+                }
+            ),
+            Err(Error::LimitExceeded { .. })
+        ));
+    }
+    zip(
+        &source,
+        index(),
+        rows(),
+        &[("compressible.bin", &vec![0; 32 * 1024])],
+    );
+    assert!(matches!(
+        importer.import_yomitan(
+            &source,
+            &ImportOptions {
+                limits: ImportLimits {
+                    max_total_bytes: 16 * 1024,
+                    ..Default::default()
+                },
+                ..Default::default()
+            }
+        ),
+        Err(Error::LimitExceeded {
+            what: "decoded bytes",
+            ..
+        })
+    ));
+    for name in [
+        "../escape",
+        "a/../../escape",
+        "C:/escape",
+        "term_bank_02.json",
+    ] {
+        zip(&source, index(), rows(), &[(name, b"[]")]);
+        assert!(matches!(
+            importer.import_yomitan(&source, &ImportOptions::default()),
+            Err(Error::InvalidArchive(_))
+        ));
+    }
+    assert_eq!(
+        Engine::open(&root)
+            .unwrap()
+            .session()
+            .unwrap()
+            .dictionaries()
+            .len(),
+        0
+    );
+    assert_eq!(fs::read_dir(root.join("snapshots")).unwrap().count(), 0);
+}
+
+#[test]
+fn rejects_unknown_replacement_ids_and_pre_cancelled_imports() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let source = temporary.path().join("source.zip");
+    zip(&source, index(), rows(), &[]);
+    let importer = Importer::new(&root).unwrap();
+    assert!(matches!(
+        importer.import_yomitan(
+            &source,
+            &ImportOptions {
+                dictionary_id: Some("00000000-0000-0000-0000-000000000001".parse().unwrap()),
+                ..Default::default()
+            }
+        ),
+        Err(Error::UnknownDictionary(_))
+    ));
+    let token = CancellationToken::default();
+    token.cancel();
+    assert!(matches!(
+        importer.import_yomitan(
+            &source,
+            &ImportOptions {
+                cancellation: token,
+                ..Default::default()
+            }
+        ),
+        Err(Error::Cancelled)
+    ));
+    assert!("../outside".parse::<jp_dictionary::SnapshotId>().is_err());
+}

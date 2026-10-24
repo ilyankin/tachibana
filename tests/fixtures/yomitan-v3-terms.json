@@ -1,0 +1,26 @@
+[
+  [
+    "食べました", "たべました", null, "v1", 9007199254740993,
+    [
+      "ел; ела",
+      {
+        "type": "structured-content",
+        "custom-attribute": {"keep": true},
+        "content": [
+          {
+            "tag": "ul", "data": {"content": "glossary"},
+            "content": {"tag": "li", "content": ["есть ", {"tag": "span", "content": "пищу"}]}
+          },
+          {"tag": "div", "data": {"content": "example-sentence"}, "content": "пример сохраняется"},
+          {"tag": "future-node", "future-property": [1, 2], "content": "неизвестный узел сохраняется"}
+        ]
+      },
+      {"type": "image", "path": "media/test.svg", "width": 20, "height": 10, "title": "рисунок", "future": {"keep": true}},
+      ["食べる", ["вежливая форма", "прошедшее время"]],
+      {"type": "future-definition", "payload": {"number": 9007199254740993, "text": "сохранить"}}
+    ],
+    -7, "common"
+  ],
+  ["食べる", "", "", "v1", -1.25, ["есть"], -7, ""],
+  ["猫", "ねこ", "", "", 0, [{"type": "structured-content", "content": {"tag": "div", "content": "текст без маркеров Колобка"}}], 88, ""]
+]

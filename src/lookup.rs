@@ -1,0 +1,124 @@
+use crate::{
+    CancellationToken, Error, LookupHit, LookupSession, Utf8Offset, Utf8Span, language::japanese,
+};
+use serde::{Deserialize, Serialize};
+
+/// Budgets for direct source-text lookup. Lengths count Unicode scalar values,
+/// not UTF-8 bytes or grapheme clusters. Always direct-only; use
+/// `JapaneseLookupOptions` for the separate morphological pipeline.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct LookupAtOptions {
+    pub limit: usize,
+    /// Maximum candidate length; supported range is 1..=256.
+    pub max_word_chars: usize,
+    pub max_candidates: usize,
+    pub cancellation: CancellationToken,
+}
+
+impl Default for LookupAtOptions {
+    fn default() -> Self {
+        Self {
+            limit: 20,
+            max_word_chars: 32,
+            max_candidates: 1024,
+            cancellation: CancellationToken::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum LookupAtLimit {
+    /// The contiguous word-character run permits candidates longer than allowed.
+    WordLength,
+    Candidates,
+    Results,
+}
+
+#[derive(Debug, Clone)]
+pub struct TextLookupHit {
+    pub hit: LookupHit,
+    pub span: Utf8Span,
+}
+
+#[derive(Debug)]
+pub struct LookupAtResults {
+    pub hits: Vec<TextLookupHit>,
+    /// A bounded miss does not prove absence outside the explored candidates.
+    pub limits_reached: Vec<LookupAtLimit>,
+    pub candidates_searched: usize,
+}
+
+impl LookupAtResults {
+    pub fn truncated(&self) -> bool {
+        !self.limits_reached.is_empty()
+    }
+}
+
+pub(crate) fn lookup_at(
+    session: &mut LookupSession,
+    text: &str,
+    position: Utf8Offset,
+    options: &LookupAtOptions,
+) -> Result<LookupAtResults, Error> {
+    options
+        .limit
+        .checked_add(1)
+        .filter(|&value| i64::try_from(value).is_ok())
+        .filter(|_| options.limit > 0)
+        .ok_or(Error::InvalidLimit)?;
+    if !(1..=256).contains(&options.max_word_chars) {
+        return Err(Error::InvalidLookupOptions(
+            "max_word_chars must be in 1..=256",
+        ));
+    }
+    if options.max_candidates == 0 {
+        return Err(Error::InvalidLookupOptions(
+            "max_candidates must be positive",
+        ));
+    }
+    options.cancellation.check()?;
+    let candidates = japanese::candidates(
+        text,
+        position,
+        options.max_word_chars,
+        options.max_candidates,
+        false,
+        &options.cancellation,
+    )?;
+    let mut result = LookupAtResults {
+        hits: Vec::new(),
+        limits_reached: Vec::new(),
+        candidates_searched: 0,
+    };
+    if candidates.word_length_limited {
+        result.limits_reached.push(LookupAtLimit::WordLength);
+    }
+    if candidates.candidate_limited {
+        result.limits_reached.push(LookupAtLimit::Candidates);
+    }
+    for span in candidates.spans {
+        options.cancellation.check()?;
+        let remaining = options.limit - result.hits.len();
+        // At a full result budget, probe remaining candidates for one more hit.
+        // Reaching exactly `limit` is not itself evidence of truncation.
+        let found = session.lookup_exact(&text[span.range()], remaining.max(1))?;
+        result.candidates_searched += 1;
+        let overflow = found.truncated || found.hits.len() > remaining;
+        result.hits.extend(
+            found
+                .hits
+                .into_iter()
+                .take(remaining)
+                .map(|hit| TextLookupHit { hit, span }),
+        );
+        if overflow {
+            result.limits_reached.push(LookupAtLimit::Results);
+            break;
+        }
+    }
+    options.cancellation.check()?;
+    result.hits.truncate(options.limit);
+    Ok(result)
+}

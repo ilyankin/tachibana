@@ -1,0 +1,1497 @@
+//! Host integration contract for Kotlin Multiplatform (KMP) and Swift bindings.
+//!
+//! This module acts as an anti-corruption layer between the core engine and
+//! foreign-language runtimes (UniFFI, JNI, C-ABI):
+//! - [`HostEngine`] and [`HostSession`] implement `Send + Sync` so they can be
+//!   shared safely across Kotlin Coroutines and Swift Concurrency tasks.
+//! - All DTOs are owned, lifetime-free, and use fixed-width integer types
+//!   (`u32`, `u64`, `i64`) instead of platform-dependent `usize` or borrowed
+//!   `RawValue` / SQLite handles.
+//! - Text lookups accept explicit [`CoordinateUnit`] (`Utf8Bytes` or
+//!   `Utf16CodeUnits`) and return [`DualSpan`] (both UTF-8 byte ranges and
+//!   UTF-16 code-unit ranges) on every hit.
+//! - Every request/response carries a `request_id: u64` for asynchronous UI
+//!   correlation and cooperative out-of-band cancellation via [`HostSession::cancel`].
+
+use std::{
+    collections::{HashMap, VecDeque},
+    fmt,
+    path::Path,
+    str::FromStr,
+    sync::{Arc, Mutex},
+};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    CancellationToken, ContextAnalyzer, ContextRanking, DeinflectionStep, DictionaryInfo, Engine,
+    Entry, EntryId, EntryRef, Error, FormOfLimit, FormOfLink, FormOfOptions, FormOfOutcome,
+    FormOfPath, FormOfStep, FrequencyDictionary, JapaneseLookupHit, JapaneseLookupLimit,
+    JapaneseLookupOptions, JapaneseRanking, LookupAtLimit, LookupAtOptions, LookupHit,
+    LookupSession, MatchKind, Metadata, NormalizationOptions, NormalizationStep, SnapshotId,
+    TextCoordinateMap, Utf8Offset, Utf8Span, Utf16Offset, Utf16Span,
+    model::{GlossaryKind, SourceLocation},
+};
+
+const MAX_PRE_CANCELLED_IDS: usize = 256;
+
+/// Coordinate system used by the host platform when passing text offsets or spans.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CoordinateUnit {
+    /// UTF-8 byte offsets (Rust `&str`, Swift `String.utf8`, C strings).
+    Utf8Bytes,
+    /// UTF-16 code-unit offsets (Kotlin `String`/`CharSequence`, Swift `NSRange`/`String.utf16`).
+    Utf16CodeUnits,
+}
+
+/// Same scalar boundary expressed simultaneously in UTF-8 bytes and UTF-16 code units.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct DualOffset {
+    pub utf8: u32,
+    pub utf16: u32,
+}
+
+/// Half-open `[start, end)` range in a single coordinate system.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ContractSpan {
+    pub start: u32,
+    pub end: u32,
+}
+
+impl ContractSpan {
+    pub const fn new(start: u32, end: u32) -> Self {
+        Self { start, end }
+    }
+
+    pub const fn len(self) -> u32 {
+        self.end.saturating_sub(self.start)
+    }
+
+    pub const fn is_empty(self) -> bool {
+        self.start >= self.end
+    }
+}
+
+/// Same source text range expressed in both UTF-8 bytes and UTF-16 code units.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct DualSpan {
+    pub utf8: ContractSpan,
+    pub utf16: ContractSpan,
+}
+
+/// Stable, exhaustive error category for KMP and Swift callers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ContractErrorCode {
+    InvalidPosition,
+    InvalidSpan,
+    InvalidLimit,
+    InvalidLookupOptions,
+    InvalidId,
+    SnapshotUnavailable,
+    EntryNotFound,
+    UnknownDictionary,
+    Cancelled,
+    CorruptData,
+    Storage,
+    Io,
+    ContextAnalysis,
+}
+
+/// Structured FFI-friendly error preserving error category, human-readable details
+/// and optional `request_id` correlation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractError {
+    pub code: ContractErrorCode,
+    pub message: String,
+    pub request_id: Option<u64>,
+}
+
+impl ContractError {
+    pub fn new(
+        code: ContractErrorCode,
+        message: impl Into<String>,
+        request_id: Option<u64>,
+    ) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            request_id,
+        }
+    }
+
+    pub fn from_engine(request_id: Option<u64>, error: Error) -> Self {
+        let message = error.to_string();
+        let code = match error {
+            Error::InvalidPosition { .. } | Error::InvalidUtf16Position { .. } => {
+                ContractErrorCode::InvalidPosition
+            }
+            Error::InvalidSpan { .. } | Error::InvalidUtf16Span { .. } => {
+                ContractErrorCode::InvalidSpan
+            }
+            Error::InvalidLimit => ContractErrorCode::InvalidLimit,
+            Error::InvalidLookupOptions(_) => ContractErrorCode::InvalidLookupOptions,
+            Error::InvalidId(_) => ContractErrorCode::InvalidId,
+            Error::SnapshotUnavailable(_) => ContractErrorCode::SnapshotUnavailable,
+            Error::EntryNotFound(_) => ContractErrorCode::EntryNotFound,
+            Error::UnknownDictionary(_) => ContractErrorCode::UnknownDictionary,
+            Error::Cancelled => ContractErrorCode::Cancelled,
+            Error::Io(_) => ContractErrorCode::Io,
+            Error::Storage(_) => ContractErrorCode::Storage,
+            Error::ContextAnalysis(_) => ContractErrorCode::ContextAnalysis,
+            Error::Zip(_)
+            | Error::Json { .. }
+            | Error::InvalidEntry { .. }
+            | Error::UnsupportedFormat(_)
+            | Error::MissingTermBanks
+            | Error::InvalidStore(_)
+            | Error::UnsupportedStorageVersion { .. }
+            | Error::InvalidArchive(_)
+            | Error::LimitExceeded { .. } => ContractErrorCode::CorruptData,
+        };
+        Self {
+            code,
+            message,
+            request_id,
+        }
+    }
+}
+
+impl fmt::Display for ContractError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(request_id) = self.request_id {
+            write!(f, "[{:?} req={request_id}] {}", self.code, self.message)
+        } else {
+            write!(f, "[{:?}] {}", self.code, self.message)
+        }
+    }
+}
+
+impl std::error::Error for ContractError {}
+
+/// Validates and converts a single cursor/boundary offset in `text` into both
+/// UTF-8 byte and UTF-16 code-unit coordinates.
+pub fn convert_offset(
+    text: &str,
+    offset: u32,
+    unit: CoordinateUnit,
+) -> Result<DualOffset, ContractError> {
+    let raw = usize::try_from(offset).map_err(|_| {
+        ContractError::new(
+            ContractErrorCode::InvalidPosition,
+            format!("offset overflow: {offset}"),
+            None,
+        )
+    })?;
+    let (utf8, utf16) = match unit {
+        CoordinateUnit::Utf8Bytes => {
+            let utf8 =
+                Utf8Offset::new(text, raw).map_err(|err| ContractError::from_engine(None, err))?;
+            let utf16 = utf8
+                .to_utf16(text)
+                .map_err(|err| ContractError::from_engine(None, err))?;
+            (utf8.get(), utf16.get())
+        }
+        CoordinateUnit::Utf16CodeUnits => {
+            let utf16 =
+                Utf16Offset::new(text, raw).map_err(|err| ContractError::from_engine(None, err))?;
+            let utf8 = utf16
+                .to_utf8(text)
+                .map_err(|err| ContractError::from_engine(None, err))?;
+            (utf8.get(), utf16.get())
+        }
+    };
+    Ok(DualOffset {
+        utf8: checked_u32_offset(utf8, None)?,
+        utf16: checked_u32_offset(utf16, None)?,
+    })
+}
+
+/// Validates and converts a half-open span in `text` into both UTF-8 byte and
+/// UTF-16 code-unit spans.
+pub fn convert_span(
+    text: &str,
+    span: ContractSpan,
+    unit: CoordinateUnit,
+) -> Result<DualSpan, ContractError> {
+    let start = usize::try_from(span.start).map_err(|_| {
+        ContractError::new(
+            ContractErrorCode::InvalidSpan,
+            format!("span start overflow: {}", span.start),
+            None,
+        )
+    })?;
+    let end = usize::try_from(span.end).map_err(|_| {
+        ContractError::new(
+            ContractErrorCode::InvalidSpan,
+            format!("span end overflow: {}", span.end),
+            None,
+        )
+    })?;
+    let (utf8, utf16) = match unit {
+        CoordinateUnit::Utf8Bytes => {
+            let utf8 = Utf8Span::new(text, start..end)
+                .map_err(|err| ContractError::from_engine(None, err))?;
+            let utf16 = utf8
+                .to_utf16(text)
+                .map_err(|err| ContractError::from_engine(None, err))?;
+            (utf8, utf16)
+        }
+        CoordinateUnit::Utf16CodeUnits => {
+            let utf16 = Utf16Span::new(text, start..end)
+                .map_err(|err| ContractError::from_engine(None, err))?;
+            let utf8 = utf16
+                .to_utf8(text)
+                .map_err(|err| ContractError::from_engine(None, err))?;
+            (utf8, utf16)
+        }
+    };
+    Ok(DualSpan {
+        utf8: ContractSpan {
+            start: checked_u32_span(utf8.start().get(), None)?,
+            end: checked_u32_span(utf8.end().get(), None)?,
+        },
+        utf16: ContractSpan {
+            start: checked_u32_span(utf16.start().get(), None)?,
+            end: checked_u32_span(utf16.end().get(), None)?,
+        },
+    })
+}
+
+/// FFI-safe identifier of an entry inside a pinned dictionary snapshot.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ContractEntryRef {
+    pub snapshot_id: String,
+    pub entry_id: i64,
+}
+
+impl From<&EntryRef> for ContractEntryRef {
+    fn from(value: &EntryRef) -> Self {
+        Self {
+            snapshot_id: value.snapshot().to_string(),
+            entry_id: value.id().get(),
+        }
+    }
+}
+
+impl ContractEntryRef {
+    pub(crate) fn to_engine(&self, request_id: Option<u64>) -> Result<EntryRef, ContractError> {
+        let snapshot = SnapshotId::from_str(&self.snapshot_id)
+            .map_err(|err| ContractError::from_engine(request_id, err))?;
+        Ok(EntryRef {
+            snapshot,
+            entry: EntryId(self.entry_id),
+        })
+    }
+}
+
+/// Fixed-width archive provenance (`term_bank_<bank>.json`, one-based row).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ContractSourceLocation {
+    pub bank: u64,
+    pub row: u64,
+}
+
+impl From<SourceLocation> for ContractSourceLocation {
+    fn from(value: SourceLocation) -> Self {
+        Self {
+            bank: value.bank,
+            row: value.row as u64,
+        }
+    }
+}
+
+/// Installed dictionary summary pinned by a [`HostSession`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractDictionaryInfo {
+    pub dictionary_id: String,
+    pub snapshot_id: String,
+    pub title: String,
+    pub revision: String,
+    pub entry_count: u64,
+    pub form_of_count: u64,
+    pub resource_count: u64,
+    pub source_sha256: String,
+    pub uninterpreted_banks: Vec<String>,
+}
+
+impl From<&DictionaryInfo> for ContractDictionaryInfo {
+    fn from(info: &DictionaryInfo) -> Self {
+        Self {
+            dictionary_id: info.dictionary_id.to_string(),
+            snapshot_id: info.snapshot_id.to_string(),
+            title: info.title.clone(),
+            revision: info.revision.clone(),
+            entry_count: info.entry_count,
+            form_of_count: info.form_of_count,
+            resource_count: info.resource_count,
+            source_sha256: info.source_sha256.clone(),
+            uninterpreted_banks: info.uninterpreted_banks.clone(),
+        }
+    }
+}
+
+/// Snapshot metadata (`index.json`) with owned raw JSON string.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractMetadata {
+    pub snapshot_id: String,
+    pub title: String,
+    pub revision: String,
+    pub format: u32,
+    pub attribution: String,
+    pub description: String,
+    pub raw_json: String,
+}
+
+impl ContractMetadata {
+    fn from_engine(snapshot_id: &SnapshotId, metadata: &Metadata) -> Self {
+        Self {
+            snapshot_id: snapshot_id.to_string(),
+            title: metadata.title().to_owned(),
+            revision: metadata.revision().to_owned(),
+            format: metadata.format(),
+            attribution: metadata.attribution().to_owned(),
+            description: metadata.description().to_owned(),
+            raw_json: metadata.raw_json().get().to_owned(),
+        }
+    }
+}
+
+/// Phase-1 lightweight lookup hit header (no article body loaded).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractLookupHit {
+    pub entry: ContractEntryRef,
+    pub term: String,
+    pub reading: String,
+    pub source: ContractSourceLocation,
+    pub matched_as: MatchKind,
+}
+
+impl From<&LookupHit> for ContractLookupHit {
+    fn from(hit: &LookupHit) -> Self {
+        Self {
+            entry: ContractEntryRef::from(&hit.entry),
+            term: hit.term.clone(),
+            reading: hit.reading.clone(),
+            source: ContractSourceLocation::from(hit.source),
+            matched_as: hit.matched_as,
+        }
+    }
+}
+
+/// Phase-1 direct text-position lookup hit with both UTF-8 and UTF-16 source spans.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractTextLookupHit {
+    pub hit: ContractLookupHit,
+    pub span: DualSpan,
+}
+
+/// Outgoing `FormOf` link header with fixed-width link ordinal.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractFormOfLink {
+    pub source: ContractEntryRef,
+    pub position: u32,
+    pub term: String,
+    pub rules: Vec<String>,
+}
+
+impl ContractFormOfLink {
+    fn from_engine(link: &FormOfLink, request_id: Option<u64>) -> Result<Self, ContractError> {
+        Ok(Self {
+            source: ContractEntryRef::from(&link.source),
+            position: checked_u32_counter(link.position, request_id)?,
+            term: link.form.term.clone(),
+            rules: link.form.rules.clone(),
+        })
+    }
+}
+
+/// One traversed `FormOf` edge from a source entry to a matching target header.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractFormOfStep {
+    pub link: ContractFormOfLink,
+    pub target: ContractLookupHit,
+}
+
+impl ContractFormOfStep {
+    fn from_engine(step: &FormOfStep, request_id: Option<u64>) -> Result<Self, ContractError> {
+        Ok(Self {
+            link: ContractFormOfLink::from_engine(&step.link, request_id)?,
+            target: ContractLookupHit::from(&step.target),
+        })
+    }
+}
+
+/// Explicit termination status of a `FormOf` traversal path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ContractFormOfOutcome {
+    Terminal,
+    MissingTarget { link: ContractFormOfLink },
+    Cycle,
+    DepthLimit { link: ContractFormOfLink },
+    LinkLimit { source: ContractEntryRef },
+    TargetLimit { link: ContractFormOfLink },
+}
+
+impl ContractFormOfOutcome {
+    fn from_engine(
+        outcome: &FormOfOutcome,
+        request_id: Option<u64>,
+    ) -> Result<Self, ContractError> {
+        Ok(match outcome {
+            FormOfOutcome::Terminal => Self::Terminal,
+            FormOfOutcome::MissingTarget(link) => Self::MissingTarget {
+                link: ContractFormOfLink::from_engine(link, request_id)?,
+            },
+            FormOfOutcome::Cycle => Self::Cycle,
+            FormOfOutcome::DepthLimit(link) => Self::DepthLimit {
+                link: ContractFormOfLink::from_engine(link, request_id)?,
+            },
+            FormOfOutcome::LinkLimit(source) => Self::LinkLimit {
+                source: ContractEntryRef::from(source),
+            },
+            FormOfOutcome::TargetLimit(link) => Self::TargetLimit {
+                link: ContractFormOfLink::from_engine(link, request_id)?,
+            },
+        })
+    }
+}
+
+/// Complete `FormOf` path from an entry to its terminal or budget-bounded outcome.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractFormOfPath {
+    pub steps: Vec<ContractFormOfStep>,
+    pub outcome: ContractFormOfOutcome,
+}
+
+impl ContractFormOfPath {
+    fn from_engine(path: &FormOfPath, request_id: Option<u64>) -> Result<Self, ContractError> {
+        let mut steps = Vec::with_capacity(path.steps.len());
+        for step in &path.steps {
+            steps.push(ContractFormOfStep::from_engine(step, request_id)?);
+        }
+        Ok(Self {
+            steps,
+            outcome: ContractFormOfOutcome::from_engine(&path.outcome, request_id)?,
+        })
+    }
+}
+
+/// Phase-1 Japanese morphological + normalization lookup hit with dual coordinates
+/// and full transformation provenance.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractJapaneseLookupHit {
+    pub hit: ContractLookupHit,
+    pub span: DualSpan,
+    pub normalizations: Vec<NormalizationStep>,
+    pub transformations: Vec<DeinflectionStep>,
+    pub form_of: Vec<ContractFormOfPath>,
+}
+
+/// Owned glossary item DTO for Phase-2 article loading.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ContractGlossaryItem {
+    Text { text: String },
+    StructuredContent { raw_json: String },
+    Image { path: String, raw_json: String },
+    FormOf { term: String, rules: Vec<String> },
+    Unknown { raw_json: String },
+}
+
+/// Phase-2 full dictionary article DTO loaded by [`ContractEntryRef`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ContractArticle {
+    pub entry: ContractEntryRef,
+    pub source: ContractSourceLocation,
+    pub term: String,
+    pub reading: String,
+    pub effective_reading: String,
+    pub definition_tags: Option<String>,
+    pub rules: String,
+    pub score: String,
+    pub score_f64: Option<f64>,
+    pub glossary: Vec<ContractGlossaryItem>,
+    pub sequence: i64,
+    pub term_tags: String,
+    pub meanings: Vec<String>,
+    pub raw_json: String,
+}
+
+impl ContractArticle {
+    fn from_engine(
+        reference: &ContractEntryRef,
+        entry: &Entry,
+        request_id: Option<u64>,
+    ) -> Result<Self, ContractError> {
+        let record = entry.record();
+        let raw_json = serde_json::to_string(record).map_err(|err| {
+            ContractError::new(
+                ContractErrorCode::CorruptData,
+                format!("cannot serialize term record: {err}"),
+                request_id,
+            )
+        })?;
+        let glossary = record
+            .glossary
+            .iter()
+            .map(|item| {
+                let raw = item.raw_json().get().to_owned();
+                match item.kind() {
+                    GlossaryKind::Text(text) => ContractGlossaryItem::Text { text: text.clone() },
+                    GlossaryKind::StructuredContent => {
+                        ContractGlossaryItem::StructuredContent { raw_json: raw }
+                    }
+                    GlossaryKind::Image { path } => ContractGlossaryItem::Image {
+                        path: path.clone(),
+                        raw_json: raw,
+                    },
+                    GlossaryKind::FormOf(form) => ContractGlossaryItem::FormOf {
+                        term: form.term.clone(),
+                        rules: form.rules.clone(),
+                    },
+                    GlossaryKind::Unknown => ContractGlossaryItem::Unknown { raw_json: raw },
+                }
+            })
+            .collect();
+        Ok(Self {
+            entry: reference.clone(),
+            source: ContractSourceLocation::from(entry.source()),
+            term: record.term.clone(),
+            reading: record.reading.clone(),
+            effective_reading: record.effective_reading().to_owned(),
+            definition_tags: record.definition_tags.clone(),
+            rules: record.rules.clone(),
+            score: record.score.to_string(),
+            score_f64: record.score.as_f64(),
+            glossary,
+            sequence: record.sequence,
+            term_tags: record.term_tags.clone(),
+            meanings: entry.meanings().to_vec(),
+            raw_json,
+        })
+    }
+}
+
+/// Request envelope for exact term/reading lookup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExactLookupRequest {
+    pub request_id: u64,
+    pub query: String,
+    pub limit: u32,
+}
+
+/// Response envelope for exact term/reading lookup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExactLookupResponse {
+    pub request_id: u64,
+    pub hits: Vec<ContractLookupHit>,
+    pub truncated: bool,
+}
+
+/// Fixed-width options for direct source-text lookup (`lookup_at`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractLookupAtOptions {
+    pub limit: u32,
+    pub max_word_chars: u32,
+    pub max_candidates: u32,
+}
+
+impl Default for ContractLookupAtOptions {
+    fn default() -> Self {
+        let defaults = LookupAtOptions::default();
+        Self {
+            limit: defaults.limit as u32,
+            max_word_chars: defaults.max_word_chars as u32,
+            max_candidates: defaults.max_candidates as u32,
+        }
+    }
+}
+
+/// Request envelope for direct source-text lookup at a UTF-8 or UTF-16 position.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextPositionLookupRequest {
+    pub request_id: u64,
+    pub text: String,
+    pub position: u32,
+    pub unit: CoordinateUnit,
+    pub options: ContractLookupAtOptions,
+}
+
+/// Response envelope for direct source-text lookup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextPositionLookupResponse {
+    pub request_id: u64,
+    pub resolved_position: DualOffset,
+    pub text_utf8_len: u32,
+    pub text_utf16_len: u32,
+    pub hits: Vec<ContractTextLookupHit>,
+    pub limits_reached: Vec<LookupAtLimit>,
+    pub candidates_searched: u32,
+    pub truncated: bool,
+}
+
+/// Fixed-width options for `FormOf` traversal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractFormOfOptions {
+    pub max_depth: u32,
+    pub max_links: u32,
+    pub max_targets: u32,
+}
+
+impl Default for ContractFormOfOptions {
+    fn default() -> Self {
+        let defaults = FormOfOptions::default();
+        Self {
+            max_depth: defaults.max_depth as u32,
+            max_links: defaults.max_links as u32,
+            max_targets: defaults.max_targets as u32,
+        }
+    }
+}
+
+/// Fixed-width options for Japanese morphological and normalization lookup.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractJapaneseLookupOptions {
+    pub limit: u32,
+    pub max_word_chars: u32,
+    pub max_source_candidates: u32,
+    pub max_candidates: u32,
+    pub max_depth: u32,
+    pub normalization: Option<NormalizationOptions>,
+    pub form_of: Option<ContractFormOfOptions>,
+    #[serde(default)]
+    pub ranking: JapaneseRanking,
+    #[serde(default)]
+    pub diversify_spans: bool,
+    #[serde(default)]
+    pub extended_morphology: bool,
+    #[serde(default)]
+    pub stem_morphology: bool,
+    #[serde(default)]
+    pub connective_morphology: bool,
+    #[serde(default)]
+    pub auxiliary_morphology: bool,
+    #[serde(default)]
+    pub kansai_morphology: bool,
+    /// Requires a position request and an engine built with a context analyzer.
+    #[serde(default)]
+    pub context_ranking: bool,
+}
+
+impl Default for ContractJapaneseLookupOptions {
+    fn default() -> Self {
+        let defaults = JapaneseLookupOptions::default();
+        Self {
+            limit: defaults.limit as u32,
+            max_word_chars: defaults.max_word_chars as u32,
+            max_source_candidates: defaults.max_source_candidates as u32,
+            max_candidates: defaults.max_candidates as u32,
+            max_depth: defaults.max_depth as u32,
+            normalization: None,
+            form_of: None,
+            ranking: defaults.ranking,
+            diversify_spans: defaults.diversify_spans,
+            extended_morphology: defaults.extended_morphology,
+            stem_morphology: defaults.stem_morphology,
+            connective_morphology: defaults.connective_morphology,
+            auxiliary_morphology: defaults.auxiliary_morphology,
+            kansai_morphology: defaults.kansai_morphology,
+            context_ranking: defaults.context_ranking,
+        }
+    }
+}
+
+impl ContractJapaneseLookupOptions {
+    /// Preset corresponding to `Variant C` in `docs/EVALUATION.md`
+    /// (bounded deinflection + character-level normalization + inline `FormOf`).
+    pub fn variant_c() -> Self {
+        Self {
+            normalization: Some(NormalizationOptions::default()),
+            form_of: Some(ContractFormOfOptions::default()),
+            ranking: JapaneseRanking::SourceOrder,
+            extended_morphology: false,
+            stem_morphology: false,
+            connective_morphology: false,
+            auxiliary_morphology: false,
+            kansai_morphology: false,
+            ..Self::default()
+        }
+    }
+
+    /// Variant C transformations with lexical article ranking enabled.
+    pub fn variant_c_lexical() -> Self {
+        Self {
+            ranking: JapaneseRanking::Lexical,
+            ..Self::variant_c()
+        }
+    }
+
+    /// Normalization, FormOf and lexical ranking with the evaluated morphology groups;
+    /// Kansai forms stay opt-in as in `JapaneseLookupOptions::default()`.
+    pub fn extended() -> Self {
+        Self {
+            extended_morphology: true,
+            stem_morphology: true,
+            connective_morphology: true,
+            auxiliary_morphology: true,
+            kansai_morphology: false,
+            ..Self::variant_c_lexical()
+        }
+    }
+
+    /// Evaluated context ranking profile; see `JapaneseLookupOptions::contextual`.
+    pub fn contextual() -> Self {
+        Self {
+            ranking: JapaneseRanking::FrequencyGuarded,
+            diversify_spans: true,
+            context_ranking: true,
+            ..Self::extended()
+        }
+    }
+
+    fn to_engine(&self, cancellation: CancellationToken) -> JapaneseLookupOptions {
+        let form_of = self.form_of.map(|form_of| FormOfOptions {
+            max_depth: form_of.max_depth as usize,
+            max_links: form_of.max_links as usize,
+            max_targets: form_of.max_targets as usize,
+            cancellation: cancellation.clone(),
+        });
+        JapaneseLookupOptions {
+            limit: self.limit as usize,
+            max_word_chars: self.max_word_chars as usize,
+            max_source_candidates: self.max_source_candidates as usize,
+            max_candidates: self.max_candidates as usize,
+            max_depth: self.max_depth as usize,
+            normalization: self.normalization.clone(),
+            form_of,
+            ranking: self.ranking,
+            diversify_spans: self.diversify_spans,
+            extended_morphology: self.extended_morphology,
+            stem_morphology: self.stem_morphology,
+            connective_morphology: self.connective_morphology,
+            auxiliary_morphology: self.auxiliary_morphology,
+            kansai_morphology: self.kansai_morphology,
+            context_ranking: self.context_ranking,
+            cancellation,
+        }
+    }
+}
+
+/// Request envelope for whole-query Japanese morphological lookup (`lookup_japanese`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JapaneseQueryLookupRequest {
+    pub request_id: u64,
+    pub query: String,
+    pub options: ContractJapaneseLookupOptions,
+}
+
+/// Request envelope for Japanese morphological lookup at a UTF-8 or UTF-16 tap position.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JapanesePositionLookupRequest {
+    pub request_id: u64,
+    pub text: String,
+    pub position: u32,
+    pub unit: CoordinateUnit,
+    pub options: ContractJapaneseLookupOptions,
+}
+
+/// Response envelope for Japanese morphological lookup (`lookup_japanese` and `lookup_japanese_at`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JapaneseLookupResponse {
+    pub request_id: u64,
+    pub resolved_position: Option<DualOffset>,
+    pub text_utf8_len: u32,
+    pub text_utf16_len: u32,
+    pub hits: Vec<ContractJapaneseLookupHit>,
+    pub limits_reached: Vec<JapaneseLookupLimit>,
+    pub source_candidates: u32,
+    pub candidates_generated: u32,
+    pub candidates_searched: u32,
+    pub form_of_links_read: u32,
+    pub form_of_targets_followed: u32,
+    pub truncated: bool,
+    /// Present when `context_ranking` was requested.
+    #[serde(default)]
+    pub context: Option<ContextRanking>,
+}
+
+/// Request envelope for explicit `FormOf` resolution from a [`ContractEntryRef`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FormOfRequest {
+    pub request_id: u64,
+    pub entry: ContractEntryRef,
+    pub options: ContractFormOfOptions,
+}
+
+/// Response envelope for explicit `FormOf` resolution.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FormOfResponse {
+    pub request_id: u64,
+    pub paths: Vec<ContractFormOfPath>,
+    pub limits_reached: Vec<FormOfLimit>,
+    pub links_read: u32,
+    pub targets_followed: u32,
+    pub truncated: bool,
+}
+
+/// Request envelope for Phase-2 article body loading.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArticleRequest {
+    pub request_id: u64,
+    pub entry: ContractEntryRef,
+}
+
+/// Response envelope for Phase-2 article body loading.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArticleResponse {
+    pub request_id: u64,
+    pub article: ContractArticle,
+}
+
+/// Request envelope for snapshot resource loading (CSS, images, uninterpreted banks).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResourceRequest {
+    pub request_id: u64,
+    pub snapshot_id: String,
+    pub path: String,
+}
+
+/// Response envelope for snapshot resource loading.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResourceResponse {
+    pub request_id: u64,
+    pub snapshot_id: String,
+    pub path: String,
+    pub bytes: Option<Vec<u8>>,
+}
+
+/// Request envelope for snapshot metadata (`index.json`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MetadataRequest {
+    pub request_id: u64,
+    pub snapshot_id: String,
+}
+
+/// Response envelope for snapshot metadata (`index.json`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MetadataResponse {
+    pub request_id: u64,
+    pub metadata: ContractMetadata,
+}
+
+#[derive(Default)]
+struct CancellationState {
+    in_flight: HashMap<u64, Vec<(u64, CancellationToken)>>,
+    pre_cancelled: VecDeque<u64>,
+    next_slot_id: u64,
+}
+
+#[derive(Default)]
+struct CancellationRegistry {
+    state: Mutex<CancellationState>,
+}
+
+impl CancellationRegistry {
+    fn register(self: &Arc<Self>, request_id: u64) -> RequestRegistration {
+        let token = CancellationToken::default();
+        let mut guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(pos) = guard.pre_cancelled.iter().position(|&id| id == request_id) {
+            guard.pre_cancelled.remove(pos);
+            token.cancel();
+        }
+        guard.next_slot_id += 1;
+        let slot_id = guard.next_slot_id;
+        guard
+            .in_flight
+            .entry(request_id)
+            .or_default()
+            .push((slot_id, token.clone()));
+        RequestRegistration {
+            registry: Arc::clone(self),
+            request_id,
+            slot_id,
+            token,
+        }
+    }
+
+    fn cancel(&self, request_id: u64) -> bool {
+        let mut guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(tokens) = guard.in_flight.get(&request_id) {
+            for (_, token) in tokens {
+                token.cancel();
+            }
+            return true;
+        }
+        if !guard.pre_cancelled.contains(&request_id) {
+            if guard.pre_cancelled.len() >= MAX_PRE_CANCELLED_IDS {
+                guard.pre_cancelled.pop_front();
+            }
+            guard.pre_cancelled.push_back(request_id);
+        }
+        false
+    }
+
+    fn unregister(&self, request_id: u64, slot_id: u64) {
+        let mut guard = self
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(tokens) = guard.in_flight.get_mut(&request_id) {
+            tokens.retain(|&(id, _)| id != slot_id);
+            if tokens.is_empty() {
+                guard.in_flight.remove(&request_id);
+            }
+        }
+    }
+}
+
+struct RequestRegistration {
+    registry: Arc<CancellationRegistry>,
+    request_id: u64,
+    slot_id: u64,
+    token: CancellationToken,
+}
+
+impl Drop for RequestRegistration {
+    fn drop(&mut self) {
+        self.registry.unregister(self.request_id, self.slot_id);
+    }
+}
+
+/// Optional components a host attaches when it opens an installation by path.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostEngineConfig {
+    /// Yomitan v3 frequency ZIP; required by `Frequency` and `FrequencyGuarded` ranking.
+    #[serde(default)]
+    pub frequency_dictionary: Option<String>,
+    /// Sudachi system dictionary (`system_*.dic`); required by `context_ranking`.
+    /// A library built without the `sudachi` feature rejects it with `ContextAnalysis`.
+    #[serde(default)]
+    pub sudachi_dictionary: Option<String>,
+}
+
+/// Thread-safe (`Send + Sync`) host engine handle suitable for UniFFI / KMP / Swift export.
+#[derive(Clone)]
+pub struct HostEngine {
+    engine: Engine,
+    cancellations: Arc<CancellationRegistry>,
+}
+
+impl fmt::Debug for HostEngine {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HostEngine")
+            .field("engine", &self.engine)
+            .finish()
+    }
+}
+
+impl HostEngine {
+    pub fn open(root: impl AsRef<Path>) -> Result<Self, ContractError> {
+        Self::open_with(root, &HostEngineConfig::default())
+    }
+
+    /// Opens an installation with the frequency prior and context analyzer that
+    /// [`ContractJapaneseLookupOptions::contextual`] requires.
+    pub fn open_with(
+        root: impl AsRef<Path>,
+        config: &HostEngineConfig,
+    ) -> Result<Self, ContractError> {
+        let mut engine = Engine::open(root).map_err(|err| ContractError::from_engine(None, err))?;
+        if let Some(path) = &config.frequency_dictionary {
+            let frequency = FrequencyDictionary::open_yomitan(path)
+                .map_err(|err| ContractError::from_engine(None, err))?;
+            engine = engine.with_frequency_dictionary(Arc::new(frequency));
+        }
+        if let Some(path) = &config.sudachi_dictionary {
+            let analyzer =
+                open_sudachi(path).map_err(|err| ContractError::from_engine(None, err))?;
+            engine = engine.with_context_analyzer(analyzer);
+        }
+        Ok(Self::from_engine(engine))
+    }
+
+    pub fn from_engine(engine: Engine) -> Self {
+        Self {
+            engine,
+            cancellations: Arc::new(CancellationRegistry::default()),
+        }
+    }
+
+    /// Opens a thread-safe [`HostSession`] pinning the currently active dictionary snapshots.
+    pub fn session(&self) -> Result<HostSession, ContractError> {
+        let session = self
+            .engine
+            .session()
+            .map_err(|err| ContractError::from_engine(None, err))?;
+        Ok(HostSession::new(session, Arc::clone(&self.cancellations)))
+    }
+
+    /// Signals cooperative cancellation for an in-flight or upcoming `request_id`.
+    /// Returns `true` if the request was currently executing when cancelled.
+    pub fn cancel(&self, request_id: u64) -> bool {
+        self.cancellations.cancel(request_id)
+    }
+}
+
+/// Thread-safe (`Send + Sync`) pinned lookup session for KMP and Swift hosts.
+///
+/// Serializes SQLite reader access through an internal mutex while keeping
+/// [`Self::cancel`] lock-free with respect to the SQLite connection so another
+/// thread can abort an in-flight lookup between candidate batches.
+pub struct HostSession {
+    session: Mutex<LookupSession>,
+    dictionaries: Vec<ContractDictionaryInfo>,
+    cancellations: Arc<CancellationRegistry>,
+}
+
+impl fmt::Debug for HostSession {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HostSession")
+            .field("dictionaries", &self.dictionaries)
+            .finish()
+    }
+}
+
+impl HostSession {
+    fn new(session: LookupSession, cancellations: Arc<CancellationRegistry>) -> Self {
+        let dictionaries = session
+            .dictionaries()
+            .map(ContractDictionaryInfo::from)
+            .collect();
+        Self {
+            session: Mutex::new(session),
+            dictionaries,
+            cancellations,
+        }
+    }
+
+    /// Pinned dictionary snapshots visible to this session.
+    pub fn dictionaries(&self) -> Vec<ContractDictionaryInfo> {
+        self.dictionaries.clone()
+    }
+
+    /// Cancels an in-flight or upcoming request by its `request_id` without waiting
+    /// on the session SQLite lock.
+    pub fn cancel(&self, request_id: u64) -> bool {
+        self.cancellations.cancel(request_id)
+    }
+
+    pub fn metadata(&self, request: &MetadataRequest) -> Result<MetadataResponse, ContractError> {
+        let registration = self.cancellations.register(request.request_id);
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let snapshot = SnapshotId::from_str(&request.snapshot_id)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let session = self.lock_session();
+        let metadata = session
+            .metadata(&snapshot)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        Ok(MetadataResponse {
+            request_id: request.request_id,
+            metadata: ContractMetadata::from_engine(&snapshot, metadata),
+        })
+    }
+
+    pub fn lookup_exact(
+        &self,
+        request: &ExactLookupRequest,
+    ) -> Result<ExactLookupResponse, ContractError> {
+        let registration = self.cancellations.register(request.request_id);
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let mut session = self.lock_session();
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let results = session
+            .lookup_exact(&request.query, request.limit as usize)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        Ok(ExactLookupResponse {
+            request_id: request.request_id,
+            hits: results.hits.iter().map(ContractLookupHit::from).collect(),
+            truncated: results.truncated,
+        })
+    }
+
+    pub fn lookup_at(
+        &self,
+        request: &TextPositionLookupRequest,
+    ) -> Result<TextPositionLookupResponse, ContractError> {
+        let registration = self.cancellations.register(request.request_id);
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let map = TextCoordinateMap::new(&request.text);
+        let (utf8_offset, resolved_position) = resolve_tap_position(
+            &map,
+            request.position,
+            request.unit,
+            Some(request.request_id),
+        )?;
+        let text_utf8_len = checked_u32_offset(map.utf8_len(), Some(request.request_id))?;
+        let text_utf16_len = checked_u32_offset(map.utf16_len(), Some(request.request_id))?;
+
+        let options = LookupAtOptions {
+            limit: request.options.limit as usize,
+            max_word_chars: request.options.max_word_chars as usize,
+            max_candidates: request.options.max_candidates as usize,
+            cancellation: registration.token.clone(),
+        };
+
+        let mut session = self.lock_session();
+        let results = session
+            .lookup_at(&request.text, utf8_offset, &options)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let truncated = results.truncated();
+        let mut hits = Vec::with_capacity(results.hits.len());
+        for found in &results.hits {
+            hits.push(ContractTextLookupHit {
+                hit: ContractLookupHit::from(&found.hit),
+                span: map_dual_span(&map, found.span, Some(request.request_id))?,
+            });
+        }
+        Ok(TextPositionLookupResponse {
+            request_id: request.request_id,
+            resolved_position,
+            text_utf8_len,
+            text_utf16_len,
+            hits,
+            limits_reached: results.limits_reached,
+            candidates_searched: checked_u32_counter(
+                results.candidates_searched,
+                Some(request.request_id),
+            )?,
+            truncated,
+        })
+    }
+
+    pub fn lookup_japanese(
+        &self,
+        request: &JapaneseQueryLookupRequest,
+    ) -> Result<JapaneseLookupResponse, ContractError> {
+        let registration = self.cancellations.register(request.request_id);
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let map = TextCoordinateMap::new(&request.query);
+        let text_utf8_len = checked_u32_offset(map.utf8_len(), Some(request.request_id))?;
+        let text_utf16_len = checked_u32_offset(map.utf16_len(), Some(request.request_id))?;
+        let options = request.options.to_engine(registration.token.clone());
+
+        let mut session = self.lock_session();
+        let results = session
+            .lookup_japanese(&request.query, &options)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        build_japanese_response(
+            request.request_id,
+            None,
+            text_utf8_len,
+            text_utf16_len,
+            &map,
+            results,
+        )
+    }
+
+    pub fn lookup_japanese_at(
+        &self,
+        request: &JapanesePositionLookupRequest,
+    ) -> Result<JapaneseLookupResponse, ContractError> {
+        let registration = self.cancellations.register(request.request_id);
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let map = TextCoordinateMap::new(&request.text);
+        let (utf8_offset, resolved_position) = resolve_tap_position(
+            &map,
+            request.position,
+            request.unit,
+            Some(request.request_id),
+        )?;
+        let text_utf8_len = checked_u32_offset(map.utf8_len(), Some(request.request_id))?;
+        let text_utf16_len = checked_u32_offset(map.utf16_len(), Some(request.request_id))?;
+        let options = request.options.to_engine(registration.token.clone());
+
+        let mut session = self.lock_session();
+        let results = session
+            .lookup_japanese_at(&request.text, utf8_offset, &options)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        build_japanese_response(
+            request.request_id,
+            Some(resolved_position),
+            text_utf8_len,
+            text_utf16_len,
+            &map,
+            results,
+        )
+    }
+
+    pub fn resolve_form_of(
+        &self,
+        request: &FormOfRequest,
+    ) -> Result<FormOfResponse, ContractError> {
+        let registration = self.cancellations.register(request.request_id);
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let entry_ref = request.entry.to_engine(Some(request.request_id))?;
+        let options = FormOfOptions {
+            max_depth: request.options.max_depth as usize,
+            max_links: request.options.max_links as usize,
+            max_targets: request.options.max_targets as usize,
+            cancellation: registration.token.clone(),
+        };
+
+        let mut session = self.lock_session();
+        let resolution = session
+            .resolve_form_of(&entry_ref, &options)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let truncated = resolution.truncated();
+        let mut paths = Vec::with_capacity(resolution.paths.len());
+        for path in &resolution.paths {
+            paths.push(ContractFormOfPath::from_engine(
+                path,
+                Some(request.request_id),
+            )?);
+        }
+        Ok(FormOfResponse {
+            request_id: request.request_id,
+            paths,
+            limits_reached: resolution.limits_reached,
+            links_read: checked_u32_counter(resolution.links_read, Some(request.request_id))?,
+            targets_followed: checked_u32_counter(
+                resolution.targets_followed,
+                Some(request.request_id),
+            )?,
+            truncated,
+        })
+    }
+
+    pub fn load_article(&self, request: &ArticleRequest) -> Result<ArticleResponse, ContractError> {
+        let registration = self.cancellations.register(request.request_id);
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let entry_ref = request.entry.to_engine(Some(request.request_id))?;
+        let mut session = self.lock_session();
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let entry = session
+            .load_article(&entry_ref)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let article =
+            ContractArticle::from_engine(&request.entry, &entry, Some(request.request_id))?;
+        Ok(ArticleResponse {
+            request_id: request.request_id,
+            article,
+        })
+    }
+
+    pub fn load_resource(
+        &self,
+        request: &ResourceRequest,
+    ) -> Result<ResourceResponse, ContractError> {
+        let registration = self.cancellations.register(request.request_id);
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let snapshot = SnapshotId::from_str(&request.snapshot_id)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let mut session = self.lock_session();
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let bytes = session
+            .load_resource(&snapshot, &request.path)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        Ok(ResourceResponse {
+            request_id: request.request_id,
+            snapshot_id: request.snapshot_id.clone(),
+            path: request.path.clone(),
+            bytes,
+        })
+    }
+
+    fn lock_session(&self) -> std::sync::MutexGuard<'_, LookupSession> {
+        self.session
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+#[cfg(feature = "sudachi")]
+fn open_sudachi(path: &str) -> Result<Arc<dyn ContextAnalyzer>, Error> {
+    Ok(Arc::new(crate::SudachiAnalyzer::open(path)?))
+}
+
+#[cfg(not(feature = "sudachi"))]
+fn open_sudachi(_path: &str) -> Result<Arc<dyn ContextAnalyzer>, Error> {
+    Err(Error::ContextAnalysis(
+        "jp-dictionary was built without the `sudachi` feature".into(),
+    ))
+}
+
+fn resolve_tap_position(
+    map: &TextCoordinateMap,
+    position: u32,
+    unit: CoordinateUnit,
+    request_id: Option<u64>,
+) -> Result<(Utf8Offset, DualOffset), ContractError> {
+    let raw = position as usize;
+    let (utf8_offset, utf16_offset) = match unit {
+        CoordinateUnit::Utf8Bytes => {
+            let utf8 = map
+                .validate_utf8(raw)
+                .map_err(|err| ContractError::from_engine(request_id, err))?;
+            if utf8.get() >= map.utf8_len() {
+                return Err(ContractError::from_engine(
+                    request_id,
+                    Error::InvalidPosition { offset: raw },
+                ));
+            }
+            let utf16 = map
+                .utf8_to_utf16(raw)
+                .map_err(|err| ContractError::from_engine(request_id, err))?;
+            (utf8, utf16)
+        }
+        CoordinateUnit::Utf16CodeUnits => {
+            let utf16 = map
+                .validate_utf16(raw)
+                .map_err(|err| ContractError::from_engine(request_id, err))?;
+            if utf16.get() >= map.utf16_len() {
+                return Err(ContractError::from_engine(
+                    request_id,
+                    Error::InvalidUtf16Position { offset: raw },
+                ));
+            }
+            let utf8 = map
+                .utf16_to_utf8(raw)
+                .map_err(|err| ContractError::from_engine(request_id, err))?;
+            (utf8, utf16)
+        }
+    };
+    let dual = DualOffset {
+        utf8: checked_u32_offset(utf8_offset.get(), request_id)?,
+        utf16: checked_u32_offset(utf16_offset.get(), request_id)?,
+    };
+    Ok((utf8_offset, dual))
+}
+
+fn map_dual_span(
+    map: &TextCoordinateMap,
+    span: Utf8Span,
+    request_id: Option<u64>,
+) -> Result<DualSpan, ContractError> {
+    let utf16 = map
+        .span_utf8_to_utf16(span)
+        .map_err(|err| ContractError::from_engine(request_id, err))?;
+    Ok(DualSpan {
+        utf8: ContractSpan {
+            start: checked_u32_span(span.start().get(), request_id)?,
+            end: checked_u32_span(span.end().get(), request_id)?,
+        },
+        utf16: ContractSpan {
+            start: checked_u32_span(utf16.start().get(), request_id)?,
+            end: checked_u32_span(utf16.end().get(), request_id)?,
+        },
+    })
+}
+
+fn build_japanese_response(
+    request_id: u64,
+    resolved_position: Option<DualOffset>,
+    text_utf8_len: u32,
+    text_utf16_len: u32,
+    map: &TextCoordinateMap,
+    results: crate::JapaneseLookupResults,
+) -> Result<JapaneseLookupResponse, ContractError> {
+    let truncated = results.truncated();
+    let mut hits = Vec::with_capacity(results.hits.len());
+    for found in &results.hits {
+        hits.push(convert_japanese_hit(map, found, Some(request_id))?);
+    }
+    Ok(JapaneseLookupResponse {
+        request_id,
+        resolved_position,
+        text_utf8_len,
+        text_utf16_len,
+        hits,
+        limits_reached: results.limits_reached,
+        source_candidates: checked_u32_counter(results.source_candidates, Some(request_id))?,
+        candidates_generated: checked_u32_counter(results.candidates_generated, Some(request_id))?,
+        candidates_searched: checked_u32_counter(results.candidates_searched, Some(request_id))?,
+        form_of_links_read: checked_u32_counter(results.form_of_links_read, Some(request_id))?,
+        form_of_targets_followed: checked_u32_counter(
+            results.form_of_targets_followed,
+            Some(request_id),
+        )?,
+        truncated,
+        context: results.context,
+    })
+}
+
+fn convert_japanese_hit(
+    map: &TextCoordinateMap,
+    found: &JapaneseLookupHit,
+    request_id: Option<u64>,
+) -> Result<ContractJapaneseLookupHit, ContractError> {
+    let mut form_of = Vec::with_capacity(found.form_of.len());
+    for path in &found.form_of {
+        form_of.push(ContractFormOfPath::from_engine(path, request_id)?);
+    }
+    Ok(ContractJapaneseLookupHit {
+        hit: ContractLookupHit::from(&found.hit),
+        span: map_dual_span(map, found.span, request_id)?,
+        normalizations: found.normalizations.clone(),
+        transformations: found.transformations.clone(),
+        form_of,
+    })
+}
+
+fn checked_u32_offset(value: usize, request_id: Option<u64>) -> Result<u32, ContractError> {
+    u32::try_from(value).map_err(|_| {
+        ContractError::new(
+            ContractErrorCode::InvalidPosition,
+            format!("text offset exceeds u32::MAX: {value}"),
+            request_id,
+        )
+    })
+}
+
+fn checked_u32_span(value: usize, request_id: Option<u64>) -> Result<u32, ContractError> {
+    u32::try_from(value).map_err(|_| {
+        ContractError::new(
+            ContractErrorCode::InvalidSpan,
+            format!("text span offset exceeds u32::MAX: {value}"),
+            request_id,
+        )
+    })
+}
+
+fn checked_u32_counter(value: usize, request_id: Option<u64>) -> Result<u32, ContractError> {
+    u32::try_from(value).map_err(|_| {
+        ContractError::new(
+            ContractErrorCode::InvalidLimit,
+            format!("counter exceeds u32::MAX: {value}"),
+            request_id,
+        )
+    })
+}

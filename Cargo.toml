@@ -1,0 +1,21 @@
+[package]
+name = "jp-dictionary"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Source-preserving Yomitan reader with immutable SQLite installations"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value", "arbitrary_precision"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+rusqlite = { version = "0.40", default-features = false, features = ["bundled", "cache", "fallible_uint", "collation", "functions"] }
+sha2 = "0.10"
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }
+unicode-normalization = "0.1"
+# Sudachi analyzer for context ranking; path to the collection's upstream checkout.
+sudachi = { path = "../02-language/sudachi-rs/sudachi", optional = true }
+
+[features]
+sudachi = ["dep:sudachi"]

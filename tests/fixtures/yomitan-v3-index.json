@@ -1,0 +1,9 @@
+{
+  "title": "Synthetic format fixture",
+  "revision": "fixture-1",
+  "format": 3,
+  "author": "SDK tests",
+  "sourceLanguage": "ja",
+  "targetLanguage": "ru",
+  "custom": {"enabled": true, "labels": ["future", "metadata"]}
+}

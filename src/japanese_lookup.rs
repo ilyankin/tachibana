@@ -1,0 +1,541 @@
+use crate::{
+    CancellationToken, ContextRanking, DeinflectionStep, Error, FormOfLimit, FormOfOptions,
+    FormOfPath, InflectionClass, LookupHit, LookupSession, MatchKind, NormalizationOptions,
+    NormalizationStep, Utf8Offset, Utf8Span, context, form_of,
+    language::{deinflect, japanese},
+    ranking::RankedHit,
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    cmp::Reverse,
+    collections::{HashMap, HashSet, VecDeque},
+};
+
+const SQL_BATCH_CANDIDATES: usize = 64;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum JapaneseRanking {
+    /// Original path/installation/row order, retained for reproducible A/B/C evaluation.
+    SourceOrder,
+    /// Rank articles within each source span by dictionary, spelling, score and path cost.
+    #[default]
+    Lexical,
+    /// Lexical preferences, then an explicitly attached term/reading frequency prior.
+    Frequency,
+    /// Lexical preferences and auxiliary depth, then a frequency tie-breaker.
+    FrequencyGuarded,
+}
+
+impl JapaneseRanking {
+    fn uses_frequency(self) -> bool {
+        matches!(self, Self::Frequency | Self::FrequencyGuarded)
+    }
+}
+
+#[derive(Debug, Clone)]
+#[non_exhaustive]
+pub struct JapaneseLookupOptions {
+    pub limit: usize,
+    pub max_word_chars: usize,
+    pub max_source_candidates: usize,
+    /// Bounds generated language candidates and, independently, lexical ranking headers/hits.
+    pub max_candidates: usize,
+    pub max_depth: usize,
+    /// Optional bounded character-level normalization (Variant C in EVALUATION.md).
+    pub normalization: Option<NormalizationOptions>,
+    /// Optional request-wide FormOf traversal across matched entries.
+    pub form_of: Option<FormOfOptions>,
+    pub ranking: JapaneseRanking,
+    /// Select a round-robin pool across source spans, then retain the selected hits' original order.
+    /// Keeps the first ranked hit; disabled by default. Requires lexical or frequency ranking.
+    pub diversify_spans: bool,
+    /// Include bounded -たがる and plain-predicate conjectural constructions.
+    pub extended_morphology: bool,
+    /// Include bare 連用形 stems, adjective -く/-き, -ず, -そう and the short causative -す/-さす.
+    pub stem_morphology: bool,
+    /// Include -ば, -たら, -たり, contracted -ちゃ/-じゃ, -ながら and the auxiliary -すぎる.
+    pub connective_morphology: bool,
+    /// Include -ちまう, -なさい, -ぬ/-ざる/-ねば, -ん, -まい, -さ, -げ, -やがる, -てください,
+    /// -てみる, -ていく, -てくる and -てあげる.
+    pub auxiliary_morphology: bool,
+    /// Include Kansai -へん/-ひん and う-onbin te/past forms (買うて, 買うた). Disabled by
+    /// default: no evaluated text contains them.
+    pub kansai_morphology: bool,
+    /// Reorder the returned hits by the session's `ContextAnalyzer`. Requires a text
+    /// position; analyzes the whole text on every call. Disabled by default.
+    pub context_ranking: bool,
+    pub cancellation: CancellationToken,
+}
+
+impl JapaneseLookupOptions {
+    /// The profile on which context ranking was evaluated: Top-20, normalization,
+    /// FormOf, `FrequencyGuarded`, span diversification and context ranking.
+    /// Requires an attached frequency dictionary and context analyzer.
+    pub fn contextual() -> Self {
+        Self {
+            normalization: Some(NormalizationOptions::default()),
+            form_of: Some(FormOfOptions::default()),
+            ranking: JapaneseRanking::FrequencyGuarded,
+            diversify_spans: true,
+            context_ranking: true,
+            ..Self::default()
+        }
+    }
+}
+
+impl Default for JapaneseLookupOptions {
+    fn default() -> Self {
+        Self {
+            limit: 20,
+            max_word_chars: 32,
+            max_source_candidates: 1024,
+            max_candidates: 4096,
+            max_depth: 4,
+            normalization: None,
+            form_of: None,
+            ranking: JapaneseRanking::default(),
+            diversify_spans: false,
+            extended_morphology: true,
+            stem_morphology: true,
+            connective_morphology: true,
+            auxiliary_morphology: true,
+            kansai_morphology: false,
+            context_ranking: false,
+            cancellation: CancellationToken::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum JapaneseLookupLimit {
+    WordLength,
+    SourceCandidates,
+    Candidates,
+    Depth,
+    Results,
+    /// The bounded pool of lexical ranking headers or paths was exhausted.
+    RankingCandidates,
+    FormOfDepth,
+    FormOfLinks,
+    FormOfTargets,
+}
+
+#[derive(Debug, Clone)]
+pub struct JapaneseLookupHit {
+    pub hit: LookupHit,
+    pub span: Utf8Span,
+    pub normalizations: Vec<NormalizationStep>,
+    pub transformations: Vec<DeinflectionStep>,
+    pub form_of: Vec<FormOfPath>,
+}
+
+#[derive(Debug)]
+pub struct JapaneseLookupResults {
+    pub hits: Vec<JapaneseLookupHit>,
+    pub limits_reached: Vec<JapaneseLookupLimit>,
+    pub source_candidates: usize,
+    pub candidates_generated: usize,
+    pub candidates_searched: usize,
+    pub form_of_links_read: usize,
+    pub form_of_targets_followed: usize,
+    /// Present when `context_ranking` was requested.
+    pub context: Option<ContextRanking>,
+}
+impl JapaneseLookupResults {
+    pub fn truncated(&self) -> bool {
+        !self.limits_reached.is_empty()
+    }
+}
+
+pub(crate) fn lookup(
+    session: &LookupSession,
+    text: &str,
+    position: Option<Utf8Offset>,
+    options: &JapaneseLookupOptions,
+) -> Result<JapaneseLookupResults, Error> {
+    options
+        .limit
+        .checked_add(1)
+        .filter(|&n| i64::try_from(n).is_ok())
+        .filter(|_| options.limit > 0)
+        .ok_or(Error::InvalidLimit)?;
+    if !(1..=256).contains(&options.max_word_chars)
+        || !(1..=65536).contains(&options.max_source_candidates)
+        || !(1..=65536).contains(&options.max_candidates)
+        || options.max_depth > 8
+    {
+        return Err(Error::InvalidLookupOptions(
+            "Japanese lookup requires length 1..=256, candidate budgets 1..=65536, depth 0..=8",
+        ));
+    }
+    if let Some(form_of_options) = &options.form_of {
+        form_of::validate_options(form_of_options)?;
+        form_of_options.cancellation.check()?;
+    }
+    if options.diversify_spans && options.ranking == JapaneseRanking::SourceOrder {
+        return Err(Error::InvalidLookupOptions(
+            "span diversification requires lexical or frequency ranking",
+        ));
+    }
+    options.cancellation.check()?;
+    if options.ranking.uses_frequency() && session.frequency_dictionary().is_none() {
+        return Err(Error::InvalidLookupOptions(
+            "frequency ranking requires an attached frequency dictionary",
+        ));
+    }
+    if options.context_ranking && position.is_none() {
+        return Err(Error::InvalidLookupOptions(
+            "context ranking requires a text position",
+        ));
+    }
+    if options.context_ranking && session.context_analyzer().is_none() {
+        return Err(Error::InvalidLookupOptions(
+            "context ranking requires an attached context analyzer",
+        ));
+    }
+    let mut result = JapaneseLookupResults {
+        hits: Vec::new(),
+        limits_reached: Vec::new(),
+        source_candidates: 0,
+        candidates_generated: 0,
+        candidates_searched: 0,
+        form_of_links_read: 0,
+        form_of_targets_followed: 0,
+        context: None,
+    };
+    let spans = if let Some(position) = position {
+        let found = japanese::candidates(
+            text,
+            position,
+            options.max_word_chars,
+            options.max_source_candidates,
+            options
+                .normalization
+                .as_ref()
+                .is_some_and(|n| n.emphatic_sequences || n.nfkc),
+            &options.cancellation,
+        )?;
+        if found.word_length_limited {
+            result.limits_reached.push(JapaneseLookupLimit::WordLength);
+        }
+        if found.candidate_limited {
+            result
+                .limits_reached
+                .push(JapaneseLookupLimit::SourceCandidates);
+        }
+        found.spans
+    } else if text.is_empty() {
+        Vec::new()
+    } else if text.chars().take(options.max_word_chars + 1).count() > options.max_word_chars {
+        result.limits_reached.push(JapaneseLookupLimit::WordLength);
+        Vec::new()
+    } else {
+        vec![Utf8Span::new(text, 0..text.len())?]
+    };
+    result.source_candidates = spans.len();
+    let generated = deinflect::generate(
+        text,
+        spans,
+        options.normalization.as_ref(),
+        deinflect::RuleSet {
+            extended: options.extended_morphology,
+            stem: options.stem_morphology,
+            connective: options.connective_morphology,
+            auxiliary: options.auxiliary_morphology,
+            kansai: options.kansai_morphology,
+        },
+        options.max_depth,
+        options.max_candidates,
+        &options.cancellation,
+    )?;
+    if generated.candidate_limited {
+        result.limits_reached.push(JapaneseLookupLimit::Candidates);
+    }
+    if generated.depth_limited {
+        result.limits_reached.push(JapaneseLookupLimit::Depth);
+    }
+    let mut candidates = generated.items;
+    result.candidates_generated = candidates.len();
+    // Stable sorting leaves rule/BFS order as the tie-breaker before installation
+    // and row order. This is an explicit heuristic, not contextual ranking.
+    candidates.sort_by_key(|candidate| {
+        (
+            Reverse(candidate.source_chars),
+            candidate
+                .normalizations
+                .iter()
+                .any(|s| s.rule == crate::NormalizationRule::HiraganaToKatakana),
+            !candidate.steps.is_empty(),
+            candidate.steps.len(),
+            !candidate.normalizations.is_empty(),
+            candidate.normalizations.len(),
+            candidate.span.start(),
+        )
+    });
+    if options.ranking != JapaneseRanking::SourceOrder {
+        lookup_ranked(session, &candidates, options, &mut result)?;
+    } else {
+        let mut cached: HashMap<(&str, Option<InflectionClass>), Vec<LookupHit>> = HashMap::new();
+        'batches: for batch in candidates.chunks(SQL_BATCH_CANDIDATES) {
+            options.cancellation.check()?;
+            let initial_remaining = (options.limit - result.hits.len()).max(1);
+            let mut new_keys = Vec::new();
+            for candidate in batch {
+                let key = (candidate.word.as_str(), candidate.class);
+                if !cached.contains_key(&key) && !new_keys.contains(&key) {
+                    new_keys.push(key);
+                }
+            }
+            if !new_keys.is_empty() {
+                for (key, found) in new_keys
+                    .iter()
+                    .copied()
+                    .zip(session.lookup_conditioned_batch(&new_keys, initial_remaining)?)
+                {
+                    cached.insert(key, found);
+                }
+            }
+            for candidate in batch {
+                options.cancellation.check()?;
+                let remaining = options.limit - result.hits.len();
+                let found = &cached[&(candidate.word.as_str(), candidate.class)];
+                result.candidates_searched += 1;
+                let overflow = found.len() > remaining;
+                result
+                    .hits
+                    .extend(
+                        found
+                            .iter()
+                            .take(remaining)
+                            .cloned()
+                            .map(|hit| JapaneseLookupHit {
+                                hit,
+                                span: candidate.span,
+                                normalizations: candidate.normalizations.clone(),
+                                transformations: candidate.steps.clone(),
+                                form_of: Vec::new(),
+                            }),
+                    );
+                if overflow {
+                    result.limits_reached.push(JapaneseLookupLimit::Results);
+                    break 'batches;
+                }
+            }
+        }
+    }
+    if let Some(form_of_options) = &options.form_of {
+        let mut budget = form_of::FormOfBudget::default();
+        for found in &mut result.hits {
+            found.form_of = form_of::resolve_with_budget(
+                session,
+                &found.hit.entry,
+                form_of_options,
+                Some(&options.cancellation),
+                &mut budget,
+            )?;
+        }
+        result.form_of_links_read = budget.links_read;
+        result.form_of_targets_followed = budget.targets_followed;
+        for limit in budget.limits_reached {
+            result.limits_reached.push(match limit {
+                FormOfLimit::Depth => JapaneseLookupLimit::FormOfDepth,
+                FormOfLimit::Links => JapaneseLookupLimit::FormOfLinks,
+                FormOfLimit::Targets => JapaneseLookupLimit::FormOfTargets,
+            });
+        }
+    }
+    if let (true, Some(position), Some(analyzer)) = (
+        options.context_ranking,
+        position,
+        session.context_analyzer(),
+    ) {
+        options.cancellation.check()?;
+        let tokens = analyzer.analyze(text)?;
+        result.context = Some(context::rerank(text, position, &tokens, &mut result.hits)?);
+    }
+    options.cancellation.check()?;
+    Ok(result)
+}
+
+fn lookup_ranked(
+    session: &LookupSession,
+    candidates: &[deinflect::Candidate],
+    options: &JapaneseLookupOptions,
+    result: &mut JapaneseLookupResults,
+) -> Result<(), Error> {
+    let mut cached: HashMap<(&str, Option<InflectionClass>), Vec<RankedHit>> = HashMap::new();
+    let mut header_budget = options.max_candidates;
+    let mut pool = Vec::new();
+    'batches: for batch in candidates.chunks(SQL_BATCH_CANDIDATES) {
+        options.cancellation.check()?;
+        let mut keys = Vec::new();
+        for candidate in batch {
+            let key = (candidate.word.as_str(), candidate.class);
+            if !cached.contains_key(&key) && !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        let mut exhausted = false;
+        if !keys.is_empty() {
+            let (found, truncated) = session.lookup_ranked_batch(
+                &keys,
+                header_budget,
+                options.ranking.uses_frequency(),
+            )?;
+            exhausted = truncated;
+            for (key, hits) in keys.into_iter().zip(found) {
+                header_budget -= hits.len();
+                cached.insert(key, hits);
+            }
+        }
+        for candidate in batch {
+            options.cancellation.check()?;
+            result.candidates_searched += 1;
+            for found in &cached[&(candidate.word.as_str(), candidate.class)] {
+                options.cancellation.check()?;
+                if pool.len() == options.max_candidates {
+                    result
+                        .limits_reached
+                        .push(JapaneseLookupLimit::RankingCandidates);
+                    break 'batches;
+                }
+                pool.push((
+                    JapaneseLookupHit {
+                        hit: found.hit.clone(),
+                        span: candidate.span,
+                        normalizations: candidate.normalizations.clone(),
+                        transformations: candidate.steps.clone(),
+                        form_of: Vec::new(),
+                    },
+                    found.score.clone(),
+                    found.dictionary_order,
+                    found.frequency,
+                ));
+            }
+        }
+        if exhausted {
+            result
+                .limits_reached
+                .push(JapaneseLookupLimit::RankingCandidates);
+            break;
+        }
+    }
+    if pool.len() > options.limit {
+        result.limits_reached.push(JapaneseLookupLimit::Results);
+    }
+    // Keep the original span slots: lexical preferences must not promote a
+    // different, equally long fragment across a particle or normalization boundary.
+    let positions: Vec<_> = pool
+        .iter()
+        .map(|(h, _, _, _)| (h.span.start(), h.span.end()))
+        .collect();
+    let mut groups: HashMap<_, Vec<_>> = HashMap::new();
+    for item in pool {
+        groups
+            .entry((item.0.span.start(), item.0.span.end()))
+            .or_default()
+            .push(item);
+    }
+    for group in groups.values_mut() {
+        options.cancellation.check()?;
+        group.sort_by(
+            |(a, score_a, dict_a, freq_a), (b, score_b, dict_b, freq_b)| {
+                dict_a
+                    .cmp(dict_b)
+                    .then_with(|| reverse_kana(a).cmp(&reverse_kana(b)))
+                    .then_with(|| {
+                        (a.hit.matched_as == MatchKind::Reading)
+                            .cmp(&(b.hit.matched_as == MatchKind::Reading))
+                    })
+                    .then_with(|| score_b.cmp(score_a))
+                    .then_with(|| {
+                        if options.ranking == JapaneseRanking::FrequencyGuarded {
+                            auxiliary_depth(a).cmp(&auxiliary_depth(b))
+                        } else {
+                            std::cmp::Ordering::Equal
+                        }
+                    })
+                    .then_with(|| freq_a.is_none().cmp(&freq_b.is_none()))
+                    .then_with(|| freq_a.cmp(freq_b))
+                    .then_with(|| a.transformations.len().cmp(&b.transformations.len()))
+                    .then_with(|| a.normalizations.len().cmp(&b.normalizations.len()))
+            },
+        );
+        group.reverse();
+    }
+    if options.diversify_spans {
+        let mut seen = HashSet::new();
+        let spans: Vec<_> = positions
+            .iter()
+            .copied()
+            .filter(|span| seen.insert(*span))
+            .collect();
+        let mut selected: HashMap<_, VecDeque<_>> = HashMap::new();
+        let mut count = 0;
+        while count < options.limit {
+            let before = count;
+            for span in &spans {
+                options.cancellation.check()?;
+                if let Some((hit, _, _, _)) = groups.get_mut(span).and_then(Vec::pop) {
+                    selected.entry(*span).or_default().push_back(hit);
+                    count += 1;
+                    if count == options.limit {
+                        break;
+                    }
+                }
+            }
+            if count == before {
+                break;
+            }
+        }
+        for position in positions {
+            if let Some(hit) = selected.get_mut(&position).and_then(VecDeque::pop_front) {
+                result.hits.push(hit);
+            }
+        }
+    } else {
+        for position in positions.into_iter().take(options.limit) {
+            if let Some((hit, _, _, _)) = groups.get_mut(&position).and_then(Vec::pop) {
+                result.hits.push(hit);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn reverse_kana(hit: &JapaneseLookupHit) -> bool {
+    hit.normalizations
+        .iter()
+        .any(|s| s.rule == crate::NormalizationRule::HiraganaToKatakana)
+}
+
+/// Surface tense, polarity and politeness do not change the lexical predicate.
+/// An additional auxiliary interpretation needs stronger evidence than frequency.
+fn auxiliary_depth(hit: &JapaneseLookupHit) -> usize {
+    use crate::Inflection::*;
+    hit.transformations
+        .iter()
+        .filter(|step| {
+            matches!(
+                step.inflection,
+                Potential
+                    | Passive
+                    | Causative
+                    | CausativePassive
+                    | Desiderative
+                    | ApparentDesire
+                    | Progressive
+                    | Completion
+                    | Preparation
+                    | Excessive
+                    | ShortCausative
+                    | Contemptuous
+                    | Attempt
+                    | DirectionalAway
+                    | DirectionalToward
+                    | Benefactive
+            )
+        })
+        .count()
+}

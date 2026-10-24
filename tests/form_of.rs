@@ -1,0 +1,604 @@
+use jp_dictionary::{
+    Engine, Error, FormOfLimit, FormOfOptions, FormOfOutcome, FormOfResolution, ImportOptions,
+    Importer, LookupAtOptions, LookupSession, MatchKind, Utf8Offset,
+};
+use serde_json::{Value, json};
+use std::{fs::File, io::Write, path::Path};
+use zip::{ZipWriter, write::SimpleFileOptions};
+
+fn row(term: &str, reading: &str, glossary: Value) -> Value {
+    // Repeated sequence numbers must not become graph identity.
+    json!([term, reading, null, "uninterpreted-pos", 0, glossary, 1, ""])
+}
+
+fn install(
+    root: &Path,
+    rows: Value,
+    replace: Option<jp_dictionary::DictionaryId>,
+) -> jp_dictionary::DictionaryInfo {
+    let source = root.parent().unwrap().join("source.zip");
+    let mut archive = ZipWriter::new(File::create(&source).unwrap());
+    for (name, value) in [
+        (
+            "index.json",
+            json!({"title":"same title", "revision":"1", "format":3}),
+        ),
+        ("term_bank_1.json", rows),
+    ] {
+        archive
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        archive
+            .write_all(&serde_json::to_vec(&value).unwrap())
+            .unwrap();
+    }
+    archive.finish().unwrap();
+    Importer::new(root)
+        .unwrap()
+        .import_yomitan(
+            &source,
+            &ImportOptions {
+                dictionary_id: replace,
+                ..Default::default()
+            },
+        )
+        .unwrap()
+}
+
+fn resolve(session: &mut LookupSession, term: &str, options: &FormOfOptions) -> FormOfResolution {
+    let hit = session.lookup_exact(term, 20).unwrap().hits.remove(0);
+    session.resolve_form_of(&hit.entry, options).unwrap()
+}
+
+fn chain() -> Value {
+    json!([
+        row("A", "", json!([["B", ["first"]]])),
+        row(
+            "B",
+            "",
+            json!(["intermediate meaning", ["C", ["second", "third"]]])
+        ),
+        row("C", "", json!([])),
+    ])
+}
+
+#[test]
+fn resolves_dictionary_form_preserving_rules_source_and_original_text_span() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let original = row(
+        "食べました",
+        "たべました",
+        json!(["source note", ["食べる", ["polite", "past"]]]),
+    );
+    let info = install(
+        &root,
+        json!([original, row("食べる", "たべる", json!(["есть"]))]),
+        None,
+    );
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let text = "🍡食べました。";
+    let hits = session
+        .lookup_at(
+            text,
+            Utf8Offset::new(text, 7).unwrap(),
+            &LookupAtOptions::default(),
+        )
+        .unwrap();
+    let source = hits
+        .hits
+        .iter()
+        .find(|hit| hit.hit.term == "食べました")
+        .unwrap();
+    let result = session
+        .resolve_form_of(&source.hit.entry, &FormOfOptions::default())
+        .unwrap();
+    assert_eq!(source.span.range(), 4..19);
+    assert_eq!(&text[source.span.range()], "食べました");
+    assert_eq!(result.source, source.hit.entry);
+    assert_eq!((result.links_read, result.targets_followed), (1, 1));
+    assert!(!result.truncated());
+    assert_eq!(result.paths.len(), 1);
+    let path = &result.paths[0];
+    assert!(matches!(path.outcome, FormOfOutcome::Terminal));
+    assert_eq!(path.steps.len(), 1);
+    let step = &path.steps[0];
+    assert_eq!(step.link.source, result.source);
+    assert_eq!(step.link.position, 0); // Source glossary position is 1.
+    assert_eq!(step.link.form.term, "食べる");
+    assert_eq!(step.link.form.rules, ["polite", "past"]);
+    assert_eq!(step.target.entry.snapshot(), &info.snapshot_id);
+    assert_eq!(step.target.matched_as, MatchKind::Term);
+    assert_eq!(
+        session.load_article(&step.target.entry).unwrap().meanings(),
+        ["есть"]
+    );
+    let source_record = session.load_article(&result.source).unwrap();
+    assert_eq!(
+        serde_json::to_value(source_record.record()).unwrap(),
+        original
+    );
+    assert_eq!(source_record.meanings(), ["source note"]);
+}
+
+#[test]
+fn follows_multiple_links_without_claiming_that_a_terminal_has_a_translation() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(&root, chain(), None);
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let result = resolve(&mut session, "A", &FormOfOptions::default());
+    let path = &result.paths[0];
+    assert!(matches!(path.outcome, FormOfOutcome::Terminal));
+    assert_eq!(
+        path.steps
+            .iter()
+            .map(|step| step.target.term.as_str())
+            .collect::<Vec<_>>(),
+        ["B", "C"]
+    );
+    assert_eq!(path.steps[1].link.form.rules, ["second", "third"]);
+    assert_eq!(path.steps[1].link.source, path.steps[0].target.entry);
+    assert_eq!(
+        session
+            .load_article(&path.steps[0].target.entry)
+            .unwrap()
+            .meanings(),
+        ["intermediate meaning"]
+    );
+    assert!(
+        session
+            .load_article(&path.steps[1].target.entry)
+            .unwrap()
+            .meanings()
+            .is_empty()
+    );
+    let leaf = resolve(&mut session, "C", &FormOfOptions::default());
+    assert_eq!(leaf.paths.len(), 1);
+    assert!(leaf.paths[0].steps.is_empty());
+    assert!(matches!(leaf.paths[0].outcome, FormOfOutcome::Terminal));
+    assert!(!leaf.truncated());
+}
+
+#[test]
+fn preserves_missing_empty_and_duplicate_links_in_source_order() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(
+        &root,
+        json!([
+            row(
+                "A",
+                "",
+                json!([
+                    "own meaning",
+                    ["B", ["one"]],
+                    ["", []],
+                    ["missing", ["unknown rule"]],
+                    ["B", ["two"]]
+                ])
+            ),
+            row("B", "", json!(["target meaning"]))
+        ]),
+        None,
+    );
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let result = resolve(&mut session, "A", &FormOfOptions::default());
+    assert_eq!(result.paths.len(), 4);
+    assert!(!result.truncated());
+    assert!(matches!(result.paths[0].outcome, FormOfOutcome::Terminal));
+    assert!(
+        matches!(&result.paths[1].outcome, FormOfOutcome::MissingTarget(link) if link.position == 1 && link.form.term.is_empty())
+    );
+    assert!(
+        matches!(&result.paths[2].outcome, FormOfOutcome::MissingTarget(link) if link.position == 2 && link.form.rules == ["unknown rule"])
+    );
+    assert!(matches!(result.paths[3].outcome, FormOfOutcome::Terminal));
+    assert_eq!(
+        result.paths[0].steps[0].target.entry,
+        result.paths[3].steps[0].target.entry
+    );
+    assert_eq!(result.paths[0].steps[0].link.position, 0);
+    assert_eq!(result.paths[3].steps[0].link.position, 3);
+    assert_eq!(result.paths[3].steps[0].link.form.rules, ["two"]);
+    assert_eq!(
+        session.load_article(&result.source).unwrap().meanings(),
+        ["own meaning"]
+    );
+}
+
+#[test]
+fn keeps_homographs_and_reading_matches_as_separate_target_paths() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(
+        &root,
+        json!([
+            row("A", "", json!([["生", []], ["せい", []]])),
+            row("生", "せい", json!(["first"])),
+            row("生", "なま", json!(["second"])),
+            row("性", "せい", json!(["third"]))
+        ]),
+        None,
+    );
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let result = resolve(&mut session, "A", &FormOfOptions::default());
+    assert_eq!(result.paths.len(), 4);
+    let targets: Vec<_> = result
+        .paths
+        .iter()
+        .map(|path| &path.steps[0].target)
+        .collect();
+    assert_eq!(
+        targets
+            .iter()
+            .map(|hit| hit.reading.as_str())
+            .collect::<Vec<_>>(),
+        ["せい", "なま", "せい", "せい"]
+    );
+    assert_eq!(targets[0].entry, targets[2].entry);
+    assert_ne!(targets[0].entry, targets[1].entry);
+    assert_eq!(targets[0].matched_as, MatchKind::Term);
+    assert_eq!(targets[2].matched_as, MatchKind::Reading);
+    assert_eq!(targets[3].term, "性");
+    for _ in 0..3 {
+        let repeated = resolve(&mut session, "A", &FormOfOptions::default());
+        assert_eq!(
+            repeated
+                .paths
+                .iter()
+                .map(|path| path.steps[0].target.entry.clone())
+                .collect::<Vec<_>>(),
+            targets
+                .iter()
+                .map(|hit| hit.entry.clone())
+                .collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn detects_self_and_multi_entry_cycles_without_suppressing_diamond_paths() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(
+        &root,
+        json!([
+            row("self", "", json!([["self", []]])),
+            row("A", "", json!([["B", []], ["C", []]])),
+            row("B", "", json!([["D", ["via B"]]])),
+            row("C", "", json!([["D", ["via C"]]])),
+            row("D", "", json!(["leaf"])),
+            row("X", "", json!([["Y", []]])),
+            row("Y", "", json!([["X", []]]))
+        ]),
+        None,
+    );
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    for (term, length) in [("self", 1), ("X", 2)] {
+        let result = resolve(&mut session, term, &FormOfOptions::default());
+        assert_eq!(result.paths.len(), 1);
+        assert!(matches!(result.paths[0].outcome, FormOfOutcome::Cycle));
+        assert_eq!(result.paths[0].steps.len(), length);
+        assert_eq!(
+            result.paths[0].steps.last().unwrap().target.entry,
+            result.source
+        );
+        assert!(!result.truncated());
+    }
+    let diamond = resolve(&mut session, "A", &FormOfOptions::default());
+    assert_eq!(diamond.paths.len(), 2);
+    assert!(
+        diamond
+            .paths
+            .iter()
+            .all(|path| matches!(path.outcome, FormOfOutcome::Terminal))
+    );
+    assert_eq!(
+        diamond.paths[0].steps[1].target.entry,
+        diamond.paths[1].steps[1].target.entry
+    );
+    assert_eq!(diamond.paths[0].steps[0].target.term, "B");
+    assert_eq!(diamond.paths[1].steps[0].target.term, "C");
+    assert!(!diamond.truncated());
+}
+
+#[test]
+fn stays_in_the_sources_pinned_snapshot_and_rejects_a_reference_from_another_session() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let rows = json!([row("A", "", json!([["B", []]]))]);
+    let first = install(&root, rows.clone(), None);
+    install(
+        &root,
+        json!([row("B", "", json!(["other dictionary"]))]),
+        None,
+    );
+    let engine = Engine::open(&root).unwrap();
+    let mut old = engine.session().unwrap();
+    let old_result = resolve(&mut old, "A", &FormOfOptions::default());
+    assert!(matches!(
+        old_result.paths[0].outcome,
+        FormOfOutcome::MissingTarget(_)
+    ));
+    let next = install(
+        &root,
+        json!([rows[0], row("B", "", json!(["replacement"]))]),
+        Some(first.dictionary_id),
+    );
+    assert!(matches!(
+        old.resolve_form_of(&old_result.source, &FormOfOptions::default())
+            .unwrap()
+            .paths[0]
+            .outcome,
+        FormOfOutcome::MissingTarget(_)
+    ));
+    let mut new = engine.session().unwrap();
+    let new_result = resolve(&mut new, "A", &FormOfOptions::default());
+    assert!(matches!(
+        new_result.paths[0].outcome,
+        FormOfOutcome::Terminal
+    ));
+    let target = &new_result.paths[0].steps[0].target;
+    assert_eq!(target.entry.snapshot(), &next.snapshot_id);
+    assert_eq!(
+        new.load_article(&target.entry).unwrap().meanings(),
+        ["replacement"]
+    );
+    assert!(matches!(
+        new.resolve_form_of(&old_result.source, &FormOfOptions::default()),
+        Err(Error::SnapshotUnavailable(_))
+    ));
+}
+
+#[test]
+fn reports_depth_limit_with_the_unfollowed_link_and_does_not_mark_an_exact_boundary() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(&root, chain(), None);
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let mut options = FormOfOptions::default();
+    for depth in [0, 1] {
+        options.max_depth = depth;
+        let result = resolve(&mut session, "A", &options);
+        assert_eq!(result.limits_reached, [FormOfLimit::Depth]);
+        assert_eq!(result.paths[0].steps.len(), depth);
+        assert!(
+            matches!(&result.paths[0].outcome, FormOfOutcome::DepthLimit(link) if link.form.term == if depth == 0 { "B" } else { "C" })
+        );
+    }
+    options.max_depth = 2;
+    let result = resolve(&mut session, "A", &options);
+    assert!(!result.truncated());
+    assert_eq!(result.paths[0].steps.len(), 2);
+}
+
+#[test]
+fn bounds_global_link_reads_without_reporting_unexamined_entries_as_terminal() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(
+        &root,
+        json!([
+            row("A", "", json!([["B", []], ["C", []], ["D", []]])),
+            row("B", "", json!([])),
+            row("C", "", json!([])),
+            row("D", "", json!([])),
+        ]),
+        None,
+    );
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let mut options = FormOfOptions::default();
+    options.max_links = 2;
+    let result = resolve(&mut session, "A", &options);
+    assert_eq!(result.links_read, 2);
+    assert_eq!(result.paths.len(), 3);
+    assert_eq!(result.limits_reached, [FormOfLimit::Links]);
+    assert!(
+        matches!(&result.paths[2].outcome, FormOfOutcome::LinkLimit(entry) if entry == &result.source)
+    );
+    options.max_links = 3;
+    assert!(!resolve(&mut session, "A", &options).truncated());
+    install(&temporary.path().join("chain"), chain(), None);
+    let mut chain_session = Engine::open(temporary.path().join("chain"))
+        .unwrap()
+        .session()
+        .unwrap();
+    options.max_links = 1;
+    let stopped = resolve(&mut chain_session, "A", &options);
+    assert_eq!(stopped.paths[0].steps.len(), 1);
+    assert!(matches!(
+        stopped.paths[0].outcome,
+        FormOfOutcome::LinkLimit(_)
+    ));
+}
+
+#[test]
+fn bounds_targets_across_all_links_and_distinguishes_missing_from_unexplored_targets() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(
+        &root,
+        json!([
+            row("A", "", json!([["B", []]])),
+            row("B", "", json!([])),
+            row("B", "", json!([])),
+            row("B", "", json!([])),
+            row(
+                "missing-after-full-budget",
+                "",
+                json!([["C", []], ["missing", []]])
+            ),
+            row("C", "", json!([]))
+        ]),
+        None,
+    );
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let mut options = FormOfOptions::default();
+    options.max_targets = 2;
+    let result = resolve(&mut session, "A", &options);
+    assert_eq!(result.targets_followed, 2);
+    assert_eq!(result.paths.len(), 3);
+    assert_eq!(result.limits_reached, [FormOfLimit::Targets]);
+    assert!(matches!(
+        result.paths[2].outcome,
+        FormOfOutcome::TargetLimit(_)
+    ));
+    options.max_targets = 3;
+    assert!(!resolve(&mut session, "A", &options).truncated());
+    options.max_targets = 1;
+    let missing = resolve(&mut session, "missing-after-full-budget", &options);
+    assert!(matches!(
+        missing.paths[1].outcome,
+        FormOfOutcome::MissingTarget(_)
+    ));
+    assert!(!missing.truncated());
+}
+
+#[test]
+fn wide_graphs_share_budgets_instead_of_resetting_them_for_each_branch() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let links: Vec<_> = (0..1000).map(|_| json!(["B", []])).collect();
+    install(
+        &root,
+        json!([
+            row("A", "", json!(links)),
+            row("B", "", json!([])),
+            row("B", "", json!([])),
+            row("B", "", json!([]))
+        ]),
+        None,
+    );
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let mut options = FormOfOptions::default();
+    options.max_links = 10;
+    options.max_targets = 7;
+    let result = resolve(&mut session, "A", &options);
+    assert_eq!(result.links_read, 10);
+    assert_eq!(result.targets_followed, 7);
+    assert!(result.limits_reached.contains(&FormOfLimit::Links));
+    assert!(result.limits_reached.contains(&FormOfLimit::Targets));
+    assert_eq!(
+        result
+            .paths
+            .iter()
+            .filter(|path| matches!(path.outcome, FormOfOutcome::Terminal))
+            .count(),
+        7
+    );
+    assert!(result.paths.len() <= 18);
+}
+
+#[test]
+fn reads_link_metadata_without_hydrating_bodies_and_propagates_corrupt_links() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let info = install(&root, chain(), None);
+    let path = root
+        .join("snapshots")
+        .join(info.snapshot_id.as_str())
+        .join("dictionary.sqlite3");
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    connection
+        .execute("UPDATE bodies SET json='broken-json'", [])
+        .unwrap();
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let result = resolve(&mut session, "A", &FormOfOptions::default());
+    assert!(matches!(result.paths[0].outcome, FormOfOutcome::Terminal));
+    assert!(session.load_article(&result.source).is_err());
+    connection
+        .execute("UPDATE form_of SET rules_json='broken-json'", [])
+        .unwrap();
+    assert!(
+        session
+            .resolve_form_of(&result.source, &FormOfOptions::default())
+            .is_err()
+    );
+}
+
+#[test]
+fn validates_budgets_checks_cancellation_and_rejects_a_missing_source_entry() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let info = install(&root, chain(), None);
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let source = session.lookup_exact("A", 20).unwrap().hits.remove(0).entry;
+    let mut options = FormOfOptions::default();
+    for budget in [0, usize::MAX] {
+        options.max_links = budget;
+        assert!(matches!(
+            session.resolve_form_of(&source, &options),
+            Err(Error::InvalidLookupOptions(_))
+        ));
+        options.max_links = 64;
+        options.max_targets = budget;
+        assert!(matches!(
+            session.resolve_form_of(&source, &options),
+            Err(Error::InvalidLookupOptions(_))
+        ));
+        options.max_targets = 128;
+    }
+    options.max_depth = 65;
+    assert!(matches!(
+        session.resolve_form_of(&source, &options),
+        Err(Error::InvalidLookupOptions(_))
+    ));
+    options.max_depth = 8;
+    options.cancellation.cancel();
+    assert!(matches!(
+        session.resolve_form_of(&source, &options),
+        Err(Error::Cancelled)
+    ));
+    let connection = rusqlite::Connection::open(
+        root.join("snapshots")
+            .join(info.snapshot_id.as_str())
+            .join("dictionary.sqlite3"),
+    )
+    .unwrap();
+    connection
+        .execute_batch("PRAGMA foreign_keys=OFF; DELETE FROM entries")
+        .unwrap();
+    assert!(matches!(
+        session.resolve_form_of(&source, &FormOfOptions::default()),
+        Err(Error::EntryNotFound(_))
+    ));
+}
+
+#[test]
+fn cli_shows_dictionary_form_translation_missing_target_and_cycle() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(
+        &root,
+        json!([
+            row("食べました", "", json!([["食べる", ["polite", "past"]]])),
+            row("食べる", "たべる", json!(["есть"])),
+            row("missing-link", "", json!([["missing", []]])),
+            row("loop", "", json!([["loop", []]]))
+        ]),
+        None,
+    );
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_jpdict"))
+        .arg("resolve")
+        .arg(&root)
+        .args(["食べました", "missing-link", "loop", "absent"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    for expected in [
+        "食べました → 食べる",
+        "polite → past",
+        "• есть",
+        "Не найдена цель: \"missing\"",
+        "Цикл: переход остановлен",
+        "Ничего не найдено",
+    ] {
+        assert!(stdout.contains(expected), "missing {expected:?}: {stdout}");
+    }
+}
