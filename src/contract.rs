@@ -1495,3 +1495,5 @@ fn checked_u32_counter(value: usize, request_id: Option<u64>) -> Result<u32, Con
         )
     })
 }
+
+pub use crate::contract_installer::*;

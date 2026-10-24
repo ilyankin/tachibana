@@ -22,6 +22,7 @@
 pub mod content;
 mod context;
 pub mod contract;
+mod contract_installer;
 mod engine;
 mod error;
 pub mod eval;

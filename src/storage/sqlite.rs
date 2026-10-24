@@ -189,6 +189,50 @@ pub(crate) struct Reader {
     pub metadata: Metadata,
 }
 
+
+/// Manifest and `index.json` of a snapshot, checked against the identity the catalog expects.
+fn load_summary(
+    connection: &Connection,
+    dictionary: &DictionaryId,
+    snapshot: &SnapshotId,
+) -> Result<(DictionaryInfo, Metadata), Error> {
+    let manifest: String =
+        connection.query_row("SELECT value FROM metadata WHERE key='manifest'", [], |r| {
+            r.get(0)
+        })?;
+    let index: String =
+        connection.query_row("SELECT value FROM metadata WHERE key='index'", [], |r| {
+            r.get(0)
+        })?;
+    let manifest: Manifest = serde_json::from_str(&manifest).map_err(json_error)?;
+    let metadata: Metadata = serde_json::from_str(&index).map_err(json_error)?;
+    let info = manifest.info(&metadata)?;
+    if &info.dictionary_id != dictionary
+        || &info.snapshot_id != snapshot
+        || metadata.format() != 3
+    {
+        return Err(Error::InvalidStore(
+            "snapshot identity or format mismatch".into(),
+        ));
+    }
+    Ok((info, metadata))
+}
+
+/// Cheap read of a snapshot's summary without the lookup functions a full `Reader` installs.
+pub(crate) fn read_info(
+    root: &Path,
+    dictionary: &DictionaryId,
+    snapshot: &SnapshotId,
+) -> Result<(DictionaryInfo, Metadata), Error> {
+    let connection = open_existing(&snapshot_file(root, snapshot), false)?;
+    validate(&connection, SNAPSHOT_APP, "snapshot", 1..=SNAPSHOT_VERSION)?;
+    load_summary(&connection, dictionary, snapshot)
+}
+
+pub(crate) fn snapshot_file(root: &Path, snapshot: &SnapshotId) -> std::path::PathBuf {
+    root.join("snapshots").join(snapshot.as_str()).join(FILE)
+}
+
 impl Reader {
     pub fn open(
         root: &Path,
@@ -214,25 +258,7 @@ impl Reader {
                     .and_then(|profile| profile.order_key(&term, &reading)))
             },
         )?;
-        let manifest: String =
-            connection.query_row("SELECT value FROM metadata WHERE key='manifest'", [], |r| {
-                r.get(0)
-            })?;
-        let index: String =
-            connection.query_row("SELECT value FROM metadata WHERE key='index'", [], |r| {
-                r.get(0)
-            })?;
-        let manifest: Manifest = serde_json::from_str(&manifest).map_err(json_error)?;
-        let metadata: Metadata = serde_json::from_str(&index).map_err(json_error)?;
-        let info = manifest.info(&metadata)?;
-        if &info.dictionary_id != dictionary
-            || &info.snapshot_id != snapshot
-            || metadata.format() != 3
-        {
-            return Err(Error::InvalidStore(
-                "snapshot identity or format mismatch".into(),
-            ));
-        }
+        let (info, metadata) = load_summary(&connection, dictionary, snapshot)?;
         Ok(Self {
             connection,
             info,
