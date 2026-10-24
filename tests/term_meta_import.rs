@@ -94,7 +94,7 @@ fn malformed_meta_row_reports_bank_and_row() {
     );
     let installer = installer(dir.path());
     let error = installer.import(&zip, &ImportJob::new()).unwrap_err();
-    assert_eq!(error.code, ContractErrorCode::CorruptData);
+    assert_eq!(error.code, ContractErrorCode::InvalidArchive);
     assert!(error.message.contains("term_meta_bank_2.json"), "{}", error.message);
     assert!(error.message.contains('3'), "{}", error.message);
     assert!(installer.list().unwrap().is_empty());
@@ -106,7 +106,7 @@ fn archive_without_known_banks_is_rejected() {
     let zip = dir.path().join("empty.zip");
     common::write_zip(&zip, common::index("empty"), &[("readme.txt", b"hi".to_vec())]);
     let error = installer(dir.path()).import(&zip, &ImportJob::new()).unwrap_err();
-    assert_eq!(error.code, ContractErrorCode::CorruptData);
+    assert_eq!(error.code, ContractErrorCode::InvalidArchive);
     assert!(error.message.contains("no term"), "{}", error.message);
 }
 
@@ -116,7 +116,7 @@ fn non_zip_file_is_rejected_with_corrupt_data() {
     let file = dir.path().join("text.zip");
     std::fs::write(&file, "this is not a zip").unwrap();
     let error = installer(dir.path()).import(&file, &ImportJob::new()).unwrap_err();
-    assert_eq!(error.code, ContractErrorCode::CorruptData);
+    assert_eq!(error.code, ContractErrorCode::InvalidArchive);
 }
 
 #[test]

@@ -95,6 +95,11 @@ pub enum ContractErrorCode {
     Storage,
     Io,
     ContextAnalysis,
+    /// The file is not a usable Yomitan archive (not a ZIP, no banks, a broken metadata row).
+    InvalidArchive,
+    UnsupportedFormat,
+    LimitExceeded,
+    DiskFull,
 }
 
 /// Structured FFI-friendly error preserving error category, human-readable details
@@ -135,19 +140,22 @@ impl ContractError {
             Error::EntryNotFound(_) => ContractErrorCode::EntryNotFound,
             Error::UnknownDictionary(_) => ContractErrorCode::UnknownDictionary,
             Error::Cancelled => ContractErrorCode::Cancelled,
+            Error::Io(source) if source.kind() == std::io::ErrorKind::StorageFull => {
+                ContractErrorCode::DiskFull
+            }
             Error::Io(_) => ContractErrorCode::Io,
             Error::Storage(_) => ContractErrorCode::Storage,
             Error::ContextAnalysis(_) => ContractErrorCode::ContextAnalysis,
             Error::Zip(_)
-            | Error::Json { .. }
-            | Error::InvalidEntry { .. }
-            | Error::UnsupportedFormat(_)
             | Error::MissingTermBanks
             | Error::InvalidMeta { .. }
+            | Error::InvalidArchive(_) => ContractErrorCode::InvalidArchive,
+            Error::UnsupportedFormat(_) => ContractErrorCode::UnsupportedFormat,
+            Error::LimitExceeded { .. } => ContractErrorCode::LimitExceeded,
+            Error::Json { .. }
+            | Error::InvalidEntry { .. }
             | Error::InvalidStore(_)
-            | Error::UnsupportedStorageVersion { .. }
-            | Error::InvalidArchive(_)
-            | Error::LimitExceeded { .. } => ContractErrorCode::CorruptData,
+            | Error::UnsupportedStorageVersion { .. } => ContractErrorCode::CorruptData,
         };
         Self {
             code,
