@@ -580,7 +580,12 @@ fn dictionary_expression(text: &str, candidate: &Candidate, tokens: &[AnalyzedTo
     // A kana surface of a kanji headword (あまりにも for 余りにも) is an exact key too, but only the final clause below
     // may confirm it: the predicate rule compares the written form of the key.
     let written = key == candidate.term;
-    if !written && !candidate.exact() {
+    // An inflected expression typed in kana whose headword is in kanji: the end of the chain is the headword's reading
+    // (ことができます → ことができる for ことが出来る).
+    let by_reading = !written
+        && !candidate.steps.is_empty()
+        && candidate.entries.first().is_some_and(|&(_, reading)| hiragana(reading) == hiragana(key));
+    if !written && !candidate.exact() && !by_reading {
         return false;
     }
     let group: Vec<_> = tokens
@@ -597,15 +602,41 @@ fn dictionary_expression(text: &str, candidate: &Candidate, tokens: &[AnalyzedTo
     {
         return false;
     }
-    let mut content = false;
-    let predicate_scan = if written { group.len() } else { 0 };
+    // A phrase of three characters or more may start on a particle or an auxiliary (とはいえ, ざるを得ない, じゃないか): a
+    // tap there asks for the grammar. Two characters (には, では) stay out, because a tap on the particle itself is the
+    // usual request. ない at the start (ないと, ないといけない) works as an auxiliary.
+    let first_pos = pos(first, 0);
+    let long = candidate.surface.chars().count() >= 3;
+    let grammatical = matches!(first_pos, "助詞" | "助動詞")
+        || (first_pos == "形容詞" && matches!(first.lemma.as_str(), "ない" | "無い"));
+    let formal_noun = first_pos == "名詞"
+        && pos(first, 1) == "普通名詞"
+        && pos(first, 2) == "一般"
+        && group.len() >= 3;
+    // A kana spelling of a kanji headword (との事, かも知れない, ことが出来る) counts when the headword keeps the kana of
+    // the text, a phrase that starts on a particle keeps that particle in kana (賀する for がする starts on a kanji; but
+    // 無くては… starts on the 無 that the analyzer writes for なく), and
+    // the first token is a particle, an auxiliary or a formal noun of three tokens or more; ことに for 殊に has two, and
+    // とき is 副詞可能, so 時には ("sometimes") never matches ときには after たとき.
+    let initial = candidate.term.chars().next();
+    let same_start = initial == key.chars().next()
+        || [&first.lemma, &first.normalized].into_iter().any(|form| form.chars().next() == initial);
+    let spelled_in_kana =
+        long && kana_spelling_of(candidate.term, key) && ((grammatical && same_start) || formal_noun);
+    let grammatical_start = long && grammatical && (written || spelled_in_kana);
+    // An inflected expression: the tokens up to a predicate agree with the headword, and what follows the predicate
+    // (て, います, なかった) is grammatical. The predicate is typed in its own form (ことになっています has なっ).
+    let mut content = grammatical_start;
+    let predicate_scan = if written || spelled_in_kana { group.len() } else { 0 };
     for (index, token) in group.iter().enumerate().take(predicate_scan) {
         if content && matches!(pos(token, 0), "動詞" | "形容詞") {
             let prefix = &text[candidate.span.start..begin(token)];
-            let agrees = [&token.lemma, &token.normalized].into_iter().any(|lemma| {
-                let joined = format!("{prefix}{lemma}");
-                key == joined || candidate.steps.iter().any(|s| s.to == joined)
-            });
+            let typed = format!("{prefix}{}", token.surface);
+            let agrees = key.starts_with(&typed)
+                || [&token.lemma, &token.normalized].into_iter().any(|lemma| {
+                    let joined = format!("{prefix}{lemma}");
+                    key == joined || candidate.steps.iter().any(|s| s.to == joined)
+                });
             if (candidate.literal() || agrees)
                 && group[index + 1..].iter().all(|t| tail_token(t))
             {
@@ -616,7 +647,14 @@ fn dictionary_expression(text: &str, candidate: &Candidate, tokens: &[AnalyzedTo
             "名詞" | "動詞" | "形容詞" | "副詞" | "形状詞" | "連体詞" | "代名詞" => {
                 content = true;
             }
-            "助詞" if content && matches!(pos(token, 1), "格助詞" | "係助詞" | "副助詞") => {}
+            "助詞"
+                if content
+                    && (grammatical_start
+                        || matches!(
+                            pos(token, 1),
+                            "格助詞" | "係助詞" | "副助詞" | "接続助詞"
+                        )) => {}
+            "助動詞" if grammatical_start => {}
             "接頭辞" | "接尾辞" => {}
             _ => break,
         }
@@ -625,22 +663,6 @@ fn dictionary_expression(text: &str, candidate: &Candidate, tokens: &[AnalyzedTo
     // inside. A tap on the first token asks for the headword.
     // A kana surface of a kanji headword is accepted for adverbs: あまりにも (余りにも), わずかに, はるかに are
     // the same word in kana, while ときには after たとき is plain grammar, not 時には.
-    //
-    // A phrase of three characters or more may start on a particle or an auxiliary (とはいえ, ざるを得ない, じゃないか): a
-    // tap there asks for the grammar. Two characters (には, では) stay out, because a tap on the particle itself is the
-    // usual request. A kana surface of a kanji headword (との事, かも知れない, ことが出来る) counts when the first token is
-    // grammatical, but not て, で, た or だ, whose homophones (手負い for ておい) are everyday verb forms, or a formal noun
-    // of three tokens or more; ことに for 殊に has two, and とき is 副詞可能, so 時には ("sometimes") never matches ときには.
-    // The headword must keep the kana of the text (`kana_spelling_of`), and a phrase that starts on a particle keeps that
-    // particle in kana (との事, に取って): 賀する for がする starts on a kanji.
-    let first_pos = pos(first, 0);
-    let long = candidate.surface.chars().count() >= 3;
-    let grammatical = matches!(first_pos, "助詞" | "助動詞");
-    let verb_ending = matches!(first.surface.as_str(), "て" | "で" | "た" | "だ");
-    let formal_noun = first_pos == "名詞"
-        && pos(first, 1) == "普通名詞"
-        && pos(first, 2) == "一般"
-        && group.len() >= 3;
     candidate.exact()
         && group.len() >= 2
         && if written {
@@ -649,13 +671,7 @@ fn dictionary_expression(text: &str, candidate: &Candidate, tokens: &[AnalyzedTo
                 "名詞" | "代名詞" | "副詞" | "形状詞" | "連体詞" | "接続詞" | "感動詞" | "接頭辞"
             ) || (long && grammatical)
         } else {
-            matches!(first_pos, "副詞" | "形状詞")
-                || (long
-                    && kana_spelling_of(candidate.term, candidate.surface)
-                    && ((grammatical
-                        && !verb_ending
-                        && candidate.term.chars().next() == candidate.surface.chars().next())
-                        || formal_noun))
+            matches!(first_pos, "副詞" | "形状詞") || spelled_in_kana
         }
 }
 

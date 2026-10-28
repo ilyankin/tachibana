@@ -595,6 +595,67 @@ fn the_confirmed_phrase_leads_the_cards_of_its_span_over_an_inflected_homophone(
     assert!(found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart));
 }
 
+/// A token with a third POS level and a normalized form, as Sudachi gives them.
+fn sudachi_token(token: &mut AnalyzedToken, third: &str, normalized: &str) {
+    token.pos[2] = third.into();
+    token.normalized = normalized.into();
+}
+
+#[test]
+fn an_inflected_dictionary_expression_that_starts_on_a_particle_or_formal_noun_is_one_word() {
+    // Polite and past forms of expressions that start on a particle, an auxiliary, ない or a formal noun. The headword is
+    // in kanji (ことが出来る, ずには居られない) or in kana; the verb inside is typed in its own inflected form.
+    type Row = (&'static str, &'static str, &'static str, &'static str);
+    let cases: Vec<(&str, Vec<Row>, &str, &str, serde_json::Value)> = vec![
+        ("入場することができます", vec![("入場", "入場", "名詞", "普通名詞"), ("する", "為る", "動詞", "非自立可能"), ("こと", "こと", "名詞", "普通名詞"), ("が", "が", "助詞", "格助詞"), ("でき", "できる", "動詞", "非自立可能"), ("ます", "ます", "助動詞", "*")],
+            "ことができ", "ことが出来る", json!([["ことが出来る", "ことができる", null, "v1", 0, ["can"], 5, ""], ["こと", "こと", null, "", 0, ["thing"], 6, ""]])),
+        ("もう帰るしかないです", vec![("もう", "もう", "副詞", "*"), ("帰る", "帰る", "動詞", "一般"), ("しか", "しか", "助詞", "副助詞"), ("ない", "ない", "形容詞", "非自立可能"), ("です", "です", "助動詞", "*")],
+            "しか", "しかない", json!([["しかない", "しかない", null, "adj-i", 0, ["nothing but"], 5, ""], ["しか", "しか", null, "", 0, ["only"], 6, ""]])),
+        ("認めずにはいられなかった", vec![("認め", "認める", "動詞", "一般"), ("ず", "ず", "助動詞", "*"), ("に", "に", "助詞", "格助詞"), ("は", "は", "助詞", "係助詞"), ("いら", "居る", "動詞", "非自立可能"), ("れ", "れる", "助動詞", "*"), ("なかっ", "ない", "助動詞", "*"), ("た", "た", "助動詞", "*")],
+            "ずにはいら", "ずには居られない", json!([["ずには居られない", "ずにはいられない", null, "adj-i", 0, ["cannot help"], 5, ""], ["ず", "ず", null, "", 0, ["not"], 6, ""]])),
+        ("日本に住むことになっています", vec![("日本", "日本", "名詞", "固有名詞"), ("に", "に", "助詞", "格助詞"), ("住む", "住む", "動詞", "一般"), ("こと", "こと", "名詞", "普通名詞"), ("に", "に", "助詞", "格助詞"), ("なっ", "なる", "動詞", "非自立可能"), ("て", "て", "助詞", "接続助詞"), ("い", "いる", "動詞", "非自立可能"), ("ます", "ます", "助動詞", "*")],
+            "ことになっ", "ことになっている", json!([["ことになっている", "ことになっている", null, "v1", 0, ["it is decided"], 5, ""], ["こと", "こと", null, "", 0, ["thing"], 6, ""]])),
+        ("寝ないといけなかった", vec![("寝", "寝る", "動詞", "一般"), ("ない", "ない", "形容詞", "非自立可能"), ("と", "と", "助詞", "接続助詞"), ("いけ", "行ける", "動詞", "非自立可能"), ("なかっ", "ない", "助動詞", "*"), ("た", "た", "助動詞", "*")],
+            "ないと", "ないといけない", json!([["ないといけない", "ないといけない", null, "adj-i", 0, ["must"], 5, ""], ["ない", "ない", null, "adj-i", 0, ["not"], 6, ""]])),
+    ];
+    for (text, rows, tap_at, term, extra) in cases {
+        let mut tokens = expression_tokens(text, &rows);
+        for token in &mut tokens {
+            match token.surface.as_str() {
+                "こと" => sudachi_token(token, "一般", "こと"),
+                "でき" => sudachi_token(token, "*", "出来る"),
+                "いら" => sudachi_token(token, "*", "居る"),
+                _ => {}
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = expression_session(dir.path(), tokens, extra);
+        let start = text.find(tap_at).unwrap();
+        let found = session.lookup_japanese_at(text, Utf8Offset::new(text, start).unwrap(), &context_options()).unwrap();
+        assert_eq!(found.hits[0].span.range(), start..text.len(), "{text}");
+        assert_eq!(found.hits[0].hit.term, term, "{text}");
+        assert!(found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart), "{text}");
+    }
+}
+
+#[test]
+fn a_headword_may_write_the_first_auxiliary_in_kanji_as_the_analyzer_does() {
+    // 無くてはいけません is read なくてはいけません; Sudachi writes the first token なく (ない) as 無い, a particle keeps its kana.
+    let text = "待たなくてはいけません";
+    let mut tokens = expression_tokens(text, &[("待た", "待つ", "動詞", "一般"), ("なく", "ない", "助動詞", "*"), ("て", "て", "助詞", "接続助詞"), ("は", "は", "助詞", "係助詞"), ("いけ", "行ける", "動詞", "非自立可能"), ("ませ", "ます", "助動詞", "*"), ("ん", "ず", "助動詞", "*")]);
+    sudachi_token(&mut tokens[1], "*", "無い");
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = expression_session(dir.path(), tokens, json!([
+        ["無くてはいけません", "なくてはいけません", null, "", 0, ["must"], 5, ""],
+        ["ない", "ない", null, "adj-i", 0, ["not"], 6, ""],
+    ]));
+    let start = text.find("なく").unwrap();
+    let found = session.lookup_japanese_at(text, Utf8Offset::new(text, start).unwrap(), &context_options()).unwrap();
+    assert_eq!(found.hits[0].hit.term, "無くてはいけません");
+    assert_eq!(found.hits[0].span.range(), start..text.len());
+    assert!(found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart));
+}
+
 #[test]
 fn the_te_form_of_a_verb_is_not_taken_for_a_homophone_headword_by_reading() {
     // 手負い is read ておい, but in やっておいた the て belongs to やって and おい to おく.
