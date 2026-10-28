@@ -485,6 +485,24 @@ fn a_te_form_with_a_subsidiary_verb_is_one_word_with_the_whole_chain() {
 }
 
 #[test]
+fn the_polite_negative_of_an_i_adjective_is_one_word_with_the_whole_chain() {
+    // Sudachi splits 高くありません into 高く|あり|ませ|ん; the first card must still cover all of it, not stop at 高く.
+    for (text, rows) in [
+        ("高くありません", vec![("高く", "高い", "形容詞", "一般"), ("あり", "ある", "動詞", "非自立可能"), ("ませ", "ます", "助動詞", "*"), ("ん", "ず", "助動詞", "*")]),
+        ("高くありませんでした", vec![("高く", "高い", "形容詞", "一般"), ("あり", "ある", "動詞", "非自立可能"), ("ませ", "ます", "助動詞", "*"), ("ん", "ず", "助動詞", "*"), ("でし", "です", "助動詞", "*"), ("た", "た", "助動詞", "*")]),
+        ("食べたくありません", vec![("食べ", "食べる", "動詞", "一般"), ("たく", "たい", "助動詞", "*"), ("あり", "ある", "動詞", "非自立可能"), ("ませ", "ます", "助動詞", "*"), ("ん", "ず", "助動詞", "*")]),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = expression_session(dir.path(), expression_tokens(text, &rows), json!([
+            ["高い", "たかい", null, "adj-i", 0, ["high"], 5, ""],
+            ["食べる", "たべる", null, "v1", 0, ["eat"], 6, ""],
+        ]));
+        let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &context_options()).unwrap();
+        assert_eq!(found.hits[0].span.range(), 0..text.len(), "{text}");
+    }
+}
+
+#[test]
 fn guards_keep_the_lexical_order() {
     for (tokens, fallback) in [
         (

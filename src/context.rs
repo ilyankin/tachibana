@@ -262,7 +262,8 @@ fn repair_particle_boundary<'t>(text: &str, context: &Context<'t>) -> Context<'t
     context.clone().with_ends(added)
 }
 
-/// Continues a predicate chain across a negative adjective ない after a 連用形 auxiliary.
+/// Continues a predicate chain across a negative adjective ない after a 連用形 auxiliary
+/// and across the あり of the polite negative 高くありません, 食べたくありません.
 fn extend_negative<'t>(context: &Context<'t>) -> Context<'t> {
     let mut added = Vec::new();
     if let Some(target) = context.target_index()
@@ -280,7 +281,13 @@ fn extend_negative<'t>(context: &Context<'t>) -> Context<'t> {
                 && matches!(token.lemma.as_str(), "ない" | "無い")
                 && matches!(pos(before, 0), "助動詞" | "形容詞")
                 && pos(before, 5).starts_with("連用形");
-            if !(negative_adjective || pos(token, 0) == "助動詞" || is_te(token)) {
+            let polite_negative = pos(token, 0) == "動詞"
+                && matches!(token.lemma.as_str(), "ある" | "有る")
+                && pos(token, 1) == "非自立可能"
+                && matches!(pos(before, 0), "形容詞" | "助動詞")
+                && before.surface.ends_with('く');
+            if !(negative_adjective || polite_negative || pos(token, 0) == "助動詞" || is_te(token))
+            {
                 break;
             }
             added.push(end(token));
