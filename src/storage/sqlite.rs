@@ -33,7 +33,7 @@ pub(crate) fn train_dictionary(samples: &[Vec<u8>]) -> Vec<u8> {
     if samples.len() < 64 || total < DICTIONARY_BYTES * 2 {
         return Vec::new();
     }
-    zstd::dict::from_samples(samples, DICTIONARY_BYTES).unwrap_or_default()
+    super::codec::train(samples, DICTIONARY_BYTES, COMPRESSION_LEVEL).unwrap_or_default()
 }
 
 #[derive(Serialize, Deserialize)]
@@ -82,7 +82,7 @@ pub(crate) struct Writer {
     connection: Connection,
     entries: i64,
     meta_rows: i64,
-    compressor: zstd::bulk::Compressor<'static>,
+    compressor: super::codec::Compressor,
 }
 
 impl Writer {
@@ -107,12 +107,7 @@ impl Writer {
                 notes TEXT NOT NULL, score INTEGER NOT NULL) STRICT;
         ")?;
         connection.execute("INSERT INTO codec VALUES (?1)", [dictionary])?;
-        let compressor = if dictionary.is_empty() {
-            zstd::bulk::Compressor::new(COMPRESSION_LEVEL)
-        } else {
-            zstd::bulk::Compressor::with_dictionary(COMPRESSION_LEVEL, dictionary)
-        }
-        .map_err(Error::Io)?;
+        let compressor = super::codec::Compressor::new(COMPRESSION_LEVEL, dictionary)?;
         Ok(Self {
             connection,
             entries: 0,
@@ -139,7 +134,7 @@ impl Writer {
                 record.term_tags
             ])?;
         let json = serde_json::to_string(record).map_err(json_error)?;
-        let packed = self.compressor.compress(json.as_bytes()).map_err(Error::Io)?;
+        let packed = self.compressor.compress(json.as_bytes())?;
         self.connection
             .prepare_cached("INSERT INTO bodies VALUES (?1,?2)")?
             .execute(params![self.entries, packed])?;
@@ -267,7 +262,7 @@ pub(crate) struct Reader {
     has_term_meta: bool,
     has_tags: bool,
     /// Present when `bodies.json` holds zstd frames (snapshot version 2).
-    bodies: Option<std::sync::Mutex<zstd::bulk::Decompressor<'static>>>,
+    bodies: Option<std::sync::Mutex<super::codec::Decompressor>>,
     pub info: DictionaryInfo,
     pub metadata: Metadata,
 }
@@ -319,7 +314,7 @@ fn has_table(connection: &Connection, name: &str) -> Result<bool, Error> {
 
 fn open_body_codec(
     connection: &Connection,
-) -> Result<Option<std::sync::Mutex<zstd::bulk::Decompressor<'static>>>, Error> {
+) -> Result<Option<std::sync::Mutex<super::codec::Decompressor>>, Error> {
     let codec: Option<String> = connection
         .query_row("SELECT value FROM metadata WHERE key='bodies_codec'", [], |r| r.get(0))
         .optional()?;
@@ -327,12 +322,7 @@ fn open_body_codec(
         None => Ok(None),
         Some(BODY_CODEC) => {
             let dictionary: Vec<u8> = connection.query_row("SELECT dict FROM codec", [], |r| r.get(0))?;
-            let decompressor = if dictionary.is_empty() {
-                zstd::bulk::Decompressor::new()
-            } else {
-                zstd::bulk::Decompressor::with_dictionary(&dictionary)
-            }
-            .map_err(Error::Io)?;
+            let decompressor = super::codec::Decompressor::new(&dictionary)?;
             Ok(Some(std::sync::Mutex::new(decompressor)))
         }
         Some(other) => Err(Error::InvalidStore(format!("unknown body codec: {other}"))),
@@ -698,15 +688,8 @@ impl Reader {
         match (&self.bodies, stored) {
             (None, Value::Text(text)) => Ok(text.into_bytes()),
             (Some(decompressor), Value::Blob(frame)) => {
-                let size = zstd::zstd_safe::get_frame_content_size(&frame)
-                    .ok()
-                    .flatten()
-                    .filter(|size| *size <= MAX_BODY_BYTES)
-                    .ok_or_else(|| Error::InvalidStore("article body frame has no valid size".into()))?;
                 let mut decompressor = decompressor.lock().unwrap_or_else(|e| e.into_inner());
-                decompressor
-                    .decompress(&frame, size as usize)
-                    .map_err(|error| Error::InvalidStore(format!("article body does not decompress: {error}")))
+                decompressor.decompress(&frame, MAX_BODY_BYTES).map_err(Error::InvalidStore)
             }
             _ => Err(Error::InvalidStore("article body has an unexpected storage type".into())),
         }

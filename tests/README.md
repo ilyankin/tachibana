@@ -104,7 +104,7 @@ Kotlin-тесты читалки (`hotaru/reader/src/jvmTest/`) не утвер�
    ```sh
    ~/.cargo/bin/cargo test --manifest-path jp-dictionary/Cargo.toml --test it
    ```
-   Успех: `test result: ok. 140 passed; 0 failed; 5 ignored`, около 8 с. Один файл: `--test it context_ranking::`.
+   Успех: `test result: ok. 140 passed; 0 failed; 5 ignored`, около 8 с. Один файл: `--test it context_ranking::`. С `--no-default-features` те же тесты проверяют импорт без C libzstd (решение 0024).
 3. Тапы фикстуры через поиск читалки. Каждая строка помечена ignored и запускается с `--ignored`. Тест читает два пути: `HOTARU_LOOKUP_ROOT` — папка `main` кэша flow-тестов (`~/.cache/hotaru-flow-tests/<ключ>/main`, в ней Колобок и Jitendex), `HOTARU_SUDACHI_CORE` — `system_core.dic` приложения. Файл лежит на устройстве, достать его: `mkdir -p ~/.cache/hotaru-test-data/sudachi-core-20261015 && adb exec-out run-as dev.hotaru.reader cat files/analyzers/sudachi-core-*/system_core.dic > ~/.cache/hotaru-test-data/sudachi-core-20261015/system_core.dic`. SHA-256 файла 2026-10-28: `e815659f6ad6f6118725103d47d317d660276ff3a15f668f8fc123ec3c4e6646`.
    ```sh
    HOTARU_LOOKUP_ROOT=$(ls -d ~/.cache/hotaru-flow-tests/*/main | head -1) \

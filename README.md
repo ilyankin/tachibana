@@ -636,14 +636,25 @@ mise exec rust@stable -- cargo clippy --manifest-path jp-dictionary/Cargo.toml -
 mise exec rust@stable -- cargo clippy --manifest-path jp-dictionary/Cargo.toml --all-targets --features sudachi -- -D warnings
 mise exec rust@stable -- cargo test --release --features sudachi --manifest-path jp-dictionary/Cargo.toml \
   --test it -- --ignored --nocapture
+mise exec rust@stable -- cargo test --manifest-path jp-dictionary/Cargo.toml --no-default-features
+mise exec rust@stable -- cargo check --manifest-path jp-dictionary/Cargo.toml --lib \
+  --target wasm32-unknown-unknown --no-default-features
 ```
+
+Статьи читает zstd на чистом Rust (`structured-zstd`). Импорт по умолчанию обучает словарь
+и сжимает статьи C libzstd (feature `zstd-c`), без неё всё идёт на Rust. Предпоследняя
+команда проверяет импорт без C, последняя — что библиотека собирается для браузера: там
+SQLite идёт из `sqlite-wasm-rs`. Цель ставится один раз командой
+`rustup target add wasm32-unknown-unknown`. Замеры и причины — в
+[решении 0024](../docs/decisions/0024-pure-rust-zstd-reader.md), повторить замер на установке:
+`cargo run --release --example zstd_compare -- <snapshot>/dictionary.sqlite3`.
 
 Тесты собраны в два бинарника: `it` с Rust-тестами всех файлов `tests/*.rs` и `cases`
 со строками таблиц [`tests/cases/`](tests/cases/), по тесту на строку. Таблицы
 записывают словоформы, написание, тапы в предложении и частотный порядок; как их читать,
 дополнять и запускать по одной строке, написано в [README тестов](tests/README.md).
 
-Последняя команда запускает тесты на реальных данных, среди них повтор 1330 сохранённых
+Команда с `--features sudachi` и `--ignored` запускает тесты на реальных данных, среди них повтор 1330 сохранённых
 запросов эксперимента context-boundaries-v2: он проверяет, что разбор только переставляет
 пул Top-20. Строка `replayed 1330 requests; …` печатает, на скольких запросах пул и порядок
 разошлись с сохранёнными при переносе правил: 2026-10-28 это 23 пула и 94 порядка после

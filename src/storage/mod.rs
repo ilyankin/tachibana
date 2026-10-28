@@ -1,9 +1,10 @@
 pub(crate) mod catalog;
+pub(crate) mod codec;
 pub(crate) mod sqlite;
 
 use crate::Error;
 use rusqlite::{Connection, OpenFlags};
-use std::{fs::File, ops::RangeInclusive, path::Path, time::Duration};
+use std::{ops::RangeInclusive, path::Path, time::Duration};
 
 /// Catalog layout: 1 has no per-dictionary `enabled` flag, 2 adds it.
 pub(crate) const CATALOG_VERSION: i64 = 2;
@@ -58,7 +59,7 @@ pub(crate) fn initialize(connection: &Connection, app: i64, version: i64) -> Res
 
 pub(crate) fn sync_directory(path: &Path) -> Result<(), Error> {
     #[cfg(unix)]
-    File::open(path)?.sync_all()?;
+    std::fs::File::open(path)?.sync_all()?;
     #[cfg(not(unix))]
     let _ = path;
     Ok(())

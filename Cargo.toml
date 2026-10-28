@@ -11,19 +11,35 @@ description = "Source-preserving Yomitan reader with immutable SQLite installati
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value", "arbitrary_precision"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
-rusqlite = { version = "0.40", default-features = false, features = ["bundled", "cache", "fallible_uint", "collation", "functions"] }
 sha2 = "0.10"
 tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
 unicode-normalization = "0.1"
-# Article bodies are stored compressed; the checkout in the collection is used by path like sudachi.
-zstd = { path = "../06-import-compression/zstd-rs", default-features = false, features = ["zdict_builder"] }
+# Article bodies are zstd frames. structured-zstd reads them in every build and writes them without the `zstd-c`
+# feature (WebAssembly); pinned, the crate releases every few days. Decision 0024.
+structured-zstd = "=0.2.0"
+# C libzstd for the import of native builds, about ten times faster; the checkout in the collection is used by path like sudachi.
+zstd = { path = "../06-import-compression/zstd-rs", default-features = false, features = ["zdict_builder"], optional = true }
 # Sudachi analyzer for context ranking; path to the collection's upstream checkout.
 sudachi = { path = "../02-language/sudachi-rs/sudachi", optional = true }
+
+# SQLite stays in every build: compiled from source into native builds, and in the browser (wasm32-unknown-unknown)
+# from sqlite-wasm-rs, SQLite built for WebAssembly with an optional persistent VFS. uuid takes its randomness from the
+# browser there. Decision 0024.
+[target.'cfg(not(all(target_family = "wasm", target_os = "unknown")))'.dependencies]
+rusqlite = { version = "0.40", default-features = false, features = ["bundled", "cache", "fallible_uint", "collation", "functions"] }
+
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+rusqlite = { version = "0.40", default-features = false, features = ["ffi-sqlite-wasm-rs", "cache", "fallible_uint", "collation", "functions"] }
+uuid = { version = "1", features = ["v4", "js"] }
 
 [dev-dependencies]
 # One test per row of the Markdown tables in tests/cases/.
 libtest-mimic = "0.8.2"
+
+[[example]]
+name = "zstd_compare"
+required-features = ["zstd-c"]
 
 [[test]]
 name = "it"
@@ -35,7 +51,10 @@ path = "tests/cases/main.rs"
 harness = false
 
 [features]
+default = ["zstd-c"]
 sudachi = ["dep:sudachi"]
+# Train and compress article bodies with C libzstd; without it the import is pure Rust (decision 0024).
+zstd-c = ["dep:zstd"]
 
 # Dependencies are built optimized in dev and test builds: the tests parse and compress whole dictionaries, and
 # unoptimized serde_json, memchr and zlib-rs made one of them 64 s instead of 25 s. The crate itself stays debuggable.
