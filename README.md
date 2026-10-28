@@ -576,6 +576,14 @@ FormOf и новое ранжирование. `variant_c()` выбирает `S
 `JapaneseLookupResponse::context`. Rust-хост может собрать `Engine` сам и передать
 его в `HostEngine::from_engine`.
 
+`ContractJapaneseLookupOptions::reader(context, frequency)` собирает опции тапа в
+читалке: `contextual()` при анализаторе Sudachi, `extended()` без него,
+`FrequencyGuarded` с перемешиванием диапазонов при частотном словаре, `Lexical` без
+него и `READER_LOOKUP_LIMIT` (16) хитов. `HostSession::reader_options()` выбирает их
+по тому, что подключено к сессии. Адаптер Hotaru зовёт их через `lookup_reader_at`.
+`recall()` находит всё, до чего доходит морфология, в порядке источника и без
+контекста: по нему инструмент разметки собирает пулы кандидатов.
+
 Для установленных частот хост может вызвать
 `HostEngine::with_installed_frequency_dictionary(preferred)`, где предпочтение —
 строковый ID словаря или `None` для автоматического выбора. Проверка

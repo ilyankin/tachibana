@@ -14,7 +14,8 @@ use jp_dictionary::{
         ContractLookupAtOptions, ContractSpan, CoordinateUnit, DualOffset, DualSpan,
         ExactLookupRequest, FormOfRequest, HostEngine, HostEngineConfig, HostSession,
         JapaneseLookupResponse, JapanesePositionLookupRequest, JapaneseQueryLookupRequest,
-        MetadataRequest, ResourceRequest, TextPositionLookupRequest, convert_offset, convert_span,
+        MetadataRequest, READER_LOOKUP_LIMIT, ResourceRequest, TextPositionLookupRequest,
+        convert_offset, convert_span,
     },
     decode_utf16_strict, encode_utf16_units,
 };
@@ -206,6 +207,40 @@ fn host_engine_config_attaches_the_frequency_prior_required_by_guarded_ranking()
         terms(session.lookup_japanese(&request).unwrap()),
         ["見る", "看る"]
     );
+    assert_eq!(
+        plain.reader_options(),
+        ContractJapaneseLookupOptions::reader(false, false)
+    );
+    assert_eq!(
+        session.reader_options(),
+        ContractJapaneseLookupOptions::reader(false, true)
+    );
+}
+
+/// The reader takes the context profile when Sudachi is attached and guarded frequency ranking when a frequency
+/// dictionary is; without a frequency dictionary the ranking stays lexical.
+#[test]
+fn reader_options_follow_the_attached_context_analyzer_and_frequency_dictionary() {
+    use jp_dictionary::JapaneseRanking::{FrequencyGuarded, Lexical};
+    let extended = ContractJapaneseLookupOptions::extended;
+    let contextual = ContractJapaneseLookupOptions::contextual;
+    for (context, frequency, profile, ranking, diversify_spans) in [
+        (false, false, extended(), Lexical, false),
+        (false, true, extended(), FrequencyGuarded, true),
+        (true, false, contextual(), Lexical, true),
+        (true, true, contextual(), FrequencyGuarded, true),
+    ] {
+        assert_eq!(
+            ContractJapaneseLookupOptions::reader(context, frequency),
+            ContractJapaneseLookupOptions {
+                limit: READER_LOOKUP_LIMIT,
+                ranking,
+                diversify_spans,
+                ..profile
+            },
+            "context {context}, frequency {frequency}"
+        );
+    }
 }
 
 #[test]

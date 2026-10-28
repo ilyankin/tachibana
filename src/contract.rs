@@ -856,6 +856,11 @@ impl Default for ContractJapaneseLookupOptions {
     }
 }
 
+/// Hits of one reader tap, over all dictionaries (an article of each term dictionary counts). On UD GSD the right word
+/// is among 12 hits for 93.4% of the words, among 16 for 95.8%, among 24 for 96.1%; 16 adds 17% to the page and
+/// nothing to the search time.
+pub const READER_LOOKUP_LIMIT: u32 = 16;
+
 impl ContractJapaneseLookupOptions {
     /// Preset corresponding to `Variant C` in `docs/EVALUATION.md`
     /// (bounded deinflection + character-level normalization + inline `FormOf`).
@@ -904,6 +909,37 @@ impl ContractJapaneseLookupOptions {
             // The evaluated context profile keeps the order by span length; the analyzer decides the span.
             forward_span_chars: 0,
             context_ranking: true,
+            ..Self::extended()
+        }
+    }
+
+    /// The reader of the app: [`Self::contextual`] with a context analyzer, [`Self::extended`] without one, guarded
+    /// frequency ranking and span diversification when a frequency dictionary is attached, lexical ranking when it is
+    /// not, [`READER_LOOKUP_LIMIT`] hits. [`HostSession::reader_options`] picks it for the session.
+    pub fn reader(context: bool, frequency: bool) -> Self {
+        let mut options = if context {
+            Self::contextual()
+        } else {
+            Self::extended()
+        };
+        if frequency {
+            options.ranking = JapaneseRanking::FrequencyGuarded;
+            options.diversify_spans = true;
+        } else {
+            options.ranking = JapaneseRanking::Lexical;
+        }
+        options.limit = READER_LOOKUP_LIMIT;
+        options
+    }
+
+    /// Everything the morphology reaches, for candidate pools where order does not matter: [`Self::extended`] plus
+    /// Kansai forms, source order, no span diversification, no context.
+    pub fn recall() -> Self {
+        Self {
+            kansai_morphology: true,
+            ranking: JapaneseRanking::SourceOrder,
+            diversify_spans: false,
+            context_ranking: false,
             ..Self::extended()
         }
     }
@@ -1253,6 +1289,16 @@ impl HostSession {
     /// Whether guarded frequency ranking is available in this pinned session.
     pub fn has_frequency_dictionary(&self) -> bool {
         self.lock_session().frequency_dictionary().is_some()
+    }
+
+    /// The options of a reader tap in this session: [`ContractJapaneseLookupOptions::reader`] for the attached context
+    /// analyzer and frequency dictionary.
+    pub fn reader_options(&self) -> ContractJapaneseLookupOptions {
+        let session = self.lock_session();
+        ContractJapaneseLookupOptions::reader(
+            session.context_analyzer().is_some(),
+            session.frequency_dictionary().is_some(),
+        )
     }
 
     /// Cancels an in-flight or upcoming request by its `request_id` without waiting
