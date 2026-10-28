@@ -4,8 +4,8 @@ use super::{
 use crate::InflectionClass;
 use crate::import::yomitan::ArchiveSummary;
 use crate::{
-    DictionaryId, DictionaryInfo, DictionaryKind, EntryId, EntryRef, Error, FormOfLink, FrequencyDictionary,
-    LookupHit, MatchKind, Metadata, SnapshotId, content,
+    DictionaryId, DictionaryInfo, DictionaryKind, EntryId, EntryRef, Error, FormOfLink,
+    FrequencyDictionary, LookupHit, MatchKind, Metadata, SnapshotId, content,
     meta::TagRow,
     model::{Entry, FormOf, SourceLocation, TermEntry},
     ranking::{RankedHit, Score, compare_scores},
@@ -187,9 +187,13 @@ impl Writer {
         snapshot: &SnapshotId,
         source_sha256: String,
     ) -> Result<DictionaryInfo, Error> {
-        if summary.entries == 0 && summary.meta_rows == 0 && !summary.kinds.contains(&DictionaryKind::Kanji)
+        if summary.entries == 0
+            && summary.meta_rows == 0
+            && !summary.kinds.contains(&DictionaryKind::Kanji)
         {
-            return Err(Error::InvalidArchive("dictionary has no usable data".into()));
+            return Err(Error::InvalidArchive(
+                "dictionary has no usable data".into(),
+            ));
         }
         let manifest = Manifest {
             dictionary_id: dictionary.to_string(),
@@ -267,7 +271,6 @@ pub(crate) struct Reader {
     pub metadata: Metadata,
 }
 
-
 fn frequency_mode(metadata: &Metadata) -> Option<String> {
     let index: serde_json::Value = serde_json::from_str(metadata.raw_json().get()).ok()?;
     index.get("frequencyMode")?.as_str().map(str::to_owned)
@@ -290,9 +293,7 @@ fn load_summary(
     let manifest: Manifest = serde_json::from_str(&manifest).map_err(json_error)?;
     let metadata: Metadata = serde_json::from_str(&index).map_err(json_error)?;
     let info = manifest.info(&metadata)?;
-    if &info.dictionary_id != dictionary
-        || &info.snapshot_id != snapshot
-        || metadata.format() != 3
+    if &info.dictionary_id != dictionary || &info.snapshot_id != snapshot || metadata.format() != 3
     {
         return Err(Error::InvalidStore(
             "snapshot identity or format mismatch".into(),
@@ -316,12 +317,17 @@ fn open_body_codec(
     connection: &Connection,
 ) -> Result<Option<std::sync::Mutex<super::codec::Decompressor>>, Error> {
     let codec: Option<String> = connection
-        .query_row("SELECT value FROM metadata WHERE key='bodies_codec'", [], |r| r.get(0))
+        .query_row(
+            "SELECT value FROM metadata WHERE key='bodies_codec'",
+            [],
+            |r| r.get(0),
+        )
         .optional()?;
     match codec.as_deref() {
         None => Ok(None),
         Some(BODY_CODEC) => {
-            let dictionary: Vec<u8> = connection.query_row("SELECT dict FROM codec", [], |r| r.get(0))?;
+            let dictionary: Vec<u8> =
+                connection.query_row("SELECT dict FROM codec", [], |r| r.get(0))?;
             let decompressor = super::codec::Decompressor::new(&dictionary)?;
             Ok(Some(std::sync::Mutex::new(decompressor)))
         }
@@ -656,10 +662,11 @@ impl Reader {
         if !self.has_term_meta {
             return Ok(Vec::new());
         }
-        let mut statement = self
-            .connection
-            .prepare_cached("SELECT mode, reading, data FROM term_meta WHERE term = ?1 ORDER BY id")?;
-        let rows = statement.query_map([term], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+        let mut statement = self.connection.prepare_cached(
+            "SELECT mode, reading, data FROM term_meta WHERE term = ?1 ORDER BY id",
+        )?;
+        let rows =
+            statement.query_map([term], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
@@ -667,9 +674,9 @@ impl Reader {
         if !self.has_tags {
             return Ok(Vec::new());
         }
-        let mut statement = self
-            .connection
-            .prepare_cached("SELECT name, category, ord, notes, score FROM tags ORDER BY ord, name")?;
+        let mut statement = self.connection.prepare_cached(
+            "SELECT name, category, ord, notes, score FROM tags ORDER BY ord, name",
+        )?;
         let rows = statement.query_map([], |row| {
             Ok(TagRow {
                 name: row.get(0)?,
@@ -689,9 +696,13 @@ impl Reader {
             (None, Value::Text(text)) => Ok(text.into_bytes()),
             (Some(decompressor), Value::Blob(frame)) => {
                 let mut decompressor = decompressor.lock().unwrap_or_else(|e| e.into_inner());
-                decompressor.decompress(&frame, MAX_BODY_BYTES).map_err(Error::InvalidStore)
+                decompressor
+                    .decompress(&frame, MAX_BODY_BYTES)
+                    .map_err(Error::InvalidStore)
             }
-            _ => Err(Error::InvalidStore("article body has an unexpected storage type".into())),
+            _ => Err(Error::InvalidStore(
+                "article body has an unexpected storage type".into(),
+            )),
         }
     }
 

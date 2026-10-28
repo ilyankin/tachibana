@@ -163,7 +163,9 @@ fn frequency_leaf(value: &Value, reading: Option<String>) -> Result<FrequencyVal
 }
 
 fn integer(number: &serde_json::Number) -> Option<i64> {
-    number.as_i64().or_else(|| number.as_f64().map(|float| float as i64))
+    number
+        .as_i64()
+        .or_else(|| number.as_f64().map(|float| float as i64))
 }
 
 pub fn parse_pitch(data: &RawValue) -> Result<PitchRow, String> {
@@ -206,11 +208,16 @@ fn position(value: Option<&Value>) -> Result<PitchPosition, String> {
             .and_then(|downstep| u32::try_from(downstep).ok())
             .map(PitchPosition::Downstep)
             .ok_or_else(|| "pitch position must be a non-negative integer".into()),
-        Some(Value::String(text)) if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) => text
-            .parse()
-            .map(PitchPosition::Downstep)
-            .map_err(|_| "pitch position is too large".into()),
-        Some(Value::String(text)) if !text.is_empty() && text.chars().all(|c| matches!(c, 'H' | 'L')) => {
+        Some(Value::String(text))
+            if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            text.parse()
+                .map(PitchPosition::Downstep)
+                .map_err(|_| "pitch position is too large".into())
+        }
+        Some(Value::String(text))
+            if !text.is_empty() && text.chars().all(|c| matches!(c, 'H' | 'L')) =>
+        {
             Ok(PitchPosition::Pattern(text.clone()))
         }
         Some(_) => Err("pitch position must be a number or an H/L pattern".into()),
@@ -244,9 +251,15 @@ mod tests {
     fn frequency_accepts_all_documented_forms() {
         assert_eq!(freq("3"), (Some(3), "3".into(), None));
         assert_eq!(freq("\"1㋕\""), (None, "1㋕".into(), None));
-        assert_eq!(freq(r#"{"value":1,"displayValue":"1㋕"}"#), (Some(1), "1㋕".into(), None));
+        assert_eq!(
+            freq(r#"{"value":1,"displayValue":"1㋕"}"#),
+            (Some(1), "1㋕".into(), None)
+        );
         assert_eq!(freq(r#"{"value":2}"#), (Some(2), "2".into(), None));
-        assert_eq!(freq(r#"{"reading":"の","frequency":5}"#), (Some(5), "5".into(), Some("の".into())));
+        assert_eq!(
+            freq(r#"{"reading":"の","frequency":5}"#),
+            (Some(5), "5".into(), Some("の".into()))
+        );
         assert_eq!(
             freq(r#"{"reading":"の","frequency":{"value":1,"displayValue":"1㋕"}}"#),
             (Some(1), "1㋕".into(), Some("の".into()))
@@ -255,14 +268,23 @@ mod tests {
 
     #[test]
     fn frequency_rejects_unusable_shapes() {
-        for bad in ["null", "[]", "true", r#"{"reading":"の"}"#, r#"{"frequency":{}}"#] {
+        for bad in [
+            "null",
+            "[]",
+            "true",
+            r#"{"reading":"の"}"#,
+            r#"{"frequency":{}}"#,
+        ] {
             assert!(parse_frequency(&raw(bad)).is_err(), "{bad}");
         }
     }
 
     #[test]
     fn pitch_accepts_number_pattern_and_scalar_positions() {
-        let row = parse_pitch(&raw(r#"{"reading":"アルファか","pitches":[{"position":3}]}"#)).unwrap();
+        let row = parse_pitch(&raw(
+            r#"{"reading":"アルファか","pitches":[{"position":3}]}"#,
+        ))
+        .unwrap();
         assert_eq!(row.reading, "アルファか");
         assert_eq!(row.accents.len(), 1);
         assert_eq!(row.accents[0].position, PitchPosition::Downstep(3));
@@ -274,7 +296,10 @@ mod tests {
         .unwrap();
         let accent = &row.accents[0];
         assert_eq!(accent.position, PitchPosition::Pattern("LHH".into()));
-        assert_eq!((accent.nasal.clone(), accent.devoice.clone()), (vec![2], vec![1, 3]));
+        assert_eq!(
+            (accent.nasal.clone(), accent.devoice.clone()),
+            (vec![2], vec![1, 3])
+        );
         assert_eq!(accent.tags, ["x"]);
     }
 
@@ -284,7 +309,13 @@ mod tests {
             r#"{"reading":"にほん","transcriptions":[{"ipa":"[nihon]","tags":[]},"[nihoN]"]}"#,
         ))
         .unwrap();
-        assert_eq!((reading.as_str(), transcriptions.as_slice()), ("にほん", ["[nihon]".to_owned(), "[nihoN]".to_owned()].as_slice()));
+        assert_eq!(
+            (reading.as_str(), transcriptions.as_slice()),
+            (
+                "にほん",
+                ["[nihon]".to_owned(), "[nihoN]".to_owned()].as_slice()
+            )
+        );
         assert!(parse_ipa(&raw(r#"{"reading":"か"}"#)).is_err());
     }
 
@@ -299,7 +330,12 @@ mod tests {
 
     #[test]
     fn pitch_rejects_unusable_shapes() {
-        for bad in [r#"{"pitches":"x"}"#, r#"[1]"#, r#"{"reading":"か","pitches":[{"nasal":1}]}"#, r#"{"reading":"か","pitches":[{"position":-1}]}"#] {
+        for bad in [
+            r#"{"pitches":"x"}"#,
+            r#"[1]"#,
+            r#"{"reading":"か","pitches":[{"nasal":1}]}"#,
+            r#"{"reading":"か","pitches":[{"position":-1}]}"#,
+        ] {
             assert!(parse_pitch(&raw(bad)).is_err(), "{bad}");
         }
     }

@@ -78,9 +78,17 @@ fn set_order_changes_new_sessions_only() {
     let old_session = Engine::open(dir.path()).unwrap().session().unwrap();
     installer.set_order(&[b, a]).unwrap();
     assert_eq!(titles(dir.path()), ["b", "a"]);
-    let old: Vec<_> = old_session.dictionaries().map(|d| d.title.clone()).collect();
+    let old: Vec<_> = old_session
+        .dictionaries()
+        .map(|d| d.title.clone())
+        .collect();
     assert_eq!(old, ["a", "b"]);
-    let listed: Vec<_> = installer.list().unwrap().into_iter().map(|d| d.title).collect();
+    let listed: Vec<_> = installer
+        .list()
+        .unwrap()
+        .into_iter()
+        .map(|d| d.title)
+        .collect();
     assert_eq!(listed, ["b", "a"]);
 }
 
@@ -93,7 +101,11 @@ fn set_order_rejects_missing_and_unknown_ids() {
     let missing = installer.set_order(std::slice::from_ref(&b)).unwrap_err();
     assert_eq!(missing.code, ContractErrorCode::InvalidId);
     let unknown = installer
-        .set_order(&[a.clone(), b.clone(), "00000000-0000-4000-8000-000000000000".into()])
+        .set_order(&[
+            a.clone(),
+            b.clone(),
+            "00000000-0000-4000-8000-000000000000".into(),
+        ])
         .unwrap_err();
     assert_eq!(unknown.code, ContractErrorCode::UnknownDictionary);
     assert_eq!(titles(dir.path()), ["a", "b"]);

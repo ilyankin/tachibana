@@ -15,15 +15,33 @@ fn install(root: &Path, terms: &[(&str, &str)]) {
     let rows: Vec<_> = terms
         .iter()
         .enumerate()
-        .map(|(id, &(term, reading))| json!([term, reading, "", "", 0, [format!("article: {term}")], id, ""]))
+        .map(|(id, &(term, reading))| {
+            json!([
+                term,
+                reading,
+                "",
+                "",
+                0,
+                [format!("article: {term}")],
+                id,
+                ""
+            ])
+        })
         .collect();
     let mut archive = ZipWriter::new(File::create(&path).unwrap());
     for (name, value) in [
-        ("index.json", json!({"title": "test", "revision": "1", "format": 3})),
+        (
+            "index.json",
+            json!({"title": "test", "revision": "1", "format": 3}),
+        ),
         ("term_bank_1.json", json!(rows)),
     ] {
-        archive.start_file(name, SimpleFileOptions::default()).unwrap();
-        archive.write_all(&serde_json::to_vec(&value).unwrap()).unwrap();
+        archive
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        archive
+            .write_all(&serde_json::to_vec(&value).unwrap())
+            .unwrap();
     }
     archive.finish().unwrap();
     Importer::new(root)
@@ -32,7 +50,13 @@ fn install(root: &Path, terms: &[(&str, &str)]) {
         .unwrap();
 }
 
-fn terms_at(session: &mut LookupSession, text: &str, tap: &str, forward_span_chars: usize, limit: usize) -> Vec<String> {
+fn terms_at(
+    session: &mut LookupSession,
+    text: &str,
+    tap: &str,
+    forward_span_chars: usize,
+    limit: usize,
+) -> Vec<String> {
     let mut options = JapaneseLookupOptions::default();
     options.forward_span_chars = forward_span_chars;
     options.limit = limit;
@@ -56,14 +80,22 @@ fn session(terms: &[(&str, &str)]) -> (tempfile::TempDir, LookupSession) {
 
 #[test]
 fn the_result_limit_is_spent_on_words_that_start_at_the_tap_first() {
-    let homophones: Vec<(String, String)> = (0..8).map(|i| (format!("不当{i}"), "ふとう".to_string())).collect();
-    let mut terms: Vec<(&str, &str)> = homophones.iter().map(|(t, r)| (t.as_str(), r.as_str())).collect();
+    let homophones: Vec<(String, String)> = (0..8)
+        .map(|i| (format!("不当{i}"), "ふとう".to_string()))
+        .collect();
+    let mut terms: Vec<(&str, &str)> = homophones
+        .iter()
+        .map(|(t, r)| (t.as_str(), r.as_str()))
+        .collect();
     terms.push(("うしろ", "うしろ"));
     let (_keep, mut session) = session(&terms);
 
     let off = terms_at(&mut session, "ふとうしろ", "う", 0, 4);
     let on = terms_at(&mut session, "ふとうしろ", "う", 2, 4);
 
-    assert!(!off.contains(&"うしろ".to_string()), "without the rule the homophones use the whole limit: {off:?}");
+    assert!(
+        !off.contains(&"うしろ".to_string()),
+        "without the rule the homophones use the whole limit: {off:?}"
+    );
     assert_eq!(on.first().map(String::as_str), Some("うしろ"), "{on:?}");
 }

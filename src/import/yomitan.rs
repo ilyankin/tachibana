@@ -217,7 +217,10 @@ pub(crate) fn visit_archive(
     let mut kinds = Vec::new();
     for (present, kind) in [
         (entries > 0, DictionaryKind::Terms),
-        (counts[MetaMode::Freq as usize] > 0, DictionaryKind::Frequency),
+        (
+            counts[MetaMode::Freq as usize] > 0,
+            DictionaryKind::Frequency,
+        ),
         (counts[MetaMode::Pitch as usize] > 0, DictionaryKind::Pitch),
         (counts[MetaMode::Ipa as usize] > 0, DictionaryKind::Ipa),
         (has_kanji, DictionaryKind::Kanji),
@@ -264,10 +267,11 @@ pub(crate) fn sample_bodies(
             break;
         }
         let bytes = read_file(&mut archive, &name, options, &mut total)?;
-        let rows: Vec<Box<RawValue>> = serde_json::from_slice(&bytes).map_err(|source| Error::Json {
-            file: name.clone(),
-            source,
-        })?;
+        let rows: Vec<Box<RawValue>> =
+            serde_json::from_slice(&bytes).map_err(|source| Error::Json {
+                file: name.clone(),
+                source,
+            })?;
         for raw in rows.into_iter().take(limit - samples.len()) {
             // Rows that do not parse are reported by the real pass with their location.
             if let Ok(record) = serde_json::from_str::<TermEntry>(raw.get())
@@ -429,13 +433,14 @@ fn parse_tags(file: &str, bytes: &[u8]) -> Result<Vec<ArchiveItem>, Error> {
     rows.into_iter()
         .enumerate()
         .map(|(index, row)| {
-            let name = row.first().and_then(serde_json::Value::as_str).ok_or_else(|| {
-                Error::InvalidMeta {
+            let name = row
+                .first()
+                .and_then(serde_json::Value::as_str)
+                .ok_or_else(|| Error::InvalidMeta {
                     file: file.to_owned(),
                     row: index + 1,
                     message: "tag row has no name".into(),
-                }
-            })?;
+                })?;
             let text = |position: usize| {
                 row.get(position)
                     .and_then(serde_json::Value::as_str)

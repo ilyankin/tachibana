@@ -4,8 +4,8 @@
 //! [`ImportJob::progress`] from another; sessions opened earlier keep their pinned snapshots.
 
 use crate::{
-    CancellationToken, DictionaryId, DictionaryInfo, DictionaryKind, Error, ImportLimits, ImportOptions,
-    ImportPhase, ImportProgress, Importer,
+    CancellationToken, DictionaryId, DictionaryInfo, DictionaryKind, Error, ImportLimits,
+    ImportOptions, ImportPhase, ImportProgress, Importer,
     contract::{ContractError, ContractErrorCode},
     storage::{
         catalog::{self, CatalogRow},
@@ -273,7 +273,10 @@ impl HostInstaller {
             return Err(Error::UnknownDictionary(id.to_string()));
         }
         transaction.execute("DELETE FROM active WHERE dictionary_id = ?1", [id.as_str()])?;
-        transaction.execute("DELETE FROM snapshots WHERE dictionary_id = ?1", [id.as_str()])?;
+        transaction.execute(
+            "DELETE FROM snapshots WHERE dictionary_id = ?1",
+            [id.as_str()],
+        )?;
         transaction.execute("DELETE FROM dictionaries WHERE id = ?1", [id.as_str()])?;
         transaction.commit()?;
         // Files go after the commit; whatever fails here is collected by the next `open`.
@@ -314,7 +317,11 @@ fn describe(
     let size_bytes = fs::metadata(sqlite::snapshot_file(root, &row.snapshot))
         .map(|meta| meta.len())
         .unwrap_or(0);
-    let kinds = info.kinds.iter().map(ContractDictionaryKind::from).collect();
+    let kinds = info
+        .kinds
+        .iter()
+        .map(ContractDictionaryKind::from)
+        .collect();
     ContractInstalledDictionary {
         dictionary_id: row.dictionary.to_string(),
         snapshot_id: row.snapshot.to_string(),

@@ -1147,7 +1147,13 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
     // 食べないでください: the negative request, the negative te-form and ください in one step. Taken alone,
     // ないでください is still 薙いでください; the verb in front of ない is the context's business.
     for ending in ["ないでください", "ないで下さい"] {
-        rules.push(Rule::with_stage(ending, "る", Ichidan, NegativeRequest, Stage::SurfaceOnly));
+        rules.push(Rule::with_stage(
+            ending,
+            "る",
+            Ichidan,
+            NegativeRequest,
+            Stage::SurfaceOnly,
+        ));
         for (stem, lemma) in GODAN_A_ROW {
             let mut rule = Rule::with_stage(
                 format!("{stem}{ending}"),

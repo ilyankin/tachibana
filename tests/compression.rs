@@ -3,7 +3,11 @@ use crate::common;
 use jp_dictionary::{Engine, Error, ImportOptions, Importer};
 use rusqlite::Connection;
 use serde_json::Value;
-use std::{fs::File, io::BufReader, path::{Path, PathBuf}};
+use std::{
+    fs::File,
+    io::BufReader,
+    path::{Path, PathBuf},
+};
 use zip::ZipArchive;
 
 fn collection(path: &str) -> PathBuf {
@@ -11,7 +15,9 @@ fn collection(path: &str) -> PathBuf {
 }
 
 fn snapshot_file(root: &Path, snapshot: &jp_dictionary::SnapshotId) -> PathBuf {
-    root.join("snapshots").join(snapshot.as_str()).join("dictionary.sqlite3")
+    root.join("snapshots")
+        .join(snapshot.as_str())
+        .join("dictionary.sqlite3")
 }
 
 fn user_version(file: &Path) -> i64 {
@@ -44,7 +50,10 @@ fn small_dictionaries_round_trip_and_are_version_two() {
         .unwrap()
         .import_yomitan(&zip, &ImportOptions::default())
         .unwrap();
-    assert_eq!(user_version(&snapshot_file(dir.path(), &info.snapshot_id)), 2);
+    assert_eq!(
+        user_version(&snapshot_file(dir.path(), &info.snapshot_id)),
+        2
+    );
     let mut session = Engine::open(dir.path()).unwrap().session().unwrap();
     let hit = session.lookup_exact("語3", 5).unwrap().hits.remove(0);
     let entry = session.load_article(&hit.entry).unwrap();
@@ -62,13 +71,29 @@ fn corrupt_compressed_bodies_fail_as_invalid_store() {
         .import_yomitan(&zip, &ImportOptions::default())
         .unwrap();
     let connection = Connection::open(snapshot_file(dir.path(), &info.snapshot_id)).unwrap();
-    connection.execute("UPDATE bodies SET json = x'00ff00ff' WHERE entry_id = 1", []).unwrap();
-    connection.execute("UPDATE bodies SET json = 'plain text' WHERE entry_id = 2", []).unwrap();
+    connection
+        .execute(
+            "UPDATE bodies SET json = x'00ff00ff' WHERE entry_id = 1",
+            [],
+        )
+        .unwrap();
+    connection
+        .execute(
+            "UPDATE bodies SET json = 'plain text' WHERE entry_id = 2",
+            [],
+        )
+        .unwrap();
     drop(connection);
     let mut session = Engine::open(dir.path()).unwrap().session().unwrap();
     for term in ["語0", "語1"] {
         let hit = session.lookup_exact(term, 5).unwrap().hits.remove(0);
-        assert!(matches!(session.load_article(&hit.entry), Err(Error::InvalidStore(_))), "{term}");
+        assert!(
+            matches!(
+                session.load_article(&hit.entry),
+                Err(Error::InvalidStore(_))
+            ),
+            "{term}"
+        );
     }
     let intact = session.lookup_exact("語2", 5).unwrap().hits.remove(0);
     assert!(session.load_article(&intact.entry).is_ok());

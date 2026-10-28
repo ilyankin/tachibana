@@ -1,3 +1,4 @@
+use crate::meta::{self, MetaSource, SourcedFrequency, SourcedIpa, SourcedPitch, TagRow, TermMeta};
 use crate::{
     ContextAnalyzer, DictionaryId, DictionaryKind, InflectionClass, JapaneseLookupOptions,
     JapaneseLookupResults,
@@ -13,7 +14,6 @@ use crate::{
         sqlite::{self, Reader},
     },
 };
-use crate::meta::{self, MetaSource, SourcedFrequency, SourcedIpa, SourcedPitch, TagRow, TermMeta};
 use rusqlite::TransactionBehavior;
 use serde_json::value::RawValue;
 use std::path::{Path, PathBuf};
@@ -405,7 +405,9 @@ impl LookupSession {
                         }
                         let data: Box<RawValue> = serde_json::from_str(&data)
                             .map_err(|error| Error::InvalidStore(error.to_string()))?;
-                        let corrupt = |message: String| Error::InvalidStore(format!("term_meta row of {term}: {message}"));
+                        let corrupt = |message: String| {
+                            Error::InvalidStore(format!("term_meta row of {term}: {message}"))
+                        };
                         match mode.as_str() {
                             "freq" => found.frequencies.push(SourcedFrequency {
                                 source: source.clone(),
@@ -416,7 +418,8 @@ impl LookupSession {
                                 row: meta::parse_pitch(&data).map_err(corrupt)?,
                             }),
                             "ipa" => {
-                                let (reading, transcriptions) = meta::parse_ipa(&data).map_err(corrupt)?;
+                                let (reading, transcriptions) =
+                                    meta::parse_ipa(&data).map_err(corrupt)?;
                                 found.ipa.push(SourcedIpa {
                                     source: source.clone(),
                                     reading,

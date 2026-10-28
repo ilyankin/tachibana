@@ -1,8 +1,7 @@
 use jp_dictionary::{
     Engine, Error, FormOfOptions, FormOfOutcome, ImportOptions, Importer, Inflection,
     InflectionClass, JapaneseLookupLimit, JapaneseLookupOptions, JapaneseLookupResults,
-    JapaneseRanking, LookupAtOptions, LookupSession, MatchKind, NormalizationOptions,
-    Utf8Offset,
+    JapaneseRanking, LookupAtOptions, LookupSession, MatchKind, NormalizationOptions, Utf8Offset,
 };
 use serde_json::{Value, json};
 use std::{fs::File, io::Write, path::Path};

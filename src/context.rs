@@ -103,7 +103,10 @@ impl<'a> Candidate<'a> {
         self.steps.is_empty()
             && self.normalizations.is_empty()
             && (self.term == self.surface
-                || self.entries.first().is_some_and(|&(_, reading)| reading == self.surface))
+                || self
+                    .entries
+                    .first()
+                    .is_some_and(|&(_, reading)| reading == self.surface))
     }
 
     /// Final word of a coherent normalization chain starting at the surface.
@@ -589,7 +592,10 @@ fn dictionary_expression(text: &str, candidate: &Candidate, tokens: &[AnalyzedTo
     // (ことができます → ことができる for ことが出来る).
     let by_reading = !written
         && !candidate.steps.is_empty()
-        && candidate.entries.first().is_some_and(|&(_, reading)| hiragana(reading) == hiragana(key));
+        && candidate
+            .entries
+            .first()
+            .is_some_and(|&(_, reading)| hiragana(reading) == hiragana(key));
     if !written && !candidate.exact() && !by_reading {
         return false;
     }
@@ -626,15 +632,22 @@ fn dictionary_expression(text: &str, candidate: &Candidate, tokens: &[AnalyzedTo
     // The analyzer may write the first token in kanji (無い) or not; ない is 無 in 無くてはいけません either way.
     let initial = candidate.term.chars().next();
     let same_start = initial == key.chars().next()
-        || [&first.lemma, &first.normalized].into_iter().any(|form| form.chars().next() == initial)
+        || [&first.lemma, &first.normalized]
+            .into_iter()
+            .any(|form| form.chars().next() == initial)
         || (initial == Some('無') && matches!(first.lemma.as_str(), "ない" | "無い"));
-    let spelled_in_kana =
-        long && kana_spelling_of(candidate.term, key) && ((grammatical && same_start) || formal_noun);
+    let spelled_in_kana = long
+        && kana_spelling_of(candidate.term, key)
+        && ((grammatical && same_start) || formal_noun);
     let grammatical_start = long && grammatical && (written || spelled_in_kana);
     // An inflected expression: the tokens up to a predicate agree with the headword, and what follows the predicate
     // (て, います, なかった) is grammatical. The predicate is typed in its own form (ことになっています has なっ).
     let mut content = grammatical_start;
-    let predicate_scan = if written || spelled_in_kana { group.len() } else { 0 };
+    let predicate_scan = if written || spelled_in_kana {
+        group.len()
+    } else {
+        0
+    };
     for (index, token) in group.iter().enumerate().take(predicate_scan) {
         if content && matches!(pos(token, 0), "動詞" | "形容詞") {
             let prefix = &text[candidate.span.start..begin(token)];
@@ -644,14 +657,13 @@ fn dictionary_expression(text: &str, candidate: &Candidate, tokens: &[AnalyzedTo
                     let joined = format!("{prefix}{lemma}");
                     key == joined || candidate.steps.iter().any(|s| s.to == joined)
                 });
-            if (candidate.literal() || agrees)
-                && group[index + 1..].iter().all(|t| tail_token(t))
-            {
+            if (candidate.literal() || agrees) && group[index + 1..].iter().all(|t| tail_token(t)) {
                 return true;
             }
         }
         match pos(token, 0) {
-            "名詞" | "動詞" | "形容詞" | "副詞" | "形状詞" | "連体詞" | "代名詞" => {
+            "名詞" | "動詞" | "形容詞" | "副詞" | "形状詞" | "連体詞" | "代名詞" =>
+            {
                 content = true;
             }
             "助詞"
@@ -686,7 +698,10 @@ fn dictionary_expression(text: &str, candidate: &Candidate, tokens: &[AnalyzedTo
 /// surface in the same order, so that 似つく is not taken for につけ.
 fn kana_spelling_of(headword: &str, surface: &str) -> bool {
     let mut rest = surface.chars();
-    let mut kana = headword.chars().filter(|c| matches!(c, 'ぁ'..='ゖ')).peekable();
+    let mut kana = headword
+        .chars()
+        .filter(|c| matches!(c, 'ぁ'..='ゖ'))
+        .peekable();
     kana.peek().is_some() && kana.all(|c| rest.any(|s| s == c))
 }
 

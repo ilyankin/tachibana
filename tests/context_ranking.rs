@@ -1,6 +1,6 @@
 use jp_dictionary::{
-    AnalyzedToken, ContextAnalyzer, ContextFallback, Engine, Error, FrequencyDictionary, ImportOptions, Importer,
-    JapaneseLookupOptions, LookupSession, Utf8Offset, Utf8Span,
+    AnalyzedToken, ContextAnalyzer, ContextFallback, Engine, Error, FrequencyDictionary,
+    ImportOptions, Importer, JapaneseLookupOptions, LookupSession, Utf8Offset, Utf8Span,
     contract::{
         ContractErrorCode, ContractJapaneseLookupOptions, CoordinateUnit, HostEngine,
         JapanesePositionLookupRequest,
@@ -221,28 +221,42 @@ impl ContextAnalyzer for Tokens {
 
 fn expression_tokens(text: &str, rows: &[(&str, &str, &str, &str)]) -> Vec<AnalyzedToken> {
     let mut start = 0;
-    rows.iter().map(|&(surface, lemma, first, second)| {
-        let span = Utf8Span::new(text, start..start + surface.len()).unwrap();
-        start += surface.len();
-        AnalyzedToken {
-            surface: surface.into(), lemma: lemma.into(), normalized: lemma.into(),
-            pos: [first, second, "*", "*", "*", "*"].map(str::to_owned).to_vec(),
-            span, oov: false,
-        }
-    }).collect()
+    rows.iter()
+        .map(|&(surface, lemma, first, second)| {
+            let span = Utf8Span::new(text, start..start + surface.len()).unwrap();
+            start += surface.len();
+            AnalyzedToken {
+                surface: surface.into(),
+                lemma: lemma.into(),
+                normalized: lemma.into(),
+                pos: [first, second, "*", "*", "*", "*"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                span,
+                oov: false,
+            }
+        })
+        .collect()
 }
 
 fn seeing_tokens(text: &str) -> Vec<AnalyzedToken> {
-    expression_tokens(text, &[
-        ("見", "見る", "動詞", "非自立可能"),
-        ("に", "に", "助詞", "格助詞"),
-        ("行き", "行く", "動詞", "非自立可能"),
-        ("まし", "ます", "助動詞", "*"),
-        ("た", "た", "助動詞", "*"),
-    ])
+    expression_tokens(
+        text,
+        &[
+            ("見", "見る", "動詞", "非自立可能"),
+            ("に", "に", "助詞", "格助詞"),
+            ("行き", "行く", "動詞", "非自立可能"),
+            ("まし", "ます", "助動詞", "*"),
+            ("た", "た", "助動詞", "*"),
+        ],
+    )
 }
 
-fn expression_session(dir: &Path, tokens: Vec<AnalyzedToken>, extra: serde_json::Value) -> LookupSession {
+fn expression_session(
+    dir: &Path,
+    tokens: Vec<AnalyzedToken>,
+    extra: serde_json::Value,
+) -> LookupSession {
     let mut rows = vec![
         json!(["見に行く", "みにいく", null, "v5", 0, ["go to see"], 1, ""]),
         json!(["見る", "みる", null, "v1", 0, ["see"], 2, ""]),
@@ -250,8 +264,11 @@ fn expression_session(dir: &Path, tokens: Vec<AnalyzedToken>, extra: serde_json:
         json!(["に", "に", null, "", 0, ["particle"], 4, ""]),
     ];
     rows.extend(extra.as_array().unwrap().iter().cloned());
-    Engine::open(install_rows(dir, json!(rows))).unwrap()
-        .with_context_analyzer(Arc::new(Tokens(tokens))).session().unwrap()
+    Engine::open(install_rows(dir, json!(rows)))
+        .unwrap()
+        .with_context_analyzer(Arc::new(Tokens(tokens)))
+        .session()
+        .unwrap()
 }
 
 #[test]
@@ -263,16 +280,27 @@ fn a_gap_in_the_analysis_does_not_confirm_an_expression() {
     tokens.remove(1);
     let dir = tempfile::tempdir().unwrap();
     let mut session = expression_session(dir.path(), tokens, json!([]));
-    let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &context_options()).unwrap();
+    let found = session
+        .lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &context_options())
+        .unwrap();
     assert_eq!(found.hits[0].hit.term, "見る");
-    assert!(!found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart));
+    assert!(
+        !found
+            .context
+            .unwrap()
+            .fallbacks
+            .contains(&ContextFallback::DictionaryExpressionAtStart)
+    );
 }
 
 fn frequency_archive(dir: &Path, rows: serde_json::Value) -> std::path::PathBuf {
     let path = dir.join("frequency.zip");
     let mut zip = ZipWriter::new(File::create(&path).unwrap());
     for (name, value) in [
-        ("index.json", json!({"title": "Frequency Fixture", "revision": "1", "format": 3, "frequencyMode": "rank-based", "attribution": "Fixture"})),
+        (
+            "index.json",
+            json!({"title": "Frequency Fixture", "revision": "1", "format": 3, "frequencyMode": "rank-based", "attribution": "Fixture"}),
+        ),
         ("term_meta_bank_1.json", rows),
     ] {
         zip.start_file(name, SimpleFileOptions::default()).unwrap();
@@ -287,26 +315,64 @@ fn the_confirmed_phrase_leads_the_cards_of_its_span_over_an_inflected_homophone(
     // 見るにつけ: に付け (read につけ) is the phrase; 似つく reaches the same span as the imperative につけ, and the more
     // frequent 似つく comes first in the guarded frequency order.
     let text = "見るにつけ";
-    let tokens = expression_tokens(text, &[("見る", "見る", "動詞", "一般"), ("に", "に", "助詞", "格助詞"), ("つけ", "付ける", "動詞", "一般")]);
+    let tokens = expression_tokens(
+        text,
+        &[
+            ("見る", "見る", "動詞", "一般"),
+            ("に", "に", "助詞", "格助詞"),
+            ("つけ", "付ける", "動詞", "一般"),
+        ],
+    );
     let dir = tempfile::tempdir().unwrap();
-    let frequency = FrequencyDictionary::open_yomitan(frequency_archive(dir.path(), json!([["似つく", "freq", 100], ["に付け", "freq", 90000], ["に", "freq", 1]]))).unwrap();
-    let root = install_rows(dir.path(), json!([
-        ["似つく", "につく", null, "v5", 0, ["to resemble"], 5, ""],
-        ["に付け", "につけ", null, "", 0, ["every time"], 6, ""],
-        ["に", "に", null, "", 0, ["at"], 7, ""],
-    ]));
-    let mut session = Engine::open(root).unwrap()
+    let frequency = FrequencyDictionary::open_yomitan(frequency_archive(
+        dir.path(),
+        json!([
+            ["似つく", "freq", 100],
+            ["に付け", "freq", 90000],
+            ["に", "freq", 1]
+        ]),
+    ))
+    .unwrap();
+    let root = install_rows(
+        dir.path(),
+        json!([
+            ["似つく", "につく", null, "v5", 0, ["to resemble"], 5, ""],
+            ["に付け", "につけ", null, "", 0, ["every time"], 6, ""],
+            ["に", "に", null, "", 0, ["at"], 7, ""],
+        ]),
+    );
+    let mut session = Engine::open(root)
+        .unwrap()
         .with_frequency_dictionary(Arc::new(frequency))
-        .with_context_analyzer(Arc::new(Tokens(tokens))).session().unwrap();
+        .with_context_analyzer(Arc::new(Tokens(tokens)))
+        .session()
+        .unwrap();
     let tap = Utf8Offset::new(text, text.find("に").unwrap()).unwrap();
     let mut plain = JapaneseLookupOptions::contextual();
     plain.context_ranking = false;
     let before = session.lookup_japanese_at(text, tap, &plain).unwrap();
-    let span: Vec<_> = before.hits.iter().filter(|h| h.span.range() == (6..text.len())).map(|h| h.hit.term.as_str()).collect();
-    assert_eq!(span.first(), Some(&"似つく"), "the frequency order starts with the homophone: {span:?}");
-    let found = session.lookup_japanese_at(text, tap, &JapaneseLookupOptions::contextual()).unwrap();
+    let span: Vec<_> = before
+        .hits
+        .iter()
+        .filter(|h| h.span.range() == (6..text.len()))
+        .map(|h| h.hit.term.as_str())
+        .collect();
+    assert_eq!(
+        span.first(),
+        Some(&"似つく"),
+        "the frequency order starts with the homophone: {span:?}"
+    );
+    let found = session
+        .lookup_japanese_at(text, tap, &JapaneseLookupOptions::contextual())
+        .unwrap();
     assert_eq!(found.hits[0].hit.term, "に付け");
-    assert!(found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart));
+    assert!(
+        found
+            .context
+            .unwrap()
+            .fallbacks
+            .contains(&ContextFallback::DictionaryExpressionAtStart)
+    );
 }
 
 #[test]
@@ -590,7 +656,11 @@ fn replays_frozen_context_boundaries_v2_pools() {
             let (mut sorted, mut pool) = (hits.clone(), baseline.clone());
             sorted.sort_by_key(Value::to_string);
             pool.sort_by_key(Value::to_string);
-            assert_eq!(sorted, pool, "{name} {} context order is not a permutation", input["id"]);
+            assert_eq!(
+                sorted, pool,
+                "{name} {} context order is not a permutation",
+                input["id"]
+            );
             diverged += usize::from(hits != expected);
             let context = context.unwrap();
             total += 1;

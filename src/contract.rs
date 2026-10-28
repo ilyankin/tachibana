@@ -337,7 +337,11 @@ impl From<&DictionaryInfo> for ContractDictionaryInfo {
             resource_count: info.resource_count,
             source_sha256: info.source_sha256.clone(),
             uninterpreted_banks: info.uninterpreted_banks.clone(),
-            kinds: info.kinds.iter().map(ContractDictionaryKind::from).collect(),
+            kinds: info
+                .kinds
+                .iter()
+                .map(ContractDictionaryKind::from)
+                .collect(),
             frequency_mode: info.frequency_mode.clone(),
         }
     }
@@ -1530,7 +1534,11 @@ impl HostSession {
     }
 
     /// Tag definitions of one pinned snapshot; empty when the dictionary had no `tag_bank`.
-    pub fn tags(&self, request_id: u64, snapshot_id: &str) -> Result<Vec<ContractTag>, ContractError> {
+    pub fn tags(
+        &self,
+        request_id: u64,
+        snapshot_id: &str,
+    ) -> Result<Vec<ContractTag>, ContractError> {
         let registration = self.cancellations.register(request_id);
         let failed = |error| ContractError::from_engine(Some(request_id), error);
         registration.token.check().map_err(failed)?;
@@ -1558,7 +1566,11 @@ impl HostSession {
             registration.token.check().map_err(failed)?;
             let reference = entry.to_engine(Some(request_id))?;
             let loaded = session.load_article(&reference).map_err(failed)?;
-            articles.push(ContractArticle::from_engine(entry, &loaded, Some(request_id))?);
+            articles.push(ContractArticle::from_engine(
+                entry,
+                &loaded,
+                Some(request_id),
+            )?);
         }
         Ok(articles)
     }

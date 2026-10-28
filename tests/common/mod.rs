@@ -24,7 +24,18 @@ pub fn write_zip(path: &Path, index: Value, files: &[(&str, Vec<u8>)]) {
 pub fn term_rows(n: usize) -> Value {
     Value::Array(
         (0..n)
-            .map(|i| json!([format!("語{i}"), "ご", null, "", 0, [format!("значение {i}")], i, ""]))
+            .map(|i| {
+                json!([
+                    format!("語{i}"),
+                    "ご",
+                    null,
+                    "",
+                    0,
+                    [format!("значение {i}")],
+                    i,
+                    ""
+                ])
+            })
             .collect(),
     )
 }
