@@ -640,10 +640,10 @@ fn an_inflected_dictionary_expression_that_starts_on_a_particle_or_formal_noun_i
 
 #[test]
 fn a_headword_may_write_the_first_auxiliary_in_kanji_as_the_analyzer_does() {
-    // 無くてはいけません is read なくてはいけません; Sudachi writes the first token なく (ない) as 無い, a particle keeps its kana.
+    // 無くてはいけません is read なくてはいけません; the first token なく is ない in kana for Sudachi Core, the headword writes it 無く.
     let text = "待たなくてはいけません";
     let mut tokens = expression_tokens(text, &[("待た", "待つ", "動詞", "一般"), ("なく", "ない", "助動詞", "*"), ("て", "て", "助詞", "接続助詞"), ("は", "は", "助詞", "係助詞"), ("いけ", "行ける", "動詞", "非自立可能"), ("ませ", "ます", "助動詞", "*"), ("ん", "ず", "助動詞", "*")]);
-    sudachi_token(&mut tokens[1], "*", "無い");
+    sudachi_token(&mut tokens[1], "*", "ない");
     let dir = tempfile::tempdir().unwrap();
     let mut session = expression_session(dir.path(), tokens, json!([
         ["無くてはいけません", "なくてはいけません", null, "", 0, ["must"], 5, ""],

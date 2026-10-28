@@ -623,9 +623,11 @@ fn dictionary_expression(text: &str, candidate: &Candidate, tokens: &[AnalyzedTo
     // 無くては… starts on the 無 that the analyzer writes for なく), and
     // the first token is a particle, an auxiliary or a formal noun of three tokens or more; ことに for 殊に has two, and
     // とき is 副詞可能, so 時には ("sometimes") never matches ときには after たとき.
+    // The analyzer may write the first token in kanji (無い) or not; ない is 無 in 無くてはいけません either way.
     let initial = candidate.term.chars().next();
     let same_start = initial == key.chars().next()
-        || [&first.lemma, &first.normalized].into_iter().any(|form| form.chars().next() == initial);
+        || [&first.lemma, &first.normalized].into_iter().any(|form| form.chars().next() == initial)
+        || (initial == Some('無') && matches!(first.lemma.as_str(), "ない" | "無い"));
     let spelled_in_kana =
         long && kana_spelling_of(candidate.term, key) && ((grammatical && same_start) || formal_noun);
     let grammatical_start = long && grammatical && (written || spelled_in_kana);
