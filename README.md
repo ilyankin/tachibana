@@ -580,7 +580,9 @@ FormOf и новое ранжирование. `variant_c()` выбирает `S
 читалке: `contextual()` при анализаторе Sudachi, `extended()` без него,
 `FrequencyGuarded` с перемешиванием диапазонов при частотном словаре, `Lexical` без
 него и `READER_LOOKUP_LIMIT` (16) хитов. `HostSession::reader_options()` выбирает их
-по тому, что подключено к сессии. Адаптер Hotaru зовёт их через `lookup_reader_at`.
+по тому, что подключено к сессии. `HostSession::lookup_reader_at(&ReaderLookupRequest)`
+ищет с этими опциями и собирает хиты одного заголовка и чтения в `ContractReaderWord`
+в порядке движка; `ReaderLookupResponse::highlight` — диапазон первого слова.
 `recall()` находит всё, до чего доходит морфология, в порядке источника и без
 контекста: по нему инструмент разметки собирает пулы кандидатов.
 

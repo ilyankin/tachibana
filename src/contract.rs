@@ -1011,6 +1011,68 @@ pub struct JapaneseLookupResponse {
     pub context: Option<ContextRanking>,
 }
 
+/// A tap in the reader; the session picks the options with [`HostSession::reader_options`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReaderLookupRequest {
+    pub request_id: u64,
+    pub text: String,
+    pub position: u32,
+    pub unit: CoordinateUnit,
+}
+
+/// One card of a reader tap: the hits of one headword and reading, in the order the engine ranked them. The first hit
+/// gives the span and the chain of forms the card shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractReaderWord {
+    pub term: String,
+    pub reading: String,
+    pub span: DualSpan,
+    pub hits: Vec<ContractJapaneseLookupHit>,
+}
+
+/// What a reader tap shows: the cards in order and the text to highlight.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReaderLookupResponse {
+    pub request_id: u64,
+    pub resolved_position: DualOffset,
+    /// The span of the first word; `None` when nothing was found.
+    pub highlight: Option<DualSpan>,
+    pub words: Vec<ContractReaderWord>,
+    pub limits_reached: Vec<JapaneseLookupLimit>,
+    pub truncated: bool,
+    /// Present when the session has a context analyzer.
+    pub context: Option<ContextRanking>,
+}
+
+impl ReaderLookupResponse {
+    fn from_lookup(response: JapaneseLookupResponse, resolved_position: DualOffset) -> Self {
+        let mut words: Vec<ContractReaderWord> = Vec::new();
+        for found in response.hits {
+            let word = words
+                .iter_mut()
+                .find(|word| word.term == found.hit.term && word.reading == found.hit.reading);
+            match word {
+                Some(word) => word.hits.push(found),
+                None => words.push(ContractReaderWord {
+                    term: found.hit.term.clone(),
+                    reading: found.hit.reading.clone(),
+                    span: found.span,
+                    hits: vec![found],
+                }),
+            }
+        }
+        Self {
+            request_id: response.request_id,
+            resolved_position,
+            highlight: words.first().map(|word| word.span),
+            words,
+            limits_reached: response.limits_reached,
+            truncated: response.truncated,
+            context: response.context,
+        }
+    }
+}
+
 /// Request envelope for explicit `FormOf` resolution from a [`ContractEntryRef`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FormOfRequest {
@@ -1462,6 +1524,28 @@ impl HostSession {
             &map,
             results,
         )
+    }
+
+    /// A tap in the reader with [`Self::reader_options`]: the hits grouped into cards by headword and reading, and the
+    /// span of the first card to highlight.
+    pub fn lookup_reader_at(
+        &self,
+        request: &ReaderLookupRequest,
+    ) -> Result<ReaderLookupResponse, ContractError> {
+        let response = self.lookup_japanese_at(&JapanesePositionLookupRequest {
+            request_id: request.request_id,
+            text: request.text.clone(),
+            position: request.position,
+            unit: request.unit,
+            options: self.reader_options(),
+        })?;
+        let resolved_position = response
+            .resolved_position
+            .expect("a position lookup resolves its position");
+        Ok(ReaderLookupResponse::from_lookup(
+            response,
+            resolved_position,
+        ))
     }
 
     pub fn resolve_form_of(

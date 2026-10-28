@@ -14,8 +14,8 @@ use jp_dictionary::{
         ContractLookupAtOptions, ContractSpan, CoordinateUnit, DualOffset, DualSpan,
         ExactLookupRequest, FormOfRequest, HostEngine, HostEngineConfig, HostSession,
         JapaneseLookupResponse, JapanesePositionLookupRequest, JapaneseQueryLookupRequest,
-        MetadataRequest, READER_LOOKUP_LIMIT, ResourceRequest, TextPositionLookupRequest,
-        convert_offset, convert_span,
+        MetadataRequest, READER_LOOKUP_LIMIT, ReaderLookupRequest, ResourceRequest,
+        TextPositionLookupRequest, convert_offset, convert_span,
     },
     decode_utf16_strict, encode_utf16_units,
 };
@@ -215,6 +215,95 @@ fn host_engine_config_attaches_the_frequency_prior_required_by_guarded_ranking()
         session.reader_options(),
         ContractJapaneseLookupOptions::reader(false, true)
     );
+}
+
+/// A reader tap groups the hits of one headword and reading into one card, across dictionaries, in the order the
+/// engine ranked them, and highlights the span of the first card.
+#[test]
+fn reader_tap_groups_hits_into_cards_and_highlights_the_first_card() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    for terms in [
+        json!([
+            ["日本", "にほん", null, "", 0, ["Japan"], 1, ""],
+            ["日本", "にっぽん", null, "", 0, ["Japan, formal"], 2, ""],
+            ["日", "ひ", null, "", 0, ["sun"], 3, ""]
+        ]),
+        json!([["日本", "にほん", null, "", 0, ["Japan"], 1, ""]]),
+    ] {
+        install_fixture(&root, terms, None);
+    }
+    let session = HostEngine::open(&root).unwrap().session().unwrap();
+    let text = "🍡日本へ行く。";
+    let tap = session
+        .lookup_reader_at(&ReaderLookupRequest {
+            request_id: 3,
+            text: text.to_owned(),
+            position: 2,
+            unit: CoordinateUnit::Utf16CodeUnits,
+        })
+        .unwrap();
+    let lookup = session
+        .lookup_japanese_at(&JapanesePositionLookupRequest {
+            request_id: 3,
+            text: text.to_owned(),
+            position: 2,
+            unit: CoordinateUnit::Utf16CodeUnits,
+            options: session.reader_options(),
+        })
+        .unwrap();
+
+    let cards: Vec<(&str, &str, usize)> = tap
+        .words
+        .iter()
+        .map(|word| (word.term.as_str(), word.reading.as_str(), word.hits.len()))
+        .collect();
+    assert_eq!(
+        cards,
+        [
+            ("日本", "にほん", 2),
+            ("日本", "にっぽん", 1),
+            ("日", "ひ", 1)
+        ]
+    );
+    for word in &tap.words {
+        assert!(
+            word.hits
+                .iter()
+                .all(|found| found.hit.term == word.term && found.hit.reading == word.reading)
+        );
+        assert_eq!(word.span, word.hits[0].span);
+    }
+    // The cards keep the engine's order: each card stands where its first hit stood.
+    let mut regrouped = lookup.hits.clone();
+    let first_index = |term: &str, reading: &str| {
+        lookup
+            .hits
+            .iter()
+            .position(|found| found.hit.term == term && found.hit.reading == reading)
+            .unwrap()
+    };
+    regrouped.sort_by_key(|found| first_index(&found.hit.term, &found.hit.reading));
+    let flattened: Vec<_> = tap
+        .words
+        .iter()
+        .flat_map(|word| word.hits.clone())
+        .collect();
+    assert_eq!(flattened, regrouped);
+    assert_eq!(tap.highlight, Some(lookup.hits[0].span));
+    assert_eq!(tap.highlight.unwrap().utf16, ContractSpan::new(2, 4));
+    assert_eq!(tap.resolved_position, lookup.resolved_position.unwrap());
+
+    let nothing = session
+        .lookup_reader_at(&ReaderLookupRequest {
+            request_id: 4,
+            text: "。".to_owned(),
+            position: 0,
+            unit: CoordinateUnit::Utf16CodeUnits,
+        })
+        .unwrap();
+    assert!(nothing.words.is_empty());
+    assert_eq!(nothing.highlight, None);
 }
 
 /// The reader takes the context profile when Sudachi is attached and guarded frequency ranking when a frequency
