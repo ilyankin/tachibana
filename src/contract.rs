@@ -124,6 +124,12 @@ impl ContractError {
         }
     }
 
+    /// The same error answered to `request_id`; [`convert_span`] and the other free helpers know no request.
+    fn for_request(mut self, request_id: u64) -> Self {
+        self.request_id = Some(request_id);
+        self
+    }
+
     pub fn from_engine(request_id: Option<u64>, error: Error) -> Self {
         let message = error.to_string();
         let code = match error {
@@ -1018,6 +1024,16 @@ pub struct ReaderLookupRequest {
     pub text: String,
     pub position: u32,
     pub unit: CoordinateUnit,
+    /// The ruby of the book inside `text`, which the text itself leaves out.
+    #[serde(default)]
+    pub ruby: Vec<ContractRuby>,
+}
+
+/// One ruby base inside the text of a request, in the request's unit, with the text of its `rt`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContractRuby {
+    pub base: ContractSpan,
+    pub reading: String,
 }
 
 /// One card of a reader tap: the hits of one headword and reading, in the order the engine ranked them. The first hit
@@ -1045,7 +1061,12 @@ pub struct ReaderLookupResponse {
 }
 
 impl ReaderLookupResponse {
-    fn from_lookup(response: JapaneseLookupResponse, resolved_position: DualOffset) -> Self {
+    fn from_lookup(
+        response: JapaneseLookupResponse,
+        resolved_position: DualOffset,
+        text: &str,
+        ruby: &[(DualSpan, &str)],
+    ) -> Result<Self, ContractError> {
         let mut words: Vec<ContractReaderWord> = Vec::new();
         for found in response.hits {
             let word = words
@@ -1061,7 +1082,10 @@ impl ReaderLookupResponse {
                 }),
             }
         }
-        Self {
+        if !ruby.is_empty() {
+            words = by_ruby(words, text, ruby, response.request_id)?;
+        }
+        Ok(Self {
             request_id: response.request_id,
             resolved_position,
             highlight: words.first().map(|word| word.span),
@@ -1069,8 +1093,63 @@ impl ReaderLookupResponse {
             limits_reached: response.limits_reached,
             truncated: response.truncated,
             context: response.context,
+        })
+    }
+}
+
+/// Words the ruby confirms come before words it contradicts, each taking the place of one of them in turn; words the
+/// ruby says nothing about keep their places. A confirmed word covers the okurigana after its ruby (decision 0025).
+fn by_ruby(
+    mut words: Vec<ContractReaderWord>,
+    text: &str,
+    ruby: &[(DualSpan, &str)],
+    request_id: u64,
+) -> Result<Vec<ContractReaderWord>, ContractError> {
+    let ruby: Vec<crate::ruby::Ruby> = ruby
+        .iter()
+        .map(|(base, reading)| crate::ruby::Ruby {
+            base: base.utf8.start as usize..base.utf8.end as usize,
+            reading,
+        })
+        .collect();
+    let mut places = Vec::new();
+    let mut confirmed = Vec::new();
+    let mut contradicted = Vec::new();
+    for (place, word) in words.iter_mut().enumerate() {
+        let first = &word.hits[0];
+        let inflected = !first.normalizations.is_empty() || !first.transformations.is_empty();
+        let span = word.span.utf8.start as usize..word.span.utf8.end as usize;
+        match crate::ruby::agreement(text, span, &word.reading, inflected, &ruby) {
+            crate::ruby::Agreement::Agrees { end } => {
+                let covered = ContractSpan::new(
+                    word.span.utf8.start,
+                    checked_u32_span(end, Some(request_id))?,
+                );
+                word.span = convert_span(text, covered, CoordinateUnit::Utf8Bytes)
+                    .map_err(|error| error.for_request(request_id))?;
+                places.push(place);
+                confirmed.push(place);
+            }
+            crate::ruby::Agreement::Contradicts => {
+                places.push(place);
+                contradicted.push(place);
+            }
+            crate::ruby::Agreement::Unknown => {}
         }
     }
+    let mut slots: Vec<Option<ContractReaderWord>> = words.into_iter().map(Some).collect();
+    let moved: Vec<ContractReaderWord> = confirmed
+        .iter()
+        .chain(&contradicted)
+        .map(|&place| slots[place].take().expect("each word moves once"))
+        .collect();
+    for (place, word) in places.into_iter().zip(moved) {
+        slots[place] = Some(word);
+    }
+    Ok(slots
+        .into_iter()
+        .map(|word| word.expect("every place is filled"))
+        .collect())
 }
 
 /// Request envelope for explicit `FormOf` resolution from a [`ContractEntryRef`].
@@ -1532,6 +1611,15 @@ impl HostSession {
         &self,
         request: &ReaderLookupRequest,
     ) -> Result<ReaderLookupResponse, ContractError> {
+        let ruby = request
+            .ruby
+            .iter()
+            .map(|ruby| {
+                convert_span(&request.text, ruby.base, request.unit)
+                    .map(|base| (base, ruby.reading.as_str()))
+                    .map_err(|error| error.for_request(request.request_id))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         let response = self.lookup_japanese_at(&JapanesePositionLookupRequest {
             request_id: request.request_id,
             text: request.text.clone(),
@@ -1542,10 +1630,7 @@ impl HostSession {
         let resolved_position = response
             .resolved_position
             .expect("a position lookup resolves its position");
-        Ok(ReaderLookupResponse::from_lookup(
-            response,
-            resolved_position,
-        ))
+        ReaderLookupResponse::from_lookup(response, resolved_position, &request.text, &ruby)
     }
 
     pub fn resolve_form_of(

@@ -11,7 +11,7 @@ use jp_dictionary::{
     contract::{
         ArticleRequest, ContractEntryRef, ContractError, ContractErrorCode, ContractFormOfOptions,
         ContractFormOfOutcome, ContractGlossaryItem, ContractJapaneseLookupOptions,
-        ContractLookupAtOptions, ContractSpan, CoordinateUnit, DualOffset, DualSpan,
+        ContractLookupAtOptions, ContractRuby, ContractSpan, CoordinateUnit, DualOffset, DualSpan,
         ExactLookupRequest, FormOfRequest, HostEngine, HostEngineConfig, HostSession,
         JapaneseLookupResponse, JapanesePositionLookupRequest, JapaneseQueryLookupRequest,
         MetadataRequest, READER_LOOKUP_LIMIT, ReaderLookupRequest, ResourceRequest,
@@ -241,6 +241,7 @@ fn reader_tap_groups_hits_into_cards_and_highlights_the_first_card() {
             text: text.to_owned(),
             position: 2,
             unit: CoordinateUnit::Utf16CodeUnits,
+            ruby: Vec::new(),
         })
         .unwrap();
     let lookup = session
@@ -300,10 +301,73 @@ fn reader_tap_groups_hits_into_cards_and_highlights_the_first_card() {
             text: "。".to_owned(),
             position: 0,
             unit: CoordinateUnit::Utf16CodeUnits,
+            ruby: Vec::new(),
         })
         .unwrap();
     assert!(nothing.words.is_empty());
     assert_eq!(nothing.highlight, None);
+}
+
+/// The ruby of the book picks the reading: 皆 with the ruby みん and な after it is 皆【みんな】 over 皆な, although
+/// the engine ranks 皆【みな】 first without the ruby (decision 0025).
+#[test]
+fn reader_tap_puts_the_card_the_ruby_confirms_first_and_covers_its_okurigana() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install_fixture(
+        &root,
+        json!([
+            ["皆", "みな", null, "", 0, ["all"], 1, ""],
+            ["皆", "みんな", null, "", 0, ["everyone"], 2, ""],
+            ["前", "まえ", null, "", 0, ["front"], 3, ""]
+        ]),
+        None,
+    );
+    let session = HostEngine::open(&root).unwrap().session().unwrap();
+    let tap = |ruby: Vec<ContractRuby>| {
+        session.lookup_reader_at(&ReaderLookupRequest {
+            request_id: 5,
+            text: "🍡皆なの前".to_owned(),
+            position: 2,
+            unit: CoordinateUnit::Utf16CodeUnits,
+            ruby,
+        })
+    };
+    let cards = |response: &jp_dictionary::contract::ReaderLookupResponse| -> Vec<String> {
+        response
+            .words
+            .iter()
+            .map(|word| format!("{}【{}】", word.term, word.reading))
+            .collect()
+    };
+    let minna = |reading: &str| ContractRuby {
+        base: ContractSpan::new(2, 3),
+        reading: reading.to_owned(),
+    };
+
+    let plain = tap(Vec::new()).unwrap();
+    assert_eq!(cards(&plain), ["皆【みな】", "皆【みんな】"]);
+    assert_eq!(plain.highlight.unwrap().utf16, ContractSpan::new(2, 3));
+
+    let ruby = tap(vec![minna("みん")]).unwrap();
+    assert_eq!(cards(&ruby), ["皆【みんな】", "皆【みな】"]);
+    let highlight = ruby.highlight.unwrap();
+    assert_eq!(highlight.utf16, ContractSpan::new(2, 4));
+    assert_eq!(highlight.utf8, ContractSpan::new(4, 10));
+    assert_eq!(ruby.words[1].span.utf16, ContractSpan::new(2, 3));
+
+    // Ruby that agrees with the order the engine chose changes nothing but the span.
+    let mina = tap(vec![minna("み")]).unwrap();
+    assert_eq!(cards(&mina), ["皆【みな】", "皆【みんな】"]);
+    assert_eq!(mina.highlight.unwrap().utf16, ContractSpan::new(2, 4));
+
+    let error = tap(vec![ContractRuby {
+        base: ContractSpan::new(1, 3),
+        reading: "みん".to_owned(),
+    }])
+    .unwrap_err();
+    assert_eq!(error.code, ContractErrorCode::InvalidSpan);
+    assert_eq!(error.request_id, Some(5));
 }
 
 /// The reader takes the context profile when Sudachi is attached and guarded frequency ranking when a frequency

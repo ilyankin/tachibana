@@ -37,6 +37,7 @@ mod lookup;
 pub mod meta;
 pub mod model;
 mod ranking;
+mod ruby;
 mod storage;
 #[cfg(feature = "sudachi")]
 mod sudachi;
