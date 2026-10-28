@@ -210,6 +210,261 @@ fn a_tail_explained_by_the_hit_keeps_the_whole_inflected_word() {
     assert_eq!(result.hits[0].span.range(), 0..6);
 }
 
+#[derive(Debug)]
+struct Tokens(Vec<AnalyzedToken>);
+
+impl ContextAnalyzer for Tokens {
+    fn analyze(&self, _: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        Ok(self.0.clone())
+    }
+}
+
+fn expression_tokens(text: &str, rows: &[(&str, &str, &str, &str)]) -> Vec<AnalyzedToken> {
+    let mut start = 0;
+    rows.iter().map(|&(surface, lemma, first, second)| {
+        let span = Utf8Span::new(text, start..start + surface.len()).unwrap();
+        start += surface.len();
+        AnalyzedToken {
+            surface: surface.into(), lemma: lemma.into(), normalized: lemma.into(),
+            pos: [first, second, "*", "*", "*", "*"].map(str::to_owned).to_vec(),
+            span, oov: false,
+        }
+    }).collect()
+}
+
+fn seeing_tokens(text: &str) -> Vec<AnalyzedToken> {
+    expression_tokens(text, &[
+        ("見", "見る", "動詞", "非自立可能"),
+        ("に", "に", "助詞", "格助詞"),
+        ("行き", "行く", "動詞", "非自立可能"),
+        ("まし", "ます", "助動詞", "*"),
+        ("た", "た", "助動詞", "*"),
+    ])
+}
+
+fn expression_session(dir: &Path, tokens: Vec<AnalyzedToken>, extra: serde_json::Value) -> LookupSession {
+    let mut rows = vec![
+        json!(["見に行く", "みにいく", null, "v5", 0, ["go to see"], 1, ""]),
+        json!(["見る", "みる", null, "v1", 0, ["see"], 2, ""]),
+        json!(["行く", "いく", null, "v5", 0, ["go"], 3, ""]),
+        json!(["に", "に", null, "", 0, ["particle"], 4, ""]),
+    ];
+    rows.extend(extra.as_array().unwrap().iter().cloned());
+    Engine::open(install_rows(dir, json!(rows))).unwrap()
+        .with_context_analyzer(Arc::new(Tokens(tokens))).session().unwrap()
+}
+
+#[test]
+fn the_first_token_selects_the_inflected_expression_and_inner_tokens_select_their_word() {
+    let text = "見に行きました";
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = expression_session(dir.path(), seeing_tokens(text), json!([]));
+    for (tap, expected, span) in [(0, "見に行く", 0..21), (3, "に", 3..6), (6, "行く", 6..21), (9, "行く", 6..21)] {
+        let position = Utf8Offset::new(text, tap).unwrap();
+        let native = session.lookup_japanese_at(text, position, &JapaneseLookupOptions::default()).unwrap();
+        let found = session.lookup_japanese_at(text, position, &context_options()).unwrap();
+        assert_eq!(found.hits[0].hit.term, expected, "tap {tap}");
+        assert_eq!(found.hits[0].span.range(), span, "tap {tap}");
+        // Context may only permute the pool, including the original source spans and traces.
+        let keys = |hits: &[jp_dictionary::JapaneseLookupHit]| {
+            let mut keys: Vec<_> = hits.iter().map(|h| format!("{h:?}")).collect();
+            keys.sort();
+            keys
+        };
+        assert_eq!(keys(&found.hits), keys(&native.hits));
+        assert_eq!(found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart), tap == 0);
+    }
+}
+
+#[test]
+fn a_literal_expression_and_a_potential_chain_keep_their_complete_span() {
+    for (text, rows) in [
+        ("見に行く", vec![("見", "見る", "動詞", "非自立可能"), ("に", "に", "助詞", "格助詞"), ("行く", "行く", "動詞", "非自立可能")]),
+        ("見に行けなかった", vec![("見", "見る", "動詞", "非自立可能"), ("に", "に", "助詞", "格助詞"), ("行け", "行ける", "動詞", "一般"), ("なかっ", "ない", "助動詞", "*"), ("た", "た", "助動詞", "*")]),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = expression_session(dir.path(), expression_tokens(text, &rows), json!([]));
+        let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &context_options()).unwrap();
+        assert_eq!(found.hits[0].hit.term, "見に行く");
+        assert_eq!(found.hits[0].span.range(), 0..text.len());
+    }
+}
+
+#[test]
+fn a_confirmed_expression_does_not_restore_an_unrelated_longer_hit() {
+    let text = "を見に行きました";
+    let mut tokens = expression_tokens(text, &[("を", "を", "助詞", "格助詞")]);
+    tokens.extend(seeing_tokens(&text[3..]).into_iter().map(|mut t| {
+        t.span = Utf8Span::new(text, t.span.start().get() + 3..t.span.end().get() + 3).unwrap();
+        t
+    }));
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = expression_session(dir.path(), tokens, json!([["を見に行く", "をみにいく", null, "v5", 0, ["unrelated"], 5, ""]]));
+    let position = Utf8Offset::new(text, 3).unwrap();
+    let baseline = session.lookup_japanese_at(text, position, &JapaneseLookupOptions::default()).unwrap();
+    assert_eq!(baseline.hits[0].hit.term, "を見に行く");
+    let found = session.lookup_japanese_at(text, position, &context_options()).unwrap();
+    assert_eq!(found.hits[0].hit.term, "見に行く");
+    assert_eq!(found.hits[0].span.range(), 3..text.len());
+}
+
+#[test]
+fn an_expression_cannot_start_in_the_middle_of_an_analyzer_token() {
+    let text = "花見に行きました";
+    let tokens = expression_tokens(text, &[("花見", "花見", "名詞", "普通名詞"), ("に", "に", "助詞", "格助詞"), ("行き", "行く", "動詞", "非自立可能"), ("まし", "ます", "助動詞", "*"), ("た", "た", "助動詞", "*")]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = expression_session(dir.path(), tokens, json!([["花見", "はなみ", null, "", 0, ["flower viewing"], 5, ""]]));
+    let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 3).unwrap(), &context_options()).unwrap();
+    assert_eq!(found.hits[0].hit.term, "花見");
+    assert!(!found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart));
+}
+
+#[test]
+fn incomplete_or_unknown_analysis_does_not_confirm_an_expression() {
+    let text = "見に行きました";
+    for variant in 0..3 {
+        let mut tokens = seeing_tokens(text);
+        match variant {
+            0 => { tokens.remove(1); }
+            1 => tokens[2].oov = true,
+            _ => tokens[2].lemma = "異なる".into(),
+        }
+        if variant == 2 { tokens[2].normalized = "異なる".into(); }
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = expression_session(dir.path(), tokens, json!([]));
+        let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &context_options()).unwrap();
+        assert_eq!(found.hits[0].hit.term, "見る", "variant {variant}");
+        assert!(!found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart));
+    }
+}
+
+fn compound_session(dir: &Path, tokens: Vec<AnalyzedToken>) -> LookupSession {
+    expression_session(dir, tokens, json!([
+        ["一言二言", "ひとことふたこと", null, "", 0, ["a word or two"], 5, ""],
+        ["一言", "ひとこと", null, "", 0, ["a word"], 6, ""],
+        ["二言", "ふたこと", null, "", 0, ["twice said"], 7, ""],
+        ["二言目", "ふたことめ", null, "", 0, ["the second word"], 8, ""],
+    ]))
+}
+
+fn he_said_tokens(text: &str, nouns: &[(&str, &str, &str)]) -> Vec<AnalyzedToken> {
+    let mut rows = vec![("彼", "彼", "代名詞", "*"), ("に", "に", "助詞", "格助詞")];
+    rows.extend(nouns.iter().map(|&(surface, first, second)| (surface, surface, first, second)));
+    rows.extend([("言っ", "言う", "動詞", "一般"), ("た", "た", "助動詞", "*")]);
+    expression_tokens(text, &rows)
+}
+
+#[test]
+fn a_dictionary_compound_of_whole_noun_tokens_wins_over_its_first_token() {
+    let text = "彼に一言二言言った";
+    let tokens = he_said_tokens(text, &[("一言", "名詞", "普通名詞"), ("二言", "名詞", "普通名詞")]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = compound_session(dir.path(), tokens);
+    // A tap on the first token asks for the whole compound; a tap on the second keeps the analyzer's local word.
+    for (tap, term, span, expression) in [(6, "一言二言", 6..18, true), (12, "二言", 12..18, false)] {
+        let found = session.lookup_japanese_at(text, Utf8Offset::new(text, tap).unwrap(), &context_options()).unwrap();
+        assert_eq!(found.hits[0].hit.term, term, "tap {tap}");
+        assert_eq!(found.hits[0].span.range(), span, "tap {tap}");
+        assert_eq!(found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart), expression, "tap {tap}");
+    }
+}
+
+#[test]
+fn a_suffix_after_a_noun_belongs_to_the_compound() {
+    let text = "彼に二言目言った";
+    let tokens = he_said_tokens(text, &[("二言", "名詞", "普通名詞"), ("目", "接尾辞", "名詞的")]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = compound_session(dir.path(), tokens);
+    let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 6).unwrap(), &context_options()).unwrap();
+    assert_eq!(found.hits[0].hit.term, "二言目");
+    assert_eq!(found.hits[0].span.range(), 6..15);
+}
+
+#[test]
+fn an_unknown_token_does_not_confirm_a_noun_compound() {
+    let text = "彼に一言二言言った";
+    let mut tokens = he_said_tokens(text, &[("一言", "名詞", "普通名詞"), ("二言", "名詞", "普通名詞")]);
+    tokens[3].oov = true;
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = compound_session(dir.path(), tokens);
+    let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 6).unwrap(), &context_options()).unwrap();
+    assert_eq!(found.hits[0].hit.term, "一言");
+    assert!(!found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart));
+}
+
+fn set_phrase_session(dir: &Path, tokens: Vec<AnalyzedToken>) -> LookupSession {
+    expression_session(dir, tokens, json!([
+        ["机上の空論", "きじょうのくうろん", null, "", 0, ["armchair theory"], 5, ""],
+        ["机上", "きじょう", null, "", 0, ["on the desk"], 6, ""],
+        ["あまりにも", "あまりにも", null, "", 0, ["too much"], 7, ""],
+        ["あまり", "あまり", null, "", 0, ["not much"], 8, ""],
+        ["には", "には", null, "", 0, ["as for"], 9, ""],
+    ]))
+}
+
+#[test]
+fn a_literal_set_phrase_of_whole_tokens_wins_over_its_first_word() {
+    // A noun, a particle and a noun; an adverb and two particles. Neither has a predicate.
+    for (text, rows, term, bytes) in [
+        ("机上の空論を語る", vec![("机上", "机上", "名詞", "普通名詞"), ("の", "の", "助詞", "格助詞"), ("空論", "空論", "名詞", "普通名詞"), ("を", "を", "助詞", "格助詞"), ("語る", "語る", "動詞", "一般")], "机上の空論", 15),
+        ("あまりにもひどい", vec![("あまり", "あまり", "副詞", "*"), ("に", "に", "助詞", "格助詞"), ("も", "も", "助詞", "係助詞"), ("ひどい", "ひどい", "形容詞", "一般")], "あまりにも", 15),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = set_phrase_session(dir.path(), expression_tokens(text, &rows));
+        let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &context_options()).unwrap();
+        assert_eq!(found.hits[0].hit.term, term, "{text}");
+        assert_eq!(found.hits[0].span.range(), 0..bytes, "{text}");
+        assert!(found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart), "{text}");
+    }
+}
+
+#[test]
+fn a_set_phrase_matched_by_its_reading_wins_over_its_first_word() {
+    // The text is in kana, the headwords are in kanji: あまりにも is found as 余りにも by reading, with Sudachi's own
+    // analysis of 形状詞 + に (助動詞) + も.
+    let text = "あまりにもひどい";
+    let tokens = expression_tokens(text, &[
+        ("あまり", "あまり", "形状詞", "一般"), ("に", "だ", "助動詞", "*"), ("も", "も", "助詞", "係助詞"), ("ひどい", "ひどい", "形容詞", "一般"),
+    ]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = expression_session(dir.path(), tokens, json!([
+        ["余り", "あまり", null, "", 0, ["remainder"], 5, ""],
+        ["余りにも", "あまりにも", null, "", 0, ["too much"], 6, ""],
+    ]));
+    let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &context_options()).unwrap();
+    assert_eq!(found.hits[0].hit.term, "余りにも");
+    assert_eq!(found.hits[0].span.range(), 0..15);
+    assert!(found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart));
+}
+
+#[test]
+fn a_noun_with_particles_in_kana_is_not_taken_for_a_kanji_set_phrase_by_reading() {
+    // ときには after たとき is plain grammar ("when it was ..."), not 時には ("sometimes"): only adverbs match by reading.
+    let text = "壊したときには、";
+    let tokens = expression_tokens(text, &[
+        ("壊し", "壊す", "動詞", "一般"), ("た", "た", "助動詞", "*"), ("とき", "時", "名詞", "普通名詞"),
+        ("に", "に", "助詞", "格助詞"), ("は", "は", "助詞", "係助詞"), ("、", "、", "補助記号", "読点"),
+    ]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = expression_session(dir.path(), tokens, json!([
+        ["時", "とき", null, "", 0, ["time"], 5, ""],
+        ["時には", "ときには", null, "", 0, ["sometimes"], 6, ""],
+    ]));
+    let tap = Utf8Offset::new(text, text.find("とき").unwrap()).unwrap();
+    let found = session.lookup_japanese_at(text, tap, &context_options()).unwrap();
+    assert!(!found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart));
+}
+
+#[test]
+fn a_set_phrase_that_starts_on_a_particle_is_not_pulled_in_by_a_tap_on_it() {
+    let text = "にはならない";
+    let tokens = expression_tokens(text, &[("に", "に", "助詞", "格助詞"), ("は", "は", "助詞", "係助詞"), ("ならない", "なる", "動詞", "非自立可能")]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = set_phrase_session(dir.path(), tokens);
+    let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &context_options()).unwrap();
+    assert!(!found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart));
+}
+
 #[test]
 fn guards_keep_the_lexical_order() {
     for (tokens, fallback) in [

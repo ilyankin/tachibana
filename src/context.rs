@@ -51,6 +51,8 @@ pub enum ContextFallback {
     LiteralFormOfFragment,
     /// The same article through a shorter fragment with the same normalized key.
     SameArticleNormalization,
+    /// A tap on the first token of a dictionary expression would show only its first word.
+    DictionaryExpressionAtStart,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,6 +95,14 @@ impl<'a> Candidate<'a> {
 
     fn literal(&self) -> bool {
         self.steps.is_empty() && self.normalizations.is_empty() && self.term == self.surface
+    }
+
+    /// The surface is the headword or its reading, with no inflection or normalization in between.
+    fn exact(&self) -> bool {
+        self.steps.is_empty()
+            && self.normalizations.is_empty()
+            && (self.term == self.surface
+                || self.entries.first().is_some_and(|&(_, reading)| reading == self.surface))
     }
 
     /// Final word of a coherent normalization chain starting at the surface.
@@ -547,6 +557,108 @@ fn whole_entry_protection(
     reasons
 }
 
+/// An exact dictionary key spanning complete analyzer tokens, with a predicate at
+/// the end, or an exact key that starts on a word with meaning of its own. The unchanged prefix and a lemma in the inflection chain must agree
+/// with the analyzer; a longer substring alone is not evidence of an expression.
+fn dictionary_expression(text: &str, candidate: &Candidate, tokens: &[AnalyzedToken]) -> bool {
+    if !candidate.normalizations.is_empty() {
+        return false;
+    }
+    let mut key = candidate.surface;
+    for step in candidate.steps {
+        if step.from != key {
+            return false;
+        }
+        key = &step.to;
+    }
+    // A kana surface of a kanji headword (あまりにも for 余りにも) is an exact key too, but only the final clause below
+    // may confirm it: the predicate rule compares the written form of the key.
+    let written = key == candidate.term;
+    if !written && !candidate.exact() {
+        return false;
+    }
+    let group: Vec<_> = tokens
+        .iter()
+        .filter(|t| begin(t) < candidate.span.end && candidate.span.start < end(t))
+        .collect();
+    let (Some(first), Some(last)) = (group.first(), group.last()) else {
+        return false;
+    };
+    if begin(first) != candidate.span.start
+        || end(last) != candidate.span.end
+        || group.iter().any(|t| t.oov || begin(t) == end(t))
+        || group.windows(2).any(|pair| end(pair[0]) != begin(pair[1]))
+    {
+        return false;
+    }
+    let mut content = false;
+    let predicate_scan = if written { group.len() } else { 0 };
+    for (index, token) in group.iter().enumerate().take(predicate_scan) {
+        if content && matches!(pos(token, 0), "動詞" | "形容詞") {
+            let prefix = &text[candidate.span.start..begin(token)];
+            let agrees = [&token.lemma, &token.normalized].into_iter().any(|lemma| {
+                let joined = format!("{prefix}{lemma}");
+                key == joined || candidate.steps.iter().any(|s| s.to == joined)
+            });
+            if (candidate.literal() || agrees)
+                && group[index + 1..].iter().all(|t| tail_token(t))
+            {
+                return true;
+            }
+        }
+        match pos(token, 0) {
+            "名詞" | "動詞" | "形容詞" | "副詞" | "形状詞" | "連体詞" | "代名詞" => {
+                content = true;
+            }
+            "助詞" if content && matches!(pos(token, 1), "格助詞" | "係助詞" | "副助詞") => {}
+            "接頭辞" | "接尾辞" => {}
+            _ => break,
+        }
+    }
+    // An exact key made of complete analyzer tokens needs no predicate: 一言二言 is `一言` + `二言`, 机上の空論 has の
+    // inside. A tap on the first token asks for the headword. The first token must be a word with meaning of its own,
+    // so a tap on a particle does not pull in combinations such as には.
+    // A kana surface of a kanji headword is accepted only for adverbs: あまりにも (余りにも), わずかに, はるかに are
+    // the same word in kana, while ときには after たとき is plain grammar, not 時には.
+    let first_pos = pos(first, 0);
+    candidate.exact()
+        && group.len() >= 2
+        && if written {
+            matches!(
+                first_pos,
+                "名詞" | "代名詞" | "副詞" | "形状詞" | "連体詞" | "接続詞" | "感動詞" | "接頭辞"
+            )
+        } else {
+            matches!(first_pos, "副詞" | "形状詞")
+        }
+}
+
+/// The first token requests the whole expression; a tap on a later token keeps
+/// the analyzer's local word. Move only the confirmed span, retaining the order
+/// within it and among all other hits, including unrelated longer candidates.
+fn prefer_expression_at_start(
+    text: &str,
+    candidates: &[Candidate],
+    context: &Context,
+    order: &mut [usize],
+) -> bool {
+    let Some(&first) = order.first() else {
+        return false;
+    };
+    let inner = &candidates[first].span;
+    let expression = candidates.iter().find(|c| {
+        context.start == Some(c.span.start)
+            && c.span.start == inner.start
+            && inner.end < c.span.end
+            && dictionary_expression(text, c, context.tokens)
+    });
+    let Some(expression) = expression else {
+        return false;
+    };
+    order.sort_by_key(|&i| candidates[i].span != expression.span);
+    true
+}
+
 /// Reorders `hits` in place by analyzer context. `tokens` must analyze `text`.
 pub(crate) fn rerank(
     text: &str,
@@ -584,6 +696,9 @@ pub(crate) fn rerank(
     if !protection.is_empty() {
         fallbacks.extend(protection);
         order = (0..candidates.len()).collect();
+    }
+    if prefer_expression_at_start(text, &candidates, &context, &mut order) {
+        fallbacks.push(ContextFallback::DictionaryExpressionAtStart);
     }
     let reordered = order.iter().enumerate().any(|(slot, &index)| slot != index);
     if reordered {
