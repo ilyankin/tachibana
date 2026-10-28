@@ -119,14 +119,14 @@ pub fn parse_ipa(data: &RawValue) -> Result<(String, Vec<String>), String> {
 
 pub fn parse_frequency(data: &RawValue) -> Result<FrequencyValue, String> {
     let value: Value = serde_json::from_str(data.get()).map_err(|error| error.to_string())?;
-    if let Some(object) = value.as_object() {
-        if let Some(inner) = object.get("frequency") {
-            let reading = object
-                .get("reading")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            return frequency_leaf(inner, reading);
-        }
+    if let Some(object) = value.as_object()
+        && let Some(inner) = object.get("frequency")
+    {
+        let reading = object
+            .get("reading")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        return frequency_leaf(inner, reading);
     }
     frequency_leaf(&value, None)
 }

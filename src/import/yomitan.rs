@@ -270,10 +270,10 @@ pub(crate) fn sample_bodies(
         })?;
         for raw in rows.into_iter().take(limit - samples.len()) {
             // Rows that do not parse are reported by the real pass with their location.
-            if let Ok(record) = serde_json::from_str::<TermEntry>(raw.get()) {
-                if let Ok(json) = serde_json::to_vec(&record) {
-                    samples.push(json);
-                }
+            if let Ok(record) = serde_json::from_str::<TermEntry>(raw.get())
+                && let Ok(json) = serde_json::to_vec(&record)
+            {
+                samples.push(json);
             }
         }
     }
