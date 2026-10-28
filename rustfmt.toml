@@ -1,0 +1,14 @@
+# Stable options only: the crates build with stable Rust, and nightly-only options (imports_granularity,
+# group_imports, wrap_comments) print a warning on every stable run. Line width stays at the default 100; comments
+# are wrapped by hand at 120, rustfmt does not touch them on stable.
+#
+# hotaru/engine/rustfmt.toml is the same file: its fixture test includes tests/common/cases.rs of this crate by
+# #[path], and `cargo fmt` there formats that file too.
+
+# `cargo fmt` takes the edition from Cargo.toml; rustfmt run alone, as editors do, would parse and format as 2015.
+edition = "2024"
+style_edition = "2024"
+newline_style = "Unix"
+# Foo { name } instead of Foo { name: name }.
+use_field_init_shorthand = true
+use_try_shorthand = true
