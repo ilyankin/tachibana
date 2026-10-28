@@ -466,6 +466,25 @@ fn a_set_phrase_that_starts_on_a_particle_is_not_pulled_in_by_a_tap_on_it() {
 }
 
 #[test]
+fn a_te_form_with_a_subsidiary_verb_is_one_word_with_the_whole_chain() {
+    // 支えておいた is 支える through 支えておく (Past) and 支える (Preparation): the proposal must not stop at て.
+    for (text, rows) in [
+        ("支えておいた", vec![("支え", "支える", "動詞", "一般"), ("て", "て", "助詞", "接続助詞"), ("おい", "おく", "動詞", "非自立可能"), ("た", "た", "助動詞", "*")]),
+        ("支えている", vec![("支え", "支える", "動詞", "一般"), ("て", "て", "助詞", "接続助詞"), ("いる", "いる", "動詞", "非自立可能")]),
+        ("支えてしまった", vec![("支え", "支える", "動詞", "一般"), ("て", "て", "助詞", "接続助詞"), ("しまっ", "しまう", "動詞", "非自立可能"), ("た", "た", "助動詞", "*")]),
+        ("支えてみた", vec![("支え", "支える", "動詞", "一般"), ("て", "て", "助詞", "接続助詞"), ("み", "みる", "動詞", "非自立可能"), ("た", "た", "助動詞", "*")]),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = expression_session(dir.path(), expression_tokens(text, &rows), json!([
+            ["支える", "ささえる", null, "v1", 0, ["support"], 5, ""],
+        ]));
+        let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &context_options()).unwrap();
+        assert_eq!(found.hits[0].hit.term, "支える", "{text}");
+        assert_eq!(found.hits[0].span.range(), 0..text.len(), "{text}");
+    }
+}
+
+#[test]
 fn guards_keep_the_lexical_order() {
     for (tokens, fallback) in [
         (

@@ -314,6 +314,9 @@ fn explains_tail(step: &DeinflectionStep) -> bool {
             | DirectionalAway
             | DirectionalToward
             | Benefactive
+            | Progressive
+            | Completion
+            | Preparation
             | KansaiNegative
     )
 }
@@ -335,8 +338,8 @@ fn tail_token(token: &AnalyzedToken) -> bool {
 }
 
 /// Accepts the end of a hit at the tapped token whose own deinflection explains the
-/// grammatical tokens after it, so the proposal does not cut 書けば at 書け. Like
-/// -ている, a subsidiary verb after て/で keeps the analyzer boundary at て.
+/// grammatical tokens after it, so the proposal does not cut 書けば at 書け or 支えておいた at 支えて:
+/// the chain て + a subsidiary verb (ている, ておく, てしまう, てみる) is one word with several steps.
 fn extend_explained_tail<'t>(candidates: &[Candidate], context: &Context<'t>) -> Context<'t> {
     let mut added = Vec::new();
     if let (Some(start), Some(target)) = (context.start, context.target_index()) {
@@ -345,11 +348,7 @@ fn extend_explained_tail<'t>(candidates: &[Candidate], context: &Context<'t>) ->
         }) {
             let mut reached = end(&context.tokens[target]);
             for token in &context.tokens[target + 1..] {
-                if begin(token) != reached
-                    || !tail_token(token)
-                    || is_te(token)
-                    || reached >= candidate.span.end
-                {
+                if begin(token) != reached || !tail_token(token) || reached >= candidate.span.end {
                     break;
                 }
                 reached = end(token);
