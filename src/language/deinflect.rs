@@ -97,6 +97,8 @@ pub enum Inflection {
     Contemptuous,
     /// Request -てください/-て下さい: 食べてください.
     PoliteRequest,
+    /// Negative request -ないでください/-ないで下さい: 食べないでください.
+    NegativeRequest,
     /// Attempt -てみる/-て見る, conjugating as Ichidan: 食べてみた.
     Attempt,
     /// Direction away -ていく/-て行く, conjugating as Godan: 食べていった.
@@ -131,6 +133,7 @@ impl Inflection {
             | Self::Nominalized
             | Self::Seeming
             | Self::PoliteRequest
+            | Self::NegativeRequest
             | Self::PolitePast
             | Self::PoliteNegative
             | Self::PoliteNegativePast
@@ -1139,6 +1142,33 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         let mut rule = Rule::new(suffix, "い", IAdjective, reason);
         rule.guard = Guard::Adjective;
         rules.push(rule);
+    }
+
+    // 食べないでください: the negative request, the negative te-form and ください in one step. Taken alone,
+    // ないでください is still 薙いでください; the verb in front of ない is the context's business.
+    for ending in ["ないでください", "ないで下さい"] {
+        rules.push(Rule::with_stage(ending, "る", Ichidan, NegativeRequest, Stage::SurfaceOnly));
+        for (stem, lemma) in GODAN_A_ROW {
+            let mut rule = Rule::with_stage(
+                format!("{stem}{ending}"),
+                lemma,
+                Godan,
+                NegativeRequest,
+                Stage::SurfaceOnly,
+            );
+            if stem == "ら" {
+                rule.guard = Guard::AruNegative;
+            }
+            rules.push(rule);
+        }
+        push_suru_and_kuru(
+            rules,
+            format!("し{ending}"),
+            format!("こ{ending}"),
+            format!("来{ending}"),
+            NegativeRequest,
+            Stage::SurfaceOnly,
+        );
     }
 
     for (unvoiced, voiced, reason, stage) in [

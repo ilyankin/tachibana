@@ -37,7 +37,8 @@ pub trait ContextAnalyzer: fmt::Debug + Send + Sync {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum ContextFallback {
-    /// The tapped token's part of speech contradicts the inflection of a longer first hit.
+    /// The tapped token's part of speech contradicts the inflection of a longer first hit (a particle or an
+    /// auxiliary under the tap never triggers it).
     InflectionPosConflict,
     /// The tapped analyzer token is out of vocabulary.
     AnalyzerOov,
@@ -317,6 +318,7 @@ fn explains_tail(step: &DeinflectionStep) -> bool {
             | Seeming
             | Contemptuous
             | PoliteRequest
+            | NegativeRequest
             | Attempt
             | DirectionalAway
             | DirectionalToward
@@ -398,9 +400,12 @@ fn conflicting_shortening(candidates: &[Candidate], order: &[usize], context: &C
         | InflectionClass::Kuru => "動詞",
         InflectionClass::IAdjective => "形容詞",
     };
-    context
-        .target()
-        .is_some_and(|target| pos(target, 0) != expected)
+    // The guard distrusts the analyzer on open-class words (かさんできた: Sudachi reads かさん as an adverb). It does not
+    // second-guess a particle or an auxiliary: a verb form that starts inside one (薙いでください inside the ない of
+    // 食べないでください) is a homophone.
+    context.target().is_some_and(|target| {
+        pos(target, 0) != expected && !matches!(pos(target, 0), "助動詞" | "助詞")
+    })
 }
 
 /// The proposal keeps at least the common stem of the inflected surface and its lemma.

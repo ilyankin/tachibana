@@ -656,6 +656,38 @@ fn a_headword_may_write_the_first_auxiliary_in_kanji_as_the_analyzer_does() {
     assert!(found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart));
 }
 
+fn negative_request_session(dir: &Path) -> LookupSession {
+    let text = "食べないでください";
+    let mut tokens = expression_tokens(text, &[("食べ", "食べる", "動詞", "一般"), ("ない", "ない", "助動詞", "*"), ("で", "で", "助詞", "接続助詞"), ("ください", "下さる", "動詞", "非自立可能")]);
+    sudachi_token(&mut tokens[1], "*", "無い");
+    expression_session(dir, tokens, json!([
+        ["食べる", "たべる", null, "v1", 0, ["eat"], 5, ""],
+        ["ない", "ない", null, "adj-i", 0, ["not"], 6, ""],
+        ["薙ぐ", "なぐ", null, "v5", 0, ["to mow down"], 7, ""],
+    ]))
+}
+
+#[test]
+fn a_negative_request_is_one_word_for_a_tap_on_the_verb() {
+    let text = "食べないでください";
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = negative_request_session(dir.path());
+    let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &context_options()).unwrap();
+    assert_eq!(found.hits[0].hit.term, "食べる");
+    assert_eq!(found.hits[0].span.range(), 0..text.len());
+}
+
+#[test]
+fn a_tap_on_the_negative_auxiliary_is_not_taken_for_the_request_of_a_verb_that_sounds_the_same() {
+    // 薙いでください is read ないでください, but after 食べ the analyzer knows ない as the negative auxiliary: closed-class
+    // tokens are not second-guessed by a verb form that starts inside them.
+    let text = "食べないでください";
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = negative_request_session(dir.path());
+    let found = session.lookup_japanese_at(text, Utf8Offset::new(text, "食べ".len()).unwrap(), &context_options()).unwrap();
+    assert_eq!(found.hits[0].hit.term, "ない");
+}
+
 #[test]
 fn the_te_form_of_a_verb_is_not_taken_for_a_homophone_headword_by_reading() {
     // 手負い is read ておい, but in やっておいた the て belongs to やって and おい to おく.

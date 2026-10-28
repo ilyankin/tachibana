@@ -1936,3 +1936,44 @@ fn a_te_compound_wraps_a_causative_or_passive_stem() {
         );
     }
 }
+
+#[test]
+fn a_negative_request_is_one_step_from_the_dictionary_form() {
+    use Inflection::*;
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(
+        &root,
+        json!([
+            row("食べる", "たべる", "v1"),
+            row("書く", "かく", "v5"),
+            row("泳ぐ", "およぐ", "v5"),
+            row("する", "する", "vs"),
+            row("来る", "くる", "vk"),
+            row("ある", "ある", "v5"),
+            row("薙ぐ", "なぐ", "v5")
+        ]),
+        None,
+    );
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    assert_whole_chains(
+        &mut session,
+        &[
+            ("食べないでください", "食べる", &[NegativeRequest]),
+            ("食べないで下さい", "食べる", &[NegativeRequest]),
+            ("書かないでください", "書く", &[NegativeRequest]),
+            ("泳がないでください", "泳ぐ", &[NegativeRequest]),
+            ("しないでください", "する", &[NegativeRequest]),
+            ("来ないでください", "来る", &[NegativeRequest]),
+            ("こないでください", "来る", &[NegativeRequest]),
+            // Alone, ないでください is still the request of 薙ぐ (薙いでください); the verb in front belongs to the context.
+            ("ないでください", "薙ぐ", &[PoliteRequest]),
+        ],
+    );
+    // ある has no negative stem ら + ない.
+    let found = lookup(&mut session, "あらないでください");
+    assert!(
+        found.hits.iter().all(|h| h.hit.term != "ある" || h.span.range() != (0.."あらないでください".len())),
+        "{found:?}"
+    );
+}
