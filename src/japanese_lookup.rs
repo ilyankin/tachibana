@@ -40,6 +40,7 @@ pub struct JapaneseLookupOptions {
     pub max_source_candidates: usize,
     /// Bounds generated language candidates and, independently, lexical ranking headers/hits.
     pub max_candidates: usize,
+    /// Longest chain of inflection steps; 食べさせられたくなかったです takes six.
     pub max_depth: usize,
     /// Optional bounded character-level normalization (Variant C in EVALUATION.md).
     pub normalization: Option<NormalizationOptions>,
@@ -97,7 +98,7 @@ impl Default for JapaneseLookupOptions {
             max_word_chars: 32,
             max_source_candidates: 1024,
             max_candidates: 4096,
-            max_depth: 4,
+            max_depth: 6,
             normalization: None,
             form_of: None,
             ranking: JapaneseRanking::default(),

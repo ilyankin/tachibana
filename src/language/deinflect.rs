@@ -37,6 +37,10 @@ pub enum Inflection {
     PolitePast,
     PoliteNegative,
     PoliteNegativePast,
+    /// Polite volitional -ましょう: 食べましょう.
+    PoliteVolitional,
+    /// Polite te-form -まして: 食べまして.
+    PoliteTe,
     Past,
     Te,
     Negative,
@@ -106,7 +110,8 @@ pub enum Inflection {
 }
 
 impl Inflection {
-    /// Strict outer-to-inner morphotactic layer (0 = outermost surface polite, 6 = terminal root).
+    /// Strict outer-to-inner morphotactic layer (0 = outermost surface polite, 6 = innermost, next to the root).
+    /// The te-compounds (4) wrap the passive and causative stems: 見させられている is ている over られる over させる.
     fn reverse_layer(self) -> u8 {
         match self {
             Self::AdjectivePolite | Self::Conjectural => 0,
@@ -129,24 +134,23 @@ impl Inflection {
             | Self::PolitePast
             | Self::PoliteNegative
             | Self::PoliteNegativePast
+            | Self::PoliteVolitional
+            | Self::PoliteTe
             | Self::Past
             | Self::Te
             | Self::Volitional
             | Self::Imperative => 1,
             Self::Negative | Self::ClassicalNegative | Self::KansaiNegative => 2,
             Self::Desiderative | Self::ApparentDesire => 3,
-            Self::Potential | Self::Passive | Self::CausativePassive => 4,
-            Self::Causative
-            | Self::Progressive
+            Self::Progressive
             | Self::Completion
             | Self::Preparation
-            | Self::Excessive
-            | Self::ShortCausative
-            | Self::Contemptuous
             | Self::Attempt
             | Self::DirectionalAway
             | Self::DirectionalToward
-            | Self::Benefactive => 5,
+            | Self::Benefactive => 4,
+            Self::Potential | Self::Passive | Self::CausativePassive => 5,
+            Self::Causative | Self::Excessive | Self::ShortCausative | Self::Contemptuous => 6,
         }
     }
 }
@@ -340,10 +344,6 @@ impl Stage {
                     && last_layer < next_layer
                     && !(next_inflection == Inflection::Potential
                         && last == Inflection::Desiderative)
-                    && !(matches!(
-                        next_inflection,
-                        Inflection::Progressive | Inflection::Completion | Inflection::Preparation
-                    ) && last_layer >= 4)
                     // A bare -てい stem is mostly -ていく/-ていった, and -て itself is not a -てる stem.
                     && !(next_inflection == Inflection::Progressive
                         && last == Inflection::Continuative)
@@ -351,7 +351,7 @@ impl Stage {
             Self::GodanAuxiliary => class == InflectionClass::Godan && last_layer < 4,
             Self::KuruAuxiliary => class == InflectionClass::Kuru && last_layer < 4,
             Self::Causative => {
-                class == InflectionClass::Ichidan && (last_layer < 4 || last == Inflection::Passive)
+                class == InflectionClass::Ichidan && (last_layer < 5 || last == Inflection::Passive)
             }
         }
     }
@@ -544,6 +544,49 @@ fn push_renyokei_rules(rules: &mut Vec<Rule>, ending: &str, reason: Inflection, 
     );
 }
 
+/// Honorific verbs whose polite stem is い, not り: いらっしゃいます, なさいませ, くださいました, ございます.
+/// The imperative drops ます as well: いらっしゃい, なさい, ください. The whole word is the suffix, so the stem is empty.
+fn push_honorific_rules(rules: &mut Vec<Rule>) {
+    use Inflection::*;
+    use InflectionClass::Godan;
+    for verb in [
+        "いらっしゃる",
+        "おっしゃる",
+        "仰る",
+        "なさる",
+        "くださる",
+        "下さる",
+        "ござる",
+        "御座る",
+    ] {
+        let polite = format!("{}い", verb.trim_end_matches('る'));
+        for (ending, reason) in [
+            ("ます", Polite),
+            ("ました", PolitePast),
+            ("ません", PoliteNegative),
+            ("ませんでした", PoliteNegativePast),
+            ("ましょう", PoliteVolitional),
+            ("まして", PoliteTe),
+            ("ませ", PoliteImperative),
+        ] {
+            let mut rule = Rule::with_stage(
+                format!("{polite}{ending}"),
+                verb,
+                Godan,
+                reason,
+                Stage::SurfaceOnly,
+            );
+            rule.empty_stem = true;
+            rules.push(rule);
+        }
+        if !matches!(verb, "仰る" | "ござる" | "御座る") {
+            let mut rule = Rule::with_stage(polite, verb, Godan, Imperative, Stage::SurfaceOnly);
+            rule.empty_stem = true;
+            rules.push(rule);
+        }
+    }
+}
+
 fn push_te_stem_rules(
     rules: &mut Vec<Rule>,
     unvoiced: &str,
@@ -627,9 +670,12 @@ fn rules(
         ("ました", PolitePast),
         ("ません", PoliteNegative),
         ("ませんでした", PoliteNegativePast),
+        ("ましょう", PoliteVolitional),
+        ("まして", PoliteTe),
     ] {
         push_renyokei_rules(&mut rules, ending, reason, Stage::SurfaceOnly);
     }
+    push_honorific_rules(&mut rules);
     push_renyokei_rules(&mut rules, "たい", Desiderative, Stage::Adjective);
 
     push_te_stem_rules(&mut rules, "た", "だ", Past, Stage::SurfaceOnly);
@@ -647,6 +693,14 @@ fn rules(
         "でる",
         Progressive,
         Stage::IchidanAuxiliary,
+    );
+    // おる is the humble ている and conjugates as Godan: 食べております, 読んでおりました.
+    push_te_stem_rules(
+        &mut rules,
+        "ておる",
+        "でおる",
+        Progressive,
+        Stage::GodanAuxiliary,
     );
     push_te_stem_rules(
         &mut rules,
@@ -855,6 +909,8 @@ fn rules(
         ("かった", "い", Past),
         ("くない", "い", Negative),
         ("くて", "い", Te),
+        ("くありません", "い", PoliteNegative),
+        ("くありませんでした", "い", PoliteNegativePast),
         ("です", "", AdjectivePolite),
     ] {
         let stage = if reason == AdjectivePolite {

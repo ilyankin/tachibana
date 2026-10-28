@@ -593,9 +593,18 @@ fn extended_morphology_obeys_depth_and_dictionary_class_constraints() {
     );
     let mut session = Engine::open(&root).unwrap().session().unwrap();
     let query = "食べたがらなかっただろう";
-    let bounded = lookup(&mut session, query);
+    let mut shallow = JapaneseLookupOptions::default();
+    shallow.max_depth = 4;
+    let bounded = session.lookup_japanese(query, &shallow).unwrap();
     assert!(bounded.hits.is_empty());
     assert!(bounded.limits_reached.contains(&JapaneseLookupLimit::Depth));
+    // The default depth of six explains the five steps.
+    assert!(
+        lookup(&mut session, query)
+            .hits
+            .iter()
+            .any(|h| h.hit.term == "食べる")
+    );
     let mut options = JapaneseLookupOptions::default();
     options.max_depth = 8;
     assert!(
@@ -1738,4 +1747,192 @@ fn batched_lookup_preserves_distinct_spans_multi_dictionary_order_and_early_stop
     assert_eq!(limited.hits[0].hit.entry.snapshot(), &first.snapshot_id);
     assert_eq!(limited.limits_reached, [JapaneseLookupLimit::Results]);
     assert!(limited.candidates_searched < full.candidates_searched);
+}
+
+/// Looks up each query alone and checks that the whole query is explained as `lemma` by exactly these steps, outermost first.
+fn assert_whole_chains(session: &mut LookupSession, cases: &[(&str, &str, &[Inflection])]) {
+    for &(query, lemma, steps) in cases {
+        let found = lookup(session, query);
+        let hit = found
+            .hits
+            .iter()
+            .find(|h| h.hit.term == lemma && h.span.range() == (0..query.len()))
+            .unwrap_or_else(|| panic!("{query} -> {lemma}: {found:?}"));
+        let shown: Vec<_> = hit.transformations.iter().map(|s| s.inflection).collect();
+        assert_eq!(shown, steps, "{query}");
+    }
+}
+
+#[test]
+fn a_chain_of_five_and_six_steps_is_explained_to_the_dictionary_form() {
+    use Inflection::*;
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(&root, rows(), None);
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    assert_whole_chains(
+        &mut session,
+        &[
+            (
+                "食べさせられたくなかった",
+                "食べる",
+                &[Past, Negative, Desiderative, Passive, Causative],
+            ),
+            (
+                "食べさせられたくなかったです",
+                "食べる",
+                &[
+                    AdjectivePolite,
+                    Past,
+                    Negative,
+                    Desiderative,
+                    Passive,
+                    Causative,
+                ],
+            ),
+        ],
+    );
+}
+
+#[test]
+fn polite_volitional_and_polite_te_form_follow_the_polite_stem() {
+    use Inflection::*;
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(&root, rows(), None);
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    assert_whole_chains(
+        &mut session,
+        &[
+            ("食べましょう", "食べる", &[PoliteVolitional]),
+            ("行きましょう", "行く", &[PoliteVolitional]),
+            ("書きましょう", "書く", &[PoliteVolitional]),
+            ("しましょう", "する", &[PoliteVolitional]),
+            ("来ましょう", "来る", &[PoliteVolitional]),
+            ("食べまして", "食べる", &[PoliteTe]),
+            ("読みまして", "読む", &[PoliteTe]),
+            ("しまして", "する", &[PoliteTe]),
+        ],
+    );
+}
+
+#[test]
+fn polite_negative_forms_of_an_i_adjective_use_ku_arimasen() {
+    use Inflection::*;
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(&root, rows(), None);
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    assert_whole_chains(
+        &mut session,
+        &[
+            ("高くありません", "高い", &[PoliteNegative]),
+            ("高くありませんでした", "高い", &[PoliteNegativePast]),
+            ("よくありません", "よい", &[PoliteNegative]),
+            (
+                "食べたくありませんでした",
+                "食べる",
+                &[PoliteNegativePast, Desiderative],
+            ),
+        ],
+    );
+    for query in ["猫くありません", "食べくありません"] {
+        assert!(
+            lookup(&mut session, query)
+                .hits
+                .iter()
+                .all(|h| h.span.range() != (0..query.len())),
+            "{query} is not a predicate"
+        );
+    }
+}
+
+#[test]
+fn honorific_verbs_take_the_i_stem_before_masu_and_in_the_imperative() {
+    use Inflection::*;
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(
+        &root,
+        json!([
+            row("いらっしゃる", "いらっしゃる", "v5"),
+            row("なさる", "なさる", "v5"),
+            row("くださる", "くださる", "v5"),
+            row("下さる", "くださる", "v5"),
+            row("おっしゃる", "おっしゃる", "v5"),
+            row("仰る", "おっしゃる", "v5"),
+            row("ござる", "ござる", "v5"),
+            row("帰る", "かえる", "v5")
+        ]),
+        None,
+    );
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    assert_whole_chains(
+        &mut session,
+        &[
+            ("いらっしゃいます", "いらっしゃる", &[Polite]),
+            ("いらっしゃいました", "いらっしゃる", &[PolitePast]),
+            ("いらっしゃいません", "いらっしゃる", &[PoliteNegative]),
+            ("いらっしゃいませ", "いらっしゃる", &[PoliteImperative]),
+            ("いらっしゃいましょう", "いらっしゃる", &[PoliteVolitional]),
+            ("いらっしゃい", "いらっしゃる", &[Imperative]),
+            ("なさいます", "なさる", &[Polite]),
+            ("なさいませんでした", "なさる", &[PoliteNegativePast]),
+            ("なさい", "なさる", &[Imperative]),
+            ("くださいました", "くださる", &[PolitePast]),
+            ("下さいました", "下さる", &[PolitePast]),
+            ("ください", "くださる", &[Imperative]),
+            ("おっしゃいます", "おっしゃる", &[Polite]),
+            ("仰いました", "仰る", &[PolitePast]),
+            ("ございます", "ござる", &[Polite]),
+            ("ございました", "ござる", &[PolitePast]),
+            ("帰ります", "帰る", &[Polite]),
+        ],
+    );
+}
+
+#[test]
+fn the_humble_progressive_oru_is_explained_like_iru() {
+    use Inflection::*;
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(&root, rows(), None);
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    assert_whole_chains(
+        &mut session,
+        &[
+            ("食べております", "食べる", &[Polite, Progressive]),
+            ("しております", "する", &[Polite, Progressive]),
+            ("買っておりました", "買う", &[PolitePast, Progressive]),
+            ("読んでおります", "読む", &[Polite, Progressive]),
+            ("書いておる", "書く", &[Progressive]),
+        ],
+    );
+}
+
+#[test]
+fn a_te_compound_wraps_a_causative_or_passive_stem() {
+    use Inflection::*;
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(&root, rows(), None);
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    assert_whole_chains(
+        &mut session,
+        &[
+            ("食べさせている", "食べる", &[Progressive, Causative]),
+            ("食べさせられている", "食べる", &[Progressive, Passive, Causative]),
+            ("書かされていた", "書く", &[Past, Progressive, CausativePassive]),
+            ("読まされてしまった", "読む", &[Past, Completion, CausativePassive]),
+            ("書かせておけば", "書く", &[Conditional, Preparation, Causative]),
+            ("食べられている", "食べる", &[Progressive, Passive]),
+        ],
+    );
+    for query in ["猫させている", "書いてみるみる"] {
+        let found = lookup(&mut session, query);
+        assert!(
+            found.hits.iter().all(|h| h.span.range() != (0..query.len())),
+            "accepted {query}: {found:?}"
+        );
+    }
 }
