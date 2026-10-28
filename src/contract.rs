@@ -1179,6 +1179,20 @@ impl HostEngine {
         }
     }
 
+    /// Select an enabled installed frequency dictionary at session creation; `None` uses installation order.
+    /// A missing, disabled or unsuitable preference falls back to the first usable enabled dictionary.
+    pub fn with_installed_frequency_dictionary(
+        mut self,
+        preferred: Option<&str>,
+    ) -> Result<Self, ContractError> {
+        let preferred = preferred
+            .map(str::parse)
+            .transpose()
+            .map_err(|err| ContractError::from_engine(None, err))?;
+        self.engine = self.engine.with_installed_frequency_dictionary(preferred);
+        Ok(self)
+    }
+
     /// Opens a thread-safe [`HostSession`] pinning the currently active dictionary snapshots.
     pub fn session(&self) -> Result<HostSession, ContractError> {
         let session = self
@@ -1230,6 +1244,11 @@ impl HostSession {
     /// Pinned dictionary snapshots visible to this session.
     pub fn dictionaries(&self) -> Vec<ContractDictionaryInfo> {
         self.dictionaries.clone()
+    }
+
+    /// Whether guarded frequency ranking is available in this pinned session.
+    pub fn has_frequency_dictionary(&self) -> bool {
+        self.lock_session().frequency_dictionary().is_some()
     }
 
     /// Cancels an in-flight or upcoming request by its `request_id` without waiting

@@ -1,7 +1,7 @@
 //! Independently loaded, immutable term/reading frequency priors.
 
 use crate::{
-    Error, ImportOptions,
+    DictionaryInfo, Error, ImportOptions, Metadata,
     import::yomitan::{read_file, validate_path},
 };
 use serde::{Deserialize, Serialize};
@@ -210,20 +210,7 @@ impl FrequencyDictionary {
                 let number = number.as_i64().or_else(|| number.as_str().and_then(|s| s.parse().ok()))
                     .filter(|&n| n >= 0 && (mode != FrequencyMode::Rank || n > 0))
                     .ok_or_else(|| Error::InvalidArchive("frequency must be a nonnegative integer (positive for ranks) within i64".into()))?;
-                let order_key = if mode == FrequencyMode::Rank {
-                    number
-                } else {
-                    -number
-                };
-                let readings = result.values.entry(term).or_default();
-                let key = normalize_reading(reading).into_owned();
-                readings
-                    .entry(key)
-                    .and_modify(|old| *old = (*old).min(order_key))
-                    .or_insert_with(|| {
-                        result.info.entries += 1;
-                        order_key
-                    });
+                result.insert(term, reading, number);
             }
         }
         if result.info.entries == 0 {
@@ -233,6 +220,80 @@ impl FrequencyDictionary {
         }
         options.cancellation.check()?;
         Ok(result)
+    }
+
+    /// Build the same immutable prior from installed metadata, without retaining the source ZIP.
+    /// Display-only frequencies and unusable numeric values do not become ranking keys.
+    pub(crate) fn from_installed(
+        root: &Path,
+        info: &DictionaryInfo,
+        metadata: &Metadata,
+    ) -> Result<Option<Self>, Error> {
+        let mode = match info.frequency_mode.as_deref() {
+            Some("rank-based") => FrequencyMode::Rank,
+            Some("occurrence-based") => FrequencyMode::Occurrence,
+            _ => return Ok(None),
+        };
+        let mut result = Self {
+            info: FrequencyInfo {
+                title: info.title.clone(),
+                revision: info.revision.clone(),
+                source_sha256: info.source_sha256.clone(),
+                mode,
+                entries: 0,
+                rows: info.meta_count,
+                index: serde_json::from_str(metadata.raw_json().get())
+                    .map_err(|e| Error::InvalidStore(e.to_string()))?,
+            },
+            values: HashMap::new(),
+        };
+        crate::storage::sqlite::visit_frequency_rows(root, &info.snapshot_id, |term, data| {
+            let data: Value =
+                serde_json::from_str(data).map_err(|e| Error::InvalidStore(e.to_string()))?;
+            let (reading, value) =
+                if let Some(object) = data.as_object().filter(|o| o.contains_key("reading")) {
+                    let Some(reading) = object
+                        .get("reading")
+                        .and_then(Value::as_str)
+                        .filter(|r| !r.is_empty())
+                    else {
+                        return Ok(());
+                    };
+                    let Some(value) = object.get("frequency") else {
+                        return Ok(());
+                    };
+                    (reading, value)
+                } else {
+                    ("", &data)
+                };
+            let number = value.get("value").unwrap_or(value);
+            if let Some(number) = number
+                .as_i64()
+                .or_else(|| number.as_str().and_then(|s| s.parse().ok()))
+                .filter(|&n| n >= 0 && (mode != FrequencyMode::Rank || n > 0))
+            {
+                result.insert(term.to_owned(), reading, number);
+            }
+            Ok(())
+        })?;
+        Ok((result.info.entries > 0).then_some(result))
+    }
+
+    fn insert(&mut self, term: String, reading: &str, number: i64) {
+        let order_key = if self.info.mode == FrequencyMode::Rank {
+            number
+        } else {
+            -number
+        };
+        let readings = self.values.entry(term).or_default();
+        let key = normalize_reading(reading).into_owned();
+        readings
+            .entry(key)
+            .and_modify(|old| *old = (*old).min(order_key))
+            .or_insert_with(|| {
+                self.info.entries += 1;
+                order_key
+            });
     }
 
     pub fn info(&self) -> &FrequencyInfo {

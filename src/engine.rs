@@ -1,11 +1,17 @@
-use crate::{ContextAnalyzer, InflectionClass, JapaneseLookupOptions, JapaneseLookupResults};
+use crate::{
+    ContextAnalyzer, DictionaryId, DictionaryKind, InflectionClass, JapaneseLookupOptions,
+    JapaneseLookupResults,
+};
 use crate::{
     DictionaryInfo, Entry, EntryRef, Error, FormOfLink, FormOfOptions, FormOfResolution,
     FrequencyDictionary, LookupAtOptions, LookupAtResults, LookupHit, LookupResults, Metadata,
     SnapshotId, Utf8Offset, Utf16Offset,
     import::yomitan::validate_path,
     ranking::RankedHit,
-    storage::{catalog, sqlite::Reader},
+    storage::{
+        catalog,
+        sqlite::{self, Reader},
+    },
 };
 use crate::meta::{self, MetaSource, SourcedFrequency, SourcedIpa, SourcedPitch, TagRow, TermMeta};
 use rusqlite::TransactionBehavior;
@@ -17,8 +23,14 @@ use std::sync::Arc;
 #[derive(Debug, Clone)]
 pub struct Engine {
     root: PathBuf,
-    frequency: Option<Arc<FrequencyDictionary>>,
+    frequency: Option<FrequencySource>,
     context: Option<Arc<dyn ContextAnalyzer>>,
+}
+
+#[derive(Debug, Clone)]
+enum FrequencySource {
+    Archive(Arc<FrequencyDictionary>),
+    Installed { preferred: Option<DictionaryId> },
 }
 
 impl Engine {
@@ -35,7 +47,14 @@ impl Engine {
 
     /// Attach one immutable prior; existing engines and sessions retain their profile.
     pub fn with_frequency_dictionary(mut self, frequency: Arc<FrequencyDictionary>) -> Self {
-        self.frequency = Some(frequency);
+        self.frequency = Some(FrequencySource::Archive(frequency));
+        self
+    }
+
+    /// Use the preferred enabled frequency dictionary, falling back to installation order.
+    /// Selection and values are pinned with the other snapshots when a session opens.
+    pub fn with_installed_frequency_dictionary(mut self, preferred: Option<DictionaryId>) -> Self {
+        self.frequency = Some(FrequencySource::Installed { preferred });
         self
     }
 
@@ -50,21 +69,55 @@ impl Engine {
     pub fn session(&self) -> Result<LookupSession, Error> {
         let mut connection = catalog::open(&self.root, false)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
+        let active = catalog::active(&transaction, true)?;
+        let frequency = match &self.frequency {
+            Some(FrequencySource::Archive(profile)) => Some(profile.clone()),
+            Some(FrequencySource::Installed { preferred }) => {
+                self.installed_frequency(&active, preferred.as_ref())?
+            }
+            None => None,
+        };
         let mut readers = Vec::new();
-        for (dictionary, snapshot) in catalog::active(&transaction, true)? {
+        for (dictionary, snapshot) in active {
             readers.push(Reader::open(
                 &self.root,
                 &dictionary,
                 &snapshot,
-                self.frequency.clone(),
+                frequency.clone(),
             )?);
         }
         transaction.commit()?;
         Ok(LookupSession {
             readers,
-            frequency: self.frequency.clone(),
+            frequency,
             context: self.context.clone(),
         })
+    }
+
+    fn installed_frequency(
+        &self,
+        active: &[(DictionaryId, SnapshotId)],
+        preferred: Option<&DictionaryId>,
+    ) -> Result<Option<Arc<FrequencyDictionary>>, Error> {
+        let mut candidates: Vec<_> = active.iter().collect();
+        candidates.sort_by_key(|(dictionary, _)| Some(dictionary) != preferred);
+        for (dictionary, snapshot) in candidates {
+            let (info, metadata) = sqlite::read_info(&self.root, dictionary, snapshot)?;
+            if !info.kinds.contains(&DictionaryKind::Frequency)
+                || !matches!(
+                    info.frequency_mode.as_deref(),
+                    Some("rank-based" | "occurrence-based")
+                )
+            {
+                continue;
+            }
+            if let Some(profile) =
+                FrequencyDictionary::from_installed(&self.root, &info, &metadata)?
+            {
+                return Ok(Some(Arc::new(profile)));
+            }
+        }
+        Ok(None)
     }
 }
 

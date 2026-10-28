@@ -354,6 +354,26 @@ pub(crate) fn snapshot_file(root: &Path, snapshot: &SnapshotId) -> std::path::Pa
     root.join("snapshots").join(snapshot.as_str()).join(FILE)
 }
 
+/// Streams only frequency metadata; article bodies and the original ZIP are not read.
+pub(crate) fn visit_frequency_rows(
+    root: &Path,
+    snapshot: &SnapshotId,
+    mut visit: impl FnMut(&str, &str) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let connection = open_existing(&snapshot_file(root, snapshot), false)?;
+    validate(&connection, SNAPSHOT_APP, "snapshot", 1..=SNAPSHOT_VERSION)?;
+    if !has_table(&connection, "term_meta")? {
+        return Ok(());
+    }
+    let mut statement =
+        connection.prepare("SELECT term, data FROM term_meta WHERE mode = 'freq' ORDER BY id")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        visit(&row.get::<_, String>(0)?, &row.get::<_, String>(1)?)?;
+    }
+    Ok(())
+}
+
 impl Reader {
     pub fn open(
         root: &Path,
