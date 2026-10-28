@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use jp_dictionary::{Engine, Error, ImportOptions, Importer};
 use rusqlite::Connection;
@@ -75,6 +75,7 @@ fn corrupt_compressed_bodies_fail_as_invalid_store() {
 }
 
 #[test]
+#[ignore = "imports the complete user-provided Kolobok ZIP: about 60 s in a debug build, 8 s in release"]
 fn kolobok_import_is_compact_and_identical_to_the_old_installation() {
     let zip = collection("jp-ru-kolobok-400k-v1.0.1-yomitan.zip");
     let old_root = collection("jp-dictionary/data/kolobok");

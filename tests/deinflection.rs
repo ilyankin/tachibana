@@ -2,7 +2,7 @@ use jp_dictionary::{
     Engine, Error, FormOfOptions, FormOfOutcome, ImportOptions, Importer, Inflection,
     InflectionClass, JapaneseLookupLimit, JapaneseLookupOptions, JapaneseLookupResults,
     JapaneseRanking, LookupAtOptions, LookupSession, MatchKind, NormalizationOptions,
-    NormalizationRule, Utf8Offset,
+    Utf8Offset,
 };
 use serde_json::{Value, json};
 use std::{fs::File, io::Write, path::Path};
@@ -80,8 +80,10 @@ fn lookup(session: &mut LookupSession, query: &str) -> JapaneseLookupResults {
         .unwrap()
 }
 
+// The spellings themselves are in tests/cases/spelling.md; these check taps, byte spans and option flags.
+
 #[test]
-fn kana_counterparts_find_katakana_only_entries_without_changing_exact_lookup_or_source_spans() {
+fn a_kana_counterpart_is_found_from_every_tapped_character_and_only_with_its_flag() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(
@@ -116,11 +118,6 @@ fn kana_counterparts_find_katakana_only_entries_without_changing_exact_lookup_or
                 .iter()
                 .find(|h| h.hit.term == term && h.span.range() == (4..4 + surface.len()))
                 .unwrap();
-            assert!(
-                hit.normalizations
-                    .iter()
-                    .any(|s| s.rule == NormalizationRule::HiraganaToKatakana)
-            );
             assert_eq!(hit.normalizations.first().unwrap().from, surface);
             for pair in hit.normalizations.windows(2) {
                 assert_eq!(pair[0].to, pair[1].from);
@@ -136,22 +133,7 @@ fn kana_counterparts_find_katakana_only_entries_without_changing_exact_lookup_or
         );
         options.normalization.as_mut().unwrap().hiragana_to_katakana = true;
     }
-    assert!(
-        session
-            .lookup_japanese("こーひー", &JapaneseLookupOptions::default())
-            .unwrap()
-            .hits
-            .is_empty()
-    );
-    assert!(
-        session
-            .lookup_japanese("珈琲こーひー", &options)
-            .unwrap()
-            .hits
-            .is_empty()
-    );
 }
-
 #[test]
 fn span_diversification_retains_short_ranges_before_truncation_and_preserves_the_first_hit() {
     let temporary = tempfile::tempdir().unwrap();
@@ -234,352 +216,6 @@ fn span_diversification_retains_short_ranges_before_truncation_and_preserves_the
         session.lookup_japanese_at(text, position, &options),
         Err(Error::InvalidLookupOptions(_))
     ));
-}
-
-#[test]
-fn reverse_kana_is_a_fallback_to_existing_reading_and_inflection_and_does_not_join_mixed_scripts() {
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().join("store");
-    install(
-        &root,
-        json!([
-            scored_row("シャベル", "シャベル", "", "9999"),
-            row("喋る", "しゃべる", "v5"),
-            scored_row("ナレ", "ナレ", "", "9999"),
-            row("成る", "なる", "v5"),
-            row("デカンタ", "デカンタ", ""),
-        ]),
-        None,
-    );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    let mut options = JapaneseLookupOptions::default();
-    options.normalization = Some(NormalizationOptions::default());
-    for ranking in [JapaneseRanking::Lexical, JapaneseRanking::SourceOrder] {
-        options.ranking = ranking;
-        for (query, expected) in [("しゃべる", "喋る"), ("なれ", "成る")] {
-            let result = session.lookup_japanese(query, &options).unwrap();
-            assert_eq!(result.hits[0].hit.term, expected);
-            assert!(result.hits.iter().any(|h| {
-                h.normalizations
-                    .iter()
-                    .any(|s| s.rule == NormalizationRule::HiraganaToKatakana)
-            }));
-        }
-    }
-    assert!(
-        session
-            .lookup_japanese("でカンタ", &options)
-            .unwrap()
-            .hits
-            .is_empty()
-    );
-    assert_eq!(
-        session.lookup_japanese("でかんた", &options).unwrap().hits[0]
-            .hit
-            .term,
-        "デカンタ"
-    );
-}
-
-#[test]
-fn extended_morphology_recovers_conjectural_and_conjugated_apparent_desire() {
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().join("store");
-    install(&root, rows(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    for (query, lemma, reason) in [
-        ("食べたがる", "食べる", Inflection::ApparentDesire),
-        ("食べたがった", "食べる", Inflection::ApparentDesire),
-        ("食べたがらない", "食べる", Inflection::ApparentDesire),
-        ("食べたがらなかった", "食べる", Inflection::ApparentDesire),
-        ("買いたがる", "買う", Inflection::ApparentDesire),
-        ("したがる", "する", Inflection::ApparentDesire),
-        ("来たがる", "来る", Inflection::ApparentDesire),
-        ("食べるだろう", "食べる", Inflection::Conjectural),
-        ("食べただろう", "食べる", Inflection::Conjectural),
-        ("食べないだろう", "食べる", Inflection::Conjectural),
-        ("食べなかったでしょう", "食べる", Inflection::Conjectural),
-        ("書いただろう", "書く", Inflection::Conjectural),
-        ("高かったでしょう", "高い", Inflection::Conjectural),
-        ("高くないだろう", "高い", Inflection::Conjectural),
-    ] {
-        let found = lookup(&mut session, query);
-        let hit = found
-            .hits
-            .iter()
-            .find(|h| h.hit.term == lemma)
-            .unwrap_or_else(|| panic!("{query} -> {lemma}: {found:?}"));
-        assert_eq!(hit.span.range(), 0..query.len());
-        assert!(hit.transformations.iter().any(|s| s.inflection == reason));
-        let mut legacy = JapaneseLookupOptions::default();
-        legacy.extended_morphology = false;
-        assert!(
-            !session
-                .lookup_japanese(query, &legacy)
-                .unwrap()
-                .hits
-                .iter()
-                .any(|h| h.hit.term == lemma),
-            "legacy unexpectedly accepts {query}"
-        );
-    }
-    for query in [
-        "食べますだろう",
-        "食べてだろう",
-        "高くてだろう",
-        "食べるだろうだろう",
-    ] {
-        assert!(
-            lookup(&mut session, query).hits.is_empty(),
-            "accepted {query}"
-        );
-    }
-    let text = "🍡食べたがった。";
-    let found = session
-        .lookup_japanese_at(
-            text,
-            Utf8Offset::new(text, 7).unwrap(),
-            &JapaneseLookupOptions::default(),
-        )
-        .unwrap();
-    let hit = found.hits.iter().find(|h| h.hit.term == "食べる").unwrap();
-    assert_eq!(&text[hit.span.range()], "食べたがった");
-}
-
-#[test]
-fn stem_morphology_recovers_stems_adverbs_and_the_short_causative() {
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().join("store");
-    install(&root, rows(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    let mut legacy = JapaneseLookupOptions::default();
-    legacy.stem_morphology = false;
-    for (query, lemma, reason) in [
-        ("食べ", "食べる", Inflection::Continuative),
-        ("書き", "書く", Inflection::Continuative),
-        ("話し", "話す", Inflection::Continuative),
-        ("勉強し", "勉強", Inflection::Continuative),
-        ("来", "来る", Inflection::Continuative),
-        ("書かれ", "書く", Inflection::Continuative),
-        ("食べられ", "食べる", Inflection::Continuative),
-        ("高く", "高い", Inflection::Adverbial),
-        ("食べたく", "食べる", Inflection::Adverbial),
-        ("食べなく", "食べる", Inflection::Adverbial),
-        ("食べず", "食べる", Inflection::NegativeContinuative),
-        ("書かず", "書く", Inflection::NegativeContinuative),
-        ("せず", "する", Inflection::NegativeContinuative),
-        ("勉強せず", "勉強", Inflection::NegativeContinuative),
-        ("書かれず", "書く", Inflection::NegativeContinuative),
-        ("高き", "高い", Inflection::Attributive),
-        ("よき", "よい", Inflection::Attributive),
-        ("食べそう", "食べる", Inflection::Appearance),
-        ("書きそう", "書く", Inflection::Appearance),
-        ("高そう", "高い", Inflection::Appearance),
-        ("よさそう", "よい", Inflection::Appearance),
-        ("食べなさそう", "食べる", Inflection::Appearance),
-        ("買わす", "買う", Inflection::ShortCausative),
-        ("死なす", "死ぬ", Inflection::ShortCausative),
-        ("食べさす", "食べる", Inflection::ShortCausative),
-        ("買わした", "買う", Inflection::ShortCausative),
-    ] {
-        let found = lookup(&mut session, query);
-        let hit = found
-            .hits
-            .iter()
-            .find(|h| h.hit.term == lemma)
-            .unwrap_or_else(|| panic!("{query} -> {lemma}: {found:?}"));
-        assert_eq!(hit.span.range(), 0..query.len());
-        assert!(
-            hit.transformations.iter().any(|s| s.inflection == reason),
-            "{query}: {:?}",
-            hit.transformations
-        );
-        assert!(
-            !session
-                .lookup_japanese(query, &legacy)
-                .unwrap()
-                .hits
-                .iter()
-                .any(|h| h.hit.term == lemma),
-            "legacy unexpectedly accepts {query}"
-        );
-    }
-    for query in ["猫し", "書きず", "高かず", "高す", "食べそうそう"] {
-        let found = lookup(&mut session, query);
-        assert!(found.hits.is_empty(), "accepted {query}: {found:?}");
-    }
-    // -てい is not read as a -ている stem, and -て stays a te-form only.
-    for query in ["食べてい", "食べて"] {
-        assert!(
-            lookup(&mut session, query).hits.iter().all(|h| !h
-                .transformations
-                .iter()
-                .any(|s| s.inflection == Inflection::Continuative)),
-            "{query}"
-        );
-    }
-}
-
-#[test]
-fn connective_morphology_recovers_conditionals_listing_and_excess() {
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().join("store");
-    install(&root, rows(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    let mut legacy = JapaneseLookupOptions::default();
-    legacy.connective_morphology = false;
-    for (query, lemma, reason) in [
-        ("書けば", "書く", Inflection::Conditional),
-        ("行けば", "行く", Inflection::Conditional),
-        ("食べれば", "食べる", Inflection::Conditional),
-        ("すれば", "する", Inflection::Conditional),
-        ("勉強すれば", "勉強", Inflection::Conditional),
-        ("来れば", "来る", Inflection::Conditional),
-        ("高ければ", "高い", Inflection::Conditional),
-        ("食べなければ", "食べる", Inflection::Conditional),
-        ("食べたら", "食べる", Inflection::PastConditional),
-        ("書いたら", "書く", Inflection::PastConditional),
-        ("読んだら", "読む", Inflection::PastConditional),
-        ("行ったら", "行く", Inflection::PastConditional),
-        ("したら", "する", Inflection::PastConditional),
-        ("高かったら", "高い", Inflection::PastConditional),
-        ("食べたり", "食べる", Inflection::Representative),
-        ("遊んだり", "遊ぶ", Inflection::Representative),
-        ("高かったり", "高い", Inflection::Representative),
-        ("食べちゃ", "食べる", Inflection::ContractedTeWa),
-        ("読んじゃ", "読む", Inflection::ContractedTeWa),
-        ("書いちゃ", "書く", Inflection::ContractedTeWa),
-        ("食べながら", "食べる", Inflection::Simultaneous),
-        ("書きながら", "書く", Inflection::Simultaneous),
-        ("しながら", "する", Inflection::Simultaneous),
-        ("食べすぎる", "食べる", Inflection::Excessive),
-        ("食べすぎた", "食べる", Inflection::Excessive),
-        ("食べ過ぎる", "食べる", Inflection::Excessive),
-        ("書きすぎ", "書く", Inflection::Excessive),
-        ("高すぎる", "高い", Inflection::Excessive),
-        ("よさすぎる", "よい", Inflection::Excessive),
-    ] {
-        let found = lookup(&mut session, query);
-        let hit = found
-            .hits
-            .iter()
-            .find(|h| h.hit.term == lemma)
-            .unwrap_or_else(|| panic!("{query} -> {lemma}: {found:?}"));
-        assert_eq!(hit.span.range(), 0..query.len());
-        assert!(
-            hit.transformations.iter().any(|s| s.inflection == reason),
-            "{query}: {:?}",
-            hit.transformations
-        );
-        assert!(
-            !session
-                .lookup_japanese(query, &legacy)
-                .unwrap()
-                .hits
-                .iter()
-                .any(|h| h.hit.term == lemma),
-            "legacy unexpectedly accepts {query}"
-        );
-    }
-    for query in ["猫すれば", "高けば", "猫じゃ", "書けばば", "食べればだろう"]
-    {
-        let found = lookup(&mut session, query);
-        assert!(found.hits.is_empty(), "accepted {query}: {found:?}");
-    }
-}
-
-#[test]
-fn auxiliary_and_kansai_morphology_recover_auxiliaries_suffixes_and_dialect() {
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().join("store");
-    install(&root, rows(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    let mut all = JapaneseLookupOptions::default();
-    assert!(!all.kansai_morphology, "Kansai forms are opt-in");
-    all.kansai_morphology = true;
-    let mut legacy = JapaneseLookupOptions::default();
-    legacy.auxiliary_morphology = false;
-    for (query, lemma, reason) in [
-        ("食べちまう", "食べる", Inflection::Completion),
-        ("読んじまった", "読む", Inflection::Completion),
-        ("食べなさい", "食べる", Inflection::PoliteImperative),
-        ("書きなさい", "書く", Inflection::PoliteImperative),
-        ("しなさい", "する", Inflection::PoliteImperative),
-        ("書かぬ", "書く", Inflection::ClassicalNegative),
-        ("食べぬ", "食べる", Inflection::ClassicalNegative),
-        ("せぬ", "する", Inflection::ClassicalNegative),
-        ("書かざる", "書く", Inflection::ClassicalNegative),
-        ("書かねば", "書く", Inflection::Conditional),
-        ("食べねば", "食べる", Inflection::Conditional),
-        ("せねば", "する", Inflection::Conditional),
-        ("書かん", "書く", Inflection::Negative),
-        ("食べん", "食べる", Inflection::Negative),
-        ("勉強せん", "勉強", Inflection::Negative),
-        ("行くまい", "行く", Inflection::NegativeVolitional),
-        ("食べまい", "食べる", Inflection::NegativeVolitional),
-        ("食べるまい", "食べる", Inflection::NegativeVolitional),
-        ("すまい", "する", Inflection::NegativeVolitional),
-        ("高さ", "高い", Inflection::Nominalized),
-        ("よさ", "よい", Inflection::Nominalized),
-        ("かわいげ", "かわいい", Inflection::Seeming),
-        ("食べやがる", "食べる", Inflection::Contemptuous),
-        ("書きやがった", "書く", Inflection::Contemptuous),
-        ("食べてください", "食べる", Inflection::PoliteRequest),
-        ("読んでください", "読む", Inflection::PoliteRequest),
-        ("書いて下さい", "書く", Inflection::PoliteRequest),
-        ("食べてみる", "食べる", Inflection::Attempt),
-        ("書いてみた", "書く", Inflection::Attempt),
-        ("読んで見る", "読む", Inflection::Attempt),
-        ("食べていく", "食べる", Inflection::DirectionalAway),
-        ("買っていった", "買う", Inflection::DirectionalAway),
-        ("食べてくる", "食べる", Inflection::DirectionalToward),
-        ("買ってきた", "買う", Inflection::DirectionalToward),
-        ("食べて来た", "食べる", Inflection::DirectionalToward),
-        ("食べてあげる", "食べる", Inflection::Benefactive),
-        ("書いてあげた", "書く", Inflection::Benefactive),
-        ("食べへん", "食べる", Inflection::KansaiNegative),
-        ("書かへん", "書く", Inflection::KansaiNegative),
-        ("書けへん", "書く", Inflection::KansaiNegative),
-        ("せえへん", "する", Inflection::KansaiNegative),
-        ("けえへん", "来る", Inflection::KansaiNegative),
-        ("買うて", "買う", Inflection::Te),
-        ("買うた", "買う", Inflection::Past),
-        ("買うたら", "買う", Inflection::PastConditional),
-    ] {
-        let found = session.lookup_japanese(query, &all).unwrap();
-        let hit = found
-            .hits
-            .iter()
-            .find(|h| h.hit.term == lemma)
-            .unwrap_or_else(|| panic!("{query} -> {lemma}: {found:?}"));
-        assert_eq!(hit.span.range(), 0..query.len());
-        assert!(
-            hit.transformations.iter().any(|s| s.inflection == reason),
-            "{query}: {:?}",
-            hit.transformations
-        );
-        assert!(
-            !session
-                .lookup_japanese(query, &legacy)
-                .unwrap()
-                .hits
-                .iter()
-                .any(|h| h.hit.term == lemma),
-            "legacy unexpectedly accepts {query}"
-        );
-    }
-    for query in [
-        "猫さ",
-        "食べてく",
-        "書きまい",
-        "猫へん",
-        "書くへん",
-        "高ぬ",
-        "書いてみるみる",
-    ] {
-        let found = session.lookup_japanese(query, &all).unwrap();
-        assert!(found.hits.is_empty(), "accepted {query}: {found:?}");
-    }
 }
 
 #[test]
@@ -751,57 +387,22 @@ fn lexical_preferences_do_not_promote_a_different_normalized_span() {
 }
 
 #[test]
-fn orthographic_normalization_folds_variants_width_and_emphasis_but_keeps_script_boundaries() {
+fn a_tap_keeps_the_normalized_characters_inside_the_span_and_stops_at_a_script_boundary() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(
         &root,
         json!([
-            row("国", "くに", ""),
             row("株式会社", "かぶしきがいしゃ", ""),
-            row("Tシャツ", "ティーシャツ", ""),
-            row("月", "つき", ""),
             row("すごい", "すごい", "adj-i"),
             row("急ぐ", "いそぐ", "v5"),
             row("タクシー", "タクシー", ""),
-            row("やった", "やった", "")
         ]),
         None,
     );
     let mut session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
     options.normalization = Some(NormalizationOptions::default());
-    for (query, term, rule) in [
-        ("國", "国", NormalizationRule::KanjiVariant),
-        ("㍿", "株式会社", NormalizationRule::Nfkc),
-        ("Ｔシャツ", "Tシャツ", NormalizationRule::Nfkc),
-        ("⽉", "月", NormalizationRule::Nfkc),
-        ("やっっった", "やった", NormalizationRule::EmphaticSequence),
-        ("すご〜い", "すごい", NormalizationRule::EmphaticSequence),
-    ] {
-        let found = session.lookup_japanese(query, &options).unwrap();
-        let hit = found
-            .hits
-            .iter()
-            .find(|h| h.hit.term == term)
-            .unwrap_or_else(|| panic!("{query} -> {term}: {found:?}"));
-        assert!(
-            hit.normalizations.iter().any(|step| step.rule == rule),
-            "{query}: {:?}",
-            hit.normalizations
-        );
-        let mut legacy = options.clone();
-        legacy.normalization = Some(NormalizationOptions::context_retrieval_v3());
-        assert!(
-            !session
-                .lookup_japanese(query, &legacy)
-                .unwrap()
-                .hits
-                .iter()
-                .any(|h| h.hit.term == term),
-            "legacy unexpectedly accepts {query}"
-        );
-    }
 
     // Tap lookup keeps 〜 and ㍿ inside the source span once they normalize to word text.
     for (text, term) in [("すご〜いね", "すごい"), ("㍿の", "株式会社")] {
@@ -830,7 +431,6 @@ fn orthographic_normalization_folds_variants_width_and_emphasis_but_keeps_script
         "the v3 profile crossed the boundary"
     );
 }
-
 #[test]
 fn lexical_pool_exhaustion_is_explicit_and_dictionary_scores_do_not_cross_installations() {
     let temporary = tempfile::tempdir().unwrap();
@@ -852,190 +452,6 @@ fn lexical_pool_exhaustion_is_explicit_and_dictionary_scores_do_not_cross_instal
     assert_eq!(
         bounded.limits_reached,
         [JapaneseLookupLimit::RankingCandidates]
-    );
-}
-
-#[test]
-fn finds_a_fixed_set_of_basic_conjugations_and_keeps_explainable_traces() {
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().join("store");
-    install(&root, rows(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    let cases = [
-        ("食べます", "食べる"),
-        ("食べました", "食べる"),
-        ("食べません", "食べる"),
-        ("食べませんでした", "食べる"),
-        ("食べた", "食べる"),
-        ("食べて", "食べる"),
-        ("食べない", "食べる"),
-        ("食べなかった", "食べる"),
-        ("書きました", "書く"),
-        ("泳ぎました", "泳ぐ"),
-        ("話しました", "話す"),
-        ("待ちました", "待つ"),
-        ("死にました", "死ぬ"),
-        ("遊びました", "遊ぶ"),
-        ("読みました", "読む"),
-        ("帰りました", "帰る"),
-        ("買いました", "買う"),
-        ("書いた", "書く"),
-        ("泳いだ", "泳ぐ"),
-        ("話した", "話す"),
-        ("待った", "待つ"),
-        ("死んだ", "死ぬ"),
-        ("遊んだ", "遊ぶ"),
-        ("読んだ", "読む"),
-        ("帰った", "帰る"),
-        ("買った", "買う"),
-        ("行った", "行く"),
-        ("書いて", "書く"),
-        ("泳いで", "泳ぐ"),
-        ("話して", "話す"),
-        ("待って", "待つ"),
-        ("死んで", "死ぬ"),
-        ("遊んで", "遊ぶ"),
-        ("読んで", "読む"),
-        ("帰って", "帰る"),
-        ("買って", "買う"),
-        ("行って", "行く"),
-        ("書かない", "書く"),
-        ("泳がない", "泳ぐ"),
-        ("話さない", "話す"),
-        ("待たない", "待つ"),
-        ("死なない", "死ぬ"),
-        ("遊ばない", "遊ぶ"),
-        ("読まない", "読む"),
-        ("帰らない", "帰る"),
-        ("買わない", "買う"),
-        ("しました", "する"),
-        ("した", "する"),
-        ("して", "する"),
-        ("しない", "する"),
-        ("しなかった", "する"),
-        ("来ました", "来る"),
-        ("来た", "来る"),
-        ("来て", "来る"),
-        ("来ない", "来る"),
-        ("来なかった", "来る"),
-        ("きました", "来る"),
-        ("こない", "来る"),
-        ("勉強しました", "勉強"),
-        ("勉強しなかった", "勉強"),
-        ("高かった", "高い"),
-        ("高くない", "高い"),
-        ("高くなかった", "高い"),
-        ("高くて", "高い"),
-        ("高いです", "高い"),
-        ("高くなかったです", "高い"),
-        ("よかった", "よい"),
-        ("問うた", "問う"),
-        ("問うて", "問う"),
-        ("いいです", "いい"),
-        ("かわいかった", "かわいい"),
-        ("食べられる", "食べる"),
-        ("食べれる", "食べる"),
-        ("食べられた", "食べる"),
-        ("食べさせる", "食べる"),
-        ("食べさせられた", "食べる"),
-        ("食べさせられなかった", "食べる"),
-        ("食べたい", "食べる"),
-        ("食べたかった", "食べる"),
-        ("食べたくなかった", "食べる"),
-        ("食べよう", "食べる"),
-        ("食べろ", "食べる"),
-        ("食べている", "食べる"),
-        ("食べてる", "食べる"),
-        ("食べていなかった", "食べる"),
-        ("食べちゃった", "食べる"),
-        ("食べちゃわなかった", "食べる"),
-        ("食べといた", "食べる"),
-        ("書ける", "書く"),
-        ("書けなかった", "書く"),
-        ("書かれる", "書く"),
-        ("書かせる", "書く"),
-        ("書かせられた", "書く"),
-        ("書かされた", "書く"),
-        ("書きたい", "書く"),
-        ("書こう", "書く"),
-        ("書け", "書く"),
-        ("書いている", "書く"),
-        ("書いてる", "書く"),
-        ("読んじゃった", "読む"),
-        ("読んでおいた", "読む"),
-        ("行っている", "行く"),
-        ("行っちゃう", "行く"),
-        ("勉強できる", "勉強"),
-        ("勉強される", "勉強"),
-        ("勉強させる", "勉強"),
-        ("勉強したい", "勉強"),
-        ("勉強しよう", "勉強"),
-        ("勉強しろ", "勉強"),
-        ("勉強せよ", "勉強"),
-        ("来られる", "来る"),
-        ("来れる", "来る"),
-        ("こられる", "来る"),
-        ("来させる", "来る"),
-        ("来たい", "来る"),
-        ("来よう", "来る"),
-        ("来い", "来る"),
-        ("こい", "来る"),
-    ];
-    for (surface, lemma) in cases {
-        let found = lookup(&mut session, surface);
-        assert!(!found.truncated(), "{surface}: {:?}", found.limits_reached);
-        let hit = found
-            .hits
-            .iter()
-            .find(|hit| hit.hit.term == lemma)
-            .unwrap_or_else(|| panic!("{surface} → {lemma}: {found:?}"));
-        assert_eq!(hit.span.range(), 0..surface.len());
-        assert_eq!(hit.transformations.first().unwrap().from, surface);
-        for pair in hit.transformations.windows(2) {
-            assert_eq!(pair[0].to, pair[1].from);
-        }
-        let key = &hit.transformations.last().unwrap().to;
-        assert!(key == &hit.hit.term || key == &hit.hit.reading);
-        assert!(
-            !session
-                .load_article(&hit.hit.entry)
-                .unwrap()
-                .meanings()
-                .is_empty()
-        );
-    }
-    let negative_past = lookup(&mut session, "食べなかった");
-    let hit = negative_past
-        .hits
-        .iter()
-        .find(|hit| hit.hit.term == "食べる")
-        .unwrap();
-    assert_eq!(
-        hit.transformations
-            .iter()
-            .map(|step| step.inflection)
-            .collect::<Vec<_>>(),
-        [Inflection::Past, Inflection::Negative]
-    );
-    assert_eq!(
-        hit.transformations.last().unwrap().required_class,
-        InflectionClass::Ichidan
-    );
-    let reading = lookup(&mut session, "たべました");
-    assert_eq!(reading.hits[0].hit.matched_as, MatchKind::Reading);
-    let causative_passive = lookup(&mut session, "食べさせられた");
-    let cp_hit = causative_passive
-        .hits
-        .iter()
-        .find(|hit| hit.hit.term == "食べる" && hit.transformations.len() == 3)
-        .unwrap();
-    assert_eq!(
-        cp_hit
-            .transformations
-            .iter()
-            .map(|step| step.inflection)
-            .collect::<Vec<_>>(),
-        [Inflection::Past, Inflection::Passive, Inflection::Causative]
     );
 }
 
@@ -1070,36 +486,6 @@ fn rejects_wrong_missing_and_prefix_only_rule_tags_before_applying_the_result_li
             .row,
         33
     );
-}
-
-#[test]
-fn negative_examples_do_not_guess_unlisted_exceptions_or_reapply_incompatible_rules() {
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().join("store");
-    install(&root, rows(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    for query in [
-        "猫ました",
-        "あらない",
-        "有らない",
-        "行いた",
-        "行いて",
-        "行いている",
-        "行いちゃう",
-        "問った",
-        "問って",
-        "問っている",
-        "いかった",
-        "いくない",
-        "食べましたです",
-        "食べるました",
-        "食べられさせる",
-        "話さされる",
-        "ｶｷﾏｼﾀ",
-        "unknown",
-    ] {
-        assert!(lookup(&mut session, query).hits.is_empty(), "{query}");
-    }
 }
 
 #[test]
@@ -1531,32 +917,19 @@ fn cli_search_and_search_at_show_transformation_paths_without_changing_lookup() 
 }
 
 #[test]
-fn normalizes_orthographic_variants_with_explainable_steps_and_original_utf8_spans() {
+fn a_halfwidth_form_at_a_tap_keeps_its_original_bytes_and_a_flag_switches_its_rule_off() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     let mut custom_rows = rows();
-    custom_rows.as_array_mut().unwrap().extend([
-        row("人人", "ひとびと", ""),
-        row("時時", "ときどき", ""),
-        row("すずしい", "すずしい", "adj-i"),
-        row("すごい", "すごい", "adj-i"),
-    ]);
+    custom_rows
+        .as_array_mut()
+        .unwrap()
+        .push(row("すごい", "すごい", "adj-i"));
     install(&root, custom_rows, None);
     let mut session = Engine::open(&root).unwrap().session().unwrap();
-
-    // Normalization is opt-in: default options keep strict surface matching (Variant B).
-    assert!(
-        session
-            .lookup_japanese("ｶｷﾏｼﾀ", &JapaneseLookupOptions::default())
-            .unwrap()
-            .hits
-            .is_empty()
-    );
-
     let mut with_norm = JapaneseLookupOptions::default();
     with_norm.normalization = Some(NormalizationOptions::default());
 
-    // Halfwidth katakana + voiced mark + katakana-to-hiragana + deinflection.
     // "ｵﾖｷﾞﾏｼﾀ。" has 7 halfwidth chars before '。' (21 UTF-8 bytes) collapsing into 6 kana chars.
     let hw_text = "🍡ｵﾖｷﾞﾏｼﾀ。";
     let hw_found = session
@@ -1568,119 +941,8 @@ fn normalizes_orthographic_variants_with_explainable_steps_and_original_utf8_spa
         .iter()
         .find(|hit| hit.hit.term == "泳ぐ")
         .unwrap();
-    assert_eq!(oyogu.span.range(), 4..(4 + "ｵﾖｷﾞﾏｼﾀ".len()));
     assert_eq!(&hw_text[oyogu.span.range()], "ｵﾖｷﾞﾏｼﾀ");
-    assert_eq!(
-        oyogu
-            .normalizations
-            .iter()
-            .map(|step| (&step.from[..], &step.to[..], step.rule))
-            .collect::<Vec<_>>(),
-        vec![
-            (
-                "ｵﾖｷﾞﾏｼﾀ",
-                "オヨギマシタ",
-                NormalizationRule::HalfwidthKatakana
-            ),
-            (
-                "オヨギマシタ",
-                "およぎました",
-                NormalizationRule::KatakanaToHiragana
-            ),
-        ]
-    );
-    assert_eq!(oyogu.transformations.len(), 1);
-    assert_eq!(oyogu.transformations[0].inflection, Inflection::PolitePast);
-
-    // Combining dakuten (U+3099) on decomposed kana preserves original span and respects cluster boundaries.
-    let decomposed = "およき\u{3099}ました";
-    let decomp_found = session.lookup_japanese(decomposed, &with_norm).unwrap();
-    let decomp_hit = decomp_found
-        .hits
-        .iter()
-        .find(|hit| hit.hit.term == "泳ぐ")
-        .unwrap();
-    assert_eq!(decomp_hit.span.range(), 0..decomposed.len());
-    assert_eq!(
-        decomp_hit.normalizations[0].rule,
-        NormalizationRule::CombiningVoicing
-    );
-
-    // Prefix spans that split a base character from its trailing voicing mark (U+FF9E / U+3099)
-    // must not normalize: "ｶｸﾞ" is カグ, so its prefix "ｶｸ" must not normalize to "かく" (書く).
-    let voiced_cluster = "ｶｸ\u{ff9e}";
-    let cluster_tap = Utf8Offset::new(voiced_cluster, 0).unwrap();
-    let cluster_found = session
-        .lookup_japanese_at(voiced_cluster, cluster_tap, &with_norm)
-        .unwrap();
-    assert!(cluster_found.hits.is_empty(), "{cluster_found:#?}");
-
-    // Iteration marks: 々, ゝ/ゞ, ヽ/ヾ.
-    for (surface, expected_term, expected_rules) in [
-        ("人々", "人人", vec![NormalizationRule::IterationMarks]),
-        ("時々", "時時", vec![NormalizationRule::IterationMarks]),
-        (
-            "すゞしい",
-            "すずしい",
-            vec![NormalizationRule::IterationMarks],
-        ),
-        (
-            "スヾシイ",
-            "すずしい",
-            vec![
-                NormalizationRule::KatakanaToHiragana,
-                NormalizationRule::IterationMarks,
-            ],
-        ),
-    ] {
-        let found = session.lookup_japanese(surface, &with_norm).unwrap();
-        let hit = found
-            .hits
-            .iter()
-            .find(|hit| hit.hit.term == expected_term)
-            .unwrap_or_else(|| panic!("missing {expected_term} for {surface}: {found:#?}"));
-        assert_eq!(hit.span.range(), 0..surface.len());
-        assert_eq!(
-            hit.normalizations
-                .iter()
-                .map(|step| step.rule)
-                .collect::<Vec<_>>(),
-            expected_rules
-        );
-    }
-
-    // Prolonged sound mark (ー) in hiragana/colloquial forms + deinflection.
-    for (surface, expected_term, expected_inflections) in [
-        ("すごーい", "すごい", vec![]),
-        ("たかーい", "高い", vec![]),
-        ("かこー", "書く", vec![Inflection::Volitional]),
-        ("たべよー", "食べる", vec![Inflection::Volitional]),
-    ] {
-        let found = session.lookup_japanese(surface, &with_norm).unwrap();
-        let hit = found
-            .hits
-            .iter()
-            .find(|hit| {
-                hit.hit.term == expected_term
-                    && hit
-                        .transformations
-                        .iter()
-                        .map(|step| step.inflection)
-                        .collect::<Vec<_>>()
-                        == expected_inflections
-            })
-            .unwrap_or_else(|| {
-                panic!(
-                    "missing {expected_term} ({expected_inflections:?}) for {surface}: {found:#?}"
-                )
-            });
-        assert_eq!(hit.span.range(), 0..surface.len());
-        assert!(
-            hit.normalizations
-                .iter()
-                .any(|step| step.rule == NormalizationRule::ProlongedSound)
-        );
-    }
+    assert_eq!(oyogu.normalizations[0].from, "ｵﾖｷﾞﾏｼﾀ");
 
     // Disabling a specific normalization flag prevents that transformation.
     let mut no_prolonged = JapaneseLookupOptions::default();
@@ -1695,7 +957,6 @@ fn normalizes_orthographic_variants_with_explainable_steps_and_original_utf8_spa
             .is_empty()
     );
 }
-
 #[test]
 fn batched_lookup_preserves_distinct_spans_multi_dictionary_order_and_early_stop_counts() {
     let temporary = tempfile::tempdir().unwrap();
@@ -1749,231 +1010,70 @@ fn batched_lookup_preserves_distinct_spans_multi_dictionary_order_and_early_stop
     assert!(limited.candidates_searched < full.candidates_searched);
 }
 
-/// Looks up each query alone and checks that the whole query is explained as `lemma` by exactly these steps, outermost first.
-fn assert_whole_chains(session: &mut LookupSession, cases: &[(&str, &str, &[Inflection])]) {
-    for &(query, lemma, steps) in cases {
-        let found = lookup(session, query);
-        let hit = found
-            .hits
-            .iter()
-            .find(|h| h.hit.term == lemma && h.span.range() == (0..query.len()))
-            .unwrap_or_else(|| panic!("{query} -> {lemma}: {found:?}"));
-        let shown: Vec<_> = hit.transformations.iter().map(|s| s.inflection).collect();
-        assert_eq!(shown, steps, "{query}");
-    }
-}
+// The forms themselves are in tests/cases/forms.md (tests/forms.rs); these check what a table cannot show.
 
 #[test]
-fn a_chain_of_five_and_six_steps_is_explained_to_the_dictionary_form() {
-    use Inflection::*;
+fn a_trace_names_the_conjugation_class_and_a_kana_form_matches_the_reading() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(&root, rows(), None);
     let mut session = Engine::open(&root).unwrap().session().unwrap();
-    assert_whole_chains(
-        &mut session,
-        &[
-            (
-                "食べさせられたくなかった",
-                "食べる",
-                &[Past, Negative, Desiderative, Passive, Causative],
-            ),
-            (
-                "食べさせられたくなかったです",
-                "食べる",
-                &[
-                    AdjectivePolite,
-                    Past,
-                    Negative,
-                    Desiderative,
-                    Passive,
-                    Causative,
-                ],
-            ),
-        ],
+    let found = lookup(&mut session, "食べなかった");
+    let hit = found
+        .hits
+        .iter()
+        .find(|hit| hit.hit.term == "食べる")
+        .unwrap();
+    assert_eq!(
+        hit.transformations.last().unwrap().required_class,
+        InflectionClass::Ichidan
     );
-}
-
-#[test]
-fn polite_volitional_and_polite_te_form_follow_the_polite_stem() {
-    use Inflection::*;
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().join("store");
-    install(&root, rows(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    assert_whole_chains(
-        &mut session,
-        &[
-            ("食べましょう", "食べる", &[PoliteVolitional]),
-            ("行きましょう", "行く", &[PoliteVolitional]),
-            ("書きましょう", "書く", &[PoliteVolitional]),
-            ("しましょう", "する", &[PoliteVolitional]),
-            ("来ましょう", "来る", &[PoliteVolitional]),
-            ("食べまして", "食べる", &[PoliteTe]),
-            ("読みまして", "読む", &[PoliteTe]),
-            ("しまして", "する", &[PoliteTe]),
-        ],
-    );
-}
-
-#[test]
-fn polite_negative_forms_of_an_i_adjective_use_ku_arimasen() {
-    use Inflection::*;
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().join("store");
-    install(&root, rows(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    assert_whole_chains(
-        &mut session,
-        &[
-            ("高くありません", "高い", &[PoliteNegative]),
-            ("高くありませんでした", "高い", &[PoliteNegativePast]),
-            ("よくありません", "よい", &[PoliteNegative]),
-            (
-                "食べたくありませんでした",
-                "食べる",
-                &[PoliteNegativePast, Desiderative],
-            ),
-        ],
-    );
-    for query in ["猫くありません", "食べくありません"] {
-        assert!(
-            lookup(&mut session, query)
-                .hits
-                .iter()
-                .all(|h| h.span.range() != (0..query.len())),
-            "{query} is not a predicate"
-        );
-    }
-}
-
-#[test]
-fn honorific_verbs_take_the_i_stem_before_masu_and_in_the_imperative() {
-    use Inflection::*;
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().join("store");
-    install(
-        &root,
-        json!([
-            row("いらっしゃる", "いらっしゃる", "v5"),
-            row("なさる", "なさる", "v5"),
-            row("くださる", "くださる", "v5"),
-            row("下さる", "くださる", "v5"),
-            row("おっしゃる", "おっしゃる", "v5"),
-            row("仰る", "おっしゃる", "v5"),
-            row("ござる", "ござる", "v5"),
-            row("帰る", "かえる", "v5")
-        ]),
-        None,
-    );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    assert_whole_chains(
-        &mut session,
-        &[
-            ("いらっしゃいます", "いらっしゃる", &[Polite]),
-            ("いらっしゃいました", "いらっしゃる", &[PolitePast]),
-            ("いらっしゃいません", "いらっしゃる", &[PoliteNegative]),
-            ("いらっしゃいませ", "いらっしゃる", &[PoliteImperative]),
-            ("いらっしゃいましょう", "いらっしゃる", &[PoliteVolitional]),
-            ("いらっしゃい", "いらっしゃる", &[Imperative]),
-            ("なさいます", "なさる", &[Polite]),
-            ("なさいませんでした", "なさる", &[PoliteNegativePast]),
-            ("なさい", "なさる", &[Imperative]),
-            ("くださいました", "くださる", &[PolitePast]),
-            ("下さいました", "下さる", &[PolitePast]),
-            ("ください", "くださる", &[Imperative]),
-            ("おっしゃいます", "おっしゃる", &[Polite]),
-            ("仰いました", "仰る", &[PolitePast]),
-            ("ございます", "ござる", &[Polite]),
-            ("ございました", "ござる", &[PolitePast]),
-            ("帰ります", "帰る", &[Polite]),
-        ],
-    );
-}
-
-#[test]
-fn the_humble_progressive_oru_is_explained_like_iru() {
-    use Inflection::*;
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().join("store");
-    install(&root, rows(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    assert_whole_chains(
-        &mut session,
-        &[
-            ("食べております", "食べる", &[Polite, Progressive]),
-            ("しております", "する", &[Polite, Progressive]),
-            ("買っておりました", "買う", &[PolitePast, Progressive]),
-            ("読んでおります", "読む", &[Polite, Progressive]),
-            ("書いておる", "書く", &[Progressive]),
-        ],
-    );
-}
-
-#[test]
-fn a_te_compound_wraps_a_causative_or_passive_stem() {
-    use Inflection::*;
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().join("store");
-    install(&root, rows(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    assert_whole_chains(
-        &mut session,
-        &[
-            ("食べさせている", "食べる", &[Progressive, Causative]),
-            ("食べさせられている", "食べる", &[Progressive, Passive, Causative]),
-            ("書かされていた", "書く", &[Past, Progressive, CausativePassive]),
-            ("読まされてしまった", "読む", &[Past, Completion, CausativePassive]),
-            ("書かせておけば", "書く", &[Conditional, Preparation, Causative]),
-            ("食べられている", "食べる", &[Progressive, Passive]),
-        ],
-    );
-    for query in ["猫させている", "書いてみるみる"] {
-        let found = lookup(&mut session, query);
-        assert!(
-            found.hits.iter().all(|h| h.span.range() != (0..query.len())),
-            "accepted {query}: {found:?}"
-        );
-    }
-}
-
-#[test]
-fn a_negative_request_is_one_step_from_the_dictionary_form() {
-    use Inflection::*;
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().join("store");
-    install(
-        &root,
-        json!([
-            row("食べる", "たべる", "v1"),
-            row("書く", "かく", "v5"),
-            row("泳ぐ", "およぐ", "v5"),
-            row("する", "する", "vs"),
-            row("来る", "くる", "vk"),
-            row("ある", "ある", "v5"),
-            row("薙ぐ", "なぐ", "v5")
-        ]),
-        None,
-    );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    assert_whole_chains(
-        &mut session,
-        &[
-            ("食べないでください", "食べる", &[NegativeRequest]),
-            ("食べないで下さい", "食べる", &[NegativeRequest]),
-            ("書かないでください", "書く", &[NegativeRequest]),
-            ("泳がないでください", "泳ぐ", &[NegativeRequest]),
-            ("しないでください", "する", &[NegativeRequest]),
-            ("来ないでください", "来る", &[NegativeRequest]),
-            ("こないでください", "来る", &[NegativeRequest]),
-            // Alone, ないでください is still the request of 薙ぐ (薙いでください); the verb in front belongs to the context.
-            ("ないでください", "薙ぐ", &[PoliteRequest]),
-        ],
-    );
-    // ある has no negative stem ら + ない.
-    let found = lookup(&mut session, "あらないでください");
     assert!(
-        found.hits.iter().all(|h| h.hit.term != "ある" || h.span.range() != (0.."あらないでください".len())),
-        "{found:?}"
+        !session
+            .load_article(&hit.hit.entry)
+            .unwrap()
+            .meanings()
+            .is_empty()
     );
+    assert_eq!(
+        lookup(&mut session, "たべました").hits[0].hit.matched_as,
+        MatchKind::Reading
+    );
+}
+
+#[test]
+fn kansai_forms_are_opt_in_and_a_te_form_is_not_a_continuative_stem() {
+    assert!(!JapaneseLookupOptions::default().kansai_morphology);
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(&root, rows(), None);
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    // -てい is not read as a -ている stem, and -て stays a te-form only.
+    for query in ["食べてい", "食べて"] {
+        assert!(
+            lookup(&mut session, query).hits.iter().all(|h| !h
+                .transformations
+                .iter()
+                .any(|s| s.inflection == Inflection::Continuative)),
+            "{query}"
+        );
+    }
+}
+
+#[test]
+fn a_form_at_a_tap_after_an_emoji_keeps_its_span() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(&root, rows(), None);
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let text = "🍡食べたがった。";
+    let found = session
+        .lookup_japanese_at(
+            text,
+            Utf8Offset::new(text, 7).unwrap(),
+            &JapaneseLookupOptions::default(),
+        )
+        .unwrap();
+    let hit = found.hits.iter().find(|h| h.hit.term == "食べる").unwrap();
+    assert_eq!(&text[hit.span.range()], "食べたがった");
 }

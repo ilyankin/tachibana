@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use jp_dictionary::{
     Engine, FrequencyDictionary, ImportOptions, Importer, contract::HostInstaller,

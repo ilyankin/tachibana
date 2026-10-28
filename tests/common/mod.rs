@@ -44,3 +44,5 @@ pub fn synthetic_zip(path: &Path, title: &str, rows: usize) {
         )],
     );
 }
+
+pub mod cases;

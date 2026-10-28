@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use jp_dictionary::Engine;
 use jp_dictionary::contract::{

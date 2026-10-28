@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use jp_dictionary::{DictionaryInfo, Engine, ImportOptions, Importer};
 use rusqlite::Connection;

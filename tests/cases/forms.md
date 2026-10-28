@@ -1,0 +1,444 @@
+# Словоформы
+
+Тест `tests/cases/forms.rs` проверяет каждую строку этого файла: ищет форму целиком, без контекста предложения, в словаре из раздела «Словарь». Как читать столбцы, написано в [README тестов](../README.md#словоформы).
+
+## Словарь
+
+| Слово | Чтение | Класс |
+|---|---|---|
+| 食べる | たべる | v1 |
+| 書く | かく | v5 |
+| 泳ぐ | およぐ | v5 |
+| 話す | はなす | v5 |
+| 待つ | まつ | v5 |
+| 死ぬ | しぬ | v5 |
+| 遊ぶ | あそぶ | v5 |
+| 読む | よむ | v5 |
+| 帰る | かえる | v5 |
+| 買う | かう | v5 |
+| 行く | いく | v5 |
+| 問う | とう | v5 |
+| ある | ある | v5 |
+| 薙ぐ | なぐ | v5 |
+| いらっしゃる | いらっしゃる | v5 |
+| なさる | なさる | v5 |
+| くださる | くださる | v5 |
+| 下さる | くださる | v5 |
+| おっしゃる | おっしゃる | v5 |
+| 仰る | おっしゃる | v5 |
+| ござる | ござる | v5 |
+| する | する | vs |
+| 勉強 | べんきょう | vs |
+| 来る | くる | vk |
+| 高い | たかい | adj-i |
+| いい | いい | adj-i |
+| よい | よい | adj-i |
+| かわいい | — | adj-i |
+| 猫 | ねこ | — |
+
+## Основные спряжения
+
+| Форма | Лемма | Шаги | Правила |
+|---|---|---|---|
+| 食べます | 食べる | Polite | — |
+| 食べました | 食べる | PolitePast | — |
+| 食べません | 食べる | PoliteNegative | — |
+| 食べませんでした | 食べる | PoliteNegativePast | — |
+| 食べた | 食べる | Past | — |
+| 食べて | 食べる | Te | — |
+| 食べない | 食べる | Negative | — |
+| 食べなかった | 食べる | Negative → Past | — |
+| たべました | 食べる | PolitePast | — |
+| 書きました | 書く | PolitePast | — |
+| 泳ぎました | 泳ぐ | PolitePast | — |
+| 話しました | 話す | PolitePast | — |
+| 待ちました | 待つ | PolitePast | — |
+| 死にました | 死ぬ | PolitePast | — |
+| 遊びました | 遊ぶ | PolitePast | — |
+| 読みました | 読む | PolitePast | — |
+| 帰りました | 帰る | PolitePast | — |
+| 帰ります | 帰る | Polite | — |
+| 買いました | 買う | PolitePast | — |
+| 書いた | 書く | Past | — |
+| 泳いだ | 泳ぐ | Past | — |
+| 話した | 話す | Past | — |
+| 待った | 待つ | Past | — |
+| 死んだ | 死ぬ | Past | — |
+| 遊んだ | 遊ぶ | Past | — |
+| 読んだ | 読む | Past | — |
+| 帰った | 帰る | Past | — |
+| 買った | 買う | Past | — |
+| 行った | 行く | Past | — |
+| 書いて | 書く | Te | — |
+| 泳いで | 泳ぐ | Te | — |
+| 話して | 話す | Te | — |
+| 待って | 待つ | Te | — |
+| 死んで | 死ぬ | Te | — |
+| 遊んで | 遊ぶ | Te | — |
+| 読んで | 読む | Te | — |
+| 帰って | 帰る | Te | — |
+| 買って | 買う | Te | — |
+| 行って | 行く | Te | — |
+| 書かない | 書く | Negative | — |
+| 泳がない | 泳ぐ | Negative | — |
+| 話さない | 話す | Negative | — |
+| 待たない | 待つ | Negative | — |
+| 死なない | 死ぬ | Negative | — |
+| 遊ばない | 遊ぶ | Negative | — |
+| 読まない | 読む | Negative | — |
+| 帰らない | 帰る | Negative | — |
+| 買わない | 買う | Negative | — |
+| しました | する | PolitePast | — |
+| した | する | Past | — |
+| して | する | Te | — |
+| しない | する | Negative | — |
+| しなかった | する | Negative → Past | — |
+| 来ました | 来る | PolitePast | — |
+| 来た | 来る | Past | — |
+| 来て | 来る | Te | — |
+| 来ない | 来る | Negative | — |
+| 来なかった | 来る | Negative → Past | — |
+| きました | 来る | PolitePast | — |
+| こない | 来る | Negative | — |
+| 勉強しました | 勉強 | PolitePast | — |
+| 勉強しなかった | 勉強 | Negative → Past | — |
+| 高かった | 高い | Past | — |
+| 高くない | 高い | Negative | — |
+| 高くなかった | 高い | Negative → Past | — |
+| 高くて | 高い | Te | — |
+| 高いです | 高い | AdjectivePolite | — |
+| 高くなかったです | 高い | Negative → Past → AdjectivePolite | — |
+| よかった | よい | Past | — |
+| 問うた | 問う | Past | — |
+| 問うて | 問う | Te | — |
+| いいです | いい | AdjectivePolite | — |
+| かわいかった | かわいい | Past | — |
+
+## Залоги, желание, приказ и ている
+
+| Форма | Лемма | Шаги | Правила |
+|---|---|---|---|
+| 食べられる | 食べる | Passive | — |
+| 食べれる | 食べる | Potential | — |
+| 食べられた | 食べる | Passive → Past | — |
+| 食べさせる | 食べる | Causative | — |
+| 食べさせられた | 食べる | Causative → Passive → Past | — |
+| 食べさせられなかった | 食べる | Causative → Passive → Negative → Past | — |
+| 食べたい | 食べる | Desiderative | — |
+| 食べたかった | 食べる | Desiderative → Past | — |
+| 食べたくなかった | 食べる | Desiderative → Negative → Past | — |
+| 食べよう | 食べる | Volitional | — |
+| 食べろ | 食べる | Imperative | — |
+| 食べている | 食べる | Progressive | — |
+| 食べてる | 食べる | Progressive | — |
+| 食べていなかった | 食べる | Progressive → Negative → Past | — |
+| 食べちゃった | 食べる | Completion → Past | — |
+| 食べちゃわなかった | 食べる | Completion → Negative → Past | — |
+| 食べといた | 食べる | Preparation → Past | — |
+| 書ける | 書く | Potential | — |
+| 書けなかった | 書く | Potential → Negative → Past | — |
+| 書かれる | 書く | Passive | — |
+| 書かせる | 書く | Causative | — |
+| 書かせられた | 書く | Causative → Passive → Past | — |
+| 書かされた | 書く | CausativePassive → Past | — |
+| 書きたい | 書く | Desiderative | — |
+| 書こう | 書く | Volitional | — |
+| 書け | 書く | Imperative | — |
+| 書いている | 書く | Progressive | — |
+| 書いてる | 書く | Progressive | — |
+| 読んじゃった | 読む | Completion → Past | — |
+| 読んでおいた | 読む | Preparation → Past | — |
+| 行っている | 行く | Progressive | — |
+| 行っちゃう | 行く | Completion | — |
+| 勉強できる | 勉強 | Potential | — |
+| 勉強される | 勉強 | Passive | — |
+| 勉強させる | 勉強 | Causative | — |
+| 勉強したい | 勉強 | Desiderative | — |
+| 勉強しよう | 勉強 | Volitional | — |
+| 勉強しろ | 勉強 | Imperative | — |
+| 勉強せよ | 勉強 | Imperative | — |
+| 来られる | 来る | Passive | — |
+| 来れる | 来る | Potential | — |
+| こられる | 来る | Passive | — |
+| 来させる | 来る | Causative | — |
+| 来たい | 来る | Desiderative | — |
+| 来よう | 来る | Volitional | — |
+| 来い | 来る | Imperative | — |
+| こい | 来る | Imperative | — |
+
+## Длинные цепочки
+
+Пять и шесть шагов от словарной формы (решение 0020).
+
+| Форма | Лемма | Шаги | Правила |
+|---|---|---|---|
+| 食べさせられたくなかった | 食べる | Causative → Passive → Desiderative → Negative → Past | — |
+| 食べさせられたくなかったです | 食べる | Causative → Passive → Desiderative → Negative → Past → AdjectivePolite | — |
+| 食べたがらなかっただろう | 食べる | Desiderative → ApparentDesire → Negative → Past → Conjectural | расширенные |
+
+## Вежливые формы
+
+| Форма | Лемма | Шаги | Правила |
+|---|---|---|---|
+| 食べましょう | 食べる | PoliteVolitional | — |
+| 行きましょう | 行く | PoliteVolitional | — |
+| 書きましょう | 書く | PoliteVolitional | — |
+| しましょう | する | PoliteVolitional | — |
+| 来ましょう | 来る | PoliteVolitional | — |
+| 食べまして | 食べる | PoliteTe | — |
+| 読みまして | 読む | PoliteTe | — |
+| しまして | する | PoliteTe | — |
+| 高くありません | 高い | PoliteNegative | — |
+| 高くありませんでした | 高い | PoliteNegativePast | — |
+| よくありません | よい | PoliteNegative | — |
+| 食べたくありませんでした | 食べる | Desiderative → PoliteNegativePast | — |
+
+## Почтительные глаголы
+
+Основа на -い перед ます и в повелительной форме.
+
+| Форма | Лемма | Шаги | Правила |
+|---|---|---|---|
+| いらっしゃいます | いらっしゃる | Polite | — |
+| いらっしゃいました | いらっしゃる | PolitePast | — |
+| いらっしゃいません | いらっしゃる | PoliteNegative | — |
+| いらっしゃいませ | いらっしゃる | PoliteImperative | — |
+| いらっしゃいましょう | いらっしゃる | PoliteVolitional | — |
+| いらっしゃい | いらっしゃる | Imperative | — |
+| なさいます | なさる | Polite | — |
+| なさいませんでした | なさる | PoliteNegativePast | — |
+| なさい | なさる | Imperative | — |
+| くださいました | くださる | PolitePast | — |
+| 下さいました | 下さる | PolitePast | — |
+| ください | くださる | Imperative | — |
+| おっしゃいます | おっしゃる | Polite | — |
+| 仰いました | 仰る | PolitePast | — |
+| ございます | ござる | Polite | — |
+| ございました | ござる | PolitePast | — |
+
+## ておる и te-конструкции над каузативом и пассивом
+
+| Форма | Лемма | Шаги | Правила |
+|---|---|---|---|
+| 食べております | 食べる | Progressive → Polite | — |
+| しております | する | Progressive → Polite | — |
+| 買っておりました | 買う | Progressive → PolitePast | — |
+| 読んでおります | 読む | Progressive → Polite | — |
+| 書いておる | 書く | Progressive | — |
+| 食べさせている | 食べる | Causative → Progressive | — |
+| 食べさせられている | 食べる | Causative → Passive → Progressive | — |
+| 書かされていた | 書く | CausativePassive → Progressive → Past | — |
+| 読まされてしまった | 読む | CausativePassive → Completion → Past | — |
+| 書かせておけば | 書く | Causative → Preparation → Conditional | — |
+| 食べられている | 食べる | Passive → Progressive | — |
+
+## Отрицательная просьба
+
+Один шаг от словарной формы (решение 0023). Без глагола впереди ないでください остаётся просьбой глагола 薙ぐ: какой глагол стоит перед ない, решает контекст предложения.
+
+| Форма | Лемма | Шаги | Правила |
+|---|---|---|---|
+| 食べないでください | 食べる | NegativeRequest | — |
+| 食べないで下さい | 食べる | NegativeRequest | — |
+| 書かないでください | 書く | NegativeRequest | — |
+| 泳がないでください | 泳ぐ | NegativeRequest | — |
+| しないでください | する | NegativeRequest | — |
+| 来ないでください | 来る | NegativeRequest | — |
+| こないでください | 来る | NegativeRequest | — |
+| ないでください | 薙ぐ | PoliteRequest | — |
+
+## Предположение и たがる
+
+| Форма | Лемма | Шаги | Правила |
+|---|---|---|---|
+| 食べたがる | 食べる | Desiderative → ApparentDesire | расширенные |
+| 食べたがった | 食べる | Desiderative → ApparentDesire → Past | расширенные |
+| 食べたがらない | 食べる | Desiderative → ApparentDesire → Negative | расширенные |
+| 食べたがらなかった | 食べる | Desiderative → ApparentDesire → Negative → Past | расширенные |
+| 買いたがる | 買う | Desiderative → ApparentDesire | расширенные |
+| したがる | する | Desiderative → ApparentDesire | расширенные |
+| 来たがる | 来る | Desiderative → ApparentDesire | расширенные |
+| 食べるだろう | 食べる | Conjectural | расширенные |
+| 食べただろう | 食べる | Past → Conjectural | расширенные |
+| 食べないだろう | 食べる | Negative → Conjectural | расширенные |
+| 食べなかったでしょう | 食べる | Negative → Past → Conjectural | расширенные |
+| 書いただろう | 書く | Past → Conjectural | расширенные |
+| 高かったでしょう | 高い | Past → Conjectural | расширенные |
+| 高くないだろう | 高い | Negative → Conjectural | расширенные |
+
+## Основы, -く, -ず, -そう и короткий каузатив
+
+| Форма | Лемма | Шаги | Правила |
+|---|---|---|---|
+| 食べ | 食べる | Continuative | основы |
+| 書き | 書く | Continuative | основы |
+| 話し | 話す | Continuative | основы |
+| 勉強し | 勉強 | Continuative | основы |
+| 来 | 来る | Continuative | основы |
+| 書かれ | 書く | Passive → Continuative | основы |
+| 食べられ | 食べる | Passive → Continuative | основы |
+| 高く | 高い | Adverbial | основы |
+| 食べたく | 食べる | Desiderative → Adverbial | основы |
+| 食べなく | 食べる | Negative → Adverbial | основы |
+| 食べず | 食べる | NegativeContinuative | основы |
+| 書かず | 書く | NegativeContinuative | основы |
+| せず | する | NegativeContinuative | основы |
+| 勉強せず | 勉強 | NegativeContinuative | основы |
+| 書かれず | 書く | Passive → NegativeContinuative | основы |
+| 高き | 高い | Attributive | основы |
+| よき | よい | Attributive | основы |
+| 食べそう | 食べる | Appearance | основы |
+| 書きそう | 書く | Appearance | основы |
+| 高そう | 高い | Appearance | основы |
+| よさそう | よい | Appearance | основы |
+| 食べなさそう | 食べる | Negative → Appearance | основы |
+| 買わす | 買う | ShortCausative | основы |
+| 死なす | 死ぬ | ShortCausative | основы |
+| 食べさす | 食べる | ShortCausative | основы |
+| 買わした | 買う | ShortCausative → Past | основы |
+
+## Связки: -ば, -たら, -たり, -ちゃ, -ながら, -すぎる
+
+| Форма | Лемма | Шаги | Правила |
+|---|---|---|---|
+| 書けば | 書く | Conditional | связки |
+| 行けば | 行く | Conditional | связки |
+| 食べれば | 食べる | Conditional | связки |
+| すれば | する | Conditional | связки |
+| 勉強すれば | 勉強 | Conditional | связки |
+| 来れば | 来る | Conditional | связки |
+| 高ければ | 高い | Conditional | связки |
+| 食べなければ | 食べる | Negative → Conditional | связки |
+| 食べたら | 食べる | PastConditional | связки |
+| 書いたら | 書く | PastConditional | связки |
+| 読んだら | 読む | PastConditional | связки |
+| 行ったら | 行く | PastConditional | связки |
+| したら | する | PastConditional | связки |
+| 高かったら | 高い | PastConditional | связки |
+| 食べたり | 食べる | Representative | связки |
+| 遊んだり | 遊ぶ | Representative | связки |
+| 高かったり | 高い | Representative | связки |
+| 食べちゃ | 食べる | ContractedTeWa | связки |
+| 読んじゃ | 読む | ContractedTeWa | связки |
+| 書いちゃ | 書く | ContractedTeWa | связки |
+| 食べながら | 食べる | Simultaneous | связки |
+| 書きながら | 書く | Simultaneous | связки |
+| しながら | する | Simultaneous | связки |
+| 食べすぎる | 食べる | Excessive | связки |
+| 食べすぎた | 食べる | Excessive → Past | связки |
+| 食べ過ぎる | 食べる | Excessive | связки |
+| 書きすぎ | 書く | Excessive → Continuative | связки |
+| 高すぎる | 高い | Excessive | связки |
+| よさすぎる | よい | Excessive | связки |
+
+## Вспомогательные глаголы и суффиксы
+
+| Форма | Лемма | Шаги | Правила |
+|---|---|---|---|
+| 食べちまう | 食べる | Completion | вспомогательные |
+| 読んじまった | 読む | Completion → Past | вспомогательные |
+| 食べなさい | 食べる | PoliteImperative | вспомогательные |
+| 書きなさい | 書く | PoliteImperative | вспомогательные |
+| しなさい | する | PoliteImperative | вспомогательные |
+| 書かぬ | 書く | ClassicalNegative | вспомогательные |
+| 食べぬ | 食べる | ClassicalNegative | вспомогательные |
+| せぬ | する | ClassicalNegative | вспомогательные |
+| 書かざる | 書く | ClassicalNegative | вспомогательные |
+| 書かねば | 書く | Conditional | вспомогательные |
+| 食べねば | 食べる | Conditional | вспомогательные |
+| せねば | する | Conditional | вспомогательные |
+| 書かん | 書く | Negative | вспомогательные |
+| 食べん | 食べる | Negative | вспомогательные |
+| 勉強せん | 勉強 | Negative | вспомогательные |
+| 行くまい | 行く | NegativeVolitional | вспомогательные |
+| 食べまい | 食べる | NegativeVolitional | вспомогательные |
+| 食べるまい | 食べる | NegativeVolitional | вспомогательные |
+| すまい | する | NegativeVolitional | вспомогательные |
+| 高さ | 高い | Nominalized | вспомогательные |
+| よさ | よい | Nominalized | вспомогательные |
+| かわいげ | かわいい | Seeming | вспомогательные |
+| 食べやがる | 食べる | Contemptuous | вспомогательные |
+| 書きやがった | 書く | Contemptuous → Past | вспомогательные |
+| 食べてください | 食べる | PoliteRequest | вспомогательные |
+| 読んでください | 読む | PoliteRequest | вспомогательные |
+| 書いて下さい | 書く | PoliteRequest | вспомогательные |
+| 食べてみる | 食べる | Attempt | вспомогательные |
+| 書いてみた | 書く | Attempt → Past | вспомогательные |
+| 読んで見る | 読む | Attempt | вспомогательные |
+| 食べていく | 食べる | DirectionalAway | вспомогательные |
+| 買っていった | 買う | DirectionalAway → Past | вспомогательные |
+| 食べてくる | 食べる | DirectionalToward | вспомогательные |
+| 買ってきた | 買う | DirectionalToward → Past | вспомогательные |
+| 食べて来た | 食べる | DirectionalToward → Past | вспомогательные |
+| 食べてあげる | 食べる | Benefactive | вспомогательные |
+| 書いてあげた | 書く | Benefactive → Past | вспомогательные |
+
+## Кансайские формы
+
+| Форма | Лемма | Шаги | Правила |
+|---|---|---|---|
+| 食べへん | 食べる | KansaiNegative | кансай |
+| 書かへん | 書く | KansaiNegative | кансай |
+| 書けへん | 書く | KansaiNegative | кансай |
+| せえへん | する | KansaiNegative | кансай |
+| けえへん | 来る | KansaiNegative | кансай |
+| 買うて | 買う | Te | кансай |
+| 買うた | 買う | Past | кансай |
+| 買うたら | 買う | PastConditional | кансай |
+
+## Не находит
+
+Ни одного слова, даже со всеми группами правил, включая кансайскую.
+
+| Запрос | Почему |
+|---|---|
+| 猫ました | 猫 — существительное, ます к нему не присоединяется |
+| あらない | отрицание ある — ない, формы あらない нет |
+| 有らない | то же в записи кандзи |
+| 行いた | прошедшее время 行く — 行った |
+| 行いて | те-форма 行く — 行って |
+| 行いている | та же ошибка внутри ている |
+| 行いちゃう | та же ошибка внутри ちゃう |
+| 問った | 問う спрягается через う: 問うた |
+| 問って | те-форма 問う — 問うて |
+| 問っている | та же ошибка внутри ている |
+| いかった | прошедшее время いい — よかった |
+| いくない | отрицание いい — よくない |
+| 食べましたです | です после ました не ставится |
+| 食べるました | ます присоединяется к основе 食べ |
+| 食べられさせる | каузатив не надевается на пассив, порядок обратный: させられる |
+| 話さされる | у глаголов на -す нет короткого каузатива-пассива, только 話させられる |
+| ｶｷﾏｼﾀ | полуширинную катакану ищет только нормализация, здесь она выключена |
+| unknown | латиница |
+| 食べますだろう | だろう не ставится после ます |
+| 食べてだろう | だろう не ставится после те-формы |
+| 高くてだろう | то же у прилагательного |
+| 食べるだろうだろう | だろう дважды |
+| 猫し | 猫 — не する-существительное |
+| 書きず | ず присоединяется к основе на -а: 書かず |
+| 高かず | у い-прилагательного нет -ず |
+| 高す | короткий каузатив бывает только у глаголов |
+| 食べそうそう | そう дважды |
+| 猫すれば | 猫 — не する-существительное |
+| 高けば | условная форма 高い — 高ければ |
+| 猫じゃ | じゃ как сокращение ては бывает только после глагола |
+| 書けばば | ば дважды |
+| 食べればだろう | だろう не ставится после ば |
+| 猫さ | -さ образует существительное только от прилагательных |
+| 食べてく | сокращённую -てく правила не читают |
+| 書きまい | まい присоединяется к 書く: 書くまい |
+| 猫へん | 猫 — не глагол |
+| 書くへん | へん присоединяется к 書か или 書け |
+| 高ぬ | ぬ бывает только у глаголов |
+| 書いてみるみる | みる дважды |
+
+## Не объясняет целиком
+
+Слово может найтись внутри запроса, но не как форма всего запроса. Если лемма указана, проверяется только она.
+
+| Запрос | Лемма | Почему |
+|---|---|---|
+| 猫くありません | — | 猫 — не прилагательное |
+| 食べくありません | — | у глагола нет формы на -く |
+| 猫させている | — | 猫 — не глагол |
+| あらないでください | ある | у ある нет отрицательной основы あら |

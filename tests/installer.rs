@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use jp_dictionary::Engine;
 use jp_dictionary::contract::{
@@ -90,7 +90,7 @@ fn set_order_rejects_missing_and_unknown_ids() {
     let installer = HostInstaller::open(dir.path()).unwrap();
     let a = add(&installer, dir.path(), "a", 3);
     let b = add(&installer, dir.path(), "b", 3);
-    let missing = installer.set_order(&[b.clone()]).unwrap_err();
+    let missing = installer.set_order(std::slice::from_ref(&b)).unwrap_err();
     assert_eq!(missing.code, ContractErrorCode::InvalidId);
     let unknown = installer
         .set_order(&[a.clone(), b.clone(), "00000000-0000-4000-8000-000000000000".into()])

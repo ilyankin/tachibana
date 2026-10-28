@@ -314,7 +314,8 @@ fn frequency_ranking_precedes_sql_limits_and_is_explicit_and_session_local() {
 }
 
 #[test]
-fn guarded_frequency_preserves_simple_inflection_without_discarding_auxiliary_lemmas() {
+fn the_cli_shows_the_guarded_order_with_an_attached_frequency_dictionary() {
+    // The orders themselves are in tests/cases/ranking.md.
     let temporary = tempfile::tempdir().unwrap();
     let terms = [
         ("入れる", "いれる", "v1"),
@@ -360,52 +361,7 @@ fn guarded_frequency_preserves_simple_inflection_without_discarding_auxiliary_le
         .unwrap()
         .import_yomitan(source, &ImportOptions::default())
         .unwrap();
-    let mut session = Engine::open(&store)
-        .unwrap()
-        .with_frequency_dictionary(Arc::new(FrequencyDictionary::open_yomitan(path).unwrap()))
-        .session()
-        .unwrap();
-    let mut options = JapaneseLookupOptions::default();
-    options.limit = 1;
-    for (query, simple, auxiliary) in [
-        ("入れました", "入れる", "入る"),
-        ("点けろ", "点ける", "点く"),
-        ("並べよう", "並べる", "並ぶ"),
-    ] {
-        options.ranking = JapaneseRanking::Frequency;
-        assert_eq!(
-            session.lookup_japanese(query, &options).unwrap().hits[0]
-                .hit
-                .term,
-            auxiliary
-        );
-        options.ranking = JapaneseRanking::FrequencyGuarded;
-        assert_eq!(
-            session.lookup_japanese(query, &options).unwrap().hits[0]
-                .hit
-                .term,
-            simple
-        );
-        options.limit = 20;
-        let result = session.lookup_japanese(query, &options).unwrap();
-        assert!(result.hits.iter().any(|h| h.hit.term == auxiliary));
-        options.limit = 1;
-    }
-    // Surface tense alone must not force a standalone conjugated article to win.
-    options.ranking = JapaneseRanking::FrequencyGuarded;
-    assert_eq!(
-        session.lookup_japanese("挙げた", &options).unwrap().hits[0]
-            .hit
-            .term,
-        "挙げる"
-    );
-    // Auxiliary analysis is still available when it is needed to reach the lemma.
-    let result = session.lookup_japanese("食べられました", &options).unwrap();
-    assert_eq!(result.hits[0].hit.term, "食べる");
-    assert!(result.hits[0].transformations.iter().any(|s| matches!(
-        s.inflection,
-        jp_dictionary::Inflection::Potential | jp_dictionary::Inflection::Passive
-    )));
+    assert!(path.exists());
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_jpdict"))
         .arg("search-at")
         .arg(&store)

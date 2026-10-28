@@ -635,19 +635,24 @@ mise exec rust@stable -- cargo fmt --manifest-path jp-dictionary/Cargo.toml -- -
 mise exec rust@stable -- cargo clippy --manifest-path jp-dictionary/Cargo.toml --all-targets -- -D warnings
 mise exec rust@stable -- cargo clippy --manifest-path jp-dictionary/Cargo.toml --all-targets --features sudachi -- -D warnings
 mise exec rust@stable -- cargo test --release --features sudachi --manifest-path jp-dictionary/Cargo.toml \
-  --test context_ranking -- --ignored --nocapture
+  --test it -- --ignored --nocapture
 ```
 
-Последняя команда воспроизводит 1330 сохранённых запросов эксперимента
-context-boundaries-v2: сверяет нативные пулы Top-20, порядок с контекстом и причины
-отката, затем печатает `replayed 1330 requests; reordered 184; guarded 75` и p50
-поиска. Ей нужны `data/kolobok`, `data/nyars`, ZIP частот Jiten и словарь SudachiDict
-small 20261015. Путь к словарю берётся из `JP_SDK_SUDACHI_DICTIONARY`, а без неё —
-из venv `09-experimental/context-ranking/.venv`. SHA-256 словаря тест сверяет
-с протоколом эксперимента. Первая сборка с `--features sudachi` скачивает
-24 крейта, поэтому запускайте её без `--offline`. Обычные
-[тесты контекста](tests/context_ranking.rs) работают без Sudachi: на синтетическом
-словаре и фиксированном разборе они проверяют перестановку, откаты, ошибки и контракт.
+Тесты собраны в два бинарника: `it` с Rust-тестами всех файлов `tests/*.rs` и `cases`
+со строками таблиц [`tests/cases/`](tests/cases/), по тесту на строку. Таблицы
+записывают словоформы, написание, тапы в предложении и частотный порядок; как их читать,
+дополнять и запускать по одной строке, написано в [README тестов](tests/README.md).
+
+Последняя команда запускает тесты на реальных данных, среди них повтор 1330 сохранённых
+запросов эксперимента context-boundaries-v2: он проверяет, что разбор только переставляет
+пул Top-20. Строка `replayed 1330 requests; …` печатает, на скольких запросах пул и порядок
+разошлись с сохранёнными при переносе правил: 2026-10-28 это 23 пула и 94 порядка после
+решений 0018–0023. Ей нужны `data/kolobok`, `data/nyars`, ZIP частот Jiten и словарь SudachiDict
+small 20261015. Путь к словарю берётся из `JP_SDK_SUDACHI_DICTIONARY`, а без неё — из venv
+`09-experimental/context-ranking/.venv`. SHA-256 словаря тест сверяет с протоколом
+эксперимента. Первая сборка с `--features sudachi` скачивает 24 крейта, поэтому запускайте
+её без `--offline`. Остальные [тесты контекста](tests/context_ranking.rs) работают без Sudachi:
+на синтетическом словаре и фиксированном разборе они проверяют откаты, ошибки и контракт.
 
 [Тесты модели](tests/dictionary.rs) проверяют обратную сериализацию и проекцию.
 [Тесты установки](tests/installation.rs) проверяют отдельный процесс без ZIP,

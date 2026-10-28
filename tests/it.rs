@@ -1,0 +1,44 @@
+//! All integration tests of the crate in one binary, one module per file of `tests/`: every file directly under
+//! `tests/` would otherwise be linked against the library on its own (`autotests = false` in `Cargo.toml`). Run one
+//! file with `cargo test --test it context_ranking::`. The tables of `tests/cases/` have their own binary, `cases`.
+
+#[path = "common/mod.rs"]
+mod common;
+#[path = "compression.rs"]
+mod compression;
+#[path = "context_ranking.rs"]
+mod context_ranking;
+#[path = "contract.rs"]
+mod contract;
+#[path = "deinflection.rs"]
+mod deinflection;
+#[path = "dictionary.rs"]
+mod dictionary;
+#[path = "error_codes.rs"]
+mod error_codes;
+#[path = "evaluation.rs"]
+mod evaluation;
+#[path = "form_of.rs"]
+mod form_of;
+#[path = "forward_spans.rs"]
+mod forward_spans;
+#[path = "frequency.rs"]
+mod frequency;
+#[path = "installation.rs"]
+mod installation;
+#[path = "installed_frequency.rs"]
+mod installed_frequency;
+#[path = "installer.rs"]
+mod installer;
+#[path = "kolobok.rs"]
+mod kolobok;
+#[path = "kolobok_storage.rs"]
+mod kolobok_storage;
+#[path = "lookup_at.rs"]
+mod lookup_at;
+#[path = "session_meta.rs"]
+mod session_meta;
+#[path = "storage_versions.rs"]
+mod storage_versions;
+#[path = "term_meta_import.rs"]
+mod term_meta_import;

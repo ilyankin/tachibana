@@ -3,6 +3,8 @@ name = "jp-dictionary"
 version = "0.1.0"
 edition = "2024"
 publish = false
+# The integration tests are modules of tests/it.rs, so that the library is linked into one test binary, not twenty.
+autotests = false
 description = "Source-preserving Yomitan reader with immutable SQLite installations"
 
 [dependencies]
@@ -19,5 +21,28 @@ zstd = { path = "../06-import-compression/zstd-rs", default-features = false, fe
 # Sudachi analyzer for context ranking; path to the collection's upstream checkout.
 sudachi = { path = "../02-language/sudachi-rs/sudachi", optional = true }
 
+[dev-dependencies]
+# One test per row of the Markdown tables in tests/cases/.
+libtest-mimic = "0.8.2"
+
+[[test]]
+name = "it"
+path = "tests/it.rs"
+
+[[test]]
+name = "cases"
+path = "tests/cases/main.rs"
+harness = false
+
 [features]
 sudachi = ["dep:sudachi"]
+
+# Dependencies are built optimized in dev and test builds: the tests parse and compress whole dictionaries, and
+# unoptimized serde_json, memchr and zlib-rs made one of them 64 s instead of 25 s. The crate itself stays debuggable.
+[profile.dev.package."*"]
+opt-level = 2
+
+[lints.clippy]
+# A skipped test says why and what it needs; a should_panic test names the panic it expects.
+ignore_without_reason = "warn"
+should_panic_without_expect = "warn"

@@ -13,6 +13,9 @@ use std::{
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 
+/// The child process runs this file's `subprocess_worker` test; its name in the `it` binary carries the module.
+const WORKER: &str = "installation::subprocess_worker";
+
 fn rows() -> Value {
     serde_json::from_str(include_str!("fixtures/yomitan-v3-terms.json")).unwrap()
 }
@@ -131,7 +134,7 @@ fn persists_source_records_resources_and_search_without_the_original_zip() {
     );
 
     let child = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "subprocess_worker", "--nocapture"])
+        .args(["--exact", WORKER, "--nocapture"])
         .env("JP_SDK_TEST_MODE", "read")
         .env("JP_SDK_TEST_ROOT", &root)
         .output()
@@ -245,7 +248,7 @@ fn abrupt_exit_before_publication_keeps_the_previous_version_readable() {
         .unwrap();
     for mode in ["exit-during-terms", "exit-ready", "exit-publishing"] {
         let child = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "subprocess_worker", "--nocapture"])
+            .args(["--exact", WORKER, "--nocapture"])
             .env("JP_SDK_TEST_MODE", mode)
             .env("JP_SDK_TEST_ROOT", &root)
             .env("JP_SDK_TEST_SOURCE", &source)

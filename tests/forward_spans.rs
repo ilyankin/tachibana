@@ -1,4 +1,5 @@
 //! A tap on the first character of a word should list the words that start there before words that start earlier.
+//! The orders themselves are in tests/cases/tap.md; this file checks how the rule spends the result limit.
 //! Without it a particle before the tapped word joins the word that follows: `ふとうしろ` gives `とうしろ`
 //! before `うしろ`, and the twelve results of a phone are used up before the right word is reached.
 
@@ -51,27 +52,6 @@ fn session(terms: &[(&str, &str)]) -> (tempfile::TempDir, LookupSession) {
     install(&root, terms);
     let session = Engine::open(&root).unwrap().session().unwrap();
     (temporary, session)
-}
-
-#[test]
-fn a_word_that_starts_at_the_tap_comes_before_a_word_that_started_earlier() {
-    let (_keep, mut session) = session(&[("とうしろ", "とうしろ"), ("ふとう", "ふとう"), ("うしろ", "うしろ")]);
-
-    let before = terms_at(&mut session, "ふとうしろ", "う", 0, 12);
-    let after = terms_at(&mut session, "ふとうしろ", "う", 2, 12);
-
-    assert_eq!(before.first().map(String::as_str), Some("とうしろ"), "the longest span wins when the rule is off");
-    assert_eq!(after.first().map(String::as_str), Some("うしろ"));
-    assert!(after.contains(&"とうしろ".to_string()), "earlier words stay in the list: {after:?}");
-}
-
-#[test]
-fn a_one_character_word_at_the_tap_does_not_push_the_compound_down() {
-    let (_keep, mut session) = session(&[("白熊", "しろくま"), ("熊", "くま")]);
-
-    let hits = terms_at(&mut session, "白熊", "熊", 2, 12);
-
-    assert_eq!(hits, vec!["白熊", "熊"], "a tap in the middle of a compound still shows the compound first");
 }
 
 #[test]
