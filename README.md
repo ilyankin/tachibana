@@ -402,9 +402,11 @@ fn main() -> Result<(), jp_dictionary::Error> {
 Поле `context` результата сообщает, изменился ли порядок и какие правила его
 вернули. Причина `DictionaryExpressionAtStart` означает обратное: нажатие пришлось на первый токен
 словарного выражения из целых токенов анализатора (с глаголом в конце, как `見に行く`, или буквального
-выражения, как `一言二言` и `机上の空論`; наречия в кане, как `あまりにも`, подтверждаются по чтению), и
+выражения, как `一言二言` и `机上の空論`; наречия в кане, как `あまりにも`, подтверждаются по чтению; выражения от трёх знаков
+на частице или вспомогательном слове, как `にして` и `ざるを得ない`, и их написание в кане, как `とのこと` для `との事`), и
 выражение поставлено первым; порядок остальных результатов не менялся. Правила и цена — в
-[решении 0018](../docs/decisions/0018-dictionary-expressions-first-in-context-ranking.md). Ошибка анализатора приходит как `Error::ContextAnalysis`; Sudachi
+[решении 0018](../docs/decisions/0018-dictionary-expressions-first-in-context-ranking.md) и
+[решении 0021](../docs/decisions/0021-expressions-that-start-on-a-particle-first-in-context-ranking.md). Ошибка анализатора приходит как `Error::ContextAnalysis`; Sudachi
 отклоняет текст длиннее 49 149 байт UTF-8, поэтому передавайте предложение
 или абзац. В CLI, при сборке с `--features sudachi`:
 `jpdict search-at <store> --diverse-spans --frequency <zip> --context <system.dic> <offset> <text>`.

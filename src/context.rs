@@ -622,21 +622,49 @@ fn dictionary_expression(text: &str, candidate: &Candidate, tokens: &[AnalyzedTo
         }
     }
     // An exact key made of complete analyzer tokens needs no predicate: 一言二言 is `一言` + `二言`, 机上の空論 has の
-    // inside. A tap on the first token asks for the headword. The first token must be a word with meaning of its own,
-    // so a tap on a particle does not pull in combinations such as には.
-    // A kana surface of a kanji headword is accepted only for adverbs: あまりにも (余りにも), わずかに, はるかに are
+    // inside. A tap on the first token asks for the headword.
+    // A kana surface of a kanji headword is accepted for adverbs: あまりにも (余りにも), わずかに, はるかに are
     // the same word in kana, while ときには after たとき is plain grammar, not 時には.
+    //
+    // A phrase of three characters or more may start on a particle or an auxiliary (とはいえ, ざるを得ない, じゃないか): a
+    // tap there asks for the grammar. Two characters (には, では) stay out, because a tap on the particle itself is the
+    // usual request. A kana surface of a kanji headword (との事, かも知れない, ことが出来る) counts when the first token is
+    // grammatical, but not て, で, た or だ, whose homophones (手負い for ておい) are everyday verb forms, or a formal noun
+    // of three tokens or more; ことに for 殊に has two, and とき is 副詞可能, so 時には ("sometimes") never matches ときには.
+    // The headword must keep the kana of the text (`kana_spelling_of`), and a phrase that starts on a particle keeps that
+    // particle in kana (との事, に取って): 賀する for がする starts on a kanji.
     let first_pos = pos(first, 0);
+    let long = candidate.surface.chars().count() >= 3;
+    let grammatical = matches!(first_pos, "助詞" | "助動詞");
+    let verb_ending = matches!(first.surface.as_str(), "て" | "で" | "た" | "だ");
+    let formal_noun = first_pos == "名詞"
+        && pos(first, 1) == "普通名詞"
+        && pos(first, 2) == "一般"
+        && group.len() >= 3;
     candidate.exact()
         && group.len() >= 2
         && if written {
             matches!(
                 first_pos,
                 "名詞" | "代名詞" | "副詞" | "形状詞" | "連体詞" | "接続詞" | "感動詞" | "接頭辞"
-            )
+            ) || (long && grammatical)
         } else {
             matches!(first_pos, "副詞" | "形状詞")
+                || (long
+                    && kana_spelling_of(candidate.term, candidate.surface)
+                    && ((grammatical
+                        && !verb_ending
+                        && candidate.term.chars().next() == candidate.surface.chars().next())
+                        || formal_noun))
         }
+}
+
+/// A headword with kana (との事, かも知れない), not a plain noun such as 内海 for ないかい, whose kana appear in the
+/// surface in the same order, so that 似つく is not taken for につけ.
+fn kana_spelling_of(headword: &str, surface: &str) -> bool {
+    let mut rest = surface.chars();
+    let mut kana = headword.chars().filter(|c| matches!(c, 'ぁ'..='ゖ')).peekable();
+    kana.peek().is_some() && kana.all(|c| rest.any(|s| s == c))
 }
 
 /// The first token requests the whole expression; a tap on a later token keeps
@@ -652,7 +680,7 @@ fn prefer_expression_at_start(
         return false;
     };
     let inner = &candidates[first].span;
-    let expression = candidates.iter().find(|c| {
+    let expression = candidates.iter().position(|c| {
         context.start == Some(c.span.start)
             && c.span.start == inner.start
             && inner.end < c.span.end
@@ -661,7 +689,17 @@ fn prefer_expression_at_start(
     let Some(expression) = expression else {
         return false;
     };
-    order.sort_by_key(|&i| candidates[i].span != expression.span);
+    // The confirmed card leads the cards of its span, so an inflected homophone of the same span does not come first.
+    let span = &candidates[expression].span;
+    order.sort_by_key(|&i| {
+        if i == expression {
+            0
+        } else if candidates[i].span == *span {
+            1
+        } else {
+            2
+        }
+    });
     true
 }
 

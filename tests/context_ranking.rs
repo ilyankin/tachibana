@@ -1,5 +1,5 @@
 use jp_dictionary::{
-    AnalyzedToken, ContextAnalyzer, ContextFallback, Engine, Error, ImportOptions, Importer,
+    AnalyzedToken, ContextAnalyzer, ContextFallback, Engine, Error, FrequencyDictionary, ImportOptions, Importer,
     JapaneseLookupOptions, LookupSession, Utf8Offset, Utf8Span,
     contract::{
         ContractErrorCode, ContractJapaneseLookupOptions, CoordinateUnit, HostEngine,
@@ -439,12 +439,15 @@ fn a_set_phrase_matched_by_its_reading_wins_over_its_first_word() {
 
 #[test]
 fn a_noun_with_particles_in_kana_is_not_taken_for_a_kanji_set_phrase_by_reading() {
-    // ときには after たとき is plain grammar ("when it was ..."), not 時には ("sometimes"): only adverbs match by reading.
+    // ときには after たとき is plain grammar ("when it was ..."), not 時には ("sometimes"): a noun that can be an adverb
+    // itself (とき is 副詞可能) does not match a kanji headword by reading.
     let text = "壊したときには、";
     let tokens = expression_tokens(text, &[
         ("壊し", "壊す", "動詞", "一般"), ("た", "た", "助動詞", "*"), ("とき", "時", "名詞", "普通名詞"),
         ("に", "に", "助詞", "格助詞"), ("は", "は", "助詞", "係助詞"), ("、", "、", "補助記号", "読点"),
     ]);
+    let mut tokens = tokens;
+    tokens[2].pos[2] = "副詞可能".into();
     let dir = tempfile::tempdir().unwrap();
     let mut session = expression_session(dir.path(), tokens, json!([
         ["時", "とき", null, "", 0, ["time"], 5, ""],
@@ -456,12 +459,153 @@ fn a_noun_with_particles_in_kana_is_not_taken_for_a_kanji_set_phrase_by_reading(
 }
 
 #[test]
-fn a_set_phrase_that_starts_on_a_particle_is_not_pulled_in_by_a_tap_on_it() {
+fn a_two_character_combination_that_starts_on_a_particle_is_not_pulled_in_by_a_tap_on_it() {
     let text = "にはならない";
     let tokens = expression_tokens(text, &[("に", "に", "助詞", "格助詞"), ("は", "は", "助詞", "係助詞"), ("ならない", "なる", "動詞", "非自立可能")]);
     let dir = tempfile::tempdir().unwrap();
     let mut session = set_phrase_session(dir.path(), tokens);
     let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &context_options()).unwrap();
+    assert!(!found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart));
+}
+
+#[test]
+fn a_set_phrase_of_three_characters_or_more_that_starts_on_a_particle_or_auxiliary_wins_over_it() {
+    // にして starts on a particle, ざるを得ない on a classical auxiliary. A longer phrase that starts before the tap
+    // (一瞬にして, 行かざるを得ない) comes first in the lexical order; a tap on the first token asks for the grammar.
+    for (text, rows, term, start, end) in [
+        ("一瞬にして燃えた", vec![("一瞬", "一瞬", "名詞", "普通名詞"), ("に", "に", "助詞", "格助詞"), ("し", "する", "動詞", "非自立可能"), ("て", "て", "助詞", "接続助詞"), ("燃え", "燃える", "動詞", "一般"), ("た", "た", "助動詞", "*")], "にして", 6, 15),
+        ("彼は行かざるを得ない", vec![("彼", "彼", "代名詞", "*"), ("は", "は", "助詞", "係助詞"), ("行か", "行く", "動詞", "非自立可能"), ("ざる", "ず", "助動詞", "*"), ("を", "を", "助詞", "格助詞"), ("得ない", "得る", "動詞", "非自立可能")], "ざるを得ない", 12, 30),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = expression_session(dir.path(), expression_tokens(text, &rows), json!([
+            ["一瞬にして", "いっしゅんにして", null, "", 0, ["in an instant"], 5, ""],
+            ["にして", "にして", null, "", 0, ["being"], 6, ""],
+            ["行かざるを得ない", "いかざるをえない", null, "", 0, ["have to go"], 7, ""],
+            ["ざるを得ない", "ざるをえない", null, "", 0, ["cannot help but"], 8, ""],
+            ["ざる", "ざる", null, "", 0, ["not"], 9, ""],
+        ]));
+        let tap = Utf8Offset::new(text, start).unwrap();
+        let before = session.lookup_japanese_at(text, tap, &JapaneseLookupOptions::default()).unwrap();
+        assert_ne!(before.hits[0].span.range().start, start, "{text}: the lexical order starts with the longer phrase");
+        let found = session.lookup_japanese_at(text, tap, &context_options()).unwrap();
+        assert_eq!(found.hits[0].hit.term, term, "{text}");
+        assert_eq!(found.hits[0].span.range(), start..end, "{text}");
+        assert!(found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart), "{text}");
+    }
+}
+
+#[test]
+fn a_kana_spelling_wins_when_the_tokens_spell_the_kanji_headword() {
+    // とのこと is と + の + こと for との事; ことができる is こと + が + できる for ことが出来る.
+    for (text, rows, term, headword_rows) in [
+        ("雨とのことだ", vec![("雨", "雨", "名詞", "普通名詞"), ("と", "と", "助詞", "格助詞"), ("の", "の", "助詞", "格助詞"), ("こと", "こと", "名詞", "普通名詞"), ("だ", "だ", "助動詞", "*")], "との事",
+            json!([["との事", "とのこと", null, "", 0, ["I hear that"], 5, ""], ["と", "と", null, "", 0, ["and"], 6, ""]])),
+        ("行くことができる", vec![("行く", "行く", "動詞", "非自立可能"), ("こと", "こと", "名詞", "普通名詞"), ("が", "が", "助詞", "格助詞"), ("できる", "できる", "動詞", "非自立可能")], "ことが出来る",
+            json!([["ことが出来る", "ことができる", null, "", 0, ["can"], 5, ""], ["こと", "こと", null, "", 0, ["thing"], 6, ""]])),
+    ] {
+        let mut tokens = expression_tokens(text, &rows);
+        for token in &mut tokens {
+            match token.surface.as_str() {
+                "こと" => { token.pos[2] = "一般".into(); }
+                "できる" => { token.normalized = "出来る".into(); }
+                _ => {}
+            }
+        }
+        let tap_at = text.find(if term == "との事" { "と" } else { "こと" }).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = expression_session(dir.path(), tokens, headword_rows);
+        let found = session.lookup_japanese_at(text, Utf8Offset::new(text, tap_at).unwrap(), &context_options()).unwrap();
+        assert_eq!(found.hits[0].hit.term, term, "{text}");
+        assert!(found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart), "{text}");
+    }
+}
+
+#[test]
+fn a_homophone_of_the_tapped_words_is_not_taken_for_the_kana_spelling_of_a_phrase() {
+    // 殊に (adverb, "especially") is read ことに, but 嬉しいことに is こと + に: two tokens, a formal noun and a particle.
+    let text = "嬉しいことに、";
+    let mut tokens = expression_tokens(text, &[("嬉しい", "嬉しい", "形容詞", "一般"), ("こと", "こと", "名詞", "普通名詞"), ("に", "に", "助詞", "格助詞"), ("、", "、", "補助記号", "読点")]);
+    tokens[1].pos[2] = "一般".into();
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = expression_session(dir.path(), tokens, json!([
+        ["こと", "こと", null, "", 0, ["thing"], 5, ""],
+        ["殊に", "ことに", null, "", 0, ["especially"], 6, ""],
+    ]));
+    let found = session.lookup_japanese_at(text, Utf8Offset::new(text, text.find("こと").unwrap()).unwrap(), &context_options()).unwrap();
+    assert!(!found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart));
+}
+
+#[test]
+fn a_homophone_headword_is_not_the_kana_spelling_of_a_phrase_that_starts_on_a_particle() {
+    // 内海 is read ないかい, but 開けないかい is ない + かい; 似つく is read につけ here, but its つく is not the つけ of 見るにつけ.
+    for (text, rows, tap_at, extra) in [
+        ("開けないかい", vec![("開け", "開ける", "動詞", "一般"), ("ない", "ない", "助動詞", "*"), ("かい", "かい", "助詞", "終助詞")], "ない",
+            json!([["内海", "ないかい", null, "", 0, ["inland sea"], 5, ""], ["ない", "ない", null, "", 0, ["not"], 6, ""]])),
+        ("見るにつけ", vec![("見る", "見る", "動詞", "一般"), ("に", "に", "助詞", "格助詞"), ("つけ", "付ける", "動詞", "一般")], "に",
+            json!([["似つく", "につく", null, "v5", 0, ["to resemble"], 5, ""], ["に", "に", null, "", 0, ["at"], 6, ""]])),
+        // 賀する is read がする, but in 匂いがする the particle が starts the phrase: a phrase that starts on a particle keeps it in kana.
+        ("匂いがする", vec![("匂い", "匂い", "名詞", "普通名詞"), ("が", "が", "助詞", "格助詞"), ("する", "する", "動詞", "非自立可能")], "が",
+            json!([["賀する", "がする", null, "", 0, ["to congratulate"], 5, ""], ["が", "が", null, "", 0, ["but"], 6, ""]])),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut session = expression_session(dir.path(), expression_tokens(text, &rows), extra);
+        let found = session.lookup_japanese_at(text, Utf8Offset::new(text, text.find(tap_at).unwrap()).unwrap(), &context_options()).unwrap();
+        assert!(!found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart), "{text}");
+    }
+}
+
+fn frequency_archive(dir: &Path, rows: serde_json::Value) -> std::path::PathBuf {
+    let path = dir.join("frequency.zip");
+    let mut zip = ZipWriter::new(File::create(&path).unwrap());
+    for (name, value) in [
+        ("index.json", json!({"title": "Frequency Fixture", "revision": "1", "format": 3, "frequencyMode": "rank-based", "attribution": "Fixture"})),
+        ("term_meta_bank_1.json", rows),
+    ] {
+        zip.start_file(name, SimpleFileOptions::default()).unwrap();
+        zip.write_all(&serde_json::to_vec(&value).unwrap()).unwrap();
+    }
+    zip.finish().unwrap();
+    path
+}
+
+#[test]
+fn the_confirmed_phrase_leads_the_cards_of_its_span_over_an_inflected_homophone() {
+    // 見るにつけ: に付け (read につけ) is the phrase; 似つく reaches the same span as the imperative につけ, and the more
+    // frequent 似つく comes first in the guarded frequency order.
+    let text = "見るにつけ";
+    let tokens = expression_tokens(text, &[("見る", "見る", "動詞", "一般"), ("に", "に", "助詞", "格助詞"), ("つけ", "付ける", "動詞", "一般")]);
+    let dir = tempfile::tempdir().unwrap();
+    let frequency = FrequencyDictionary::open_yomitan(frequency_archive(dir.path(), json!([["似つく", "freq", 100], ["に付け", "freq", 90000], ["に", "freq", 1]]))).unwrap();
+    let root = install_rows(dir.path(), json!([
+        ["似つく", "につく", null, "v5", 0, ["to resemble"], 5, ""],
+        ["に付け", "につけ", null, "", 0, ["every time"], 6, ""],
+        ["に", "に", null, "", 0, ["at"], 7, ""],
+    ]));
+    let mut session = Engine::open(root).unwrap()
+        .with_frequency_dictionary(Arc::new(frequency))
+        .with_context_analyzer(Arc::new(Tokens(tokens))).session().unwrap();
+    let tap = Utf8Offset::new(text, text.find("に").unwrap()).unwrap();
+    let mut plain = JapaneseLookupOptions::contextual();
+    plain.context_ranking = false;
+    let before = session.lookup_japanese_at(text, tap, &plain).unwrap();
+    let span: Vec<_> = before.hits.iter().filter(|h| h.span.range() == (6..text.len())).map(|h| h.hit.term.as_str()).collect();
+    assert_eq!(span.first(), Some(&"似つく"), "the frequency order starts with the homophone: {span:?}");
+    let found = session.lookup_japanese_at(text, tap, &JapaneseLookupOptions::contextual()).unwrap();
+    assert_eq!(found.hits[0].hit.term, "に付け");
+    assert!(found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart));
+}
+
+#[test]
+fn the_te_form_of_a_verb_is_not_taken_for_a_homophone_headword_by_reading() {
+    // 手負い is read ておい, but in やっておいた the て belongs to やって and おい to おく.
+    let text = "やっておいた";
+    let tokens = expression_tokens(text, &[("やっ", "やる", "動詞", "一般"), ("て", "て", "助詞", "接続助詞"), ("おい", "置く", "動詞", "非自立可能"), ("た", "た", "助動詞", "*")]);
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = expression_session(dir.path(), tokens, json!([
+        ["手負い", "ておい", null, "", 0, ["wounded"], 5, ""],
+        ["て", "て", null, "", 0, ["and"], 6, ""],
+    ]));
+    let found = session.lookup_japanese_at(text, Utf8Offset::new(text, text.find("て").unwrap()).unwrap(), &context_options()).unwrap();
     assert!(!found.context.unwrap().fallbacks.contains(&ContextFallback::DictionaryExpressionAtStart));
 }
 
