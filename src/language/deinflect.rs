@@ -1,5 +1,6 @@
 //! Independently authored reverse conjugation rules for a deliberately small subset.
-//! Linguistic references and exclusions are recorded in ADR 0005, 0008 and 0011-0013.
+//! Linguistic references and exclusions are recorded in ADR 0005, 0008 and 0011-0013; the order in which rules take
+//! a word apart is recorded in ADR 0026.
 
 use crate::{
     CancellationToken, Error, Utf8Span,
@@ -112,51 +113,102 @@ pub enum Inflection {
 }
 
 impl Inflection {
-    /// Strict outer-to-inner morphotactic layer (0 = outermost surface polite, 6 = innermost, next to the root).
-    /// The te-compounds (4) wrap the passive and causative stems: 見させられている is ている over られる over させる.
-    fn reverse_layer(self) -> u8 {
+    /// The forms that may stand inside this one, so a rule may take them apart after it: the past た wraps a
+    /// te-construction (食べていた), a te-construction wraps the voice and another te-construction (食べさせている,
+    /// 食べてしまっている), the passive wraps the causative (食べさせられる). Forms outside this set are left alone,
+    /// which keeps 食べられさせる and 食べるだろうだろう out. `class` is the class of the word this form was taken
+    /// from.
+    fn inner(self, class: InflectionClass) -> Inflections {
+        use Inflection::*;
+        let te_constructions = Inflections::of(&[
+            Progressive,
+            Completion,
+            Preparation,
+            Attempt,
+            DirectionalAway,
+            DirectionalToward,
+            Benefactive,
+        ]);
+        // What a verb may be made of before an ending or a te-construction is added to it.
+        let verb = te_constructions.with(&[
+            Passive,
+            Potential,
+            CausativePassive,
+            Causative,
+            ShortCausative,
+            Excessive,
+            Contemptuous,
+            ApparentDesire,
+        ]);
         match self {
-            Self::AdjectivePolite | Self::Conjectural => 0,
-            Self::Polite
-            | Self::Continuative
-            | Self::Adverbial
-            | Self::NegativeContinuative
-            | Self::Attributive
-            | Self::Appearance
-            | Self::Conditional
-            | Self::PastConditional
-            | Self::Representative
-            | Self::ContractedTeWa
-            | Self::Simultaneous
-            | Self::PoliteImperative
-            | Self::NegativeVolitional
-            | Self::Nominalized
-            | Self::Seeming
-            | Self::PoliteRequest
-            | Self::NegativeRequest
-            | Self::PolitePast
-            | Self::PoliteNegative
-            | Self::PoliteNegativePast
-            | Self::PoliteVolitional
-            | Self::PoliteTe
-            | Self::Past
-            | Self::Te
-            | Self::Volitional
-            | Self::Imperative => 1,
-            Self::Negative | Self::ClassicalNegative | Self::KansaiNegative => 2,
-            Self::Desiderative | Self::ApparentDesire => 3,
-            Self::Progressive
-            | Self::Completion
-            | Self::Preparation
-            | Self::Attempt
-            | Self::DirectionalAway
-            | Self::DirectionalToward
-            | Self::Benefactive => 4,
-            Self::Potential | Self::Passive | Self::CausativePassive => 5,
-            Self::Causative | Self::Excessive | Self::ShortCausative | Self::Contemptuous => 6,
+            // A plain predicate before だろう: past, negative, desire or any verb.
+            Conjectural => verb.with(&[Past, Negative, Desiderative]),
+            // です after an adjective: 高かったです, 食べないです, 食べたいです.
+            AdjectivePolite => Inflections::of(&[Past, Negative, Desiderative]),
+            // A bare -てい stem is mostly -ていく/-ていった, and -て itself is not a -てる stem. The 連用形 of the Godan
+            // おる stays: 書いており.
+            Continuative if class == InflectionClass::Ichidan => {
+                verb.with(&[Negative, Desiderative]).without(Progressive)
+            }
+            Continuative | Polite | PolitePast | PoliteNegative | PoliteNegativePast
+            | PoliteVolitional | PoliteTe | Past | Te | Volitional | Imperative | Adverbial
+            | NegativeContinuative | Attributive | Appearance | Conditional | PastConditional
+            | Representative | ContractedTeWa | Simultaneous | PoliteImperative
+            | NegativeVolitional | Nominalized | Seeming | PoliteRequest | NegativeRequest => {
+                verb.with(&[Negative, Desiderative])
+            }
+            Negative | ClassicalNegative | KansaiNegative => verb.with(&[Desiderative]),
+            // 着られたい is read as the passive under たい, not as the potential.
+            Desiderative => verb.without(Potential),
+            // たがる is built on たい: 食べたがる → 食べたい → 食べる.
+            ApparentDesire => Inflections::of(&[Desiderative]),
+            // ている stands outside the other te-constructions (食べてしまっている, なって来ていた): 待っていて来ない is
+            // the te-form of 待っている and then 来ない.
+            Progressive | Completion | Preparation | Attempt | DirectionalAway
+            | DirectionalToward | Benefactive => verb.without(Progressive),
+            Passive => Inflections::of(&[Causative, Excessive]),
+            Potential | CausativePassive => Inflections::of(&[Excessive]),
+            Causative | ShortCausative | Excessive | Contemptuous => Inflections::NONE,
         }
     }
 }
+
+/// A set of [`Inflection`]s.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Inflections(u64);
+
+impl Inflections {
+    const NONE: Self = Self(0);
+    /// What the word as written may be: any form.
+    const ALL: Self = Self(u64::MAX);
+
+    fn of(inflections: &[Inflection]) -> Self {
+        Self::NONE.with(inflections)
+    }
+
+    fn with(self, inflections: &[Inflection]) -> Self {
+        Self(
+            inflections
+                .iter()
+                .fold(self.0, |set, &inflection| set | Self::bit(inflection)),
+        )
+    }
+
+    fn without(self, inflection: Inflection) -> Self {
+        Self(self.0 & !Self::bit(inflection))
+    }
+
+    fn contains(self, inflection: Inflection) -> bool {
+        self.0 & Self::bit(inflection) != 0
+    }
+
+    fn bit(inflection: Inflection) -> u64 {
+        1 << inflection as u8
+    }
+}
+
+// One bit per form: the last variant must fit into the set.
+const _: () = assert!((Inflection::KansaiNegative as u8) < 64);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct DeinflectionStep {
@@ -171,6 +223,10 @@ pub(crate) struct Candidate {
     pub span: Utf8Span,
     pub source_chars: usize,
     pub class: Option<InflectionClass>,
+    /// The forms a rule may take apart next.
+    inner: Inflections,
+    /// The word is still written text: the lookup text, or what stands before だろう or です.
+    written: bool,
     pub normalizations: Vec<NormalizationStep>,
     pub steps: Vec<DeinflectionStep>,
 }
@@ -216,6 +272,8 @@ pub(crate) fn generate(
             span,
             source_chars: word.chars().count(),
             class: None,
+            inner: Inflections::ALL,
+            written: true,
             normalizations: Vec::new(),
             steps: Vec::new(),
         });
@@ -238,6 +296,8 @@ pub(crate) fn generate(
                     span,
                     source_chars,
                     class: None,
+                    inner: Inflections::ALL,
+                    written: true,
                     normalizations: variant.steps,
                     steps: Vec::new(),
                 });
@@ -283,6 +343,11 @@ pub(crate) fn generate(
                 span: parent.span,
                 source_chars: parent.source_chars,
                 class: Some(rule.class),
+                inner: rule.inflection.inner(rule.class),
+                written: matches!(
+                    rule.inflection,
+                    Inflection::Conjectural | Inflection::AdjectivePolite
+                ),
                 normalizations: parent.normalizations.clone(),
                 steps,
             };
@@ -305,67 +370,28 @@ enum Guard {
     IchidanStem,
 }
 
+/// The word a rule takes apart.
 #[derive(Clone, Copy)]
-enum Stage {
-    SurfaceOnly,
-    Adjective,
-    IchidanAuxiliary,
-    GodanAuxiliary,
-    KuruAuxiliary,
-    Causative,
+enum Input {
+    /// A written form that ends in an ending of the word's own class (た, ます, ば, ん): the text itself, or the text
+    /// before だろう or です.
+    Ending,
+    /// A plain form of an auxiliary that conjugates as this class: ている as Ichidan, てしまう as Godan, たい and ない
+    /// as i-adjectives.
+    Auxiliary(InflectionClass),
 }
 
-impl Stage {
-    fn accepts(
-        self,
-        parent: &Candidate,
-        next_inflection: Inflection,
-        target_class: InflectionClass,
-    ) -> bool {
-        let Some(class) = parent.class else {
-            return true;
-        };
-        let Some(last) = parent.steps.last().map(|step| step.inflection) else {
-            return false;
-        };
-        let last_layer = last.reverse_layer();
-        let next_layer = next_inflection.reverse_layer();
-        match self {
-            Self::SurfaceOnly => {
-                last == Inflection::Conjectural
-                    && next_inflection == Inflection::Past
-                    && class == target_class
-            }
-            Self::Adjective => {
-                class == InflectionClass::IAdjective
-                    && (last_layer < next_layer
-                        || (last == Inflection::ApparentDesire
-                            && next_inflection == Inflection::Desiderative))
-            }
-            Self::IchidanAuxiliary => {
-                class == InflectionClass::Ichidan
-                    && last_layer < next_layer
-                    && !(next_inflection == Inflection::Potential
-                        && last == Inflection::Desiderative)
-                    // A bare -てい stem is mostly -ていく/-ていった, and -て itself is not a -てる stem.
-                    && !(next_inflection == Inflection::Progressive
-                        && last == Inflection::Continuative)
-            }
-            Self::GodanAuxiliary => class == InflectionClass::Godan && last_layer < 4,
-            Self::KuruAuxiliary => class == InflectionClass::Kuru && last_layer < 4,
-            Self::Causative => {
-                class == InflectionClass::Ichidan && (last_layer < 5 || last == Inflection::Passive)
-            }
-        }
-    }
-}
+const ADJECTIVE_AUXILIARY: Input = Input::Auxiliary(InflectionClass::IAdjective);
+const ICHIDAN_AUXILIARY: Input = Input::Auxiliary(InflectionClass::Ichidan);
+const GODAN_AUXILIARY: Input = Input::Auxiliary(InflectionClass::Godan);
+const KURU_AUXILIARY: Input = Input::Auxiliary(InflectionClass::Kuru);
 
 struct Rule {
     suffix: String,
     replacement: &'static str,
     class: InflectionClass,
     inflection: Inflection,
-    stage: Stage,
+    input: Input,
     empty_stem: bool,
     guard: Guard,
 }
@@ -377,48 +403,43 @@ impl Rule {
         class: InflectionClass,
         inflection: Inflection,
     ) -> Self {
-        Self::with_stage(suffix, replacement, class, inflection, Stage::SurfaceOnly)
+        Self::with_input(suffix, replacement, class, inflection, Input::Ending)
     }
 
-    fn with_stage(
+    fn with_input(
         suffix: impl Into<String>,
         replacement: &'static str,
         class: InflectionClass,
         inflection: Inflection,
-        stage: Stage,
+        input: Input,
     ) -> Self {
         Self {
             suffix: suffix.into(),
             replacement,
             class,
             inflection,
-            stage,
+            input,
             empty_stem: matches!(class, InflectionClass::Suru | InflectionClass::Kuru),
             guard: Guard::None,
         }
     }
 
+    /// The word as written takes any rule; a word some rule produced takes a rule for its class and for a form
+    /// that may stand inside the one taken apart before.
+    fn accepts(&self, parent: &Candidate) -> bool {
+        let Some(class) = parent.class else {
+            return true;
+        };
+        let input = match self.input {
+            Input::Ending if parent.written => self.class,
+            Input::Ending => return false,
+            Input::Auxiliary(class) => class,
+        };
+        class == input && parent.inner.contains(self.inflection)
+    }
+
     fn apply(&self, parent: &Candidate) -> Option<DeinflectionStep> {
-        if parent
-            .steps
-            .last()
-            .is_some_and(|step| step.inflection == Inflection::Conjectural)
-            && matches!(
-                self.inflection,
-                Inflection::Conjectural
-                    | Inflection::Polite
-                    | Inflection::PolitePast
-                    | Inflection::PoliteNegative
-                    | Inflection::PoliteNegativePast
-                    | Inflection::AdjectivePolite
-                    | Inflection::Te
-                    | Inflection::Volitional
-                    | Inflection::Imperative
-            )
-        {
-            return None;
-        }
-        if !self.stage.accepts(parent, self.inflection, self.class) {
+        if !self.accepts(parent) {
             return None;
         }
         let stem = parent.word.strip_suffix(&self.suffix)?;
@@ -508,33 +529,33 @@ fn push_suru_and_kuru(
     kuru_kana: String,
     kuru_kanji: String,
     reason: Inflection,
-    stage: Stage,
+    input: Input,
 ) {
     use InflectionClass::{Kuru, Suru};
-    rules.push(Rule::with_stage(
+    rules.push(Rule::with_input(
         suru_suffix.clone(),
         "する",
         Suru,
         reason,
-        stage,
+        input,
     ));
-    let mut noun = Rule::with_stage(suru_suffix, "", Suru, reason, stage);
+    let mut noun = Rule::with_input(suru_suffix, "", Suru, reason, input);
     noun.empty_stem = false;
     rules.push(noun);
-    rules.push(Rule::with_stage(kuru_kana, "くる", Kuru, reason, stage));
-    rules.push(Rule::with_stage(kuru_kanji, "来る", Kuru, reason, stage));
+    rules.push(Rule::with_input(kuru_kana, "くる", Kuru, reason, input));
+    rules.push(Rule::with_input(kuru_kanji, "来る", Kuru, reason, input));
 }
 
-fn push_renyokei_rules(rules: &mut Vec<Rule>, ending: &str, reason: Inflection, stage: Stage) {
+fn push_renyokei_rules(rules: &mut Vec<Rule>, ending: &str, reason: Inflection, input: Input) {
     use InflectionClass::{Godan, Ichidan};
-    rules.push(Rule::with_stage(ending, "る", Ichidan, reason, stage));
+    rules.push(Rule::with_input(ending, "る", Ichidan, reason, input));
     for (stem, lemma) in GODAN_I_ROW {
-        rules.push(Rule::with_stage(
+        rules.push(Rule::with_input(
             format!("{stem}{ending}"),
             lemma,
             Godan,
             reason,
-            stage,
+            input,
         ));
     }
     push_suru_and_kuru(
@@ -543,7 +564,7 @@ fn push_renyokei_rules(rules: &mut Vec<Rule>, ending: &str, reason: Inflection, 
         format!("き{ending}"),
         format!("来{ending}"),
         reason,
-        stage,
+        input,
     );
 }
 
@@ -572,18 +593,12 @@ fn push_honorific_rules(rules: &mut Vec<Rule>) {
             ("まして", PoliteTe),
             ("ませ", PoliteImperative),
         ] {
-            let mut rule = Rule::with_stage(
-                format!("{polite}{ending}"),
-                verb,
-                Godan,
-                reason,
-                Stage::SurfaceOnly,
-            );
+            let mut rule = Rule::new(format!("{polite}{ending}"), verb, Godan, reason);
             rule.empty_stem = true;
             rules.push(rule);
         }
         if !matches!(verb, "仰る" | "ござる" | "御座る") {
-            let mut rule = Rule::with_stage(polite, verb, Godan, Imperative, Stage::SurfaceOnly);
+            let mut rule = Rule::new(polite, verb, Godan, Imperative);
             rule.empty_stem = true;
             rules.push(rule);
         }
@@ -595,41 +610,41 @@ fn push_te_stem_rules(
     unvoiced: &str,
     voiced: &str,
     reason: Inflection,
-    stage: Stage,
+    input: Input,
 ) {
     use InflectionClass::{Godan, Ichidan};
-    rules.push(Rule::with_stage(unvoiced, "る", Ichidan, reason, stage));
+    rules.push(Rule::with_input(unvoiced, "る", Ichidan, reason, input));
     for lemma in ["う", "つ", "る"] {
-        let mut rule = Rule::with_stage(format!("っ{unvoiced}"), lemma, Godan, reason, stage);
+        let mut rule = Rule::with_input(format!("っ{unvoiced}"), lemma, Godan, reason, input);
         if lemma == "う" {
             rule.guard = Guard::RegularU;
         }
         rules.push(rule);
     }
-    let mut ku = Rule::with_stage(format!("い{unvoiced}"), "く", Godan, reason, stage);
+    let mut ku = Rule::with_input(format!("い{unvoiced}"), "く", Godan, reason, input);
     ku.guard = Guard::RegularKu;
     rules.push(ku);
-    rules.push(Rule::with_stage(
+    rules.push(Rule::with_input(
         format!("し{unvoiced}"),
         "す",
         Godan,
         reason,
-        stage,
+        input,
     ));
-    rules.push(Rule::with_stage(
+    rules.push(Rule::with_input(
         format!("い{voiced}"),
         "ぐ",
         Godan,
         reason,
-        stage,
+        input,
     ));
     for lemma in ["ぬ", "ぶ", "む"] {
-        rules.push(Rule::with_stage(
+        rules.push(Rule::with_input(
             format!("ん{voiced}"),
             lemma,
             Godan,
             reason,
-            stage,
+            input,
         ));
     }
     for (surface, lemma) in [
@@ -642,7 +657,7 @@ fn push_te_stem_rules(
         ("乞う", "乞う"),
     ] {
         let mut rule =
-            Rule::with_stage(format!("{surface}{unvoiced}"), lemma, Godan, reason, stage);
+            Rule::with_input(format!("{surface}{unvoiced}"), lemma, Godan, reason, input);
         rule.empty_stem = true;
         rules.push(rule);
     }
@@ -652,7 +667,7 @@ fn push_te_stem_rules(
         format!("き{unvoiced}"),
         format!("来{unvoiced}"),
         reason,
-        stage,
+        input,
     );
 }
 
@@ -676,78 +691,48 @@ fn rules(
         ("ましょう", PoliteVolitional),
         ("まして", PoliteTe),
     ] {
-        push_renyokei_rules(&mut rules, ending, reason, Stage::SurfaceOnly);
+        push_renyokei_rules(&mut rules, ending, reason, Input::Ending);
     }
     push_honorific_rules(&mut rules);
-    push_renyokei_rules(&mut rules, "たい", Desiderative, Stage::Adjective);
+    push_renyokei_rules(&mut rules, "たい", Desiderative, ADJECTIVE_AUXILIARY);
 
-    push_te_stem_rules(&mut rules, "た", "だ", Past, Stage::SurfaceOnly);
-    push_te_stem_rules(&mut rules, "て", "で", Te, Stage::SurfaceOnly);
+    push_te_stem_rules(&mut rules, "た", "だ", Past, Input::Ending);
+    push_te_stem_rules(&mut rules, "て", "で", Te, Input::Ending);
     push_te_stem_rules(
         &mut rules,
         "ている",
         "でいる",
         Progressive,
-        Stage::IchidanAuxiliary,
+        ICHIDAN_AUXILIARY,
     );
-    push_te_stem_rules(
-        &mut rules,
-        "てる",
-        "でる",
-        Progressive,
-        Stage::IchidanAuxiliary,
-    );
+    push_te_stem_rules(&mut rules, "てる", "でる", Progressive, ICHIDAN_AUXILIARY);
     // おる is the humble ている and conjugates as Godan: 食べております, 読んでおりました.
-    push_te_stem_rules(
-        &mut rules,
-        "ておる",
-        "でおる",
-        Progressive,
-        Stage::GodanAuxiliary,
-    );
+    push_te_stem_rules(&mut rules, "ておる", "でおる", Progressive, GODAN_AUXILIARY);
     push_te_stem_rules(
         &mut rules,
         "てしまう",
         "でしまう",
         Completion,
-        Stage::GodanAuxiliary,
+        GODAN_AUXILIARY,
     );
-    push_te_stem_rules(
-        &mut rules,
-        "ちゃう",
-        "じゃう",
-        Completion,
-        Stage::GodanAuxiliary,
-    );
-    push_te_stem_rules(
-        &mut rules,
-        "ておく",
-        "でおく",
-        Preparation,
-        Stage::GodanAuxiliary,
-    );
-    push_te_stem_rules(
-        &mut rules,
-        "とく",
-        "どく",
-        Preparation,
-        Stage::GodanAuxiliary,
-    );
+    push_te_stem_rules(&mut rules, "ちゃう", "じゃう", Completion, GODAN_AUXILIARY);
+    push_te_stem_rules(&mut rules, "ておく", "でおく", Preparation, GODAN_AUXILIARY);
+    push_te_stem_rules(&mut rules, "とく", "どく", Preparation, GODAN_AUXILIARY);
 
-    rules.push(Rule::with_stage(
+    rules.push(Rule::with_input(
         "ない",
         "る",
         Ichidan,
         Negative,
-        Stage::Adjective,
+        ADJECTIVE_AUXILIARY,
     ));
     for (stem, lemma) in GODAN_A_ROW {
-        let mut rule = Rule::with_stage(
+        let mut rule = Rule::with_input(
             format!("{stem}ない"),
             lemma,
             Godan,
             Negative,
-            Stage::Adjective,
+            ADJECTIVE_AUXILIARY,
         );
         if stem == "ら" {
             rule.guard = Guard::AruNegative;
@@ -760,24 +745,24 @@ fn rules(
         "こない".into(),
         "来ない".into(),
         Negative,
-        Stage::Adjective,
+        ADJECTIVE_AUXILIARY,
     );
 
     // Passive: -られる (v1/vk), -aれる (v5), される (vs).
-    rules.push(Rule::with_stage(
+    rules.push(Rule::with_input(
         "られる",
         "る",
         Ichidan,
         Passive,
-        Stage::IchidanAuxiliary,
+        ICHIDAN_AUXILIARY,
     ));
     for (stem, lemma) in GODAN_A_ROW {
-        rules.push(Rule::with_stage(
+        rules.push(Rule::with_input(
             format!("{stem}れる"),
             lemma,
             Godan,
             Passive,
-            Stage::IchidanAuxiliary,
+            ICHIDAN_AUXILIARY,
         ));
     }
     push_suru_and_kuru(
@@ -786,31 +771,31 @@ fn rules(
         "こられる".into(),
         "来られる".into(),
         Passive,
-        Stage::IchidanAuxiliary,
+        ICHIDAN_AUXILIARY,
     );
 
     // Potential: -られる / ra-nuki -れる (v1/vk), -eる (v5), できる (vs).
-    rules.push(Rule::with_stage(
+    rules.push(Rule::with_input(
         "られる",
         "る",
         Ichidan,
         Potential,
-        Stage::IchidanAuxiliary,
+        ICHIDAN_AUXILIARY,
     ));
-    rules.push(Rule::with_stage(
+    rules.push(Rule::with_input(
         "れる",
         "る",
         Ichidan,
         Potential,
-        Stage::IchidanAuxiliary,
+        ICHIDAN_AUXILIARY,
     ));
     for (stem, lemma) in GODAN_E_ROW {
-        rules.push(Rule::with_stage(
+        rules.push(Rule::with_input(
             format!("{stem}る"),
             lemma,
             Godan,
             Potential,
-            Stage::IchidanAuxiliary,
+            ICHIDAN_AUXILIARY,
         ));
     }
     push_suru_and_kuru(
@@ -819,38 +804,38 @@ fn rules(
         "こられる".into(),
         "来られる".into(),
         Potential,
-        Stage::IchidanAuxiliary,
+        ICHIDAN_AUXILIARY,
     );
-    rules.push(Rule::with_stage(
+    rules.push(Rule::with_input(
         "これる",
         "くる",
         Kuru,
         Potential,
-        Stage::IchidanAuxiliary,
+        ICHIDAN_AUXILIARY,
     ));
-    rules.push(Rule::with_stage(
+    rules.push(Rule::with_input(
         "来れる",
         "来る",
         Kuru,
         Potential,
-        Stage::IchidanAuxiliary,
+        ICHIDAN_AUXILIARY,
     ));
 
     // Causative: -させる (v1/vs/vk), -aせる (v5). Can also sit inside Passive.
-    rules.push(Rule::with_stage(
+    rules.push(Rule::with_input(
         "させる",
         "る",
         Ichidan,
         Causative,
-        Stage::Causative,
+        ICHIDAN_AUXILIARY,
     ));
     for (stem, lemma) in GODAN_A_ROW {
-        rules.push(Rule::with_stage(
+        rules.push(Rule::with_input(
             format!("{stem}せる"),
             lemma,
             Godan,
             Causative,
-            Stage::Causative,
+            ICHIDAN_AUXILIARY,
         ));
     }
     push_suru_and_kuru(
@@ -859,18 +844,18 @@ fn rules(
         "こさせる".into(),
         "来させる".into(),
         Causative,
-        Stage::Causative,
+        ICHIDAN_AUXILIARY,
     );
 
     // Contracted Godan causative-passive (-aされる, excluding す where 話される is simple passive).
     for (stem, lemma) in GODAN_A_ROW {
         if stem != "さ" {
-            rules.push(Rule::with_stage(
+            rules.push(Rule::with_input(
                 format!("{stem}される"),
                 lemma,
                 Godan,
                 CausativePassive,
-                Stage::IchidanAuxiliary,
+                ICHIDAN_AUXILIARY,
             ));
         }
     }
@@ -886,7 +871,7 @@ fn rules(
         "こよう".into(),
         "来よう".into(),
         Volitional,
-        Stage::SurfaceOnly,
+        Input::Ending,
     );
 
     // Imperative: -ろ/-よ (v1), -e (v5), しろ/せよ (vs), こい/来い (vk).
@@ -901,7 +886,7 @@ fn rules(
         "こい".into(),
         "来い".into(),
         Imperative,
-        Stage::SurfaceOnly,
+        Input::Ending,
     );
     rules.push(Rule::new("せよ", "する", Suru, Imperative));
     let mut seyo_noun = Rule::new("せよ", "", Suru, Imperative);
@@ -916,12 +901,13 @@ fn rules(
         ("くありませんでした", "い", PoliteNegativePast),
         ("です", "", AdjectivePolite),
     ] {
-        let stage = if reason == AdjectivePolite {
-            Stage::SurfaceOnly
+        // です follows the word as written; the other endings take apart an adjective a rule produced as well
+        // (食べたくなかった → 食べたくない → 食べたい).
+        let mut rule = if reason == AdjectivePolite {
+            Rule::new(suffix, lemma, IAdjective, reason)
         } else {
-            Stage::Adjective
+            Rule::with_input(suffix, lemma, IAdjective, reason, ADJECTIVE_AUXILIARY)
         };
-        let mut rule = Rule::with_stage(suffix, lemma, IAdjective, reason, stage);
         if reason != AdjectivePolite {
             rule.guard = Guard::Adjective;
         }
@@ -929,12 +915,12 @@ fn rules(
     }
     if extended {
         // -たがる conjugates as Godan; -たい is an i-adjective intermediate.
-        rules.push(Rule::with_stage(
+        rules.push(Rule::with_input(
             "たがる",
             "たい",
             IAdjective,
             ApparentDesire,
-            Stage::GodanAuxiliary,
+            GODAN_AUXILIARY,
         ));
         for suffix in ["だろう", "でしょう"] {
             for class in [Ichidan, Godan, Suru, Kuru, IAdjective] {
@@ -972,14 +958,14 @@ fn push_connective_rules(rules: &mut Vec<Rule>) {
         "くれば".into(),
         "来れば".into(),
         Conditional,
-        Stage::SurfaceOnly,
+        Input::Ending,
     );
     for (unvoiced, voiced, reason) in [
         ("たら", "だら", PastConditional),
         ("たり", "だり", Representative),
         ("ちゃ", "じゃ", ContractedTeWa),
     ] {
-        push_te_stem_rules(rules, unvoiced, voiced, reason, Stage::SurfaceOnly);
+        push_te_stem_rules(rules, unvoiced, voiced, reason, Input::Ending);
     }
     for (suffix, reason) in [
         ("ければ", Conditional),
@@ -992,17 +978,16 @@ fn push_connective_rules(rules: &mut Vec<Rule>) {
     }
 
     let ichidan = rules.len();
-    push_renyokei_rules(rules, "ながら", Simultaneous, Stage::SurfaceOnly);
+    push_renyokei_rules(rules, "ながら", Simultaneous, Input::Ending);
     rules[ichidan].guard = Guard::IchidanStem;
-    // -すぎる conjugates as Ichidan, so it sits under the surface layer like -ている.
+    // -すぎる conjugates as Ichidan, like -ている.
     for ending in ["すぎる", "過ぎる"] {
         let ichidan = rules.len();
-        push_renyokei_rules(rules, ending, Excessive, Stage::IchidanAuxiliary);
+        push_renyokei_rules(rules, ending, Excessive, ICHIDAN_AUXILIARY);
         rules[ichidan].guard = Guard::IchidanStem;
         // なさすぎる, よさすぎる keep さ like -そう.
         for suffix in [ending.to_owned(), format!("さ{ending}")] {
-            let mut rule =
-                Rule::with_stage(suffix, "い", IAdjective, Excessive, Stage::IchidanAuxiliary);
+            let mut rule = Rule::with_input(suffix, "い", IAdjective, Excessive, ICHIDAN_AUXILIARY);
             rule.guard = Guard::Adjective;
             rules.push(rule);
         }
@@ -1015,7 +1000,7 @@ fn push_stem_rules(rules: &mut Vec<Rule>) {
     use InflectionClass::*;
     for (ending, reason) in [("", Continuative), ("そう", Appearance)] {
         let ichidan = rules.len();
-        push_renyokei_rules(rules, ending, reason, Stage::SurfaceOnly);
+        push_renyokei_rules(rules, ending, reason, Input::Ending);
         // The empty ending would otherwise turn every span into an Ichidan candidate.
         rules[ichidan].guard = Guard::IchidanStem;
     }
@@ -1046,24 +1031,24 @@ fn push_stem_rules(rules: &mut Vec<Rule>) {
         "こず".into(),
         "来ず".into(),
         NegativeContinuative,
-        Stage::SurfaceOnly,
+        Input::Ending,
     );
 
     // Short causative -さす (v1) / -aす (v5) conjugates as Godan.
-    rules.push(Rule::with_stage(
+    rules.push(Rule::with_input(
         "さす",
         "る",
         Ichidan,
         ShortCausative,
-        Stage::GodanAuxiliary,
+        GODAN_AUXILIARY,
     ));
     for (stem, lemma) in GODAN_A_ROW {
-        rules.push(Rule::with_stage(
+        rules.push(Rule::with_input(
             format!("{stem}す"),
             lemma,
             Godan,
             ShortCausative,
-            Stage::GodanAuxiliary,
+            GODAN_AUXILIARY,
         ));
     }
 }
@@ -1073,10 +1058,10 @@ fn push_guarded_renyokei_rules(
     rules: &mut Vec<Rule>,
     ending: &str,
     reason: Inflection,
-    stage: Stage,
+    input: Input,
 ) {
     let ichidan = rules.len();
-    push_renyokei_rules(rules, ending, reason, stage);
+    push_renyokei_rules(rules, ending, reason, input);
     rules[ichidan].guard = Guard::IchidanStem;
 }
 
@@ -1100,7 +1085,7 @@ fn push_mizenkei_rules(
         kuru_kana.into(),
         kuru_kanji.into(),
         reason,
-        Stage::SurfaceOnly,
+        Input::Ending,
     );
 }
 
@@ -1110,9 +1095,9 @@ fn push_mizenkei_rules(
 fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
     use Inflection::*;
     use InflectionClass::*;
-    push_te_stem_rules(rules, "ちまう", "じまう", Completion, Stage::GodanAuxiliary);
-    push_guarded_renyokei_rules(rules, "なさい", PoliteImperative, Stage::SurfaceOnly);
-    push_guarded_renyokei_rules(rules, "やがる", Contemptuous, Stage::GodanAuxiliary);
+    push_te_stem_rules(rules, "ちまう", "じまう", Completion, GODAN_AUXILIARY);
+    push_guarded_renyokei_rules(rules, "なさい", PoliteImperative, Input::Ending);
+    push_guarded_renyokei_rules(rules, "やがる", Contemptuous, GODAN_AUXILIARY);
 
     push_mizenkei_rules(rules, "ぬ", ("せぬ", "こぬ", "来ぬ"), ClassicalNegative);
     push_mizenkei_rules(
@@ -1147,21 +1132,9 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
     // 食べないでください: the negative request, the negative te-form and ください in one step. Taken alone,
     // ないでください is still 薙いでください; the verb in front of ない is the context's business.
     for ending in ["ないでください", "ないで下さい"] {
-        rules.push(Rule::with_stage(
-            ending,
-            "る",
-            Ichidan,
-            NegativeRequest,
-            Stage::SurfaceOnly,
-        ));
+        rules.push(Rule::new(ending, "る", Ichidan, NegativeRequest));
         for (stem, lemma) in GODAN_A_ROW {
-            let mut rule = Rule::with_stage(
-                format!("{stem}{ending}"),
-                lemma,
-                Godan,
-                NegativeRequest,
-                Stage::SurfaceOnly,
-            );
+            let mut rule = Rule::new(format!("{stem}{ending}"), lemma, Godan, NegativeRequest);
             if stem == "ら" {
                 rule.guard = Guard::AruNegative;
             }
@@ -1173,28 +1146,23 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
             format!("こ{ending}"),
             format!("来{ending}"),
             NegativeRequest,
-            Stage::SurfaceOnly,
+            Input::Ending,
         );
     }
 
-    for (unvoiced, voiced, reason, stage) in [
-        (
-            "てください",
-            "でください",
-            PoliteRequest,
-            Stage::SurfaceOnly,
-        ),
-        ("て下さい", "で下さい", PoliteRequest, Stage::SurfaceOnly),
-        ("てみる", "でみる", Attempt, Stage::IchidanAuxiliary),
-        ("て見る", "で見る", Attempt, Stage::IchidanAuxiliary),
-        ("ていく", "でいく", DirectionalAway, Stage::GodanAuxiliary),
-        ("て行く", "で行く", DirectionalAway, Stage::GodanAuxiliary),
-        ("てくる", "でくる", DirectionalToward, Stage::KuruAuxiliary),
-        ("て来る", "で来る", DirectionalToward, Stage::KuruAuxiliary),
-        ("てあげる", "であげる", Benefactive, Stage::IchidanAuxiliary),
-        ("て上げる", "で上げる", Benefactive, Stage::IchidanAuxiliary),
+    for (unvoiced, voiced, reason, input) in [
+        ("てください", "でください", PoliteRequest, Input::Ending),
+        ("て下さい", "で下さい", PoliteRequest, Input::Ending),
+        ("てみる", "でみる", Attempt, ICHIDAN_AUXILIARY),
+        ("て見る", "で見る", Attempt, ICHIDAN_AUXILIARY),
+        ("ていく", "でいく", DirectionalAway, GODAN_AUXILIARY),
+        ("て行く", "で行く", DirectionalAway, GODAN_AUXILIARY),
+        ("てくる", "でくる", DirectionalToward, KURU_AUXILIARY),
+        ("て来る", "で来る", DirectionalToward, KURU_AUXILIARY),
+        ("てあげる", "であげる", Benefactive, ICHIDAN_AUXILIARY),
+        ("て上げる", "で上げる", Benefactive, ICHIDAN_AUXILIARY),
     ] {
-        push_te_stem_rules(rules, unvoiced, voiced, reason, stage);
+        push_te_stem_rules(rules, unvoiced, voiced, reason, input);
     }
 }
 
