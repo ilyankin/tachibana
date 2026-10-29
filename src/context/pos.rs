@@ -1,0 +1,166 @@
+//! What an analyzer token is, by name: the rules ask `token.is_conjunctive_particle()` instead of comparing the levels
+//! of the UniDic part of speech as strings.
+
+use super::AnalyzedToken;
+
+/// The first level of the UniDic part of speech.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Word {
+    /// 名詞
+    Noun,
+    /// 代名詞
+    Pronoun,
+    /// 動詞
+    Verb,
+    /// 形容詞
+    Adjective,
+    /// 形状詞
+    AdjectivalNoun,
+    /// 副詞
+    Adverb,
+    /// 連体詞
+    Adnominal,
+    /// 接続詞
+    Conjunction,
+    /// 感動詞
+    Interjection,
+    /// 接頭辞
+    Prefix,
+    /// 接尾辞
+    Suffix,
+    /// 助詞
+    Particle,
+    /// 助動詞
+    Auxiliary,
+    /// 補助記号
+    Symbol,
+    /// 空白
+    Blank,
+    /// Any other first level, or none.
+    Other,
+}
+
+/// The second level of a 助詞 that the rules tell apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Particle {
+    /// 格助詞: が, を, に
+    Case,
+    /// 係助詞: は, も
+    Binding,
+    /// 副助詞: まで, たり
+    Adverbial,
+    /// 接続助詞: て, ば, ては
+    Conjunctive,
+}
+
+impl AnalyzedToken {
+    pub(super) fn begin(&self) -> usize {
+        self.span.start().get()
+    }
+
+    pub(super) fn end(&self) -> usize {
+        self.span.end().get()
+    }
+
+    fn level(&self, level: usize) -> &str {
+        self.pos.get(level).map_or("", String::as_str)
+    }
+
+    pub(super) fn word(&self) -> Word {
+        match self.level(0) {
+            "名詞" => Word::Noun,
+            "代名詞" => Word::Pronoun,
+            "動詞" => Word::Verb,
+            "形容詞" => Word::Adjective,
+            "形状詞" => Word::AdjectivalNoun,
+            "副詞" => Word::Adverb,
+            "連体詞" => Word::Adnominal,
+            "接続詞" => Word::Conjunction,
+            "感動詞" => Word::Interjection,
+            "接頭辞" => Word::Prefix,
+            "接尾辞" => Word::Suffix,
+            "助詞" => Word::Particle,
+            "助動詞" => Word::Auxiliary,
+            "補助記号" => Word::Symbol,
+            "空白" => Word::Blank,
+            _ => Word::Other,
+        }
+    }
+
+    /// The kind of a particle; `None` for other tokens and for the particles the rules do not name (の as 準体助詞,
+    /// sentence-final か).
+    pub(super) fn particle(&self) -> Option<Particle> {
+        if self.word() != Word::Particle {
+            return None;
+        }
+        match self.level(1) {
+            "格助詞" => Some(Particle::Case),
+            "係助詞" => Some(Particle::Binding),
+            "副助詞" => Some(Particle::Adverbial),
+            "接続助詞" => Some(Particle::Conjunctive),
+            _ => None,
+        }
+    }
+
+    pub(super) fn is_conjunctive_particle(&self) -> bool {
+        self.particle() == Some(Particle::Conjunctive)
+    }
+
+    /// A particle or an auxiliary.
+    pub(super) fn is_grammatical(&self) -> bool {
+        matches!(self.word(), Word::Particle | Word::Auxiliary)
+    }
+
+    /// A verb, an adjective or an auxiliary: a word that inflects.
+    pub(super) fn is_predicate(&self) -> bool {
+        matches!(self.word(), Word::Verb | Word::Adjective | Word::Auxiliary)
+    }
+
+    /// A word with meaning of its own that an expression can start or continue with.
+    pub(super) fn is_content_word(&self) -> bool {
+        matches!(
+            self.word(),
+            Word::Noun
+                | Word::Verb
+                | Word::Adjective
+                | Word::Adverb
+                | Word::AdjectivalNoun
+                | Word::Adnominal
+                | Word::Pronoun
+        )
+    }
+
+    /// 非自立可能: a verb or an adjective that may follow another word (いる in 読んでいる, ない).
+    pub(super) fn is_non_independent(&self) -> bool {
+        self.level(1) == "非自立可能"
+    }
+
+    /// The conjugated form is a 連用形.
+    pub(super) fn is_renyokei(&self) -> bool {
+        self.level(5).starts_with("連用形")
+    }
+
+    /// The adjective ない, as in 食べたくない.
+    pub(super) fn is_negative_adjective(&self) -> bool {
+        self.word() == Word::Adjective && matches!(self.lemma.as_str(), "ない" | "無い")
+    }
+
+    /// A suffix that makes a noun or an adjectival noun (さ, げ).
+    pub(super) fn is_nominal_suffix(&self) -> bool {
+        self.word() == Word::Suffix && matches!(self.level(1), "名詞的" | "形状詞的")
+    }
+
+    /// The stem of an auxiliary such as そう in 降りそう.
+    pub(super) fn is_auxiliary_stem(&self) -> bool {
+        self.word() == Word::AdjectivalNoun && self.level(1) == "助動詞語幹"
+    }
+
+    /// A plain common noun (普通名詞 一般), such as こと or ところ.
+    pub(super) fn is_general_common_noun(&self) -> bool {
+        self.word() == Word::Noun && self.level(1) == "普通名詞" && self.level(2) == "一般"
+    }
+
+    pub(super) fn is_te(&self) -> bool {
+        matches!(self.surface.as_str(), "て" | "で")
+    }
+}

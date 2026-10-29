@@ -1,0 +1,215 @@
+//! A tap on the first token of a dictionary expression asks for the whole expression. Two recognizers confirm one: an
+//! inflected expression that ends on a predicate, and an exact key made of whole analyzer tokens.
+
+use super::{
+    AnalyzedToken, boundaries::Context, boundaries::tail_token, candidate::Candidate, hiragana,
+    pos::Word,
+};
+
+/// An exact dictionary key spanning complete analyzer tokens. The unchanged prefix and a lemma in the inflection chain
+/// must agree with the analyzer; a longer substring alone is not evidence of an expression.
+struct Expression<'a> {
+    candidate: &'a Candidate<'a>,
+    /// The surface after the inflection chain.
+    key: &'a str,
+    /// The key is the headword as written.
+    written: bool,
+    /// The analyzer tokens of the span, contiguous, non-empty and in vocabulary.
+    group: Vec<&'a AnalyzedToken>,
+    first: &'a AnalyzedToken,
+    long: bool,
+    /// The first token is a particle, an auxiliary or the negative ない.
+    grammatical: bool,
+    spelled_in_kana: bool,
+    grammatical_start: bool,
+}
+
+impl<'a> Expression<'a> {
+    fn new(candidate: &'a Candidate<'a>, tokens: &'a [AnalyzedToken]) -> Option<Self> {
+        if !candidate.normalizations.is_empty() {
+            return None;
+        }
+        let mut key = candidate.surface;
+        for step in candidate.steps {
+            if step.from != key {
+                return None;
+            }
+            key = &step.to;
+        }
+        // A kana surface of a kanji headword (あまりにも for 余りにも) is an exact key too, but only the whole-token
+        // recognizer may confirm it: the predicate rule compares the written form of the key.
+        let written = key == candidate.term;
+        // An inflected expression typed in kana whose headword is in kanji: the end of the chain is the headword's
+        // reading (ことができます → ことができる for ことが出来る).
+        let by_reading = !written
+            && !candidate.steps.is_empty()
+            && candidate
+                .entries
+                .first()
+                .is_some_and(|&(_, reading)| hiragana(reading) == hiragana(key));
+        if !written && !candidate.exact() && !by_reading {
+            return None;
+        }
+        let group: Vec<_> = tokens
+            .iter()
+            .filter(|t| t.begin() < candidate.span.end && candidate.span.start < t.end())
+            .collect();
+        let (&first, &last) = (group.first()?, group.last()?);
+        if first.begin() != candidate.span.start
+            || last.end() != candidate.span.end
+            || group.iter().any(|t| t.oov || t.begin() == t.end())
+            || group
+                .windows(2)
+                .any(|pair| pair[0].end() != pair[1].begin())
+        {
+            return None;
+        }
+        // A phrase of three characters or more may start on a particle or an auxiliary (とはいえ, ざるを得ない,
+        // じゃないか): a tap there asks for the grammar. Two characters (には, では) stay out, because a tap on the
+        // particle itself is the usual request. ない at the start (ないと, ないといけない) works as an auxiliary.
+        let long = candidate.surface.chars().count() >= 3;
+        let grammatical = first.is_grammatical() || first.is_negative_adjective();
+        let formal_noun = first.is_general_common_noun() && group.len() >= 3;
+        // A kana spelling of a kanji headword (との事, かも知れない, ことが出来る) counts when the headword keeps the kana
+        // of the text, a phrase that starts on a particle keeps that particle in kana (賀する for がする starts on a
+        // kanji; but 無くては… starts on the 無 that the analyzer writes for なく), and the first token is a particle,
+        // an auxiliary or a formal noun of three tokens or more; ことに for 殊に has two, and とき is 副詞可能, so 時には
+        // ("sometimes") never matches ときには after たとき.
+        // The analyzer may write the first token in kanji (無い) or not; ない is 無 in 無くてはいけません either way.
+        let initial = candidate.term.chars().next();
+        let same_start = initial == key.chars().next()
+            || [&first.lemma, &first.normalized]
+                .into_iter()
+                .any(|form| form.chars().next() == initial)
+            || (initial == Some('無') && matches!(first.lemma.as_str(), "ない" | "無い"));
+        let spelled_in_kana = long
+            && kana_spelling_of(candidate.term, key)
+            && ((grammatical && same_start) || formal_noun);
+        let grammatical_start = long && grammatical && (written || spelled_in_kana);
+        Some(Self {
+            candidate,
+            key,
+            written,
+            group,
+            first,
+            long,
+            grammatical,
+            spelled_in_kana,
+            grammatical_start,
+        })
+    }
+
+    /// An inflected expression: the tokens up to a predicate agree with the headword, and what follows the predicate
+    /// (て, います, なかった) is grammatical. The predicate is typed in its own form (ことになっています has なっ).
+    fn ends_on_predicate(&self, text: &str) -> bool {
+        let candidate = self.candidate;
+        let mut content = self.grammatical_start;
+        let scan = if self.written || self.spelled_in_kana {
+            self.group.len()
+        } else {
+            0
+        };
+        for (index, token) in self.group.iter().enumerate().take(scan) {
+            if content && matches!(token.word(), Word::Verb | Word::Adjective) {
+                let prefix = &text[candidate.span.start..token.begin()];
+                let typed = format!("{prefix}{}", token.surface);
+                let agrees = self.key.starts_with(&typed)
+                    || [&token.lemma, &token.normalized].into_iter().any(|lemma| {
+                        let joined = format!("{prefix}{lemma}");
+                        self.key == joined || candidate.steps.iter().any(|s| s.to == joined)
+                    });
+                if (candidate.literal() || agrees)
+                    && self.group[index + 1..].iter().all(|t| tail_token(t))
+                {
+                    return true;
+                }
+            }
+            match token.word() {
+                _ if token.is_content_word() => content = true,
+                Word::Particle
+                    if content && (self.grammatical_start || token.particle().is_some()) => {}
+                Word::Auxiliary if self.grammatical_start => {}
+                Word::Prefix | Word::Suffix => {}
+                _ => break,
+            }
+        }
+        false
+    }
+
+    /// An exact key made of complete analyzer tokens needs no predicate: 一言二言 is `一言` + `二言`, 机上の空論 has
+    /// の inside. A tap on the first token asks for the headword.
+    /// A kana surface of a kanji headword is accepted for adverbs: あまりにも (余りにも), わずかに, はるかに are the
+    /// same word in kana, while ときには after たとき is plain grammar, not 時には.
+    fn whole_tokens(&self) -> bool {
+        self.candidate.exact()
+            && self.group.len() >= 2
+            && if self.written {
+                matches!(
+                    self.first.word(),
+                    Word::Noun
+                        | Word::Pronoun
+                        | Word::Adverb
+                        | Word::AdjectivalNoun
+                        | Word::Adnominal
+                        | Word::Conjunction
+                        | Word::Interjection
+                        | Word::Prefix
+                ) || (self.long && self.grammatical)
+            } else {
+                matches!(self.first.word(), Word::Adverb | Word::AdjectivalNoun)
+                    || self.spelled_in_kana
+            }
+    }
+}
+
+fn dictionary_expression(text: &str, candidate: &Candidate, tokens: &[AnalyzedToken]) -> bool {
+    Expression::new(candidate, tokens)
+        .is_some_and(|expression| expression.ends_on_predicate(text) || expression.whole_tokens())
+}
+
+/// A headword with kana (との事, かも知れない), not a plain noun such as 内海 for ないかい, whose kana appear in the
+/// surface in the same order, so that 似つく is not taken for につけ.
+fn kana_spelling_of(headword: &str, surface: &str) -> bool {
+    let mut rest = surface.chars();
+    let mut kana = headword
+        .chars()
+        .filter(|c| matches!(c, 'ぁ'..='ゖ'))
+        .peekable();
+    kana.peek().is_some() && kana.all(|c| rest.any(|s| s == c))
+}
+
+/// The first token requests the whole expression; a tap on a later token keeps
+/// the analyzer's local word. Move only the confirmed span, retaining the order
+/// within it and among all other hits, including unrelated longer candidates.
+pub(super) fn prefer_expression_at_start(
+    text: &str,
+    candidates: &[Candidate],
+    context: &Context,
+    order: &mut [usize],
+) -> bool {
+    let Some(&first) = order.first() else {
+        return false;
+    };
+    let inner = &candidates[first].span;
+    let expression = candidates.iter().position(|c| {
+        context.start == Some(c.span.start)
+            && c.span.start == inner.start
+            && inner.end < c.span.end
+            && dictionary_expression(text, c, context.tokens)
+    });
+    let Some(expression) = expression else {
+        return false;
+    };
+    // The confirmed card leads the cards of its span, so an inflected homophone of the same span does not come first.
+    let span = &candidates[expression].span;
+    order.sort_by_key(|&i| {
+        if i == expression {
+            0
+        } else if candidates[i].span == *span {
+            1
+        } else {
+            2
+        }
+    });
+    true
+}
