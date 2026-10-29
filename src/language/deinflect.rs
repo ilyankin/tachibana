@@ -162,6 +162,10 @@ impl Inflection {
             Desiderative => verb.without(Potential),
             // たがる is built on たい: 食べたがる → 食べたい → 食べる.
             ApparentDesire => Inflections::of(&[Desiderative]),
+            // ないでいる, ないでおく are built on ないで, the te-form of ない: only the negative stands inside.
+            Progressive | Preparation if class == InflectionClass::IAdjective => {
+                Inflections::of(&[Negative])
+            }
             // ている stands outside the other te-constructions (食べてしまっている, なって来ていた): 待っていて来ない is
             // the te-form of 待っている and then 来ない.
             Progressive | Completion | Preparation | Attempt | DirectionalAway
@@ -912,6 +916,17 @@ fn rules(
             rule.guard = Guard::Adjective;
         }
         rules.push(rule);
+    }
+    // ないで is the te-form of ない (食べないで → 食べない → 食べる); いる and おく follow it as they follow て.
+    for (suffix, reason, input) in [
+        ("ないで", Te, Input::Ending),
+        ("ないでいる", Progressive, ICHIDAN_AUXILIARY),
+        ("ないでる", Progressive, ICHIDAN_AUXILIARY),
+        ("ないでおる", Progressive, GODAN_AUXILIARY),
+        ("ないでおく", Preparation, GODAN_AUXILIARY),
+        ("ないどく", Preparation, GODAN_AUXILIARY),
+    ] {
+        rules.push(Rule::with_input(suffix, "ない", IAdjective, reason, input));
     }
     if extended {
         // -たがる conjugates as Godan; -たい is an i-adjective intermediate.

@@ -181,6 +181,9 @@ fn kana_spelling_of(headword: &str, surface: &str) -> bool {
 /// The first token requests the whole expression; a tap on a later token keeps
 /// the analyzer's local word. Move only the confirmed span, retaining the order
 /// within it and among all other hits, including unrelated longer candidates.
+/// An expression of the first card's own span comes before it too when it needs fewer
+/// deinflection steps, because the dictionary spells out part of the first card's chain:
+/// 出て来る (Past, Progressive) before 出る (Past, Progressive, DirectionalToward) for 出て来ていた.
 pub(super) fn prefer_expression_at_start(
     text: &str,
     candidates: &[Candidate],
@@ -191,10 +194,13 @@ pub(super) fn prefer_expression_at_start(
         return false;
     };
     let inner = &candidates[first].span;
-    let expression = candidates.iter().position(|c| {
-        context.start == Some(c.span.start)
+    let expression = (0..candidates.len()).find(|&index| {
+        let c = &candidates[index];
+        index != first
+            && context.start == Some(c.span.start)
             && c.span.start == inner.start
-            && inner.end < c.span.end
+            && (inner.end < c.span.end
+                || (inner.end == c.span.end && c.steps.len() < candidates[first].steps.len()))
             && dictionary_expression(text, c, context.tokens)
     });
     let Some(expression) = expression else {
