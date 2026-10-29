@@ -3,7 +3,7 @@
 
 use crate::{Store, cases, tables};
 use jp_dictionary::{
-    AnalyzedToken, ContextAnalyzer, ContextFallback, Engine, Error, JapaneseLookupHit,
+    AnalyzedToken, ContextAnalyzer, ContextPromotion, Engine, Error, JapaneseLookupHit,
     JapaneseLookupOptions, Utf8Offset, Utf8Span,
 };
 use libtest_mimic::Trial;
@@ -116,8 +116,8 @@ fn analyzed(store: &Store, row: &cases::Row) -> Result<(), String> {
         .context
         .as_ref()
         .unwrap()
-        .fallbacks
-        .contains(&ContextFallback::DictionaryExpressionAtStart);
+        .promotions
+        .contains(&ContextPromotion::DictionaryExpressionAtStart);
     cases::compare(
         row,
         &[

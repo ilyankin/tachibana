@@ -122,7 +122,7 @@ fn run() -> Result<(), Box<dyn Error>> {
                 session.lookup_japanese_at(text, position, &options)?
             };
             eprintln!("search-at: {:.3}ms; candidates: {}", start.elapsed().as_secs_f64()*1000.0, result.candidates_searched);
-            if let Some(ranking) = &result.context { eprintln!("context: reordered={}; fallbacks: {:?}", ranking.reordered, ranking.fallbacks); }
+            if let Some(ranking) = &result.context { eprintln!("context: reordered={}; fallbacks: {:?}; promotions: {:?}", ranking.reordered, ranking.fallbacks, ranking.promotions); }
             print_japanese(&mut session, text, &result)?;
         }
         Some("resolve") if args.len() >= 3 => {

@@ -398,15 +398,16 @@ fn main() -> Result<(), jp_dictionary::Error> {
     let mut session = engine.session()?;
     let text = "押したくなかった";
     let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 0)?, &JapaneseLookupOptions::contextual())?;
-    println!("{:?}", found.context); // Some(ContextRanking { reordered, fallbacks })
+    println!("{:?}", found.context); // Some(ContextRanking { reordered, fallbacks, promotions })
     Ok(())
 }
 ```
 
 `JapaneseLookupOptions::contextual()` собирает проверенный профиль: Top-20,
 нормализация, FormOf, `FrequencyGuarded`, `diversify_spans` и контекст.
-Поле `context` результата сообщает, изменился ли порядок и какие правила его
-вернули. Причина `DictionaryExpressionAtStart` означает обратное: нажатие пришлось на первый токен
+Поле `context` результата сообщает, изменился ли порядок, какие защитные правила вернули прежний
+порядок (`fallbacks`, варианты `ContextFallback`) и какие правила после них подняли хит вперёд (`promotions`,
+варианты `ContextPromotion`). Продвижение `DictionaryExpressionAtStart` значит, что нажатие пришлось на первый токен
 словарного выражения из целых токенов анализатора (с глаголом в конце, как `見に行く`, или буквального
 выражения, как `一言二言` и `机上の空論`; наречия в кане, как `あまりにも`, подтверждаются по чтению; выражения от трёх знаков
 на частице или вспомогательном слове, как `にして` и `ざるを得ない`, и их написание в кане, как `とのこと` для `との事`; вежливые и прошедшие формы таких выражений, как `ことができます` и

@@ -63,7 +63,14 @@ pub enum ContextFallback {
     LiteralFormOfFragment,
     /// The same article through a shorter fragment with the same normalized key.
     SameArticleNormalization,
-    /// A tap on the first token of a dictionary expression would show only its first word.
+}
+
+/// A rule that moved a hit to the front after the proposal and the guards.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
+pub enum ContextPromotion {
+    /// The tap is on the first token of a dictionary expression, so the expression comes first instead of its first
+    /// word.
     DictionaryExpressionAtStart,
 }
 
@@ -71,7 +78,11 @@ pub enum ContextFallback {
 pub struct ContextRanking {
     /// The returned order differs from the lexical/frequency order.
     pub reordered: bool,
+    /// The guards that restored the lexical/frequency order.
     pub fallbacks: Vec<ContextFallback>,
+    /// The rules that then moved a hit to the front.
+    #[serde(default)]
+    pub promotions: Vec<ContextPromotion>,
 }
 
 fn is_kana(word: &str) -> bool {
@@ -126,8 +137,9 @@ pub(crate) fn rerank(
         fallbacks.extend(protection);
         order = (0..candidates.len()).collect();
     }
+    let mut promotions = Vec::new();
     if prefer_expression_at_start(text, &candidates, &context, &mut order) {
-        fallbacks.push(ContextFallback::DictionaryExpressionAtStart);
+        promotions.push(ContextPromotion::DictionaryExpressionAtStart);
     }
     let reordered = order.iter().enumerate().any(|(slot, &index)| slot != index);
     if reordered {
@@ -137,5 +149,6 @@ pub(crate) fn rerank(
     Ok(ContextRanking {
         reordered,
         fallbacks,
+        promotions,
     })
 }

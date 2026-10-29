@@ -48,7 +48,9 @@ use std::fs::File;
 use std::io::{Read, Seek};
 use std::path::Path;
 
-pub use context::{AnalyzedToken, ContextAnalyzer, ContextFallback, ContextRanking};
+pub use context::{
+    AnalyzedToken, ContextAnalyzer, ContextFallback, ContextPromotion, ContextRanking,
+};
 pub use engine::{Engine, LookupSession};
 pub use error::Error;
 pub use form_of::{

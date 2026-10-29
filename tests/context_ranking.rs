@@ -1,6 +1,7 @@
 use jp_dictionary::{
-    AnalyzedToken, ContextAnalyzer, ContextFallback, Engine, Error, FrequencyDictionary,
-    ImportOptions, Importer, JapaneseLookupOptions, LookupSession, Utf8Offset, Utf8Span,
+    AnalyzedToken, ContextAnalyzer, ContextFallback, ContextPromotion, Engine, Error,
+    FrequencyDictionary, ImportOptions, Importer, JapaneseLookupOptions, LookupSession, Utf8Offset,
+    Utf8Span,
     contract::{
         ContractErrorCode, ContractJapaneseLookupOptions, CoordinateUnit, HostEngine,
         JapanesePositionLookupRequest,
@@ -288,8 +289,8 @@ fn a_gap_in_the_analysis_does_not_confirm_an_expression() {
         !found
             .context
             .unwrap()
-            .fallbacks
-            .contains(&ContextFallback::DictionaryExpressionAtStart)
+            .promotions
+            .contains(&ContextPromotion::DictionaryExpressionAtStart)
     );
 }
 
@@ -370,8 +371,8 @@ fn the_confirmed_phrase_leads_the_cards_of_its_span_over_an_inflected_homophone(
         found
             .context
             .unwrap()
-            .fallbacks
-            .contains(&ContextFallback::DictionaryExpressionAtStart)
+            .promotions
+            .contains(&ContextPromotion::DictionaryExpressionAtStart)
     );
 }
 
@@ -488,7 +489,7 @@ fn host_contract_carries_context_ranking() {
     let encoded = serde_json::to_value(&response).unwrap();
     assert_eq!(
         encoded["context"],
-        json!({"reordered": true, "fallbacks": []})
+        json!({"reordered": true, "fallbacks": [], "promotions": []})
     );
 
     let options: ContractJapaneseLookupOptions = serde_json::from_value(json!({
@@ -567,7 +568,7 @@ fn replays_frozen_context_boundaries_v2_pools() {
     let key = |bank: &Value, row: &Value, term: &Value, reading: &Value, span: Value| {
         json!([bank, row, term, reading, span])
     };
-    let (mut total, mut reordered, mut fallbacks) = (0, 0, 0);
+    let (mut total, mut reordered, mut fallbacks, mut promoted) = (0, 0, 0, 0);
     let (mut pools_changed, mut diverged) = (0, 0);
     let (mut native_ms, mut context_ms) = (Vec::new(), Vec::new());
     for name in [
@@ -666,6 +667,7 @@ fn replays_frozen_context_boundaries_v2_pools() {
             total += 1;
             reordered += usize::from(context.reordered);
             fallbacks += usize::from(!context.fallbacks.is_empty());
+            promoted += usize::from(!context.promotions.is_empty());
         }
     }
     assert_eq!(total, 1330);
@@ -674,7 +676,7 @@ fn replays_frozen_context_boundaries_v2_pools() {
         values[values.len() / 2]
     };
     eprintln!(
-        "replayed {total} requests; reordered {reordered}; guarded {fallbacks}; \
+        "replayed {total} requests; reordered {reordered}; guarded {fallbacks}; promoted {promoted}; \
          Top-20 pool differs from the saved one in {pools_changed}, \
          order from the Python predictor in {diverged}; \
          lookup p50 native {:.3} ms, with context {:.3} ms",
