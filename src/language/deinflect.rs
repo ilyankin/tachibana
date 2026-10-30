@@ -1,6 +1,7 @@
 //! Independently authored reverse conjugation rules for a deliberately small subset.
 //! Linguistic references and exclusions are recorded in ADR 0005, 0008 and 0011-0013; the order in which rules take
-//! a word apart is recorded in ADR 0026.
+//! a word apart is recorded in ADR 0026; the colloquial forms and the te-constructions of giving and receiving in
+//! ADR 0033.
 
 use crate::{
     CancellationToken, Error, Utf8Span,
@@ -74,6 +75,8 @@ pub enum Inflection {
     Appearance,
     /// Conditional -ば: 書けば, 食べれば, 高ければ.
     Conditional,
+    /// Contracted conditional -ゃ: 見りゃ, 書きゃ, 高けりゃ, 行かなきゃ.
+    ContractedConditional,
     /// Past conditional -たら: 食べたら, 高かったら.
     PastConditional,
     /// Representative -たり: 食べたり, 遊んだり.
@@ -108,8 +111,22 @@ pub enum Inflection {
     DirectionalAway,
     /// Direction toward -てくる/-て来る, conjugating as kuru: 買ってきた.
     DirectionalToward,
-    /// Favor for someone -てあげる/-て上げる, conjugating as Ichidan: 書いてあげた.
+    /// Favor for someone -てあげる/-てやる: 書いてあげた, 読んでやる.
     Benefactive,
+    /// Favor done for the speaker -てくれる/-てくださる: 書いてくれた, 書いてくださった.
+    FavorReceived,
+    /// Favor the speaker gets done -てもらう/-ていただく: 読んでもらった, 書いていただく.
+    FavorAsked,
+    /// State left by an action -てある, conjugating as Godan: 書いてある.
+    Resultative,
+    /// Emphatic negative -やしない after a 連用形, conjugating as an i-adjective: 来やしない.
+    EmphaticNegative,
+    /// Colloquial prohibitive -んな of a る-verb: 忘れんな, すんな.
+    Prohibitive,
+    /// Colloquial sound change of an i-adjective ending: 知らねえ → 知らない, すげえ → すごい.
+    SoundChange,
+    /// Colloquial ん for ら/れ/り before な: 分かんない → 分からない, 帰んなさい → 帰りなさい.
+    NContraction,
     /// Kansai negative -へん/-ひん: 行かへん, 食べへん.
     KansaiNegative,
 }
@@ -130,6 +147,9 @@ impl Inflection {
             DirectionalAway,
             DirectionalToward,
             Benefactive,
+            FavorReceived,
+            FavorAsked,
+            Resultative,
         ]);
         // What a verb may be made of before an ending or a te-construction is added to it.
         let verb = te_constructions.with(&[
@@ -142,24 +162,48 @@ impl Inflection {
             Contemptuous,
             ApparentDesire,
         ]);
+        // What stands before an ending: a verb, its negative or its desire.
+        let endings = verb.with(&[Negative, EmphaticNegative, Desiderative]);
         match self {
             // A plain predicate before だろう: past, negative, desire or any verb.
-            Conjectural => verb.with(&[Past, Negative, Desiderative]),
+            Conjectural => verb.with(&[Past, Negative, EmphaticNegative, Desiderative]),
             // です after an adjective: 高かったです, 食べないです, 食べたいです.
-            AdjectivePolite => Inflections::of(&[Past, Negative, Desiderative]),
+            AdjectivePolite => Inflections::of(&[Past, Negative, EmphaticNegative, Desiderative]),
             // A bare -てい stem is mostly -ていく/-ていった, and -て itself is not a -てる stem. The 連用形 of the Godan
             // おる stays: 書いており.
-            Continuative if class == InflectionClass::Ichidan => {
-                verb.with(&[Negative, Desiderative]).without(Progressive)
+            Continuative if class == InflectionClass::Ichidan => endings.without(Progressive),
+            Continuative
+            | Polite
+            | PolitePast
+            | PoliteNegative
+            | PoliteNegativePast
+            | PoliteVolitional
+            | PoliteTe
+            | Past
+            | Te
+            | Volitional
+            | Imperative
+            | Adverbial
+            | NegativeContinuative
+            | Attributive
+            | Appearance
+            | Conditional
+            | PastConditional
+            | Representative
+            | ContractedTeWa
+            | Simultaneous
+            | PoliteImperative
+            | NegativeVolitional
+            | Nominalized
+            | Seeming
+            | PoliteRequest
+            | NegativeRequest
+            | ContractedConditional => endings,
+            // Only the causative stands inside the prohibitive (待たせんな): 忘れられんな is 忘れられん and な.
+            Prohibitive => Inflections::of(&[Causative, ShortCausative]),
+            Negative | ClassicalNegative | KansaiNegative | EmphaticNegative => {
+                verb.with(&[Desiderative])
             }
-            Continuative | Polite | PolitePast | PoliteNegative | PoliteNegativePast
-            | PoliteVolitional | PoliteTe | Past | Te | Volitional | Imperative | Adverbial
-            | NegativeContinuative | Attributive | Appearance | Conditional | PastConditional
-            | Representative | ContractedTeWa | Simultaneous | PoliteImperative
-            | NegativeVolitional | Nominalized | Seeming | PoliteRequest | NegativeRequest => {
-                verb.with(&[Negative, Desiderative])
-            }
-            Negative | ClassicalNegative | KansaiNegative => verb.with(&[Desiderative]),
             // 着られたい is read as the passive under たい, not as the potential.
             Desiderative => verb.without(Potential),
             // たがる is built on たい: 食べたがる → 食べたい → 食べる.
@@ -171,9 +215,15 @@ impl Inflection {
             // ている stands outside the other te-constructions (食べてしまっている, なって来ていた): 待っていて来ない is
             // the te-form of 待っている and then 来ない.
             Progressive | Completion | Preparation | Attempt | DirectionalAway
-            | DirectionalToward | Benefactive => verb.without(Progressive),
+            | DirectionalToward | Benefactive | FavorReceived | FavorAsked | Resultative => {
+                verb.without(Progressive)
+            }
             Passive => Inflections::of(&[Causative, Excessive]),
-            Potential | CausativePassive => Inflections::of(&[Excessive]),
+            // 書いてもらえる is the potential of 書いてもらう.
+            Potential => Inflections::of(&[Excessive, FavorAsked]),
+            CausativePassive => Inflections::of(&[Excessive]),
+            // A sound change rewrites the written text: what follows takes it apart as the text itself.
+            SoundChange | NContraction => Inflections::ALL,
             Causative | ShortCausative | Excessive | Contemptuous => Inflections::NONE,
         }
     }
@@ -232,7 +282,8 @@ pub(crate) struct Candidate {
     pub class: Option<InflectionClass>,
     /// The forms a rule may take apart next.
     inner: Inflections,
-    /// The word is still written text: the lookup text, or what stands before だろう or です.
+    /// The word is still written text: the lookup text, what stands before だろう or です, or the text after a
+    /// colloquial sound change (知らねえ → 知らない).
     written: bool,
     pub normalizations: Vec<NormalizationStep>,
     pub steps: Vec<DeinflectionStep>,
@@ -353,7 +404,10 @@ pub(crate) fn generate(
                 inner: rule.inflection.inner(rule.class),
                 written: matches!(
                     rule.inflection,
-                    Inflection::Conjectural | Inflection::AdjectivePolite
+                    Inflection::Conjectural
+                        | Inflection::AdjectivePolite
+                        | Inflection::SoundChange
+                        | Inflection::NContraction
                 ),
                 normalizations: parent.normalizations.clone(),
                 steps,
@@ -375,6 +429,8 @@ enum Guard {
     Adjective,
     /// An Ichidan stem ends in an i/e-row kana or a kanji (見, 寝).
     IchidanStem,
+    /// The stem is longer than one kana: -んな after み, そ, あ is みんな, そんな, あんな.
+    LongStem,
 }
 
 /// The word a rule takes apart.
@@ -459,7 +515,8 @@ impl Rule {
         }
         let excluded = match self.guard {
             Guard::None => false,
-            Guard::RegularKu => ["行く", "いく", "往く", "逝く", "ゆく"]
+            // 深めていた is the past of 深めている, not of a く-verb 深めてく: -てく has its own rules.
+            Guard::RegularKu => ["行く", "いく", "往く", "逝く", "ゆく", "てく", "でく"]
                 .iter()
                 .any(|end| to.ends_with(end)),
             Guard::RegularU => ["問う", "請う", "乞う"].iter().any(|end| to.ends_with(end)),
@@ -469,6 +526,11 @@ impl Rule {
                 "いきぎしじちぢにひびぴみりえけげせぜてでねへべぺめれ".contains(last)
                     || ('\u{4E00}'..='\u{9FFF}').contains(&last)
             }),
+            Guard::LongStem => {
+                let mut chars = stem.chars();
+                let kana = |ch: char| ('\u{3041}'..='\u{30FF}').contains(&ch);
+                chars.next().is_some_and(kana) && chars.next().is_none()
+            }
         };
         if excluded {
             return None;
@@ -597,6 +659,7 @@ fn push_honorific_rules(rules: &mut Vec<Rule>) {
             ("ません", PoliteNegative),
             ("ませんでした", PoliteNegativePast),
             ("ましょう", PoliteVolitional),
+            ("ましょ", PoliteVolitional),
             ("まして", PoliteTe),
             ("ませ", PoliteImperative),
         ] {
@@ -715,6 +778,7 @@ fn rules(
         ("ません", PoliteNegative),
         ("ませんでした", PoliteNegativePast),
         ("ましょう", PoliteVolitional),
+        ("ましょ", PoliteVolitional),
         ("まして", PoliteTe),
     ] {
         push_renyokei_rules(&mut rules, ending, reason, Input::Ending);
@@ -964,6 +1028,8 @@ fn rules(
                 rules.push(Rule::new(suffix, "", class, Conjectural));
             }
         }
+        // 高かったろう: the past of an adjective takes ろう without だ.
+        rules.push(Rule::new("かったろう", "かった", IAdjective, Conjectural));
     }
     if stem {
         push_stem_rules(&mut rules);
@@ -1004,8 +1070,27 @@ fn push_connective_rules(rules: &mut Vec<Rule>) {
     ] {
         push_te_stem_rules(rules, unvoiced, voiced, reason, Input::Ending);
     }
+    // -ゃ contracts -ば: 見りゃ, 書きゃ, すりゃ. Of the Godan rows only -りゃ and -きゃ are read: -しゃ, -にゃ, -みゃ end
+    // common nouns (でんしゃ, いしゃ), -や makes いや the conditional of 言う, -ちゃ is the contracted -ては.
+    let ichidan = rules.len();
+    rules.push(Rule::new("りゃ", "る", Ichidan, ContractedConditional));
+    rules[ichidan].guard = Guard::IchidanStem;
+    for (stem, lemma) in [("きゃ", "く"), ("りゃ", "る")] {
+        rules.push(Rule::new(stem, lemma, Godan, ContractedConditional));
+    }
+    push_suru_and_kuru(
+        rules,
+        "すりゃ".into(),
+        "くりゃ".into(),
+        "来りゃ".into(),
+        ContractedConditional,
+        Input::Ending,
+    );
     for (suffix, reason) in [
         ("ければ", Conditional),
+        ("けりゃ", ContractedConditional),
+        // 行かなきゃ: the contracted -ければ of ない.
+        ("きゃ", ContractedConditional),
         ("かったら", PastConditional),
         ("かったり", Representative),
     ] {
@@ -1126,15 +1211,18 @@ fn push_mizenkei_rules(
     );
 }
 
-/// Auxiliaries and suffixes: -ちまう, -なさい, -ぬ/-ざる/-ねば, -ん, -まい, -さ, -げ, -やがる,
-/// -てください, -てみる, -ていく, -てくる, -てあげる. Contracted -てく is left out: it matches
-/// the start of -てくれる and the past -ていた (深めていた → 深めてく).
+/// Auxiliaries and suffixes: -ちまう, -なさい, -ぬ/-ざる/-ねば, -ん, -まい, -さ, -げ, -やがる, -やしない,
+/// -てください, -てみる, -ていく, -てくる, -てあげる/-てやる, -てくれる/-てくださる, -てもらう/-ていただく, -てある,
+/// and the colloquial sound changes. Contracted -てく is left out: it matches the past -ていた
+/// (深めていた → 深めてく).
 fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
     use Inflection::*;
     use InflectionClass::*;
     push_te_stem_rules(rules, "ちまう", "じまう", Completion, GODAN_AUXILIARY);
     push_guarded_renyokei_rules(rules, "なさい", PoliteImperative, Input::Ending);
     push_guarded_renyokei_rules(rules, "やがる", Contemptuous, GODAN_AUXILIARY);
+    push_guarded_renyokei_rules(rules, "やしない", EmphaticNegative, ADJECTIVE_AUXILIARY);
+    push_guarded_renyokei_rules(rules, "やしません", EmphaticNegative, Input::Ending);
 
     push_mizenkei_rules(rules, "ぬ", ("せぬ", "こぬ", "来ぬ"), ClassicalNegative);
     push_mizenkei_rules(
@@ -1194,12 +1282,113 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         ("て見る", "で見る", Attempt, ICHIDAN_AUXILIARY),
         ("ていく", "でいく", DirectionalAway, GODAN_AUXILIARY),
         ("て行く", "で行く", DirectionalAway, GODAN_AUXILIARY),
+        ("てく", "でく", DirectionalAway, GODAN_AUXILIARY),
         ("てくる", "でくる", DirectionalToward, KURU_AUXILIARY),
         ("て来る", "で来る", DirectionalToward, KURU_AUXILIARY),
         ("てあげる", "であげる", Benefactive, ICHIDAN_AUXILIARY),
         ("て上げる", "で上げる", Benefactive, ICHIDAN_AUXILIARY),
+        ("てやる", "でやる", Benefactive, GODAN_AUXILIARY),
+        ("てくれる", "でくれる", FavorReceived, ICHIDAN_AUXILIARY),
+        ("て呉れる", "で呉れる", FavorReceived, ICHIDAN_AUXILIARY),
+        ("てくださる", "でくださる", FavorReceived, GODAN_AUXILIARY),
+        ("て下さる", "で下さる", FavorReceived, GODAN_AUXILIARY),
+        ("てもらう", "でもらう", FavorAsked, GODAN_AUXILIARY),
+        ("て貰う", "で貰う", FavorAsked, GODAN_AUXILIARY),
+        ("ていただく", "でいただく", FavorAsked, GODAN_AUXILIARY),
+        ("て頂く", "で頂く", FavorAsked, GODAN_AUXILIARY),
+        ("てある", "である", Resultative, GODAN_AUXILIARY),
     ] {
         push_te_stem_rules(rules, unvoiced, voiced, reason, input);
+    }
+    // -てく conjugates as いく, whose past and te-form are った and って: 買ってった.
+    for (suffix, replacement, reason) in [
+        ("てった", "てく", Past),
+        ("でった", "でく", Past),
+        ("てって", "てく", Te),
+        ("でって", "でく", Te),
+    ] {
+        rules.push(Rule::new(suffix, replacement, Godan, reason));
+    }
+    // The imperative of くれる is くれ, not くれろ: 書いてくれ.
+    for (suffix, replacement) in [
+        ("てくれ", "てくれる"),
+        ("でくれ", "でくれる"),
+        ("て呉れ", "て呉れる"),
+        ("で呉れ", "で呉れる"),
+    ] {
+        rules.push(Rule::new(suffix, replacement, Ichidan, Imperative));
+    }
+
+    // -んな after the stem of a る-verb forbids: 忘れんな, 帰んな, すんな.
+    for class in [Ichidan, Godan] {
+        let mut rule = Rule::new("んな", "る", class, Prohibitive);
+        rule.guard = Guard::LongStem;
+        rules.push(rule);
+    }
+    push_suru_and_kuru(
+        rules,
+        "すんな".into(),
+        "くんな".into(),
+        "来んな".into(),
+        Prohibitive,
+        Input::Ending,
+    );
+
+    // The -え sound change of an i-adjective ending (ai/oi/ui → ee, ii), Yomitan's `-え`.
+    for (suffix, replacement) in [
+        ("ねえ", "ない"),
+        ("ねぇ", "ない"),
+        ("めえ", "むい"),
+        ("めぇ", "むい"),
+        ("みい", "むい"),
+        ("みぃ", "むい"),
+        ("ちぇえ", "つい"),
+        ("ちい", "つい"),
+        ("ちぃ", "つい"),
+        ("せえ", "すい"),
+        ("せぇ", "すい"),
+        ("ええ", "いい"),
+        ("ええ", "わい"),
+        ("ええ", "よい"),
+        ("いぇえ", "よい"),
+        ("うぇえ", "わい"),
+        ("けえ", "かい"),
+        ("けぇ", "かい"),
+        ("げえ", "がい"),
+        ("げぇ", "がい"),
+        ("げえ", "ごい"),
+        ("げぇ", "ごい"),
+        ("せえ", "さい"),
+        ("せぇ", "さい"),
+        ("めえ", "まい"),
+        ("めぇ", "まい"),
+        ("ぜえ", "ずい"),
+        ("ぜぇ", "ずい"),
+        ("っぜえ", "ずい"),
+        ("っぜぇ", "ずい"),
+        ("れえ", "らい"),
+        ("れぇ", "らい"),
+        ("ちぇえ", "ちゃい"),
+        ("でえ", "どい"),
+        ("でぇ", "どい"),
+        ("れえ", "れい"),
+        ("れぇ", "れい"),
+        ("べえ", "ばい"),
+        ("べぇ", "ばい"),
+        ("てえ", "たい"),
+        ("てぇ", "たい"),
+    ] {
+        rules.push(Rule::new(suffix, replacement, IAdjective, SoundChange));
+    }
+    // ら/れ/り turn into ん before な, Yomitan's `n-slang`.
+    for (suffix, replacement, class) in [
+        ("らんない", "られない", IAdjective),
+        ("んない", "らない", IAdjective),
+        ("んなきゃ", "らなきゃ", IAdjective),
+        ("んなきゃ", "れなきゃ", IAdjective),
+        ("んなさい", "りなさい", Godan),
+    ] {
+        rules.push(Rule::new(suffix, replacement, class, NContraction));
     }
 }
 

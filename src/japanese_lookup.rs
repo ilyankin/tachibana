@@ -559,6 +559,9 @@ fn auxiliary_depth(hit: &JapaneseLookupHit) -> usize {
                     | DirectionalAway
                     | DirectionalToward
                     | Benefactive
+                    | FavorReceived
+                    | FavorAsked
+                    | Resultative
             )
         })
         .count()

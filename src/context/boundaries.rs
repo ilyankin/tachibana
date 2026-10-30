@@ -156,10 +156,18 @@ fn explains_tail(step: &DeinflectionStep) -> bool {
             | DirectionalAway
             | DirectionalToward
             | Benefactive
+            | FavorReceived
+            | FavorAsked
+            | Resultative
             | Progressive
             | Completion
             | Preparation
             | KansaiNegative
+            | ContractedConditional
+            | EmphaticNegative
+            | Prohibitive
+            | SoundChange
+            | NContraction
     )
 }
 

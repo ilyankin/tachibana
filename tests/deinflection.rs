@@ -253,6 +253,26 @@ fn extended_morphology_obeys_depth_and_dictionary_class_constraints() {
     assert!(lookup(&mut session, "猫だろう").hits.is_empty());
 }
 
+#[test]
+fn the_past_of_a_te_iru_form_is_not_read_as_the_contracted_te_ku() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(&root, json!([row("深める", "ふかめる", "v1")]), None);
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    for query in ["深めていた", "深めていて"] {
+        let hits = lookup(&mut session, query).hits;
+        assert!(hits.iter().any(|h| h.hit.term == "深める"), "{query}");
+        // 深めていた is the past of 深めている; the i-onbin past of a く-verb would make it 深めてく.
+        assert!(
+            hits.iter().all(|h| h
+                .transformations
+                .iter()
+                .all(|step| step.inflection != Inflection::DirectionalAway)),
+            "{query}"
+        );
+    }
+}
+
 fn scored_row(term: &str, reading: &str, rules: &str, score: &str) -> Value {
     let mut entry = row(term, reading, rules);
     entry[4] = serde_json::from_str(score).unwrap();
