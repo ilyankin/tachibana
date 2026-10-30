@@ -33,7 +33,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 entry.reading(),
                 entry.sequence()
             );
-            for meaning in entry.meanings() {
+            for meaning in entry.meanings()? {
                 println!("  • {meaning}");
             }
             for form in entry.form_of() {

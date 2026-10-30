@@ -1,0 +1,39 @@
+Upstream pull request WorksApplications/sudachi.rs#358 by iy1z, head 57099b6c73b1c642d32e00ead05326c501cee0a9,
+open and unreviewed on 2026-10-31: Android and 32-bit targets build. Base: upstream 1c21940.
+
+diff --git a/sudachi/src/plugin/loader.rs b/sudachi/src/plugin/loader.rs
+index be5ddbb9..1e37d9b0 100644
+--- a/sudachi/src/plugin/loader.rs
++++ b/sudachi/src/plugin/loader.rs
+@@ -71,12 +71,16 @@ fn make_system_specific_name(s: &str) -> Option<String> {
+     target_os = "ios",
+     target_os = "tvos",
+     target_os = "watchos",
+-    target_os = "visionos"
++    target_os = "visionos",
++    target_os = "android"
+ ))]
+ // Apple embedded platforms do not support dynamic library loading (DSO plugins)
+ // due to platform security restrictions. Returning None here
+ // effectively disables loading plugins from DSOs, while still allowing
+ // plugins bundled with the application/binary to work as expected.
++// Android is handled the same way: applications ship native code bundled
++// inside the app package, so resolving external plugin DSOs by
++// platform-specific file name does not apply there either.
+ fn make_system_specific_name(_s: &str) -> Option<String> {
+     None
+ }
+diff --git a/sudachi/src/util/fxhash.rs b/sudachi/src/util/fxhash.rs
+index a93e18e2..8e3226fe 100644
+--- a/sudachi/src/util/fxhash.rs
++++ b/sudachi/src/util/fxhash.rs
+@@ -58,6 +58,9 @@ const SEED32: u32 = 0x9e_37_79_b9;
+ #[cfg(target_pointer_width = "64")]
+ const SEED: usize = SEED64 as usize;
+ 
++#[cfg(target_pointer_width = "32")]
++const SEED: usize = SEED32 as usize;
++
+ trait HashWord {
+     fn hash_word(&mut self, _: Self);
+ }

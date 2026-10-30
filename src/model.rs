@@ -234,21 +234,16 @@ impl Serialize for TermEntry {
     }
 }
 
-/// A source record, provenance and a cached Kolobok text projection.
+/// A source record and its provenance.
 #[derive(Debug)]
 pub struct Entry {
     source: SourceLocation,
     record: TermEntry,
-    meanings: Vec<String>,
 }
 
 impl Entry {
-    pub(crate) fn new(source: SourceLocation, record: TermEntry, meanings: Vec<String>) -> Self {
-        Self {
-            source,
-            record,
-            meanings,
-        }
+    pub(crate) fn new(source: SourceLocation, record: TermEntry) -> Self {
+        Self { source, record }
     }
     pub fn source(&self) -> SourceLocation {
         self.source
@@ -266,8 +261,10 @@ impl Entry {
     pub fn sequence(&self) -> i64 {
         self.record.sequence
     }
-    pub fn meanings(&self) -> &[String] {
-        &self.meanings
+    /// Translations of the Kolobok and Jitendex markup ([`crate::content::kolobok_meanings`]), read from the record on
+    /// each call. Loading an article does not read them: the readers render the glossary itself.
+    pub fn meanings(&self) -> serde_json::Result<Vec<String>> {
+        crate::content::kolobok_meanings(&self.record)
     }
     pub fn form_of(&self) -> impl Iterator<Item = &FormOf> {
         self.record.form_of()

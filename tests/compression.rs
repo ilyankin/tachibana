@@ -58,7 +58,7 @@ fn small_dictionaries_round_trip_and_are_version_two() {
     let hit = session.lookup_exact("語3", 5).unwrap().hits.remove(0);
     let entry = session.load_article(&hit.entry).unwrap();
     assert_eq!(entry.term(), "語3");
-    assert_eq!(entry.meanings(), ["значение 3"]);
+    assert_eq!(entry.meanings().unwrap(), ["значение 3"]);
 }
 
 #[test]

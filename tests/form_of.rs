@@ -110,7 +110,11 @@ fn resolves_dictionary_form_preserving_rules_source_and_original_text_span() {
     assert_eq!(step.target.entry.snapshot(), &info.snapshot_id);
     assert_eq!(step.target.matched_as, MatchKind::Term);
     assert_eq!(
-        session.load_article(&step.target.entry).unwrap().meanings(),
+        session
+            .load_article(&step.target.entry)
+            .unwrap()
+            .meanings()
+            .unwrap(),
         ["есть"]
     );
     let source_record = session.load_article(&result.source).unwrap();
@@ -118,7 +122,7 @@ fn resolves_dictionary_form_preserving_rules_source_and_original_text_span() {
         serde_json::to_value(source_record.record()).unwrap(),
         original
     );
-    assert_eq!(source_record.meanings(), ["source note"]);
+    assert_eq!(source_record.meanings().unwrap(), ["source note"]);
 }
 
 #[test]
@@ -143,7 +147,8 @@ fn follows_multiple_links_without_claiming_that_a_terminal_has_a_translation() {
         session
             .load_article(&path.steps[0].target.entry)
             .unwrap()
-            .meanings(),
+            .meanings()
+            .unwrap(),
         ["intermediate meaning"]
     );
     assert!(
@@ -151,6 +156,7 @@ fn follows_multiple_links_without_claiming_that_a_terminal_has_a_translation() {
             .load_article(&path.steps[1].target.entry)
             .unwrap()
             .meanings()
+            .unwrap()
             .is_empty()
     );
     let leaf = resolve(&mut session, "C", &FormOfOptions::default());
@@ -202,7 +208,11 @@ fn preserves_missing_empty_and_duplicate_links_in_source_order() {
     assert_eq!(result.paths[3].steps[0].link.position, 3);
     assert_eq!(result.paths[3].steps[0].link.form.rules, ["two"]);
     assert_eq!(
-        session.load_article(&result.source).unwrap().meanings(),
+        session
+            .load_article(&result.source)
+            .unwrap()
+            .meanings()
+            .unwrap(),
         ["own meaning"]
     );
 }
@@ -342,7 +352,7 @@ fn stays_in_the_sources_pinned_snapshot_and_rejects_a_reference_from_another_ses
     let target = &new_result.paths[0].steps[0].target;
     assert_eq!(target.entry.snapshot(), &next.snapshot_id);
     assert_eq!(
-        new.load_article(&target.entry).unwrap().meanings(),
+        new.load_article(&target.entry).unwrap().meanings().unwrap(),
         ["replacement"]
     );
     assert!(matches!(

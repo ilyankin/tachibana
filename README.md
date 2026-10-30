@@ -387,6 +387,9 @@ U+3300–33FF, иначе они обрывали бы слово.
 SudachiDict; правила проверены с SudachiDict small 20261015 в режиме C. Словарь
 в библиотеку не входит: путь к `system.dic` передаёт хост. Свой анализатор можно
 подключить через trait `ContextAnalyzer`, но числа проверки к нему не переносятся.
+Под Android и wasm32 checkout `02-language/sudachi-rs` собирается только с патчами из
+[`third_party/sudachi-rs`](third_party/sudachi-rs/README.md); их накладывает
+`scripts/sudachi-patches.sh` ([решение 0034](../docs/decisions/0034-sudachi-patches-in-the-repository-and-no-meanings-in-the-tap.md)).
 
 ```rust,ignore
 use jp_dictionary::{Engine, FrequencyDictionary, JapaneseLookupOptions, SudachiAnalyzer, Utf8Offset};
@@ -630,8 +633,10 @@ term_tags. Повторяющийся sequence не объединяет стр�
 
 `Metadata::raw_json()` сохраняет весь index.json, включая неизвестные и отсутствующие
 необязательные поля. `Entry::record()` отдаёт исходную запись, `source()` – банк
-и строку с единицы. `meanings()` – профиль `content::kolobok_meanings`, а не замена
-glossary. Пустая проекция не означает отсутствия исходного содержимого.
+и строку с единицы. `meanings()` при каждом вызове достаёт из записи переводы по разметке
+Колобка и Jitendex (`content::kolobok_meanings`) и не заменяет glossary. Загрузка статьи и
+контракт хоста их не считают: читалки рисуют сам glossary, а на Колобке проекция занимала
+8,6 % тапа. Пустая проекция не означает отсутствия исходного содержимого.
 Остальные файлы архива сохраняются как ресурсы; банки тегов, kanji и metadata
 семантически пока не поддержаны и перечисляются в отчёте.
 

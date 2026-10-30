@@ -92,15 +92,13 @@ impl Dictionary {
         let mut entries = Vec::new();
         let mut index: HashMap<String, Vec<usize>> = HashMap::new();
         let metadata = import::yomitan::read_archive(reader, |location, record| {
-            let meanings = content::kolobok_meanings(&record)
-                .map_err(|source| Error::InvalidEntry { location, source })?;
             let id = entries.len();
             index.entry(record.term.clone()).or_default().push(id);
             let reading = record.effective_reading();
             if reading != record.term {
                 index.entry(reading.to_owned()).or_default().push(id);
             }
-            entries.push(Entry::new(location, record, meanings));
+            entries.push(Entry::new(location, record));
             Ok(())
         })?;
         Ok(Self {

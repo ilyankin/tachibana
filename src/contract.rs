@@ -696,7 +696,6 @@ pub struct ContractArticle {
     pub glossary: Vec<ContractGlossaryItem>,
     pub sequence: i64,
     pub term_tags: String,
-    pub meanings: Vec<String>,
     pub raw_json: String,
 }
 
@@ -749,7 +748,6 @@ impl ContractArticle {
             glossary,
             sequence: record.sequence,
             term_tags: record.term_tags.clone(),
-            meanings: entry.meanings().to_vec(),
             raw_json,
         })
     }

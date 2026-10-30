@@ -58,7 +58,7 @@ fn run() -> Result<(), Box<dyn Error>> {
                 for hit in results.hits {
                     let entry = session.load_article(&hit.entry)?;
                     println!("{} [{}] #{}",entry.term(),entry.reading(),entry.sequence());
-                    for meaning in entry.meanings() { println!("  • {meaning}"); }
+                    for meaning in entry.meanings()? { println!("  • {meaning}"); }
                     for form in entry.form_of() { println!("  → {} ({})",form.term,form.rules.join(" → ")); }
                 }
                 if results.truncated { println!("  Выдача ограничена 20 совпадениями"); }
@@ -163,7 +163,7 @@ fn run() -> Result<(), Box<dyn Error>> {
             for hit in &results.hits {
                 println!("{}..{}: {} → {} [{}]", hit.span.start().get(), hit.span.end().get(), &text[hit.span.range()], hit.hit.term, hit.hit.reading);
                 let entry = session.load_article(&hit.hit.entry)?;
-                for meaning in entry.meanings() { println!("  • {meaning}"); }
+                for meaning in entry.meanings()? { println!("  • {meaning}"); }
             }
             if results.truncated() { println!("Поиск ограничен: {:?}", results.limits_reached); }
         }
@@ -330,7 +330,7 @@ fn print_japanese(
                 step.required_class.dictionary_rule()
             );
         }
-        for meaning in session.load_article(&found.hit.entry)?.meanings() {
+        for meaning in session.load_article(&found.hit.entry)?.meanings()? {
             println!("  • {meaning}");
         }
         print_paths(session, &found.hit.term, &found.form_of)?;
@@ -343,7 +343,7 @@ fn print_japanese(
 
 fn print_resolution(session: &mut LookupSession, hit: &LookupHit) -> Result<(), Box<dyn Error>> {
     println!("{} [{}]", hit.term, hit.reading);
-    for meaning in session.load_article(&hit.entry)?.meanings() {
+    for meaning in session.load_article(&hit.entry)?.meanings()? {
         println!("  • {meaning}");
     }
     let start = Instant::now();
@@ -382,7 +382,7 @@ fn print_paths(
                     step.target.reading,
                     step.link.form.rules.join(" → ")
                 );
-                for meaning in session.load_article(&step.target.entry)?.meanings() {
+                for meaning in session.load_article(&step.target.entry)?.meanings()? {
                     println!("      • {meaning}");
                 }
             }

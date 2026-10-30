@@ -48,10 +48,10 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
             let original: Value = serde_json::from_str(bank[location.row - 1].get()).unwrap();
             assert_eq!(serde_json::to_value(entry.record()).unwrap(), original);
             if entry.term() == "食べる" {
-                assert!(entry.meanings().contains(&"есть".to_owned()));
+                assert!(entry.meanings().unwrap().contains(&"есть".to_owned()));
             }
             if entry.term() == "日本" {
-                assert!(entry.meanings().contains(&"Япония".to_owned()));
+                assert!(entry.meanings().unwrap().contains(&"Япония".to_owned()));
             }
         }
     }
@@ -95,6 +95,7 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
                     .load_article(&step.target.entry)
                     .unwrap()
                     .meanings()
+                    .unwrap()
                     .contains(&"есть".to_owned())
             );
         }
@@ -137,6 +138,7 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
                     .load_article(&hit.hit.entry)
                     .unwrap()
                     .meanings()
+                    .unwrap()
                     .contains(&"есть".to_owned())
             );
         }

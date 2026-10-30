@@ -15,22 +15,33 @@ fn reads_the_complete_kolobok_archive() {
     assert_eq!(dictionary.entries().len(), 433_885);
     assert!(dictionary.metadata().attribution().contains("CC BY-SA 4.0"));
     assert!(dictionary.lookup("食べる").any(|entry| {
-        entry.reading() == "たべる" && entry.meanings().iter().any(|meaning| meaning == "есть")
+        entry.reading() == "たべる"
+            && entry
+                .meanings()
+                .unwrap()
+                .iter()
+                .any(|meaning| meaning == "есть")
     }));
     assert!(dictionary.lookup("猫").any(|entry| {
         entry.reading() == "ねこ"
             && entry
                 .meanings()
+                .unwrap()
                 .iter()
                 .any(|meaning| meaning.contains("кошка"))
     }));
     assert!(dictionary.lookup("にほん").any(|entry| {
-        entry.term() == "日本" && entry.meanings().iter().any(|meaning| meaning == "Япония")
+        entry.term() == "日本"
+            && entry
+                .meanings()
+                .unwrap()
+                .iter()
+                .any(|meaning| meaning == "Япония")
     }));
     assert!(
         dictionary
             .lookup("ヾ")
-            .any(|entry| !entry.meanings().is_empty())
+            .any(|entry| !entry.meanings().unwrap().is_empty())
     );
     assert!(dictionary.lookup("Ｎ響").any(|entry| {
         entry

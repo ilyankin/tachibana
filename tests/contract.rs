@@ -836,7 +836,7 @@ fn utf16_and_utf8_position_lookups_produce_identical_dual_spans_and_provenance()
         .unwrap();
     assert_eq!(article_resp.request_id, 40);
     assert_eq!(article_resp.article.term, "食べる");
-    assert_eq!(article_resp.article.meanings, vec!["есть, кушать"]);
+    assert!(article_resp.article.raw_json.contains("есть, кушать"));
     assert_eq!(article_resp.article.score, "20");
     assert_eq!(article_resp.article.score_f64, Some(20.0));
     assert!(matches!(

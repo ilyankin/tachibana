@@ -178,11 +178,17 @@ fn replacement_preserves_existing_sessions_and_never_reuses_their_entry_refs() {
     let new_hit = new.lookup_exact("食べる", 10).unwrap().hits.remove(0);
     assert_ne!(old_hit.entry, new_hit.entry);
     assert_eq!(
-        old.load_article(&old_hit.entry).unwrap().meanings(),
+        old.load_article(&old_hit.entry)
+            .unwrap()
+            .meanings()
+            .unwrap(),
         ["есть"]
     );
     assert_eq!(
-        new.load_article(&new_hit.entry).unwrap().meanings(),
+        new.load_article(&new_hit.entry)
+            .unwrap()
+            .meanings()
+            .unwrap(),
         ["новый перевод"]
     );
     assert!(matches!(
@@ -268,7 +274,11 @@ fn abrupt_exit_before_publication_keeps_the_previous_version_readable() {
         );
         let hit = session.lookup_exact("食べる", 10).unwrap().hits.remove(0);
         assert_eq!(
-            session.load_article(&hit.entry).unwrap().meanings(),
+            session
+                .load_article(&hit.entry)
+                .unwrap()
+                .meanings()
+                .unwrap(),
             ["есть"]
         );
     }
@@ -285,7 +295,11 @@ fn subprocess_worker() {
         let hit = session.lookup_exact("食べる", 10).unwrap().hits.remove(0);
         println!(
             "read-after-restart: {}",
-            session.load_article(&hit.entry).unwrap().meanings()[0]
+            session
+                .load_article(&hit.entry)
+                .unwrap()
+                .meanings()
+                .unwrap()[0]
         );
         return;
     }

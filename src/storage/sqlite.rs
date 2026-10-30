@@ -6,7 +6,7 @@ use crate::InflectionClass;
 use crate::import::yomitan::ArchiveSummary;
 use crate::{
     DictionaryId, DictionaryInfo, DictionaryKind, EntryId, EntryRef, Error, FormOfLink,
-    FrequencyDictionary, LookupHit, MatchKind, Metadata, SnapshotId, content,
+    FrequencyDictionary, LookupHit, MatchKind, Metadata, SnapshotId,
     installation::SnapshotPin,
     meta::TagRow,
     model::{Entry, FormOf, SourceLocation, TermEntry},
@@ -659,8 +659,7 @@ impl Reader {
         };
         let json = self.body_json(row.2)?;
         let record: TermEntry = serde_json::from_slice(&json).map_err(json_error)?;
-        let meanings = content::kolobok_meanings(&record).map_err(json_error)?;
-        Ok(Entry::new(source, record, meanings))
+        Ok(Entry::new(source, record))
     }
 
     /// Raw `(mode, reading, data)` rows of a term in insertion order; empty for snapshots without metadata.

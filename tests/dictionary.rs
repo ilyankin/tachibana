@@ -49,7 +49,7 @@ fn finds_all_exact_spellings_and_readings_without_duplicate_rows() {
     assert_eq!(dictionary.metadata().attribution(), "Test attribution");
     let cats: Vec<_> = dictionary.lookup("猫").collect();
     assert_eq!(cats.len(), 2);
-    assert_eq!(cats[0].meanings(), ["кошка", "кот"]);
+    assert_eq!(cats[0].meanings().unwrap(), ["кошка", "кот"]);
     assert_eq!(dictionary.lookup("ねこ").count(), 2);
     assert_eq!(dictionary.lookup("食べました").count(), 0);
     assert_eq!(dictionary.lookup("").count(), 0);
@@ -83,7 +83,7 @@ fn extracts_translations_and_explanations_without_examples_or_metadata() {
     .unwrap();
     let entry = dictionary.lookup("食べる").next().unwrap();
     assert_eq!(
-        entry.meanings(),
+        entry.meanings().unwrap(),
         ["есть пищу", "жить\nза счёт чего-либо", "猫", "пояснение"]
     );
 }
@@ -107,9 +107,12 @@ fn handles_a_single_gloss_item_and_explanation_only_entries() {
         ]))],
     ))
     .unwrap();
-    assert_eq!(dictionary.lookup("一").next().unwrap().meanings(), ["один"]);
     assert_eq!(
-        dictionary.lookup("ヾ").next().unwrap().meanings(),
+        dictionary.lookup("一").next().unwrap().meanings().unwrap(),
+        ["один"]
+    );
+    assert_eq!(
+        dictionary.lookup("ヾ").next().unwrap().meanings().unwrap(),
         ["знак повтора"]
     );
 }
@@ -135,7 +138,7 @@ fn exposes_dictionary_form_paths_instead_of_treating_them_as_translations() {
     ))
     .unwrap();
     let entry = dictionary.lookup("舊").next().unwrap();
-    assert!(entry.meanings().is_empty());
+    assert!(entry.meanings().unwrap().is_empty());
     let form = entry.form_of().next().unwrap();
     assert_eq!(form.term, "旧");
     assert_eq!(form.rules, ["вариант написания: 舊"]);
@@ -256,7 +259,7 @@ fn preserves_complete_source_records_metadata_and_form_of_chains() {
     assert_eq!(record.rules, "v1");
     assert_eq!(record.score.to_string(), "9007199254740993");
     assert_eq!(record.term_tags, "common");
-    assert_eq!(entry.meanings(), ["ел; ела", "есть пищу"]);
+    assert_eq!(entry.meanings().unwrap(), ["ел; ела", "есть пищу"]);
     let form = entry.form_of().next().unwrap();
     assert_eq!(form.term, "食べる");
     assert_eq!(form.rules, ["вежливая форма", "прошедшее время"]);
@@ -283,7 +286,7 @@ fn preserves_complete_source_records_metadata_and_form_of_chains() {
     assert_eq!(dictionary.lookup("").count(), 0);
 
     let generic = dictionary.lookup("猫").next().unwrap();
-    assert!(generic.meanings().is_empty());
+    assert!(generic.meanings().unwrap().is_empty());
     assert_eq!(
         generic.record().glossary[0].json().unwrap()["content"]["content"],
         "текст без маркеров Колобка"

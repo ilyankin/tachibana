@@ -310,10 +310,21 @@ fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
     let card = &response.cards[0];
     assert_eq!(card.word.hits.len(), 2);
     assert_eq!(card.sections.len(), 1);
-    let meanings: Vec<&str> = card.sections[0]
+    let mut glossaries: Vec<&jp_dictionary::contract::ContractGlossaryItem> = card.sections[0]
         .articles
         .iter()
-        .map(|article| article.article.meanings[0].as_str())
+        .map(|article| &article.article.glossary[0])
         .collect();
-    assert_eq!(meanings.len(), 2);
+    glossaries.sort_by_key(|item| format!("{item:?}"));
+    assert_eq!(
+        glossaries,
+        [
+            &jp_dictionary::contract::ContractGlossaryItem::Text {
+                text: "мост".into()
+            },
+            &jp_dictionary::contract::ContractGlossaryItem::Text {
+                text: "переправа".into()
+            },
+        ]
+    );
 }

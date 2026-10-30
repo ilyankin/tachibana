@@ -1052,6 +1052,7 @@ fn a_trace_names_the_conjugation_class_and_a_kana_form_matches_the_reading() {
             .load_article(&hit.hit.entry)
             .unwrap()
             .meanings()
+            .unwrap()
             .is_empty()
     );
     assert_eq!(
