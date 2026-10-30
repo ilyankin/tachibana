@@ -28,6 +28,7 @@ impl Default for LookupAtOptions {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[non_exhaustive]
 pub enum LookupAtLimit {
     /// The contiguous word-character run permits candidates longer than allowed.

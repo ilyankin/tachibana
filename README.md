@@ -596,6 +596,11 @@ FormOf и новое ранжирование. `variant_c()` выбирает `S
 чтение ruby подтверждает, встают перед словами, которым оно противоречит, и
 захватывают окуригану после базы: 皆 с ruby みん перед な даёт 皆【みんな】 над 皆な
 ([0025](../docs/decisions/0025-ruby-readings-order-reader-cards.md)).
+`HostSession::lookup_reader_cards` делает тот же тап и сразу собирает карточки
+`ContractReaderCard`: слово, его частоты, pitch и IPA, теги терминов и статьи хитов по
+секциям словарей в порядке сессии, с тегами из `tag_bank` каждого словаря. Читалка
+показывает ответ как есть; двухфазные `lookup_reader_at` и `articles` остались для хостов,
+которые грузят статьи по требованию ([0030](../docs/decisions/0030-reader-cards-from-the-engine.md)).
 `recall()` находит всё, до чего доходит морфология, в порядке источника и без
 контекста: по нему инструмент разметки собирает пулы кандидатов.
 
@@ -641,6 +646,19 @@ WAL-файлов. Нельзя вручную удалять `-wal`/`-shm` у к
 это сохраняет старые сессии, но расходует диск. Устойчивость к отключению питания
 и работа на сетевых файловых системах не проверены.
 
+Браузер папок не имеет, поэтому установку там держит `FileStore` хоста: VFS из
+`sqlite-wasm-rs` (OPFS, IndexedDB, память) и четыре операции над её файлами — `path`, `exists`,
+`remove`, `list`. Хост оборачивает его в `HostStore::new` и открывает из клонов
+одного `HostStore` все входы: `Importer::with_store`, `Engine::open_store`,
+`HostInstaller::open_store`, `HostEngine::open_store_with`; ZIP приходит байтами через
+`import_yomitan_reader` или `HostInstaller::import_reader`, а `import_reader_observed` ещё и
+сообщает прогресс на потоке импорта. Снимок пишется сразу под своим
+UUID и становится видимым с коммитом каталога, каталог работает без WAL. `HostStore` считает
+открытые снимки: файлы удалённого словаря уходят, когда закроется последняя читающая его
+сессия, а `HostInstaller::collect_garbage` пропускает открытые снимки
+([0029](../docs/decisions/0029-installation-in-a-host-file-store.md)). Браузерный адаптер
+поверх этого — `hotaru/engine-web` ([0031](../docs/decisions/0031-browser-adapter-in-a-worker.md)).
+
 Контекстное ранжирование подключается опцией `context_ranking`, а анализатор Sudachi собирается только с feature `sudachi` ([решение 0010](../docs/decisions/0010-context-ranking-in-sdk.md)); деинфлексия от анализатора не зависит. Сгенерированных внешних обёрток UniFFI/C-ABI пока нет; безопасный контракт хоста и преобразование UTF-16 ↔ UTF-8 реализованы в [`contract`](src/contract.rs) и [`text`](src/text.rs).
 `Dictionary::open` оставлен как эталонный eager ZIP-reader, который каждый раз
 загружает данные в RAM; пример `--example lookup` использует именно старый путь.
@@ -660,16 +678,22 @@ mise exec rust@stable -- cargo clippy --manifest-path jp-dictionary/Cargo.toml -
 mise exec rust@stable -- cargo test --release --features sudachi --manifest-path jp-dictionary/Cargo.toml \
   --test it -- --ignored --nocapture
 mise exec rust@stable -- cargo test --manifest-path jp-dictionary/Cargo.toml --no-default-features
-mise exec rust@stable -- cargo check --manifest-path jp-dictionary/Cargo.toml --lib \
-  --target wasm32-unknown-unknown --no-default-features
+jp-dictionary/scripts/cargo-wasm.sh test --test wasm
 ```
 
 Статьи читает zstd на чистом Rust (`structured-zstd`). Импорт по умолчанию обучает словарь
-и сжимает статьи C libzstd (feature `zstd-c`), без неё всё идёт на Rust. Предпоследняя
-команда проверяет импорт без C, последняя — что библиотека собирается для браузера: там
-SQLite идёт из `sqlite-wasm-rs`. Цель ставится один раз командой
-`rustup target add wasm32-unknown-unknown`. Замеры и причины — в
-[решении 0024](../docs/decisions/0024-pure-rust-zstd-reader.md), повторить замер на установке:
+и сжимает статьи C libzstd на уровне 3 (feature `zstd-c`). Без неё всё идёт на Rust на уровне 1:
+браузерный импорт так короче на пятую часть. Feature `typescript` выводит объявления TypeScript
+типов контракта для wasm-bindgen-адаптера. Предпоследняя команда проверяет импорт без C. Последняя собирает библиотеку для браузера, где SQLite идёт из
+`sqlite-wasm-rs`, и запускает `tests/wasm.rs` под node: установка ZIP из байтов в memory VFS,
+тап и удаление. Скрипт передаёт сборке SQLite `llvm-ar`: `ar` macOS кладёт wasm-объекты в
+пустой архив, и линковка падает на всех `sqlite3_*`. Один раз поставь
+`rustup target add wasm32-unknown-unknown`, `rustup component add llvm-tools` и
+`cargo install wasm-bindgen-cli --version 0.2.129 --locked`; скрипт называет недостающее.
+Успех: `test result: ok. 1 passed`. Замеры и причины — в
+[решении 0024](../docs/decisions/0024-pure-rust-zstd-reader.md) и
+[решении 0029](../docs/decisions/0029-installation-in-a-host-file-store.md), уровень сжатия и типы — в
+[решении 0032](../docs/decisions/0032-browser-tabs-zstd-level-and-typescript.md), повторить замер на установке:
 `cargo run --release --example zstd_compare -- <snapshot>/dictionary.sqlite3`.
 
 Тесты собраны в два бинарника: `it` с Rust-тестами всех файлов `tests/*.rs` и `cases`
@@ -680,8 +704,8 @@ SQLite идёт из `sqlite-wasm-rs`. Цель ставится один раз
 Команда с `--features sudachi` и `--ignored` запускает тесты на реальных данных, среди них повтор 1330 сохранённых
 запросов эксперимента context-boundaries-v2: он проверяет, что разбор только переставляет
 пул Top-20. Строка `replayed 1330 requests; …` печатает, на скольких запросах пул и порядок
-разошлись с сохранёнными при переносе правил: 2026-10-28 это 23 пула и 94 порядка после
-решений 0018–0023. Ей нужны `data/kolobok`, `data/nyars`, ZIP частот Jiten и словарь SudachiDict
+разошлись с сохранёнными при переносе правил: 2026-10-29 это 24 пула и 94 порядка после
+решений 0018–0028. Ей нужны `data/kolobok`, `data/nyars`, ZIP частот Jiten и словарь SudachiDict
 small 20261015. Путь к словарю берётся из `JP_SDK_SUDACHI_DICTIONARY`, а без неё — из venv
 `09-experimental/context-ranking/.venv`. SHA-256 словаря тест сверяет с протоколом
 эксперимента. Первая сборка с `--features sudachi` скачивает 24 крейта, поэтому запускайте

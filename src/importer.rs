@@ -1,7 +1,9 @@
 use crate::{
-    DictionaryId, DictionaryInfo, Error, ImportOptions, ImportPhase, ImportProgress, SnapshotId,
+    DictionaryId, DictionaryInfo, Error, HostStore, ImportOptions, ImportPhase, ImportProgress,
+    SnapshotId,
     import::yomitan::{self, ArchiveItem},
-    storage::{catalog, sqlite, sync_directory},
+    installation::SnapshotPin,
+    storage::{Location, SNAPSHOTS, catalog, snapshot_name, sqlite, sync_directory},
 };
 use rusqlite::TransactionBehavior;
 use sha2::{Digest, Sha256};
@@ -13,16 +15,54 @@ use std::{
 
 /// Installs independent versions and switches the active snapshot transactionally.
 pub struct Importer {
-    root: PathBuf,
+    location: Location,
+}
+
+/// Where the snapshot being imported is written before the catalog publishes it.
+enum Staging {
+    /// A staging directory that is renamed to the snapshot's directory.
+    Directory(tempfile::TempDir),
+    /// The snapshot's own name in a file store.
+    Store(StoreSnapshot),
+}
+
+/// A snapshot written under its final name in a file store. It stays open, so that garbage collection does not take
+/// it, and is removed again unless the catalog commits it.
+struct StoreSnapshot {
+    location: Location,
+    snapshot: Option<String>,
+    pin: Option<SnapshotPin>,
+}
+
+impl Drop for StoreSnapshot {
+    fn drop(&mut self) {
+        self.pin = None;
+        if let Some(snapshot) = &self.snapshot {
+            self.location.remove_snapshot(snapshot);
+        }
+    }
 }
 
 impl Importer {
     pub fn new(root: impl AsRef<Path>) -> Result<Self, Error> {
         fs::create_dir_all(root.as_ref())?;
-        let root = root.as_ref().canonicalize()?;
-        catalog::create(&root)?;
-        fs::create_dir_all(root.join("snapshots"))?;
-        Ok(Self { root })
+        let location = Location::directory(root.as_ref())?;
+        catalog::create(&location)?;
+        if let Location::Directory(root) = &location {
+            fs::create_dir_all(root.join(SNAPSHOTS))?;
+        }
+        Ok(Self { location })
+    }
+
+    /// Opens or creates an installation in a host's file store.
+    pub fn with_store(store: HostStore) -> Result<Self, Error> {
+        let location = Location::Store(store);
+        catalog::create(&location)?;
+        Ok(Self { location })
+    }
+
+    pub(crate) fn location(&self) -> &Location {
+        &self.location
     }
 
     pub fn import_yomitan(
@@ -38,10 +78,23 @@ impl Importer {
         &self,
         source: impl AsRef<Path>,
         options: &ImportOptions,
+        progress: impl FnMut(ImportProgress),
+    ) -> Result<DictionaryInfo, Error> {
+        options.cancellation.check()?;
+        self.import_yomitan_reader(File::open(source)?, options, progress)
+    }
+
+    /// Imports a Yomitan ZIP from any seekable reader, such as the bytes of a file the browser handed over. The
+    /// reader is read three times: for the checksum, the body samples and the import, and once more to check that
+    /// it did not change.
+    pub fn import_yomitan_reader(
+        &self,
+        mut source: impl Read + Seek,
+        options: &ImportOptions,
         mut progress: impl FnMut(ImportProgress),
     ) -> Result<DictionaryInfo, Error> {
         options.cancellation.check()?;
-        let mut catalog = catalog::open(&self.root, true)?;
+        let mut catalog = catalog::open(&self.location, true)?;
         // One writer owns catalog publication while readers keep using committed data.
         let transaction = catalog.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let dictionary = if let Some(id) = &options.dictionary_id {
@@ -53,14 +106,10 @@ impl Importer {
             DictionaryId::new()
         };
         let snapshot = SnapshotId::new();
-        let parent = self.root.join("snapshots");
-        let staging = tempfile::Builder::new()
-            .prefix(".staging-")
-            .tempdir_in(&parent)?;
-        let mut source = File::open(source)?;
+        let (staging, path) = self.staging(&snapshot)?;
+        source.rewind()?;
         let source_hash = checksum(&mut source, options)?;
         source.rewind()?;
-        let path = staging.path().join(sqlite::FILE);
         let body_dictionary = sqlite::train_dictionary(&yomitan::sample_bodies(
             &mut source,
             options,
@@ -127,24 +176,19 @@ impl Importer {
             return Err(Error::InvalidArchive("source changed during import".into()));
         }
         let info = writer.finish(&summary, &dictionary, &snapshot, source_hash)?;
-        File::open(&path)?.sync_all()?;
-        sync_directory(staging.path())?;
+        if let Staging::Directory(directory) = &staging {
+            File::open(&path)?.sync_all()?;
+            sync_directory(directory.path())?;
+        }
         progress(ImportProgress {
             phase: ImportPhase::ReadyToPublish,
             entries,
             meta_rows,
         });
         options.cancellation.check()?;
-        let published = parent.join(snapshot.as_str());
-        if published.try_exists()? {
-            return Err(Error::InvalidStore(
-                "snapshot destination already exists".into(),
-            ));
-        }
-        fs::rename(staging.path(), &published)?;
-        let _ = staging.keep();
-        sync_directory(&parent)?;
-        // A failure here leaves an unreferenced complete directory, never a partial active version.
+        let written = publish(staging, &snapshot)?;
+        // A failure here never leaves a partial active version: a directory keeps an unreferenced complete snapshot for
+        // garbage collection, a store removes it.
         catalog::publish(&transaction, &dictionary, &snapshot)?;
         progress(ImportProgress {
             phase: ImportPhase::Publishing,
@@ -153,11 +197,66 @@ impl Importer {
         });
         options.cancellation.check()?;
         transaction.commit()?;
+        if let Some(mut written) = written {
+            written.snapshot = None;
+        }
         Ok(info)
+    }
+
+    /// The staging place of a new snapshot and the file SQLite writes there.
+    fn staging(&self, snapshot: &SnapshotId) -> Result<(Staging, PathBuf), Error> {
+        match &self.location {
+            Location::Directory(root) => {
+                let directory = tempfile::Builder::new()
+                    .prefix(".staging-")
+                    .tempdir_in(root.join(SNAPSHOTS))?;
+                let file = directory.path().join(sqlite::FILE);
+                Ok((Staging::Directory(directory), file))
+            }
+            Location::Store(_) => {
+                let name = snapshot_name(snapshot);
+                if self.location.exists(&name)? {
+                    return Err(Error::InvalidStore(
+                        "snapshot destination already exists".into(),
+                    ));
+                }
+                let staging = Staging::Store(StoreSnapshot {
+                    location: self.location.clone(),
+                    snapshot: Some(snapshot.to_string()),
+                    pin: self.location.pin(snapshot.as_str()),
+                });
+                Ok((staging, self.location.database(&name)))
+            }
+        }
     }
 }
 
-fn checksum(file: &mut File, options: &ImportOptions) -> Result<String, Error> {
+/// Moves a directory snapshot to its final place. A store snapshot already has it and is returned: the catalog commit
+/// publishes it, and until then a failure removes it.
+fn publish(staging: Staging, snapshot: &SnapshotId) -> Result<Option<StoreSnapshot>, Error> {
+    match staging {
+        Staging::Directory(directory) => {
+            let parent = directory
+                .path()
+                .parent()
+                .expect("the staging directory is inside snapshots")
+                .to_owned();
+            let published = parent.join(snapshot.as_str());
+            if published.try_exists()? {
+                return Err(Error::InvalidStore(
+                    "snapshot destination already exists".into(),
+                ));
+            }
+            fs::rename(directory.path(), &published)?;
+            let _ = directory.keep();
+            sync_directory(&parent)?;
+            Ok(None)
+        }
+        Staging::Store(written) => Ok(Some(written)),
+    }
+}
+
+fn checksum(file: &mut impl Read, options: &ImportOptions) -> Result<String, Error> {
     let mut digest = Sha256::new();
     let mut count = 0;
     let mut buffer = [0; 64 * 1024];

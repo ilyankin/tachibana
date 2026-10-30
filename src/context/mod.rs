@@ -46,6 +46,7 @@ pub trait ContextAnalyzer: fmt::Debug + Send + Sync {
 
 /// A guard that kept the lexical/frequency order instead of the context proposal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[non_exhaustive]
 pub enum ContextFallback {
     /// The tapped token's part of speech contradicts the inflection of a longer first hit (a particle or an
@@ -67,6 +68,7 @@ pub enum ContextFallback {
 
 /// A rule that moved a hit to the front after the proposal and the guards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[non_exhaustive]
 pub enum ContextPromotion {
     /// The tap is on the first token of a dictionary expression, so the expression comes first instead of its first
@@ -75,6 +77,7 @@ pub enum ContextPromotion {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContextRanking {
     /// The returned order differs from the lexical/frequency order.
     pub reordered: bool,
@@ -86,18 +89,10 @@ pub struct ContextRanking {
 }
 
 fn is_kana(word: &str) -> bool {
-    word.chars()
-        .all(|c| matches!(c, 'ぁ'..='ゖ' | 'ァ'..='ヶ' | 'ー'))
+    word.chars().all(crate::language::kana::is_kana)
 }
 
-fn hiragana(word: &str) -> String {
-    word.chars()
-        .map(|c| match c {
-            'ァ'..='ヶ' => char::from_u32(c as u32 - 0x60).unwrap_or(c),
-            _ => c,
-        })
-        .collect()
-}
+use crate::language::kana::to_hiragana as hiragana;
 
 /// Reorders `hits` in place by analyzer context. `tokens` must analyze `text`.
 pub(crate) fn rerank(

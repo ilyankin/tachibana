@@ -213,7 +213,7 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
         reading: "やめる".to_owned(),
     };
 
-    let cases = vec![
+    let cases = [
         // 1. Direct match (succeeds in A, B, C)
         make_case(
             "case-direct",

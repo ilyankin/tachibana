@@ -86,16 +86,7 @@ pub(crate) fn agreement(
     Agreement::Agrees { end }
 }
 
-fn is_kana(character: char) -> bool {
-    matches!(character, 'ぁ'..='ゖ' | 'ァ'..='ヶ' | 'ー')
-}
-
-fn hiragana(character: char) -> char {
-    match character {
-        'ァ'..='ヶ' => char::from_u32(character as u32 - 0x60).unwrap_or(character),
-        _ => character,
-    }
-}
+use crate::language::kana::{hiragana_char as hiragana, is_kana};
 
 #[cfg(test)]
 mod tests {

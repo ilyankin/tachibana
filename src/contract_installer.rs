@@ -4,20 +4,21 @@
 //! [`ImportJob::progress`] from another; sessions opened earlier keep their pinned snapshots.
 
 use crate::{
-    CancellationToken, DictionaryId, DictionaryInfo, DictionaryKind, Error, ImportLimits,
-    ImportOptions, ImportPhase, ImportProgress, Importer,
+    CancellationToken, DictionaryId, DictionaryInfo, DictionaryKind, Error, HostStore,
+    ImportLimits, ImportOptions, ImportPhase, ImportProgress, Importer,
     contract::{ContractError, ContractErrorCode},
     storage::{
+        Location,
         catalog::{self, CatalogRow},
-        sqlite,
+        snapshot_name, sqlite,
     },
 };
 use rusqlite::{TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
-    fs,
-    path::{Path, PathBuf},
+    io::{Read, Seek},
+    path::Path,
     sync::{
         Arc,
         atomic::{AtomicU8, AtomicU64, Ordering},
@@ -25,6 +26,7 @@ use std::{
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub enum ContractDictionaryKind {
     Terms,
     Frequency,
@@ -46,6 +48,7 @@ impl From<&DictionaryKind> for ContractDictionaryKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractInstalledDictionary {
     pub dictionary_id: String,
     pub snapshot_id: String,
@@ -62,6 +65,7 @@ pub struct ContractInstalledDictionary {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub enum ContractImportPhase {
     Idle,
     Terms,
@@ -87,6 +91,7 @@ impl ContractImportPhase {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractImportProgress {
     pub phase: ContractImportPhase,
     pub entries: u64,
@@ -138,21 +143,32 @@ impl ImportJob {
     }
 }
 
-/// Manages one installation directory. Call [`HostInstaller::open`] once per process, before any import.
+/// Manages one installation. Call [`HostInstaller::open`] or [`HostInstaller::open_store`] once per process, before
+/// any import.
 pub struct HostInstaller {
-    root: PathBuf,
     importer: Importer,
 }
 
 impl HostInstaller {
     /// Creates the installation if needed, migrates the catalog and removes leftovers of interrupted imports.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, ContractError> {
-        let wrap = |error| ContractError::from_engine(None, error);
-        let importer = Importer::new(root.as_ref()).map_err(wrap)?;
-        let root = root.as_ref().canonicalize().map_err(|e| wrap(e.into()))?;
-        let installer = Self { root, importer };
-        installer.collect_garbage().map_err(wrap)?;
+        Self::with_importer(Importer::new(root.as_ref()).map_err(wrap)?)
+    }
+
+    /// The same for an installation in a host's file store, such as a SQLite VFS of the browser. Open the engines of
+    /// the installation from clones of the same `store`, so that removing files spares the snapshots they read.
+    pub fn open_store(store: HostStore) -> Result<Self, ContractError> {
+        Self::with_importer(Importer::with_store(store).map_err(wrap)?)
+    }
+
+    fn with_importer(importer: Importer) -> Result<Self, ContractError> {
+        let installer = Self { importer };
+        installer.collect_garbage()?;
         Ok(installer)
+    }
+
+    fn location(&self) -> &Location {
+        self.importer.location()
     }
 
     pub fn list(&self) -> Result<Vec<ContractInstalledDictionary>, ContractError> {
@@ -174,6 +190,46 @@ impl HostInstaller {
             .importer
             .import_yomitan_with_progress(zip, &options, |progress| job.update(progress))
             .map_err(wrap)?;
+        self.imported(info, job)
+    }
+
+    /// Installs a Yomitan ZIP from a seekable reader, such as the bytes of a file the browser handed over.
+    pub fn import_reader(
+        &self,
+        zip: impl Read + Seek,
+        job: &ImportJob,
+    ) -> Result<ContractInstalledDictionary, ContractError> {
+        self.import_reader_observed(zip, job, |_| {})
+    }
+
+    /// The same, and `observe` sees every update of the job on the importing thread: a host whose only thread is busy
+    /// with the import, such as a browser worker, reports progress from there. It runs once per row.
+    pub fn import_reader_observed(
+        &self,
+        zip: impl Read + Seek,
+        job: &ImportJob,
+        mut observe: impl FnMut(ContractImportProgress),
+    ) -> Result<ContractInstalledDictionary, ContractError> {
+        let options = ImportOptions {
+            dictionary_id: None,
+            limits: ImportLimits::default(),
+            cancellation: job.token.clone(),
+        };
+        let info = self
+            .importer
+            .import_yomitan_reader(zip, &options, |progress| {
+                job.update(progress);
+                observe(job.progress());
+            })
+            .map_err(wrap)?;
+        self.imported(info, job)
+    }
+
+    fn imported(
+        &self,
+        info: DictionaryInfo,
+        job: &ImportJob,
+    ) -> Result<ContractInstalledDictionary, ContractError> {
         job.finish();
         self.try_list()
             .map_err(wrap)?
@@ -197,23 +253,36 @@ impl HostInstaller {
         self.try_set_enabled(id, enabled).map_err(wrap)
     }
 
-    /// Removes the dictionary from the catalog, then its snapshot files. Open sessions keep reading.
+    /// Removes the dictionary from the catalog, then its snapshot files. Open sessions keep reading; in a file store
+    /// the files go when the last of them closes.
     pub fn delete(&self, id: &str) -> Result<(), ContractError> {
         self.try_delete(id).map_err(wrap)
     }
 
+    /// Removes the files of snapshots the catalog does not know: deleted dictionaries and interrupted imports. In a
+    /// file store it skips the snapshots an open session or a running import reads.
+    pub fn collect_garbage(&self) -> Result<(), ContractError> {
+        self.try_collect_garbage().map_err(wrap)
+    }
+
     fn try_list(&self) -> Result<Vec<ContractInstalledDictionary>, Error> {
-        let connection = catalog::open(&self.root, false)?;
+        let connection = catalog::open(self.location(), false)?;
         let mut result = Vec::new();
         for row in catalog::rows(&connection)? {
-            let (info, metadata) = sqlite::read_info(&self.root, &row.dictionary, &row.snapshot)?;
-            result.push(describe(&self.root, &row, &info, metadata.attribution()));
+            let (info, metadata) =
+                sqlite::read_info(self.location(), &row.dictionary, &row.snapshot)?;
+            result.push(describe(
+                self.location(),
+                &row,
+                &info,
+                metadata.attribution(),
+            ));
         }
         Ok(result)
     }
 
     fn try_set_order(&self, ids: &[String]) -> Result<(), Error> {
-        let mut connection = catalog::open(&self.root, true)?;
+        let mut connection = catalog::open(self.location(), true)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let installed: Vec<String> = catalog::rows(&transaction)?
             .into_iter()
@@ -248,7 +317,7 @@ impl HostInstaller {
 
     fn try_set_enabled(&self, id: &str, enabled: bool) -> Result<(), Error> {
         let id: DictionaryId = id.parse()?;
-        let connection = catalog::open(&self.root, true)?;
+        let connection = catalog::open(self.location(), true)?;
         let changed = connection.execute(
             "UPDATE dictionaries SET enabled = ?1 WHERE id = ?2",
             params![enabled as i64, id.as_str()],
@@ -261,7 +330,7 @@ impl HostInstaller {
 
     fn try_delete(&self, id: &str) -> Result<(), Error> {
         let id: DictionaryId = id.parse()?;
-        let mut connection = catalog::open(&self.root, true)?;
+        let mut connection = catalog::open(self.location(), true)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let snapshots: Vec<String> = {
             let mut statement =
@@ -279,25 +348,27 @@ impl HostInstaller {
         )?;
         transaction.execute("DELETE FROM dictionaries WHERE id = ?1", [id.as_str()])?;
         transaction.commit()?;
-        // Files go after the commit; whatever fails here is collected by the next `open`.
+        // Files go after the commit; whatever fails here is collected by the next `open`. A store cannot keep a removed
+        // file readable, so there the files of a snapshot a session reads go when it closes.
         for snapshot in snapshots {
-            let _ = fs::remove_dir_all(self.root.join("snapshots").join(snapshot));
+            self.location().remove_snapshot(&snapshot);
         }
         Ok(())
     }
 
-    fn collect_garbage(&self) -> Result<(), Error> {
-        let connection = catalog::open(&self.root, false)?;
+    fn try_collect_garbage(&self) -> Result<(), Error> {
+        let connection = catalog::open(self.location(), false)?;
         let known: HashSet<String> = {
             let mut statement = connection.prepare("SELECT id FROM snapshots")?;
             let rows = statement.query_map([], |row| row.get(0))?;
             rows.collect::<Result<_, _>>()?
         };
-        for entry in fs::read_dir(self.root.join("snapshots"))? {
-            let entry = entry?;
-            let name = entry.file_name().to_string_lossy().into_owned();
+        for name in self.location().snapshot_entries()? {
+            if self.location().is_open(&name) {
+                continue;
+            }
             if name.starts_with(".staging-") || !known.contains(&name) {
-                let _ = fs::remove_dir_all(entry.path());
+                self.location().remove_snapshot(&name);
             }
         }
         Ok(())
@@ -309,14 +380,12 @@ fn wrap(error: Error) -> ContractError {
 }
 
 fn describe(
-    root: &Path,
+    location: &Location,
     row: &CatalogRow,
     info: &DictionaryInfo,
     attribution: &str,
 ) -> ContractInstalledDictionary {
-    let size_bytes = fs::metadata(sqlite::snapshot_file(root, &row.snapshot))
-        .map(|meta| meta.len())
-        .unwrap_or(0);
+    let size_bytes = location.size(&snapshot_name(&row.snapshot));
     let kinds = info
         .kinds
         .iter()

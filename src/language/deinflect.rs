@@ -7,9 +7,10 @@ use crate::{
     language::normalize::{self, NormalizationOptions, NormalizationStep},
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::OnceLock};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[non_exhaustive]
 pub enum InflectionClass {
     Ichidan,
@@ -32,6 +33,7 @@ impl InflectionClass {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[non_exhaustive]
 pub enum Inflection {
     Polite,
@@ -215,6 +217,7 @@ impl Inflections {
 const _: () = assert!((Inflection::KansaiNegative as u8) < 64);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct DeinflectionStep {
     pub from: String,
     pub to: String,
@@ -308,13 +311,13 @@ pub(crate) fn generate(
             }
         }
     }
-    let rules = rules(rule_set);
+    let rules = cached_rules(rule_set);
     let mut seen = HashSet::new();
     let mut index = 0;
     // Never iterate the set: generation order must not depend on its hash seed.
     while index < output.items.len() {
         cancellation.check()?;
-        for rule in &rules {
+        for rule in rules {
             let parent = &output.items[index];
             let Some(step) = rule.apply(parent) else {
                 continue;
@@ -673,6 +676,25 @@ fn push_te_stem_rules(
         reason,
         input,
     );
+}
+
+/// The rules of each of the 32 rule sets, built once per process: about a thousand rules take 47 µs to build, as long
+/// as deinflecting a short word.
+fn cached_rules(rule_set: RuleSet) -> &'static [Rule] {
+    static SETS: [OnceLock<Vec<Rule>>; 32] = [const { OnceLock::new() }; 32];
+    let RuleSet {
+        extended,
+        stem,
+        connective,
+        auxiliary,
+        kansai,
+    } = rule_set;
+    let index = [extended, stem, connective, auxiliary, kansai]
+        .iter()
+        .enumerate()
+        .map(|(bit, &on)| usize::from(on) << bit)
+        .sum::<usize>();
+    SETS[index].get_or_init(|| rules(rule_set))
 }
 
 fn rules(

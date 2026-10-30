@@ -10,19 +10,19 @@ use crate::{
     import::yomitan::validate_path,
     ranking::RankedHit,
     storage::{
-        catalog,
+        Location, catalog,
         sqlite::{self, Reader},
     },
 };
 use rusqlite::TransactionBehavior;
 use serde_json::value::RawValue;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 /// Cheap, shareable descriptor of an existing installation. Does not read a ZIP.
 #[derive(Debug, Clone)]
 pub struct Engine {
-    root: PathBuf,
+    location: Location,
     frequency: Option<FrequencySource>,
     context: Option<Arc<dyn ContextAnalyzer>>,
 }
@@ -35,11 +35,19 @@ enum FrequencySource {
 
 impl Engine {
     pub fn open(root: impl AsRef<Path>) -> Result<Self, Error> {
-        let root = root.as_ref().canonicalize()?;
-        let connection = catalog::open(&root, false)?;
+        Self::open_location(Location::directory(root.as_ref())?)
+    }
+
+    /// Opens an installation kept in a host's [`crate::FileStore`], such as a SQLite VFS of the browser.
+    pub fn open_store(store: crate::HostStore) -> Result<Self, Error> {
+        Self::open_location(Location::Store(store))
+    }
+
+    fn open_location(location: Location) -> Result<Self, Error> {
+        let connection = catalog::open(&location, false)?;
         catalog::active(&connection, false)?;
         Ok(Self {
-            root,
+            location,
             frequency: None,
             context: None,
         })
@@ -67,7 +75,7 @@ impl Engine {
 
     /// Each session owns its read-only connections and pins the current snapshots.
     pub fn session(&self) -> Result<LookupSession, Error> {
-        let mut connection = catalog::open(&self.root, false)?;
+        let mut connection = catalog::open(&self.location, false)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
         let active = catalog::active(&transaction, true)?;
         let frequency = match &self.frequency {
@@ -80,7 +88,7 @@ impl Engine {
         let mut readers = Vec::new();
         for (dictionary, snapshot) in active {
             readers.push(Reader::open(
-                &self.root,
+                &self.location,
                 &dictionary,
                 &snapshot,
                 frequency.clone(),
@@ -102,7 +110,7 @@ impl Engine {
         let mut candidates: Vec<_> = active.iter().collect();
         candidates.sort_by_key(|(dictionary, _)| Some(dictionary) != preferred);
         for (dictionary, snapshot) in candidates {
-            let (info, metadata) = sqlite::read_info(&self.root, dictionary, snapshot)?;
+            let (info, metadata) = sqlite::read_info(&self.location, dictionary, snapshot)?;
             if !info.kinds.contains(&DictionaryKind::Frequency)
                 || !matches!(
                     info.frequency_mode.as_deref(),
@@ -112,7 +120,7 @@ impl Engine {
                 continue;
             }
             if let Some(profile) =
-                FrequencyDictionary::from_installed(&self.root, &info, &metadata)?
+                FrequencyDictionary::from_installed(&self.location, &info, &metadata)?
             {
                 return Ok(Some(Arc::new(profile)));
             }

@@ -8,7 +8,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
 use sha2::{Digest, Sha256};
 use std::{
-    borrow::Cow,
     collections::{HashMap, HashSet},
     fs::File,
     io::{Read, Seek},
@@ -17,6 +16,7 @@ use std::{
 use zip::ZipArchive;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub enum FrequencyMode {
     #[serde(rename = "rank-based")]
     Rank,
@@ -225,7 +225,7 @@ impl FrequencyDictionary {
     /// Build the same immutable prior from installed metadata, without retaining the source ZIP.
     /// Display-only frequencies and unusable numeric values do not become ranking keys.
     pub(crate) fn from_installed(
-        root: &Path,
+        location: &crate::storage::Location,
         info: &DictionaryInfo,
         metadata: &Metadata,
     ) -> Result<Option<Self>, Error> {
@@ -247,7 +247,7 @@ impl FrequencyDictionary {
             },
             values: HashMap::new(),
         };
-        crate::storage::sqlite::visit_frequency_rows(root, &info.snapshot_id, |term, data| {
+        crate::storage::sqlite::visit_frequency_rows(location, &info.snapshot_id, |term, data| {
             let data: Value =
                 serde_json::from_str(data).map_err(|e| Error::InvalidStore(e.to_string()))?;
             let (reading, value) =
@@ -286,7 +286,7 @@ impl FrequencyDictionary {
             -number
         };
         let readings = self.values.entry(term).or_default();
-        let key = normalize_reading(reading).into_owned();
+        let key = crate::language::kana::to_hiragana(reading).into_owned();
         readings
             .entry(key)
             .and_modify(|old| *old = (*old).min(order_key))
@@ -304,29 +304,8 @@ impl FrequencyDictionary {
     pub fn order_key(&self, term: &str, reading: &str) -> Option<i64> {
         let values = self.values.get(term)?;
         values
-            .get(normalize_reading(reading).as_ref())
+            .get(crate::language::kana::to_hiragana(reading).as_ref())
             .or_else(|| values.get(""))
             .copied()
     }
-}
-
-fn normalize_reading(reading: &str) -> Cow<'_, str> {
-    if !reading
-        .chars()
-        .any(|c| ('\u{30a1}'..='\u{30f6}').contains(&c))
-    {
-        return Cow::Borrowed(reading);
-    }
-    Cow::Owned(
-        reading
-            .chars()
-            .map(|c| {
-                if ('\u{30a1}'..='\u{30f6}').contains(&c) {
-                    char::from_u32(c as u32 - 0x60).unwrap_or(c)
-                } else {
-                    c
-                }
-            })
-            .collect(),
-    )
 }

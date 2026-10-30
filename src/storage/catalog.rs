@@ -1,16 +1,29 @@
-use super::{CATALOG_APP, CATALOG_VERSION, initialize, open_existing, sync_directory, validate};
+use super::{
+    CATALOG_APP, CATALOG_VERSION, Location, initialize, open_existing, open_path, sync_directory,
+    validate,
+};
 use crate::{DictionaryId, Error, SnapshotId};
 use rusqlite::{Connection, OptionalExtension, params};
-use std::path::Path;
 
 pub(crate) const FILE: &str = "catalog.sqlite3";
 
-pub(crate) fn open(root: &Path, writable: bool) -> Result<Connection, Error> {
-    let connection = open_existing(&root.join(FILE), writable)?;
+const SCHEMA: &str = "
+    CREATE TABLE dictionaries(id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL UNIQUE,
+                              enabled INTEGER NOT NULL DEFAULT 1) STRICT;
+    CREATE TABLE snapshots(id TEXT PRIMARY KEY, dictionary_id TEXT NOT NULL REFERENCES dictionaries(id)) STRICT;
+    CREATE TABLE active(dictionary_id TEXT PRIMARY KEY REFERENCES dictionaries(id),
+                        snapshot_id TEXT NOT NULL UNIQUE REFERENCES snapshots(id)) STRICT;
+";
+
+pub(crate) fn open(location: &Location, writable: bool) -> Result<Connection, Error> {
+    let connection = open_existing(location, FILE, writable)?;
     validate(&connection, CATALOG_APP, "catalog", 1..=CATALOG_VERSION)?;
-    // Readers can observe the last committed catalog after a publisher exits mid-transaction.
+    // Readers can observe the last committed catalog after a publisher exits mid-transaction. The VFS of a file store
+    // has no shared memory for WAL; there one connection works at a time and the rollback journal keeps commits atomic.
     if writable {
-        connection.pragma_update(None, "journal_mode", "WAL")?;
+        if matches!(location, Location::Directory(_)) {
+            connection.pragma_update(None, "journal_mode", "WAL")?;
+        }
         connection.pragma_update(None, "synchronous", "FULL")?;
         migrate(&connection)?;
     }
@@ -22,25 +35,24 @@ pub(crate) fn open(root: &Path, writable: bool) -> Result<Connection, Error> {
 }
 
 /// Publish the initial catalog only after its schema is complete.
-pub(crate) fn create(root: &Path) -> Result<(), Error> {
+pub(crate) fn create(location: &Location) -> Result<(), Error> {
+    match location {
+        Location::Directory(root) => create_in_directory(location, root),
+        Location::Store(_) => create_in_store(location),
+    }
+}
+
+fn create_in_directory(location: &Location, root: &std::path::Path) -> Result<(), Error> {
     if root.join(FILE).try_exists()? {
-        open(root, true)?;
+        open(location, true)?;
         return Ok(());
     }
     let temporary = tempfile::Builder::new()
         .prefix(".catalog-")
         .tempfile_in(root)?;
-    let connection = open_existing(temporary.path(), true)?;
+    let connection = open_path(temporary.path(), true)?;
     initialize(&connection, CATALOG_APP, CATALOG_VERSION)?;
-    connection.execute_batch("
-        BEGIN IMMEDIATE;
-        CREATE TABLE dictionaries(id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL UNIQUE,
-                                  enabled INTEGER NOT NULL DEFAULT 1) STRICT;
-        CREATE TABLE snapshots(id TEXT PRIMARY KEY, dictionary_id TEXT NOT NULL REFERENCES dictionaries(id)) STRICT;
-        CREATE TABLE active(dictionary_id TEXT PRIMARY KEY REFERENCES dictionaries(id),
-                            snapshot_id TEXT NOT NULL UNIQUE REFERENCES snapshots(id)) STRICT;
-        COMMIT;
-    ")?;
+    connection.execute_batch(&format!("BEGIN IMMEDIATE; {SCHEMA} COMMIT;"))?;
     connection
         .close()
         .map_err(|(_, error)| Error::from(error))?;
@@ -48,11 +60,39 @@ pub(crate) fn create(root: &Path) -> Result<(), Error> {
     match temporary.persist_noclobber(root.join(FILE)) {
         Ok(_) => sync_directory(root)?,
         Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
-            open(root, true)?;
+            open(location, true)?;
         }
         Err(error) => return Err(Error::Io(error.error)),
     }
-    open(root, true)?;
+    open(location, true)?;
+    Ok(())
+}
+
+/// A store cannot rename, so the catalog is created in place: the schema, `application_id` and `user_version` commit
+/// in one transaction. A creation interrupted before the commit leaves a file without any of them, which the next
+/// call fills.
+fn create_in_store(location: &Location) -> Result<(), Error> {
+    if location.exists(FILE)? {
+        let connection = open_path(&location.database(FILE), true)?;
+        let tables: i64 =
+            connection.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0))?;
+        let application: i64 =
+            connection.pragma_query_value(None, "application_id", |row| row.get(0))?;
+        if tables > 0 || application != 0 {
+            drop(connection);
+            open(location, true)?;
+            return Ok(());
+        }
+    }
+    let connection = rusqlite::Connection::open(location.database(FILE))?;
+    connection.pragma_update(None, "journal_mode", "DELETE")?;
+    connection.pragma_update(None, "synchronous", "FULL")?;
+    connection.execute_batch(&format!(
+        "BEGIN IMMEDIATE; {SCHEMA}
+         PRAGMA application_id = {CATALOG_APP}; PRAGMA user_version = {CATALOG_VERSION}; COMMIT;"
+    ))?;
+    drop(connection);
+    open(location, true)?;
     Ok(())
 }
 

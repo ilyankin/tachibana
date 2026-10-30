@@ -37,6 +37,7 @@ const MAX_PRE_CANCELLED_IDS: usize = 256;
 
 /// Coordinate system used by the host platform when passing text offsets or spans.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub enum CoordinateUnit {
     /// UTF-8 byte offsets (Rust `&str`, Swift `String.utf8`, C strings).
     Utf8Bytes,
@@ -46,6 +47,7 @@ pub enum CoordinateUnit {
 
 /// Same scalar boundary expressed simultaneously in UTF-8 bytes and UTF-16 code units.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct DualOffset {
     pub utf8: u32,
     pub utf16: u32,
@@ -53,6 +55,7 @@ pub struct DualOffset {
 
 /// Half-open `[start, end)` range in a single coordinate system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractSpan {
     pub start: u32,
     pub end: u32,
@@ -74,6 +77,7 @@ impl ContractSpan {
 
 /// Same source text range expressed in both UTF-8 bytes and UTF-16 code units.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct DualSpan {
     pub utf8: ContractSpan,
     pub utf16: ContractSpan,
@@ -81,6 +85,7 @@ pub struct DualSpan {
 
 /// Stable, exhaustive error category for KMP and Swift callers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub enum ContractErrorCode {
     InvalidPosition,
     InvalidSpan,
@@ -105,6 +110,7 @@ pub enum ContractErrorCode {
 /// Structured FFI-friendly error preserving error category, human-readable details
 /// and optional `request_id` correlation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractError {
     pub code: ContractErrorCode,
     pub message: String,
@@ -274,6 +280,7 @@ pub fn convert_span(
 
 /// FFI-safe identifier of an entry inside a pinned dictionary snapshot.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractEntryRef {
     pub snapshot_id: String,
     pub entry_id: i64,
@@ -301,6 +308,7 @@ impl ContractEntryRef {
 
 /// Fixed-width archive provenance (`term_bank_<bank>.json`, one-based row).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractSourceLocation {
     pub bank: u64,
     pub row: u64,
@@ -317,6 +325,7 @@ impl From<SourceLocation> for ContractSourceLocation {
 
 /// Installed dictionary summary pinned by a [`HostSession`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractDictionaryInfo {
     pub dictionary_id: String,
     pub snapshot_id: String,
@@ -355,12 +364,14 @@ impl From<&DictionaryInfo> for ContractDictionaryInfo {
 
 /// A term and reading to look up metadata for. An empty reading matches only rows without a reading.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct TermKey {
     pub term: String,
     pub reading: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractFrequency {
     pub dictionary_id: String,
     pub snapshot_id: String,
@@ -370,6 +381,7 @@ pub struct ContractFrequency {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractPitchAccent {
     /// Mora after which the pitch falls; 0 is heiban. `None` when the dictionary gave a pattern.
     pub downstep: Option<u32>,
@@ -381,6 +393,7 @@ pub struct ContractPitchAccent {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractPitch {
     pub dictionary_id: String,
     pub snapshot_id: String,
@@ -390,6 +403,7 @@ pub struct ContractPitch {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractIpa {
     pub dictionary_id: String,
     pub snapshot_id: String,
@@ -399,6 +413,7 @@ pub struct ContractIpa {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractTermMeta {
     pub term: String,
     pub reading: String,
@@ -408,6 +423,7 @@ pub struct ContractTermMeta {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractTag {
     pub name: String,
     pub category: String,
@@ -490,6 +506,7 @@ impl From<crate::meta::TagRow> for ContractTag {
 
 /// Snapshot metadata (`index.json`) with owned raw JSON string.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractMetadata {
     pub snapshot_id: String,
     pub title: String,
@@ -516,6 +533,7 @@ impl ContractMetadata {
 
 /// Phase-1 lightweight lookup hit header (no article body loaded).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractLookupHit {
     pub entry: ContractEntryRef,
     pub term: String,
@@ -538,6 +556,7 @@ impl From<&LookupHit> for ContractLookupHit {
 
 /// Phase-1 direct text-position lookup hit with both UTF-8 and UTF-16 source spans.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractTextLookupHit {
     pub hit: ContractLookupHit,
     pub span: DualSpan,
@@ -545,6 +564,7 @@ pub struct ContractTextLookupHit {
 
 /// Outgoing `FormOf` link header with fixed-width link ordinal.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractFormOfLink {
     pub source: ContractEntryRef,
     pub position: u32,
@@ -565,6 +585,7 @@ impl ContractFormOfLink {
 
 /// One traversed `FormOf` edge from a source entry to a matching target header.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractFormOfStep {
     pub link: ContractFormOfLink,
     pub target: ContractLookupHit,
@@ -581,6 +602,7 @@ impl ContractFormOfStep {
 
 /// Explicit termination status of a `FormOf` traversal path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub enum ContractFormOfOutcome {
     Terminal,
     MissingTarget { link: ContractFormOfLink },
@@ -616,6 +638,7 @@ impl ContractFormOfOutcome {
 
 /// Complete `FormOf` path from an entry to its terminal or budget-bounded outcome.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractFormOfPath {
     pub steps: Vec<ContractFormOfStep>,
     pub outcome: ContractFormOfOutcome,
@@ -637,6 +660,7 @@ impl ContractFormOfPath {
 /// Phase-1 Japanese morphological + normalization lookup hit with dual coordinates
 /// and full transformation provenance.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractJapaneseLookupHit {
     pub hit: ContractLookupHit,
     pub span: DualSpan,
@@ -647,6 +671,7 @@ pub struct ContractJapaneseLookupHit {
 
 /// Owned glossary item DTO for Phase-2 article loading.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub enum ContractGlossaryItem {
     Text { text: String },
     StructuredContent { raw_json: String },
@@ -657,6 +682,7 @@ pub enum ContractGlossaryItem {
 
 /// Phase-2 full dictionary article DTO loaded by [`ContractEntryRef`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractArticle {
     pub entry: ContractEntryRef,
     pub source: ContractSourceLocation,
@@ -731,6 +757,7 @@ impl ContractArticle {
 
 /// Request envelope for exact term/reading lookup.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ExactLookupRequest {
     pub request_id: u64,
     pub query: String,
@@ -739,6 +766,7 @@ pub struct ExactLookupRequest {
 
 /// Response envelope for exact term/reading lookup.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ExactLookupResponse {
     pub request_id: u64,
     pub hits: Vec<ContractLookupHit>,
@@ -747,6 +775,7 @@ pub struct ExactLookupResponse {
 
 /// Fixed-width options for direct source-text lookup (`lookup_at`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractLookupAtOptions {
     pub limit: u32,
     pub max_word_chars: u32,
@@ -766,6 +795,7 @@ impl Default for ContractLookupAtOptions {
 
 /// Request envelope for direct source-text lookup at a UTF-8 or UTF-16 position.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct TextPositionLookupRequest {
     pub request_id: u64,
     pub text: String,
@@ -776,6 +806,7 @@ pub struct TextPositionLookupRequest {
 
 /// Response envelope for direct source-text lookup.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct TextPositionLookupResponse {
     pub request_id: u64,
     pub resolved_position: DualOffset,
@@ -789,6 +820,7 @@ pub struct TextPositionLookupResponse {
 
 /// Fixed-width options for `FormOf` traversal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractFormOfOptions {
     pub max_depth: u32,
     pub max_links: u32,
@@ -808,6 +840,7 @@ impl Default for ContractFormOfOptions {
 
 /// Fixed-width options for Japanese morphological and normalization lookup.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractJapaneseLookupOptions {
     pub limit: u32,
     pub max_word_chars: u32,
@@ -981,6 +1014,7 @@ impl ContractJapaneseLookupOptions {
 
 /// Request envelope for whole-query Japanese morphological lookup (`lookup_japanese`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct JapaneseQueryLookupRequest {
     pub request_id: u64,
     pub query: String,
@@ -989,6 +1023,7 @@ pub struct JapaneseQueryLookupRequest {
 
 /// Request envelope for Japanese morphological lookup at a UTF-8 or UTF-16 tap position.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct JapanesePositionLookupRequest {
     pub request_id: u64,
     pub text: String,
@@ -999,6 +1034,7 @@ pub struct JapanesePositionLookupRequest {
 
 /// Response envelope for Japanese morphological lookup (`lookup_japanese` and `lookup_japanese_at`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct JapaneseLookupResponse {
     pub request_id: u64,
     pub resolved_position: Option<DualOffset>,
@@ -1019,6 +1055,7 @@ pub struct JapaneseLookupResponse {
 
 /// A tap in the reader; the session picks the options with [`HostSession::reader_options`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ReaderLookupRequest {
     pub request_id: u64,
     pub text: String,
@@ -1031,6 +1068,7 @@ pub struct ReaderLookupRequest {
 
 /// One ruby base inside the text of a request, in the request's unit, with the text of its `rt`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractRuby {
     pub base: ContractSpan,
     pub reading: String,
@@ -1039,6 +1077,7 @@ pub struct ContractRuby {
 /// One card of a reader tap: the hits of one headword and reading, in the order the engine ranked them. The first hit
 /// gives the span and the chain of forms the card shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractReaderWord {
     pub term: String,
     pub reading: String,
@@ -1048,6 +1087,7 @@ pub struct ContractReaderWord {
 
 /// What a reader tap shows: the cards in order and the text to highlight.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ReaderLookupResponse {
     pub request_id: u64,
     pub resolved_position: DualOffset,
@@ -1095,6 +1135,73 @@ impl ReaderLookupResponse {
             context: response.context,
         })
     }
+}
+
+/// One card of a reader tap with what a popup shows: the word, the metadata of its headword and reading, and the
+/// articles of its hits grouped by dictionary.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct ContractReaderCard {
+    pub word: ContractReaderWord,
+    /// Frequencies (one per dictionary, value and display), pitch accents and IPA of `word.term` and `word.reading`.
+    pub meta: ContractTermMeta,
+    /// The term tags of every article, each name once, in the order the articles give them.
+    pub term_tags: Vec<ContractTag>,
+    /// One section per dictionary that has an article for the card, in the session's dictionary order.
+    pub sections: Vec<ContractReaderSection>,
+}
+
+/// The articles of one dictionary in a [`ContractReaderCard`], in the order of the card's hits.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct ContractReaderSection {
+    pub snapshot_id: String,
+    pub dictionary_id: String,
+    pub title: String,
+    pub articles: Vec<ContractReaderArticle>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct ContractReaderArticle {
+    pub article: ContractArticle,
+    /// `article.definition_tags` resolved against the tag bank of the dictionary.
+    pub definition_tags: Vec<ContractTag>,
+}
+
+/// [`ReaderLookupResponse`] with the cards built: what a reader shows for a tap, in one call.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct ReaderCardsResponse {
+    pub request_id: u64,
+    pub resolved_position: DualOffset,
+    /// The span of the first card; `None` when nothing was found.
+    pub highlight: Option<DualSpan>,
+    pub cards: Vec<ContractReaderCard>,
+    pub limits_reached: Vec<JapaneseLookupLimit>,
+    pub truncated: bool,
+    pub context: Option<ContextRanking>,
+}
+
+/// Tag names of an article (`definition_tags`, `term_tags`: separated by whitespace) with the definitions of the tag
+/// bank; a name the bank lacks keeps empty fields.
+fn tag_chips(names: Option<&str>, bank: &[ContractTag]) -> Vec<ContractTag> {
+    names
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(|name| {
+            bank.iter()
+                .find(|tag| tag.name == name)
+                .cloned()
+                .unwrap_or_else(|| ContractTag {
+                    name: name.to_owned(),
+                    category: String::new(),
+                    order: 0,
+                    notes: String::new(),
+                    score: 0,
+                })
+        })
+        .collect()
 }
 
 /// Words the ruby confirms come before words it contradicts, each taking the place of one of them in turn; words the
@@ -1154,6 +1261,7 @@ fn by_ruby(
 
 /// Request envelope for explicit `FormOf` resolution from a [`ContractEntryRef`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct FormOfRequest {
     pub request_id: u64,
     pub entry: ContractEntryRef,
@@ -1162,6 +1270,7 @@ pub struct FormOfRequest {
 
 /// Response envelope for explicit `FormOf` resolution.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct FormOfResponse {
     pub request_id: u64,
     pub paths: Vec<ContractFormOfPath>,
@@ -1173,6 +1282,7 @@ pub struct FormOfResponse {
 
 /// Request envelope for Phase-2 article body loading.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ArticleRequest {
     pub request_id: u64,
     pub entry: ContractEntryRef,
@@ -1180,6 +1290,7 @@ pub struct ArticleRequest {
 
 /// Response envelope for Phase-2 article body loading.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ArticleResponse {
     pub request_id: u64,
     pub article: ContractArticle,
@@ -1187,6 +1298,7 @@ pub struct ArticleResponse {
 
 /// Request envelope for snapshot resource loading (CSS, images, uninterpreted banks).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ResourceRequest {
     pub request_id: u64,
     pub snapshot_id: String,
@@ -1195,6 +1307,7 @@ pub struct ResourceRequest {
 
 /// Response envelope for snapshot resource loading.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ResourceResponse {
     pub request_id: u64,
     pub snapshot_id: String,
@@ -1204,6 +1317,7 @@ pub struct ResourceResponse {
 
 /// Request envelope for snapshot metadata (`index.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct MetadataRequest {
     pub request_id: u64,
     pub snapshot_id: String,
@@ -1211,6 +1325,7 @@ pub struct MetadataRequest {
 
 /// Response envelope for snapshot metadata (`index.json`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct MetadataResponse {
     pub request_id: u64,
     pub metadata: ContractMetadata,
@@ -1303,6 +1418,7 @@ impl Drop for RequestRegistration {
 
 /// Optional components a host attaches when it opens an installation by path.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct HostEngineConfig {
     /// Yomitan v3 frequency ZIP; required by `Frequency` and `FrequencyGuarded` ranking.
     #[serde(default)]
@@ -1339,7 +1455,22 @@ impl HostEngine {
         root: impl AsRef<Path>,
         config: &HostEngineConfig,
     ) -> Result<Self, ContractError> {
-        let mut engine = Engine::open(root).map_err(|err| ContractError::from_engine(None, err))?;
+        let engine = Engine::open(root).map_err(|err| ContractError::from_engine(None, err))?;
+        Self::configured(engine, config)
+    }
+
+    /// Opens an installation in a host's file store, such as a SQLite VFS of the browser. The paths of `config` are
+    /// files of the host's file system; a browser leaves them empty and selects an installed frequency dictionary.
+    pub fn open_store_with(
+        store: crate::HostStore,
+        config: &HostEngineConfig,
+    ) -> Result<Self, ContractError> {
+        let engine =
+            Engine::open_store(store).map_err(|err| ContractError::from_engine(None, err))?;
+        Self::configured(engine, config)
+    }
+
+    fn configured(mut engine: Engine, config: &HostEngineConfig) -> Result<Self, ContractError> {
         if let Some(path) = &config.frequency_dictionary {
             let frequency = FrequencyDictionary::open_yomitan(path)
                 .map_err(|err| ContractError::from_engine(None, err))?;
@@ -1631,6 +1762,135 @@ impl HostSession {
             .resolved_position
             .expect("a position lookup resolves its position");
         ReaderLookupResponse::from_lookup(response, resolved_position, &request.text, &ruby)
+    }
+
+    /// A tap in the reader with its cards built: [`Self::lookup_reader_at`], then the articles of every hit, the
+    /// metadata of every card and the tags of every dictionary involved. A reader shows the result as it is; the two
+    /// phases stay available for hosts that load articles on demand.
+    pub fn lookup_reader_cards(
+        &self,
+        request: &ReaderLookupRequest,
+    ) -> Result<ReaderCardsResponse, ContractError> {
+        let found = self.lookup_reader_at(request)?;
+        let request_id = request.request_id;
+        let references: Vec<ContractEntryRef> = found
+            .words
+            .iter()
+            .flat_map(|word| word.hits.iter().map(|hit| hit.hit.entry.clone()))
+            .collect();
+        let mut articles: HashMap<ContractEntryRef, ContractArticle> = HashMap::new();
+        for article in self.articles(request_id, &references)? {
+            articles.insert(article.entry.clone(), article);
+        }
+        let keys: Vec<TermKey> = found
+            .words
+            .iter()
+            .map(|word| TermKey {
+                term: word.term.clone(),
+                reading: word.reading.clone(),
+            })
+            .collect();
+        let meta = self.term_meta_batch(request_id, &keys)?;
+        let mut banks: HashMap<String, Vec<ContractTag>> = HashMap::new();
+        for reference in &references {
+            if !banks.contains_key(&reference.snapshot_id) {
+                let bank = self.tags(request_id, &reference.snapshot_id)?;
+                banks.insert(reference.snapshot_id.clone(), bank);
+            }
+        }
+        let cards = found
+            .words
+            .into_iter()
+            .zip(meta)
+            .map(|(word, meta)| self.reader_card(word, meta, &articles, &banks))
+            .collect();
+        Ok(ReaderCardsResponse {
+            request_id: found.request_id,
+            resolved_position: found.resolved_position,
+            highlight: found.highlight,
+            cards,
+            limits_reached: found.limits_reached,
+            truncated: found.truncated,
+            context: found.context,
+        })
+    }
+
+    fn reader_card(
+        &self,
+        word: ContractReaderWord,
+        mut meta: ContractTermMeta,
+        articles: &HashMap<ContractEntryRef, ContractArticle>,
+        banks: &HashMap<String, Vec<ContractTag>>,
+    ) -> ContractReaderCard {
+        // A dictionary may list one rank twice for a spelling; one badge says it.
+        let mut frequencies = Vec::new();
+        for frequency in meta.frequencies.drain(..) {
+            if !frequencies.contains(&frequency) {
+                frequencies.push(frequency);
+            }
+        }
+        meta.frequencies = frequencies;
+        let bank = |snapshot: &str| banks.get(snapshot).map_or(&[][..], Vec::as_slice);
+        let mut term_tags: Vec<ContractTag> = Vec::new();
+        for hit in &word.hits {
+            let article = &articles[&hit.hit.entry];
+            for tag in tag_chips(Some(&article.term_tags), bank(&hit.hit.entry.snapshot_id)) {
+                if !term_tags.contains(&tag) {
+                    term_tags.push(tag);
+                }
+            }
+        }
+        // Dictionaries in the session's order; a snapshot the session does not list (none today) goes last.
+        let mut order: Vec<&str> = self
+            .dictionaries
+            .iter()
+            .map(|info| info.snapshot_id.as_str())
+            .collect();
+        for hit in &word.hits {
+            if !order.contains(&hit.hit.entry.snapshot_id.as_str()) {
+                order.push(&hit.hit.entry.snapshot_id);
+            }
+        }
+        let sections = order
+            .into_iter()
+            .filter_map(|snapshot| {
+                let articles: Vec<ContractReaderArticle> = word
+                    .hits
+                    .iter()
+                    .filter(|hit| hit.hit.entry.snapshot_id == snapshot)
+                    .map(|hit| {
+                        let article = articles[&hit.hit.entry].clone();
+                        let definition_tags =
+                            tag_chips(article.definition_tags.as_deref(), bank(snapshot));
+                        ContractReaderArticle {
+                            article,
+                            definition_tags,
+                        }
+                    })
+                    .collect();
+                if articles.is_empty() {
+                    return None;
+                }
+                let info = self
+                    .dictionaries
+                    .iter()
+                    .find(|info| info.snapshot_id == snapshot);
+                Some(ContractReaderSection {
+                    snapshot_id: snapshot.to_owned(),
+                    dictionary_id: info
+                        .map(|info| info.dictionary_id.clone())
+                        .unwrap_or_default(),
+                    title: info.map(|info| info.title.clone()).unwrap_or_default(),
+                    articles,
+                })
+            })
+            .collect();
+        ContractReaderCard {
+            word,
+            meta,
+            term_tags,
+            sections,
+        }
     }
 
     pub fn resolve_form_of(

@@ -185,3 +185,135 @@ fn snapshots_written_before_wave_one_have_no_metadata_and_no_tags() {
     assert!(meta[0].frequencies.is_empty() && meta[0].pitches.is_empty());
     assert!(session.tags(2, &snapshot).unwrap().is_empty());
 }
+
+#[test]
+fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
+    use jp_dictionary::contract::{CoordinateUnit, ReaderLookupRequest};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    let dictionary = |name: &str, definition_tags: &str, term_tags: &str| {
+        let zip = dir.path().join(format!("{name}.zip"));
+        let rows = json!([[
+            "白熊",
+            "しろくま",
+            definition_tags,
+            "",
+            0,
+            [format!("{name}: белый медведь")],
+            1,
+            term_tags
+        ]]);
+        let tags = json!([
+            ["n", "partOfSpeech", 0, "noun", 0],
+            ["P", "popular", -5, "common word", 10]
+        ]);
+        common::write_zip(
+            &zip,
+            common::index(name),
+            &[
+                ("term_bank_1.json", serde_json::to_vec(&rows).unwrap()),
+                ("tag_bank_1.json", serde_json::to_vec(&tags).unwrap()),
+            ],
+        );
+        zip
+    };
+    let frequency = dir.path().join("freq.zip");
+    let ranks = json!([["白熊", "freq", 900], ["白熊", "freq", 900]]);
+    common::write_zip(
+        &frequency,
+        common::index("freq"),
+        &[("term_meta_bank_1.json", serde_json::to_vec(&ranks).unwrap())],
+    );
+    let installer = HostInstaller::open(&root).unwrap();
+    let a = installer
+        .import(&dictionary("A", "n x", "P"), &ImportJob::new())
+        .unwrap();
+    let b = installer
+        .import(&dictionary("B", "n", "P"), &ImportJob::new())
+        .unwrap();
+    installer.import(&frequency, &ImportJob::new()).unwrap();
+    let order: Vec<String> = installer
+        .list()
+        .unwrap()
+        .into_iter()
+        .map(|d| d.dictionary_id)
+        .collect();
+    installer
+        .set_order(&[order[1].clone(), order[0].clone(), order[2].clone()])
+        .unwrap();
+
+    let response = session(&root)
+        .lookup_reader_cards(&ReaderLookupRequest {
+            request_id: 7,
+            text: "白熊が".into(),
+            position: 0,
+            unit: CoordinateUnit::Utf8Bytes,
+            ruby: Vec::new(),
+        })
+        .unwrap();
+    assert_eq!(response.request_id, 7);
+    let card = &response.cards[0];
+    assert_eq!(
+        (card.word.term.as_str(), card.word.reading.as_str()),
+        ("白熊", "しろくま")
+    );
+    assert_eq!(response.highlight, Some(card.word.span));
+    let titles: Vec<&str> = card
+        .sections
+        .iter()
+        .map(|section| section.title.as_str())
+        .collect();
+    assert_eq!(titles, ["B", "A"]);
+    assert_eq!(card.sections[0].dictionary_id, b.dictionary_id);
+    assert_eq!(card.sections[1].snapshot_id, a.snapshot_id);
+    let tags: Vec<(&str, &str)> = card.sections[1].articles[0]
+        .definition_tags
+        .iter()
+        .map(|tag| (tag.name.as_str(), tag.category.as_str()))
+        .collect();
+    assert_eq!(tags, [("n", "partOfSpeech"), ("x", "")]);
+    let term_tags: Vec<&str> = card
+        .term_tags
+        .iter()
+        .map(|tag| tag.notes.as_str())
+        .collect();
+    assert_eq!(term_tags, ["common word"]);
+    let ranks: Vec<Option<i64>> = card.meta.frequencies.iter().map(|f| f.value).collect();
+    assert_eq!(ranks, [Some(900)]);
+}
+
+#[test]
+fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
+    use jp_dictionary::contract::{CoordinateUnit, ReaderLookupRequest};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    let zip = dir.path().join("a.zip");
+    let rows = json!([
+        ["橋", "はし", null, "", 0, ["мост"], 1, ""],
+        ["橋", "はし", null, "", 0, ["переправа"], 2, ""]
+    ]);
+    common::write_zip(
+        &zip,
+        common::index("a"),
+        &[("term_bank_1.json", serde_json::to_vec(&rows).unwrap())],
+    );
+    install(&root, &zip);
+    let response = session(&root)
+        .lookup_reader_cards(&ReaderLookupRequest {
+            request_id: 1,
+            text: "橋".into(),
+            position: 0,
+            unit: CoordinateUnit::Utf16CodeUnits,
+            ruby: Vec::new(),
+        })
+        .unwrap();
+    let card = &response.cards[0];
+    assert_eq!(card.word.hits.len(), 2);
+    assert_eq!(card.sections.len(), 1);
+    let meanings: Vec<&str> = card.sections[0]
+        .articles
+        .iter()
+        .map(|article| article.article.meanings[0].as_str())
+        .collect();
+    assert_eq!(meanings.len(), 2);
+}

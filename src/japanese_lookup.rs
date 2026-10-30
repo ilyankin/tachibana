@@ -14,6 +14,7 @@ use std::{
 const SQL_BATCH_CANDIDATES: usize = 64;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub enum JapaneseRanking {
     /// Original path/installation/row order, retained for reproducible A/B/C evaluation.
     SourceOrder,
@@ -116,6 +117,7 @@ impl Default for JapaneseLookupOptions {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[non_exhaustive]
 pub enum JapaneseLookupLimit {
     WordLength,

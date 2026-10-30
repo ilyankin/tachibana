@@ -18,6 +18,8 @@ mod dictionary;
 mod error_codes;
 #[path = "evaluation.rs"]
 mod evaluation;
+#[path = "file_store.rs"]
+mod file_store;
 #[path = "form_of.rs"]
 mod form_of;
 #[path = "forward_spans.rs"]

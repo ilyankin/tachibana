@@ -83,16 +83,9 @@ pub struct TagRow {
 
 /// A stored row applies when it names no reading, or names this one (hiragana and katakana are equal).
 pub fn reading_matches(row_reading: &str, key_reading: &str) -> bool {
-    row_reading.is_empty() || to_hiragana(row_reading) == to_hiragana(key_reading)
-}
-
-fn to_hiragana(text: &str) -> String {
-    text.chars()
-        .map(|c| match c {
-            '\u{30A1}'..='\u{30F6}' => char::from_u32(c as u32 - 0x60).unwrap_or(c),
-            _ => c,
-        })
-        .collect()
+    row_reading.is_empty()
+        || crate::language::kana::to_hiragana(row_reading)
+            == crate::language::kana::to_hiragana(key_reading)
 }
 
 pub fn parse_ipa(data: &RawValue) -> Result<(String, Vec<String>), String> {

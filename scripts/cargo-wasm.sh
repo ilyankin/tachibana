@@ -1,0 +1,30 @@
+#!/bin/sh
+# Runs cargo for wasm32-unknown-unknown without the C libzstd import (feature zstd-c), with what sqlite-wasm-rs needs
+# to compile SQLite: clang with the WebAssembly target and an archiver that keeps wasm objects. The ar of macOS writes
+# an empty libwsqlite3.a, and the link then misses every sqlite3_* symbol; llvm-ar comes from the rustup component
+# llvm-tools. Tests run under node through wasm-bindgen-test-runner of wasm-bindgen-cli, the version of Cargo.lock.
+#
+#   scripts/cargo-wasm.sh test --test wasm
+#   scripts/cargo-wasm.sh build --release --lib
+set -eu
+
+crate=$(cd "$(dirname "$0")/.." && pwd)
+sysroot=$(rustc --print sysroot)
+host=$(rustc -vV | sed -n 's/^host: //p')
+ar=${AR_wasm32_unknown_unknown:-$sysroot/lib/rustlib/$host/bin/llvm-ar}
+if [ ! -x "$ar" ]; then
+    echo "no llvm-ar at $ar; run: rustup component add llvm-tools" >&2
+    exit 1
+fi
+version=$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' "$crate/Cargo.lock")
+if [ "$1" = test ] && [ "$(wasm-bindgen-test-runner --version 2>/dev/null | cut -d' ' -f2)" != "$version" ]; then
+    echo "wasm-bindgen-test-runner $version is missing; run: cargo install wasm-bindgen-cli --version $version --locked" >&2
+    exit 1
+fi
+
+export AR_wasm32_unknown_unknown="$ar"
+export CC_wasm32_unknown_unknown="${CC_wasm32_unknown_unknown:-clang}"
+export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner
+command=$1
+shift
+exec cargo "$command" --manifest-path "$crate/Cargo.toml" --target wasm32-unknown-unknown --no-default-features "$@"

@@ -20,6 +20,9 @@ unicode-normalization = "0.1"
 structured-zstd = "=0.2.0"
 # C libzstd for the import of native builds, about ten times faster; the checkout in the collection is used by path like sudachi.
 zstd = { path = "../06-import-compression/zstd-rs", default-features = false, features = ["zdict_builder"], optional = true }
+# Derives the TypeScript declarations of the `typescript` feature from the serde attributes; its macro names wasm_bindgen.
+tsify = { version = "0.5.8", default-features = false, features = ["js"], optional = true }
+wasm-bindgen = { version = "0.2.129", optional = true }
 # Sudachi analyzer for context ranking; path to the collection's upstream checkout.
 sudachi = { path = "../02-language/sudachi-rs/sudachi", optional = true }
 
@@ -37,6 +40,11 @@ uuid = { version = "1", features = ["v4", "js"] }
 # One test per row of the Markdown tables in tests/cases/.
 libtest-mimic = "0.8.2"
 
+# tests/wasm.rs runs the library in WebAssembly under node with the memory VFS of sqlite-wasm-rs (decision 0029).
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dev-dependencies]
+wasm-bindgen-test = "0.3"
+sqlite-wasm-rs = "0.5"
+
 [[example]]
 name = "zstd_compare"
 required-features = ["zstd-c"]
@@ -44,6 +52,10 @@ required-features = ["zstd-c"]
 [[test]]
 name = "it"
 path = "tests/it.rs"
+
+[[test]]
+name = "wasm"
+path = "tests/wasm.rs"
 
 [[test]]
 name = "cases"
@@ -55,6 +67,8 @@ default = ["zstd-c"]
 sudachi = ["dep:sudachi"]
 # Train and compress article bodies with C libzstd; without it the import is pure Rust (decision 0024).
 zstd-c = ["dep:zstd"]
+# TypeScript declarations of the contract types for a wasm-bindgen adapter (hotaru/engine-web, decision 0031).
+typescript = ["dep:tsify", "dep:wasm-bindgen"]
 
 # Dependencies are built optimized in dev and test builds: the tests parse and compress whole dictionaries, and
 # unoptimized serde_json, memchr and zlib-rs made one of them 64 s instead of 25 s. The crate itself stays debuggable.

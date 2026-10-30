@@ -2,9 +2,14 @@ pub(crate) mod catalog;
 pub(crate) mod codec;
 pub(crate) mod sqlite;
 
-use crate::Error;
+use crate::{Error, HostStore, SnapshotId, installation::SnapshotPin};
 use rusqlite::{Connection, OpenFlags};
-use std::{ops::RangeInclusive, path::Path, time::Duration};
+use std::{
+    fmt,
+    ops::RangeInclusive,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 /// Catalog layout: 1 has no per-dictionary `enabled` flag, 2 adds it.
 pub(crate) const CATALOG_VERSION: i64 = 2;
@@ -13,13 +18,156 @@ pub(crate) const SNAPSHOT_VERSION: i64 = 2;
 pub(crate) const CATALOG_APP: i64 = 0x4a504341;
 pub(crate) const SNAPSHOT_APP: i64 = 0x4a504449;
 
-pub(crate) fn open_existing(path: &Path, writable: bool) -> Result<Connection, Error> {
-    if !path.metadata()?.is_file() {
-        return Err(Error::InvalidStore(format!(
-            "not a file: {}",
-            path.display()
-        )));
+pub(crate) const SNAPSHOTS: &str = "snapshots";
+
+/// Where an installation keeps its SQLite files.
+///
+/// A directory publishes through a staging directory and an atomic rename, and the files of a removed snapshot stay
+/// readable for open sessions. A [`HostStore`] has neither: a snapshot is written under its final name and published by
+/// the catalog commit, and the files of a removed snapshot go when no session has it open.
+#[derive(Clone)]
+pub(crate) enum Location {
+    Directory(PathBuf),
+    Store(HostStore),
+}
+
+impl fmt::Debug for Location {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Directory(root) => f.debug_tuple("Directory").field(root).finish(),
+            Self::Store(store) => f.debug_tuple("Store").field(store).finish(),
+        }
     }
+}
+
+impl Location {
+    /// An existing directory, canonicalized so that a later change of the working directory does not move it.
+    pub(crate) fn directory(root: &Path) -> Result<Self, Error> {
+        Ok(Self::Directory(root.canonicalize()?))
+    }
+
+    /// The filename SQLite opens for `name`.
+    pub(crate) fn database(&self, name: &str) -> PathBuf {
+        match self {
+            Self::Directory(root) => root.join(name),
+            Self::Store(store) => PathBuf::from(store.files().path(name)),
+        }
+    }
+
+    pub(crate) fn exists(&self, name: &str) -> Result<bool, Error> {
+        match self {
+            Self::Directory(root) => Ok(root.join(name).try_exists()?),
+            Self::Store(store) => Ok(store.files().exists(name)?),
+        }
+    }
+
+    /// Size of a database in bytes, 0 when it cannot be read. A store is asked through SQLite: the VFS of the browser
+    /// tells a file's size only by copying it out.
+    pub(crate) fn size(&self, name: &str) -> u64 {
+        match self {
+            Self::Directory(root) => {
+                std::fs::metadata(root.join(name)).map_or(0, |meta| meta.len())
+            }
+            Self::Store(_) => open_existing(self, name, false)
+                .and_then(|connection| {
+                    Ok(connection.query_row(
+                        "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()",
+                        [],
+                        |row| row.get::<_, i64>(0),
+                    )?)
+                })
+                .map_or(0, |bytes| bytes as u64),
+        }
+    }
+
+    /// Removes the files of a snapshot; in a store, a snapshot a session reads loses them when it closes. Best effort:
+    /// whatever stays is collected later.
+    pub(crate) fn remove_snapshot(&self, snapshot: &str) {
+        match self {
+            Self::Directory(root) => {
+                let _ = std::fs::remove_dir_all(root.join(SNAPSHOTS).join(snapshot));
+            }
+            Self::Store(store) => store.remove_snapshot(snapshot),
+        }
+    }
+
+    /// Keeps the files of a store snapshot while the pin lives; a directory needs none, because unix keeps a removed
+    /// file readable for the connections that have it open.
+    pub(crate) fn pin(&self, snapshot: &str) -> Option<SnapshotPin> {
+        match self {
+            Self::Directory(_) => None,
+            Self::Store(store) => Some(store.pin(snapshot)),
+        }
+    }
+
+    /// Whether a session or an import has the snapshot open; always false in a directory.
+    pub(crate) fn is_open(&self, snapshot: &str) -> bool {
+        match self {
+            Self::Directory(_) => false,
+            Self::Store(store) => store.is_open(snapshot),
+        }
+    }
+
+    /// The entries of the snapshots folder: snapshot IDs and, in a directory, leftovers of interrupted imports.
+    pub(crate) fn snapshot_entries(&self) -> Result<Vec<String>, Error> {
+        match self {
+            Self::Directory(root) => {
+                let mut names = Vec::new();
+                for entry in std::fs::read_dir(root.join(SNAPSHOTS))? {
+                    names.push(entry?.file_name().to_string_lossy().into_owned());
+                }
+                Ok(names)
+            }
+            Self::Store(store) => {
+                let mut names: Vec<String> = store
+                    .files()
+                    .list()?
+                    .iter()
+                    .filter_map(|name| name.strip_prefix(SNAPSHOTS)?.strip_prefix('/'))
+                    .filter_map(|rest| rest.split('/').next())
+                    .map(str::to_owned)
+                    .collect();
+                names.sort();
+                names.dedup();
+                Ok(names)
+            }
+        }
+    }
+}
+
+/// The file of a snapshot, relative to the installation.
+pub(crate) fn snapshot_name(snapshot: &SnapshotId) -> String {
+    format!("{SNAPSHOTS}/{snapshot}/{}", sqlite::FILE)
+}
+
+pub(crate) fn open_existing(
+    location: &Location,
+    name: &str,
+    writable: bool,
+) -> Result<Connection, Error> {
+    match location {
+        Location::Directory(root) => {
+            let path = root.join(name);
+            if !path.metadata()?.is_file() {
+                return Err(Error::InvalidStore(format!(
+                    "not a file: {}",
+                    path.display()
+                )));
+            }
+        }
+        Location::Store(store) => {
+            if !store.files().exists(name)? {
+                return Err(Error::Io(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    format!("no file {name} in the store"),
+                )));
+            }
+        }
+    }
+    open_path(&location.database(name), writable)
+}
+
+pub(crate) fn open_path(path: &Path, writable: bool) -> Result<Connection, Error> {
     let flags = if writable {
         OpenFlags::SQLITE_OPEN_READ_WRITE
     } else {

@@ -2,10 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::{HashMap, HashSet},
     fmt,
     str::FromStr,
     sync::{
-        Arc,
+        Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -68,6 +69,7 @@ impl EntryRef {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub enum MatchKind {
     Term,
     Reading,
@@ -110,12 +112,136 @@ pub struct DictionaryInfo {
 
 /// What an installed dictionary contains, in canonical order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub enum DictionaryKind {
     Terms,
     Frequency,
     Pitch,
     Ipa,
     Kanji,
+}
+
+/// The files of an installation where the platform has no directories or atomic rename, such as a SQLite VFS of the
+/// browser (OPFS, IndexedDB). The host registers the VFS before opening the installation; SQLite opens each file by
+/// [`Self::path`], and the store answers for the files as a whole. The installation opens it through [`HostStore`].
+///
+/// `name` is relative and uses `/`: `catalog.sqlite3`, `snapshots/<id>/dictionary.sqlite3`. A snapshot is written
+/// under its final name and becomes visible when the catalog commits it.
+pub trait FileStore: fmt::Debug + Send + Sync {
+    /// The filename SQLite opens for `name`.
+    fn path(&self, name: &str) -> String;
+    fn exists(&self, name: &str) -> std::io::Result<bool>;
+    /// Removes the file; a missing file is not an error.
+    fn remove(&self, name: &str) -> std::io::Result<()>;
+    /// The names of every file of the installation, journals included.
+    fn list(&self) -> std::io::Result<Vec<String>>;
+}
+
+/// An installation in a [`FileStore`], the handle its installer and engines share.
+///
+/// A store cannot keep a removed file readable for the sessions that still read it, so the clones of one handle count
+/// which snapshots are open. Deleting a dictionary removes its files at once or, while a session reads them, when the
+/// last such session closes; garbage collection skips open snapshots. Open the installer and every engine of one
+/// installation from clones of one handle: two handles over the same files do not see each other's sessions.
+#[derive(Clone)]
+pub struct HostStore {
+    files: Arc<dyn FileStore>,
+    open: Arc<Mutex<OpenSnapshots>>,
+}
+
+/// Open snapshots by ID with the number of readers, and the deleted ones among them.
+#[derive(Default)]
+struct OpenSnapshots {
+    readers: HashMap<String, usize>,
+    deleted: HashSet<String>,
+}
+
+impl fmt::Debug for HostStore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("HostStore").field(&self.files).finish()
+    }
+}
+
+impl HostStore {
+    pub fn new(files: Arc<dyn FileStore>) -> Self {
+        Self {
+            files,
+            open: Arc::default(),
+        }
+    }
+
+    pub(crate) fn files(&self) -> &dyn FileStore {
+        &*self.files
+    }
+
+    fn open(&self) -> MutexGuard<'_, OpenSnapshots> {
+        self.open
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Marks a snapshot open until the returned pin is dropped.
+    pub(crate) fn pin(&self, snapshot: &str) -> SnapshotPin {
+        *self.open().readers.entry(snapshot.to_owned()).or_default() += 1;
+        SnapshotPin {
+            store: self.clone(),
+            snapshot: snapshot.to_owned(),
+        }
+    }
+
+    pub(crate) fn is_open(&self, snapshot: &str) -> bool {
+        self.open().readers.contains_key(snapshot)
+    }
+
+    /// Removes the files of a snapshot now or, while it is open, when its last pin is dropped. Best effort: whatever
+    /// stays is collected later.
+    pub(crate) fn remove_snapshot(&self, snapshot: &str) {
+        {
+            let mut open = self.open();
+            if open.readers.contains_key(snapshot) {
+                open.deleted.insert(snapshot.to_owned());
+                return;
+            }
+        }
+        self.remove_files(snapshot);
+    }
+
+    fn remove_files(&self, snapshot: &str) {
+        let prefix = format!("{}/{snapshot}/", crate::storage::SNAPSHOTS);
+        if let Ok(names) = self.files.list() {
+            for name in names.iter().filter(|name| name.starts_with(&prefix)) {
+                let _ = self.files.remove(name);
+            }
+        }
+    }
+}
+
+/// Keeps a snapshot of a [`HostStore`] open; the last pin of a deleted snapshot removes its files.
+pub(crate) struct SnapshotPin {
+    store: HostStore,
+    snapshot: String,
+}
+
+impl Drop for SnapshotPin {
+    fn drop(&mut self) {
+        let closed_deleted = {
+            let mut open = self.store.open();
+            let readers = open
+                .readers
+                .get_mut(&self.snapshot)
+                .expect("a pinned snapshot is counted");
+            *readers -= 1;
+            if *readers == 0 {
+                open.readers.remove(&self.snapshot);
+                open.deleted.remove(&self.snapshot)
+            } else {
+                false
+            }
+        };
+        if closed_deleted {
+            self.store.remove_files(&self.snapshot);
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]

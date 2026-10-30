@@ -81,7 +81,7 @@
 
 ## Тапы в фикстуре приложения
 
-`hotaru/engine/tests/cases/fixture-lookups.md` держит два раздела. Из «Абзацев» скрипт `hotaru/reader-app/web-tests/create-fixture.py` собирает главу 語句 книги-фикстуры, по ней владелец проверяет поиск пальцем на эмуляторе. Строки «Тапов» (`Абзац | Тап на | Первая карточка | Подсветка | Без Sudachi`) тест тапает дважды: в предложении со словом и во всём абзаце, ответы должны совпасть. Поиск тот же, что у читалки: `lookup_reader_at` на `DictionaryEngine::open_for_reader` с частотным словарём. Профиль и 16 хитов выбирает `ContractJapaneseLookupOptions::reader` (`jp-dictionary/src/contract.rs:919`). «Первая карточка» и «Подсветка» — ответ с Sudachi Core и профилем `Contextual`, «Без Sudachi» — ответ до установки Sudachi, профиль `Extended`, в записи `заголовок (подсвеченный текст)`. Текст для поиска тест получает так же, как читалка: убирает `<rt>`, `<rp>` и теги, а базы ruby с их чтениями передаёт вместе с тапом.
+`hotaru/engine/tests/cases/fixture-lookups.md` держит два раздела. Из «Абзацев» скрипт `hotaru/reader-app/web-tests/create-fixture.py` собирает главу 語句 книги-фикстуры, по ней владелец проверяет поиск пальцем на эмуляторе. Строки «Тапов» (`Абзац | Тап на | Первая карточка | Подсветка | Без Sudachi`) тест тапает дважды: в предложении со словом и во всём абзаце, ответы должны совпасть. Поиск тот же, что у читалки: `lookup_reader_cards` на `DictionaryEngine::open_for_reader` с частотным словарём. Кроме столбцов строка падает, если у карточки статей меньше, чем хитов, или в ней есть раздел словаря без статей. Профиль и 16 хитов выбирает `ContractJapaneseLookupOptions::reader` (`jp-dictionary/src/contract.rs:925`). «Первая карточка» и «Подсветка» — ответ с Sudachi Core и профилем `Contextual`, «Без Sudachi» — ответ до установки Sudachi, профиль `Extended`, в записи `заголовок (подсвеченный текст)`. Текст для поиска тест получает так же, как читалка: убирает `<rt>`, `<rp>` и теги, а базы ruby с их чтениями передаёт вместе с тапом.
 
 Kotlin-тесты читалки (`hotaru/reader/src/jvmTest/`) не утверждают, какое слово выбирают правила поиска. Они сверяют карточки и подсветку с ответом движка на тот же запрос и проверяют свои заботы: смену профиля после установки Sudachi, закреплённую сессию, выбор частотного словаря по настройкам, сборку карточек и страницы. Путь к словарю Sudachi для Kotlin-тестов и Rust-тестов адаптера задаёт `JP_SDK_SUDACHI_DICTIONARY`; без неё берётся SudachiDict small из venv `09-experimental/context-ranking`.
 
@@ -91,7 +91,7 @@ Kotlin-тесты читалки (`hotaru/reader/src/jvmTest/`) не утвер�
 
 ## Как запустить
 
-Команды набирает тот, кто работает с кодом, из корня коллекции. Все команды ниже прогнаны 2026-10-28.
+Команды набирает тот, кто работает с кодом, из корня коллекции. Все команды ниже прогнаны 2026-10-29.
 
 Перед первым шагом проверь, что `~/.cargo/bin/cargo --version` печатает версию. Shim `mise` в `jp-dictionary` молча падает, поэтому команды вызывают cargo по полному пути.
 
@@ -99,24 +99,29 @@ Kotlin-тесты читалки (`hotaru/reader/src/jvmTest/`) не утвер�
    ```sh
    ~/.cargo/bin/cargo test --manifest-path jp-dictionary/Cargo.toml --test cases
    ```
-   Успех: `test result: ok. 402 passed`. Одна строка: допиши к команде `-- 食べなかった`, в ответе останутся тесты, в имени которых есть это слово. Проверка на падение: поменяй в `forms.md` цепочку у 食べなかった на `Past → Negative`; тест должен упасть со строкой `forms.md:50: «Шаги»: ждали Past → Negative, получили Negative → Past`. Верни строку обратно.
+   Успех: `test result: ok. 424 passed`. Одна строка: допиши к команде `-- 食べなかった`, в ответе останутся тесты, в имени которых есть это слово. Проверка на падение: поменяй в `forms.md` цепочку у 食べなかった на `Past → Negative`; тест должен упасть со строкой `forms.md:50: «Шаги»: ждали Past → Negative, получили Negative → Past`. Верни строку обратно.
 2. Остальные тесты движка:
    ```sh
    ~/.cargo/bin/cargo test --manifest-path jp-dictionary/Cargo.toml --test it
    ```
-   Успех: `test result: ok. 140 passed; 0 failed; 5 ignored`, около 8 с. Один файл: `--test it context_ranking::`. С `--no-default-features` те же тесты проверяют импорт без C libzstd (решение 0024).
+   Успех: `test result: ok. 156 passed; 0 failed; 5 ignored`, около 10 с. Один файл: `--test it context_ranking::`. С `--no-default-features` те же тесты проверяют импорт без C libzstd (решение 0024).
 3. Тапы фикстуры через поиск читалки. Каждая строка помечена ignored и запускается с `--ignored`. Тест читает два пути: `HOTARU_LOOKUP_ROOT` — папка `main` кэша flow-тестов (`~/.cache/hotaru-flow-tests/<ключ>/main`, в ней Колобок и Jitendex), `HOTARU_SUDACHI_CORE` — `system_core.dic` приложения. Файл лежит на устройстве, достать его: `mkdir -p ~/.cache/hotaru-test-data/sudachi-core-20261015 && adb exec-out run-as dev.hotaru.reader cat files/analyzers/sudachi-core-*/system_core.dic > ~/.cache/hotaru-test-data/sudachi-core-20261015/system_core.dic`. SHA-256 файла 2026-10-28: `e815659f6ad6f6118725103d47d317d660276ff3a15f668f8fc123ec3c4e6646`.
    ```sh
    HOTARU_LOOKUP_ROOT=$(ls -d ~/.cache/hotaru-flow-tests/*/main | head -1) \
    HOTARU_SUDACHI_CORE=~/.cache/hotaru-test-data/sudachi-core-20261015/system_core.dic \
    ~/.cargo/bin/cargo test --release --manifest-path hotaru/engine/Cargo.toml --test fixture_lookups -- --ignored
    ```
-   Успех: `test result: ok. 45 passed`, около двух секунд после сборки. Без переменной каждая строка падает с `HOTARU_LOOKUP_ROOT is not set`.
+   Успех: `test result: ok. 46 passed`, около двух секунд после сборки. Без переменной каждая строка падает с `HOTARU_LOOKUP_ROOT is not set`.
 4. Тесты на реальных данных движка: Колобок, импорт полного Колобка со сжатием статей, оценка корпуса и повтор замороженного эксперимента (`replays_frozen_context_boundaries_v2_pools`). Нужны `data/kolobok`, `data/nyars`, ZIP Колобка в корне коллекции и SudachiDict small из venv `09-experimental/context-ranking`.
    ```sh
    ~/.cargo/bin/cargo test --release --features sudachi --manifest-path jp-dictionary/Cargo.toml --test it -- --ignored --nocapture
    ```
-   Успех: `test result: ok. 6 passed` и строка `replayed 1330 requests; …`. Повтор проверяет только, что разбор переставляет пул. Числа в строке показывают, на скольких запросах пул и порядок разошлись с сохранёнными при переносе (ADR 0010); 2026-10-28 это 23 пула и 94 порядка, из-за решений 0018–0023.
+   Успех: `test result: ok. 6 passed` и строка `replayed 1330 requests; …`. Повтор проверяет только, что разбор переставляет пул. Числа в строке показывают, на скольких запросах пул и порядок разошлись с сохранёнными при переносе (ADR 0010); 2026-10-29 это 24 пула и 94 порядка, из-за решений 0018–0028.
+5. Движок в WebAssembly под node: установка ZIP из байтов в memory VFS `sqlite-wasm-rs`, тап и удаление (`tests/wasm.rs`, решение 0029). Один раз нужны `rustup target add wasm32-unknown-unknown`, `rustup component add llvm-tools` и `cargo install wasm-bindgen-cli --version 0.2.129 --locked`.
+   ```sh
+   PATH=~/.cargo/bin:$PATH jp-dictionary/scripts/cargo-wasm.sh test --test wasm
+   ```
+   Успех: `test result: ok. 1 passed`. Без `llvm-ar` скрипт печатает `no llvm-ar at …` и команду установки.
 
 | Симптом | Причина | Что делать |
 |---|---|---|
@@ -127,4 +132,4 @@ Kotlin-тесты читалки (`hotaru/reader/src/jvmTest/`) не утвер�
 | `находится и без нормализации, строка её не проверяет` | слово находится по чтению или как есть | перенеси строку в «Запасной путь» или возьми запрос, которому нужна нормализация |
 | `no test named …` или `0 passed` после `--exact` | в общем бинарнике имя теста начинается с модуля | пиши `installation::subprocess_worker`, а не `subprocess_worker` |
 
-Сверено 2026-10-28 по выводу `--list`: `cases` — 402 теста (327 `forms`, 25 `spelling`, 45 `tap`, 5 `ranking`), `it` — 145 тестов без feature `sudachi` и 146 с ним, `fixture_lookups` — 45.
+Сверено 2026-10-29 по выводу `--list`: `cases` — 424 теста (347 `forms`, 25 `spelling`, 47 `tap`, 5 `ranking`), `it` — 161 тест без feature `sudachi` и 162 с ним, `fixture_lookups` — 46, `wasm` — 1. Браузерные тесты `hotaru/engine-web` (5) описаны в [его README](../../hotaru/engine-web/README.md).

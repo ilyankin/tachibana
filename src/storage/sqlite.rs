@@ -1,11 +1,13 @@
 use super::{
-    SNAPSHOT_APP, SNAPSHOT_VERSION, initialize, integer, json_error, open_existing, validate,
+    Location, SNAPSHOT_APP, SNAPSHOT_VERSION, initialize, integer, json_error, open_existing,
+    snapshot_name, validate,
 };
 use crate::InflectionClass;
 use crate::import::yomitan::ArchiveSummary;
 use crate::{
     DictionaryId, DictionaryInfo, DictionaryKind, EntryId, EntryRef, Error, FormOfLink,
     FrequencyDictionary, LookupHit, MatchKind, Metadata, SnapshotId, content,
+    installation::SnapshotPin,
     meta::TagRow,
     model::{Entry, FormOf, SourceLocation, TermEntry},
     ranking::{RankedHit, Score, compare_scores},
@@ -23,7 +25,12 @@ const BODY_CODEC: &str = "zstd-dict-1";
 /// Starting values; the import measurements of wave 1 decide the final ones.
 pub(crate) const DICTIONARY_BYTES: usize = 65_536;
 pub(crate) const SAMPLE_ROWS: usize = 4_000;
+/// The zstd level of the import: 3 with C libzstd; 1 with structured-zstd, the encoder of the browser build, where level
+/// 3 made the import of Колобок a fifth longer for a snapshot 4 % smaller (decision 0031).
+#[cfg(feature = "zstd-c")]
 const COMPRESSION_LEVEL: i32 = 3;
+#[cfg(not(feature = "zstd-c"))]
+const COMPRESSION_LEVEL: i32 = 1;
 /// Largest article body a reader accepts after decompression.
 const MAX_BODY_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -263,6 +270,8 @@ impl Writer {
 
 pub(crate) struct Reader {
     connection: Connection,
+    /// Keeps the file in a store while the connection reads it.
+    _pin: Option<SnapshotPin>,
     has_term_meta: bool,
     has_tags: bool,
     /// Present when `bodies.json` holds zstd frames (snapshot version 2).
@@ -337,26 +346,24 @@ fn open_body_codec(
 
 /// Cheap read of a snapshot's summary without the lookup functions a full `Reader` installs.
 pub(crate) fn read_info(
-    root: &Path,
+    location: &Location,
     dictionary: &DictionaryId,
     snapshot: &SnapshotId,
 ) -> Result<(DictionaryInfo, Metadata), Error> {
-    let connection = open_existing(&snapshot_file(root, snapshot), false)?;
+    let _pin = location.pin(snapshot.as_str());
+    let connection = open_existing(location, &snapshot_name(snapshot), false)?;
     validate(&connection, SNAPSHOT_APP, "snapshot", 1..=SNAPSHOT_VERSION)?;
     load_summary(&connection, dictionary, snapshot)
 }
 
-pub(crate) fn snapshot_file(root: &Path, snapshot: &SnapshotId) -> std::path::PathBuf {
-    root.join("snapshots").join(snapshot.as_str()).join(FILE)
-}
-
 /// Streams only frequency metadata; article bodies and the original ZIP are not read.
 pub(crate) fn visit_frequency_rows(
-    root: &Path,
+    location: &Location,
     snapshot: &SnapshotId,
     mut visit: impl FnMut(&str, &str) -> Result<(), Error>,
 ) -> Result<(), Error> {
-    let connection = open_existing(&snapshot_file(root, snapshot), false)?;
+    let _pin = location.pin(snapshot.as_str());
+    let connection = open_existing(location, &snapshot_name(snapshot), false)?;
     validate(&connection, SNAPSHOT_APP, "snapshot", 1..=SNAPSHOT_VERSION)?;
     if !has_table(&connection, "term_meta")? {
         return Ok(());
@@ -372,15 +379,13 @@ pub(crate) fn visit_frequency_rows(
 
 impl Reader {
     pub fn open(
-        root: &Path,
+        location: &Location,
         dictionary: &DictionaryId,
         snapshot: &SnapshotId,
         frequency: Option<Arc<FrequencyDictionary>>,
     ) -> Result<Self, Error> {
-        let connection = open_existing(
-            &root.join("snapshots").join(snapshot.as_str()).join(FILE),
-            false,
-        )?;
+        let pin = location.pin(snapshot.as_str());
+        let connection = open_existing(location, &snapshot_name(snapshot), false)?;
         validate(&connection, SNAPSHOT_APP, "snapshot", 1..=SNAPSHOT_VERSION)?;
         connection.create_collation("jp_score", compare_scores)?;
         connection.create_scalar_function(
@@ -401,6 +406,7 @@ impl Reader {
         let has_tags = has_table(&connection, "tags")?;
         Ok(Self {
             connection,
+            _pin: pin,
             has_term_meta,
             has_tags,
             bodies,
