@@ -1,6 +1,6 @@
 //! Conjugation rules, applicability guards and cached optional rule groups.
 
-use super::{Candidate, DeinflectionStep, Inflection, InflectionClass, RuleSet};
+use super::{Inflection, InflectionClass, Inflections, Node, RuleSet};
 use std::sync::OnceLock;
 
 #[derive(Clone, Copy)]
@@ -31,6 +31,111 @@ const ADJECTIVE_AUXILIARY: Input = Input::Auxiliary(InflectionClass::IAdjective)
 const ICHIDAN_AUXILIARY: Input = Input::Auxiliary(InflectionClass::Ichidan);
 const GODAN_AUXILIARY: Input = Input::Auxiliary(InflectionClass::Godan);
 const KURU_AUXILIARY: Input = Input::Auxiliary(InflectionClass::Kuru);
+
+#[derive(Default)]
+struct TrieNode {
+    edges: Vec<(char, u16)>,
+    rules: Vec<u16>,
+    ending_classes: u8,
+    aux_classes: u8,
+    inflections: u64,
+}
+
+impl TrieNode {
+    fn add_rule_masks(&mut self, rule: &Rule) {
+        match rule.input {
+            Input::Ending => self.ending_classes |= 1u8 << (rule.class as u8),
+            Input::Auxiliary(c) => self.aux_classes |= 1u8 << (c as u8),
+        }
+        self.inflections |= Inflections::bit(rule.inflection);
+    }
+
+    fn accepts_subtree(&self, parent: &Node) -> bool {
+        let Some(class) = parent.class else {
+            return true;
+        };
+        let class_bit = 1u8 << (class as u8);
+        let class_ok = (parent.written && (self.ending_classes & class_bit) != 0)
+            || (self.aux_classes & class_bit) != 0;
+        class_ok && (self.inflections & parent.inner.0) != 0
+    }
+}
+
+pub(super) struct RuleTrie {
+    rules: Vec<Rule>,
+    nodes: Vec<TrieNode>,
+}
+
+impl RuleTrie {
+    fn new(rules: Vec<Rule>) -> Self {
+        let mut nodes = vec![TrieNode::default()];
+        for (rule_idx, rule) in rules.iter().enumerate() {
+            let mut cursor = 0usize;
+            nodes[0].add_rule_masks(rule);
+            for ch in rule.suffix.chars().rev() {
+                let next = match nodes[cursor]
+                    .edges
+                    .iter()
+                    .find(|&&(c, _)| c == ch)
+                    .map(|&(_, next)| next as usize)
+                {
+                    Some(next) => next,
+                    None => {
+                        let next = nodes.len();
+                        nodes.push(TrieNode::default());
+                        nodes[cursor].edges.push((ch, next as u16));
+                        next
+                    }
+                };
+                cursor = next;
+                nodes[cursor].add_rule_masks(rule);
+            }
+            nodes[cursor].rules.push(rule_idx as u16);
+        }
+        for node in &mut nodes {
+            node.edges.sort_unstable_by_key(|&(ch, _)| ch);
+        }
+        Self { rules, nodes }
+    }
+
+    pub(super) fn match_node(&self, parent: &Node, out: &mut Vec<u16>) {
+        out.clear();
+        if !self.nodes[0].accepts_subtree(parent) {
+            return;
+        }
+        let mut cursor = 0usize;
+        for &rule_idx in &self.nodes[0].rules {
+            if self.rules[rule_idx as usize].accepts(parent) {
+                out.push(rule_idx);
+            }
+        }
+        for ch in parent.word.chars().rev() {
+            let Ok(edge_idx) = self.nodes[cursor]
+                .edges
+                .binary_search_by_key(&ch, |&(c, _)| c)
+            else {
+                break;
+            };
+            let next = self.nodes[cursor].edges[edge_idx].1 as usize;
+            if !self.nodes[next].accepts_subtree(parent) {
+                break;
+            }
+            cursor = next;
+            for &rule_idx in &self.nodes[cursor].rules {
+                if self.rules[rule_idx as usize].accepts(parent) {
+                    out.push(rule_idx);
+                }
+            }
+        }
+        if out.len() > 1 {
+            out.sort_unstable();
+        }
+    }
+
+    pub(super) fn rule(&self, index: u16) -> &Rule {
+        &self.rules[index as usize]
+    }
+}
 
 pub(super) struct Rule {
     suffix: String,
@@ -72,7 +177,7 @@ impl Rule {
 
     /// The word as written takes any rule; a word some rule produced takes a rule for its class and for a form
     /// that may stand inside the one taken apart before.
-    fn accepts(&self, parent: &Candidate) -> bool {
+    fn accepts(&self, parent: &Node) -> bool {
         let Some(class) = parent.class else {
             return true;
         };
@@ -84,20 +189,38 @@ impl Rule {
         class == input && parent.inner.contains(self.inflection)
     }
 
-    pub(super) fn apply(&self, parent: &Candidate) -> Option<DeinflectionStep> {
-        if !self.accepts(parent) {
-            return None;
-        }
-        let stem = parent.word.strip_suffix(&self.suffix)?;
+    pub(super) fn apply(&self, parent: &Node) -> Option<String> {
+        let stem = &parent.word[..parent.word.len() - self.suffix.len()];
         if stem.is_empty() && !self.empty_stem {
             return None;
         }
+        if self.suffix == self.replacement {
+            return None;
+        }
+        match self.guard {
+            Guard::IchidanStem => {
+                if !stem.chars().last().is_some_and(|last| {
+                    "いきぎしじちぢにひびぴみりえけげせぜてでねへべぺめれ".contains(last)
+                        || ('\u{4E00}'..='\u{9FFF}').contains(&last)
+                }) {
+                    return None;
+                }
+            }
+            Guard::LongStem => {
+                let mut chars = stem.chars();
+                let kana = |ch: char| ('\u{3041}'..='\u{30FF}').contains(&ch);
+                if chars.next().is_some_and(kana) && chars.next().is_none() {
+                    return None;
+                }
+            }
+            _ => {}
+        }
         let to = format!("{stem}{}", self.replacement);
-        if to.is_empty() || to == parent.word {
+        if to.is_empty() {
             return None;
         }
         let excluded = match self.guard {
-            Guard::None => false,
+            Guard::None | Guard::IchidanStem | Guard::LongStem => false,
             // 深めていた is the past of 深めている, not of a く-verb 深めてく: -てく has its own rules.
             Guard::RegularKu => ["行く", "いく", "往く", "逝く", "ゆく", "てく", "でく"]
                 .iter()
@@ -105,25 +228,11 @@ impl Rule {
             Guard::RegularU => ["問う", "請う", "乞う"].iter().any(|end| to.ends_with(end)),
             Guard::AruNegative => ["ある", "有る", "在る"].iter().any(|end| to.ends_with(end)),
             Guard::Adjective => matches!(to.as_str(), "いい" | "かっこいい" | "格好いい"),
-            Guard::IchidanStem => !stem.chars().last().is_some_and(|last| {
-                "いきぎしじちぢにひびぴみりえけげせぜてでねへべぺめれ".contains(last)
-                    || ('\u{4E00}'..='\u{9FFF}').contains(&last)
-            }),
-            Guard::LongStem => {
-                let mut chars = stem.chars();
-                let kana = |ch: char| ('\u{3041}'..='\u{30FF}').contains(&ch);
-                chars.next().is_some_and(kana) && chars.next().is_none()
-            }
         };
         if excluded {
             return None;
         }
-        Some(DeinflectionStep {
-            from: parent.word.clone(),
-            to,
-            inflection: self.inflection,
-            required_class: self.class,
-        })
+        Some(to)
     }
 }
 
@@ -324,10 +433,8 @@ fn push_te_stem_rules(
     );
 }
 
-/// The rules of each of the 32 rule sets, built once per process: about a thousand rules take 47 µs to build, as long
-/// as deinflecting a short word.
-pub(super) fn cached_rules(rule_set: RuleSet) -> &'static [Rule] {
-    static SETS: [OnceLock<Vec<Rule>>; 32] = [const { OnceLock::new() }; 32];
+pub(super) fn cached_rules(rule_set: RuleSet) -> &'static RuleTrie {
+    static SETS: [OnceLock<RuleTrie>; 32] = [const { OnceLock::new() }; 32];
     let RuleSet {
         extended,
         stem,
@@ -340,7 +447,7 @@ pub(super) fn cached_rules(rule_set: RuleSet) -> &'static [Rule] {
         .enumerate()
         .map(|(bit, &on)| usize::from(on) << bit)
         .sum::<usize>();
-    SETS[index].get_or_init(|| rules(rule_set))
+    SETS[index].get_or_init(|| RuleTrie::new(rules(rule_set)))
 }
 
 fn rules(

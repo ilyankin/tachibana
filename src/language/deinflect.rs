@@ -8,7 +8,6 @@ use crate::{
     language::normalize::{self, NormalizationOptions, NormalizationStep},
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
 
 mod rules;
 
@@ -51,6 +50,16 @@ impl InflectionClass {
             Self::Suru => "vs",
             Self::Kuru => "vk",
             Self::IAdjective => "adj-i",
+        }
+    }
+
+    pub(crate) const fn rule_bit(self) -> i64 {
+        match self {
+            Self::Ichidan => 1 << 0,
+            Self::Godan => 1 << 1,
+            Self::Suru => 1 << 2,
+            Self::Kuru => 1 << 3,
+            Self::IAdjective => 1 << 4,
         }
     }
 }
@@ -371,7 +380,7 @@ impl Inflection {
 
 /// A set of [`Inflection`]s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Inflections(u64);
+pub(crate) struct Inflections(pub(super) u64);
 
 impl Inflections {
     const NONE: Self = Self(0);
@@ -394,11 +403,11 @@ impl Inflections {
         Self(self.0 & !Self::bit(inflection))
     }
 
-    fn contains(self, inflection: Inflection) -> bool {
+    pub(super) fn contains(self, inflection: Inflection) -> bool {
         self.0 & Self::bit(inflection) != 0
     }
 
-    fn bit(inflection: Inflection) -> u64 {
+    pub(super) fn bit(inflection: Inflection) -> u64 {
         1 << inflection as u8
     }
 }
@@ -415,16 +424,27 @@ pub struct DeinflectionStep {
     pub required_class: InflectionClass,
 }
 
+pub(super) struct Node {
+    pub word: String,
+    pub span: Utf8Span,
+    pub source_chars: usize,
+    pub class: Option<InflectionClass>,
+    pub inflection: Option<Inflection>,
+    /// The forms a rule may take apart next.
+    pub inner: Inflections,
+    /// The word is still written text: the lookup text, what stands before だろう or です, or the text after a
+    /// colloquial sound change (知らねえ → 知らない).
+    pub written: bool,
+    pub depth: usize,
+    pub norm_id: u32,
+    pub parent: Option<u32>,
+}
+
 pub(crate) struct Candidate {
     pub word: String,
     pub span: Utf8Span,
     pub source_chars: usize,
     pub class: Option<InflectionClass>,
-    /// The forms a rule may take apart next.
-    inner: Inflections,
-    /// The word is still written text: the lookup text, what stands before だろう or です, or the text after a
-    /// colloquial sound change (知らねえ → 知らない).
-    written: bool,
     pub normalizations: Vec<NormalizationStep>,
     pub steps: Vec<DeinflectionStep>,
 }
@@ -454,26 +474,28 @@ pub(crate) fn generate(
     max_candidates: usize,
     cancellation: &CancellationToken,
 ) -> Result<Candidates, Error> {
-    let mut output = Candidates {
-        items: Vec::new(),
-        candidate_limited: false,
-        depth_limited: false,
-    };
+    let mut nodes: Vec<Node> = Vec::new();
+    let mut norm_arena: Vec<Vec<NormalizationStep>> = vec![Vec::new()];
+    let mut candidate_limited = false;
+    let mut depth_limited = false;
+
     for &span in &spans {
-        if output.items.len() == max_candidates {
-            output.candidate_limited = true;
+        if nodes.len() == max_candidates {
+            candidate_limited = true;
             break;
         }
         let word = &text[span.range()];
-        output.items.push(Candidate {
+        nodes.push(Node {
             word: word.to_owned(),
             span,
             source_chars: word.chars().count(),
             class: None,
+            inflection: None,
             inner: Inflections::ALL,
             written: true,
-            normalizations: Vec::new(),
-            steps: Vec::new(),
+            depth: 0,
+            norm_id: 0,
+            parent: None,
         });
     }
     if let Some(norm) = normalization {
@@ -485,62 +507,74 @@ pub(crate) fn generate(
             let source = &text[span.range()];
             let source_chars = source.chars().count();
             for variant in normalize::expand(source, norm) {
-                if output.items.len() == max_candidates {
-                    output.candidate_limited = true;
+                if nodes.len() == max_candidates {
+                    candidate_limited = true;
                     break 'norm_spans;
                 }
-                output.items.push(Candidate {
+                let norm_id = norm_arena.len() as u32;
+                norm_arena.push(variant.steps);
+                nodes.push(Node {
                     word: variant.word,
                     span,
                     source_chars,
                     class: None,
+                    inflection: None,
                     inner: Inflections::ALL,
                     written: true,
-                    normalizations: variant.steps,
-                    steps: Vec::new(),
+                    depth: 0,
+                    norm_id,
+                    parent: None,
                 });
             }
         }
     }
     let rules = cached_rules(rule_set);
-    let mut seen = HashSet::new();
+    let mut matched = Vec::new();
     let mut index = 0;
-    // Never iterate the set: generation order must not depend on its hash seed.
-    while index < output.items.len() {
+    while index < nodes.len() {
         cancellation.check()?;
-        for rule in rules {
-            let parent = &output.items[index];
-            let Some(step) = rule.apply(parent) else {
+        let children_start = nodes.len();
+        rules.match_node(&nodes[index], &mut matched);
+        for &rule_idx in &matched {
+            let rule = rules.rule(rule_idx);
+            let Some(to) = rule.apply(&nodes[index]) else {
                 continue;
             };
-            if parent.steps.iter().any(|old| old.from == step.to) {
+            let mut cycle = false;
+            let mut anc = nodes[index].parent;
+            while let Some(p) = anc {
+                let ancestor = &nodes[p as usize];
+                if ancestor.word == to {
+                    cycle = true;
+                    break;
+                }
+                anc = ancestor.parent;
+            }
+            if cycle {
                 continue;
             }
-            if parent.steps.len() == max_depth {
-                output.depth_limited = true;
+            if nodes[index].depth == max_depth {
+                depth_limited = true;
                 continue;
             }
-            let mut steps = parent.steps.clone();
-            steps.push(step.clone());
-            let key = (
-                parent.span,
-                step.to.clone(),
-                rule.class,
-                parent.normalizations.clone(),
-                steps.clone(),
-            );
-            if seen.contains(&key) {
+            if nodes[children_start..].iter().any(|sib| {
+                sib.word == to
+                    && sib.class == Some(rule.class)
+                    && sib.inflection == Some(rule.inflection)
+            }) {
                 continue;
             }
-            if output.items.len() == max_candidates {
-                output.candidate_limited = true;
+            if nodes.len() == max_candidates {
+                candidate_limited = true;
                 continue;
             }
-            let next = Candidate {
-                word: step.to,
+            let parent = &nodes[index];
+            let next = Node {
+                word: to,
                 span: parent.span,
                 source_chars: parent.source_chars,
                 class: Some(rule.class),
+                inflection: Some(rule.inflection),
                 inner: rule.inflection.inner(rule.class),
                 written: matches!(
                     rule.inflection,
@@ -549,13 +583,43 @@ pub(crate) fn generate(
                         | Inflection::SoundChange
                         | Inflection::NContraction
                 ),
-                normalizations: parent.normalizations.clone(),
-                steps,
+                depth: parent.depth + 1,
+                norm_id: parent.norm_id,
+                parent: Some(index as u32),
             };
-            seen.insert(key);
-            output.items.push(next);
+            nodes.push(next);
         }
         index += 1;
     }
-    Ok(output)
+    let items = nodes
+        .iter()
+        .map(|node| {
+            let mut steps = Vec::with_capacity(node.depth);
+            let mut curr = node;
+            while let Some(parent_idx) = curr.parent {
+                let parent = &nodes[parent_idx as usize];
+                steps.push(DeinflectionStep {
+                    from: parent.word.clone(),
+                    to: curr.word.clone(),
+                    inflection: curr.inflection.expect("derived node has inflection"),
+                    required_class: curr.class.expect("derived node has class"),
+                });
+                curr = parent;
+            }
+            steps.reverse();
+            Candidate {
+                word: node.word.clone(),
+                span: node.span,
+                source_chars: node.source_chars,
+                class: node.class,
+                normalizations: norm_arena[node.norm_id as usize].clone(),
+                steps,
+            }
+        })
+        .collect();
+    Ok(Candidates {
+        items,
+        candidate_limited,
+        depth_limited,
+    })
 }

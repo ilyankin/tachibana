@@ -286,23 +286,31 @@ pub(crate) fn expand(source: &str, options: &NormalizationOptions) -> Vec<Normal
 }
 
 fn convert_hiragana_to_katakana(input: &str) -> Option<String> {
+    if !input
+        .chars()
+        .all(|ch| matches!(ch, 'ぁ'..='ゖ' | 'ゝ'..='ゞ' | 'ー'))
+        || !input
+            .chars()
+            .any(|ch| matches!(ch, 'ぁ'..='ゖ' | 'ゝ'..='ゞ'))
+    {
+        return None;
+    }
     let mut output = String::with_capacity(input.len());
-    let mut changed = false;
     for ch in input.chars() {
         let converted = match ch {
-            'ぁ'..='ゖ' | 'ゝ'..='ゞ' => {
-                changed = true;
-                char::from_u32(ch as u32 + 0x60)?
-            }
+            'ぁ'..='ゖ' | 'ゝ'..='ゞ' => char::from_u32(ch as u32 + 0x60)?,
             'ー' => ch,
             _ => return None,
         };
         output.push(converted);
     }
-    changed.then_some(output)
+    Some(output)
 }
 
 fn convert_halfwidth_katakana(input: &str) -> Option<String> {
+    if !input.chars().any(|ch| halfwidth_base(ch).is_some()) {
+        return None;
+    }
     let mut chars = input.chars().peekable();
     let mut output = String::with_capacity(input.len());
     let mut changed = false;
@@ -399,6 +407,12 @@ fn halfwidth_base(ch: char) -> Option<char> {
 }
 
 fn convert_combining_voicing(input: &str) -> Option<String> {
+    if !input
+        .chars()
+        .any(|ch| matches!(ch, '\u{3099}'..='\u{309a}' | '\u{ff9e}'..='\u{ff9f}'))
+    {
+        return None;
+    }
     let mut chars = input.chars().peekable();
     let mut output = String::with_capacity(input.len());
     let mut changed = false;
@@ -420,6 +434,12 @@ fn convert_combining_voicing(input: &str) -> Option<String> {
 }
 
 fn convert_katakana_to_hiragana(input: &str, keep_script_boundary: bool) -> Option<String> {
+    if !input
+        .chars()
+        .any(|ch| matches!(ch, '\u{30a1}'..='\u{30f6}' | 'ヽ' | 'ヾ'))
+    {
+        return None;
+    }
     // Hiragana followed by katakana is a word boundary (急いで|タクシー); converting
     // it would let an inflection rule read the katakana word as an ending.
     let mut output = String::with_capacity(input.len());
@@ -446,6 +466,13 @@ fn convert_katakana_to_hiragana(input: &str, keep_script_boundary: bool) -> Opti
 
 /// Half-width katakana and voicing marks keep their own rules and traces.
 fn convert_nfkc(input: &str) -> Option<String> {
+    if input.chars().all(|ch| {
+        matches!(ch, '\u{ff61}'..='\u{ff9f}' | '\u{3099}'..='\u{309a}')
+            || unicode_normalization::is_nfkc_quick(std::iter::once(ch))
+                == unicode_normalization::IsNormalized::Yes
+    }) {
+        return None;
+    }
     let mut output = String::with_capacity(input.len());
     for ch in input.chars() {
         if matches!(ch, '\u{ff61}'..='\u{ff9f}' | '\u{3099}'..='\u{309a}') {
@@ -458,6 +485,13 @@ fn convert_nfkc(input: &str) -> Option<String> {
 }
 
 fn convert_kanji_variants(input: &str) -> Option<String> {
+    if !input.chars().any(|ch| {
+        KANJI_VARIANTS
+            .binary_search_by_key(&ch, |&(variant, _)| variant)
+            .is_ok()
+    }) {
+        return None;
+    }
     let output: String = input
         .chars()
         .map(|ch| {
@@ -471,6 +505,12 @@ fn convert_kanji_variants(input: &str) -> Option<String> {
 
 /// Collapses runs of the same っ/ッ/ー; 〜/～/~ right after kana count as ー.
 fn convert_emphatic_sequences(input: &str) -> Option<String> {
+    if !input
+        .chars()
+        .any(|ch| matches!(ch, 'っ' | 'ッ' | 'ー' | '〜' | '～' | '~'))
+    {
+        return None;
+    }
     let mut output = String::with_capacity(input.len());
     let mut prev: Option<char> = None;
     for ch in input.chars() {
@@ -492,6 +532,12 @@ fn convert_emphatic_sequences(input: &str) -> Option<String> {
 }
 
 fn convert_iteration_marks(input: &str) -> Option<String> {
+    if !input
+        .chars()
+        .any(|ch| matches!(ch, 'ゝ' | 'ゞ' | 'ヽ' | 'ヾ' | '々'))
+    {
+        return None;
+    }
     let mut output = String::with_capacity(input.len());
     let mut prev: Option<char> = None;
     let mut changed = false;
