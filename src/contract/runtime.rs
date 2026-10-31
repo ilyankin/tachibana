@@ -1,0 +1,681 @@
+//! Thread-safe host engine and pinned sessions.
+
+use super::{
+    ArticleRequest, ArticleResponse, ContractArticle, ContractDictionaryInfo, ContractEntryRef,
+    ContractError, ContractFormOfPath, ContractJapaneseLookupHit, ContractJapaneseLookupOptions,
+    ContractLookupHit, ContractMetadata, ContractTag, ContractTermMeta, ContractTextLookupHit,
+    DualOffset, ExactLookupRequest, ExactLookupResponse, FormOfRequest, FormOfResponse,
+    JapaneseLookupResponse, JapanesePositionLookupRequest, JapaneseQueryLookupRequest,
+    MetadataRequest, MetadataResponse, ReaderCardsResponse, ReaderLookupConfig,
+    ReaderLookupRequest, ReaderLookupResponse, ResourceRequest, ResourceResponse, TermKey,
+    TextPositionLookupRequest, TextPositionLookupResponse, convert_span,
+};
+use super::{
+    cancellation::CancellationRegistry,
+    coordinates::{checked_u32_counter, checked_u32_offset, map_dual_span, resolve_tap_position},
+    reader::reader_card,
+};
+use crate::{
+    ContextAnalyzer, Engine, Error, FormOfOptions, FrequencyDictionary, JapaneseLookupHit,
+    LookupAtOptions, LookupSession, SnapshotId, TextCoordinateMap,
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashMap,
+    fmt,
+    path::Path,
+    str::FromStr,
+    sync::{Arc, Mutex},
+};
+
+/// Optional components a host attaches when it opens an installation by path.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct HostEngineConfig {
+    /// Yomitan v3 frequency ZIP; required by `Frequency` and `FrequencyGuarded` ranking.
+    #[serde(default)]
+    pub frequency_dictionary: Option<String>,
+    /// Sudachi system dictionary (`system_*.dic`); required by `context_ranking`.
+    /// A library built without the `sudachi` feature rejects it with `ContextAnalysis`.
+    #[serde(default)]
+    pub sudachi_dictionary: Option<String>,
+}
+
+/// Host engine handle, `Send + Sync` on native targets for bindings that share objects across host threads.
+#[derive(Clone)]
+pub struct HostEngine {
+    engine: Engine,
+    cancellations: Arc<CancellationRegistry>,
+}
+
+impl fmt::Debug for HostEngine {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HostEngine")
+            .field("engine", &self.engine)
+            .finish()
+    }
+}
+
+impl HostEngine {
+    pub fn open(root: impl AsRef<Path>) -> Result<Self, ContractError> {
+        Self::open_with(root, &HostEngineConfig::default())
+    }
+
+    /// Opens an installation with the frequency prior and context analyzer that
+    /// [`ContractJapaneseLookupOptions::contextual`] requires.
+    pub fn open_with(
+        root: impl AsRef<Path>,
+        config: &HostEngineConfig,
+    ) -> Result<Self, ContractError> {
+        let engine = Engine::open(root).map_err(|err| ContractError::from_engine(None, err))?;
+        Self::configured(engine, config)
+    }
+
+    /// Opens an installation in a host's file store, such as a SQLite VFS of the browser. The paths of `config` are
+    /// files of the host's file system; a browser leaves them empty and selects an installed frequency dictionary.
+    pub fn open_store_with(
+        store: crate::HostStore,
+        config: &HostEngineConfig,
+    ) -> Result<Self, ContractError> {
+        let engine =
+            Engine::open_store(store).map_err(|err| ContractError::from_engine(None, err))?;
+        Self::configured(engine, config)
+    }
+
+    fn configured(mut engine: Engine, config: &HostEngineConfig) -> Result<Self, ContractError> {
+        if let Some(path) = &config.frequency_dictionary {
+            let frequency = FrequencyDictionary::open_yomitan(path)
+                .map_err(|err| ContractError::from_engine(None, err))?;
+            engine = engine.with_frequency_dictionary(Arc::new(frequency));
+        }
+        if let Some(path) = &config.sudachi_dictionary {
+            let analyzer =
+                open_sudachi(path).map_err(|err| ContractError::from_engine(None, err))?;
+            engine = engine.with_context_analyzer(analyzer);
+        }
+        Ok(Self::from_engine(engine))
+    }
+
+    pub fn from_engine(engine: Engine) -> Self {
+        Self {
+            engine,
+            cancellations: Arc::new(CancellationRegistry::default()),
+        }
+    }
+
+    /// Select an enabled installed frequency dictionary at session creation; `None` uses installation order.
+    /// A missing, disabled or unsuitable preference falls back to the first usable enabled dictionary.
+    pub fn with_installed_frequency_dictionary(
+        mut self,
+        preferred: Option<&str>,
+    ) -> Result<Self, ContractError> {
+        let preferred = preferred
+            .map(str::parse)
+            .transpose()
+            .map_err(|err| ContractError::from_engine(None, err))?;
+        self.engine = self.engine.with_installed_frequency_dictionary(preferred);
+        Ok(self)
+    }
+
+    /// Opens a thread-safe [`HostSession`] pinning the currently active dictionary snapshots.
+    pub fn session(&self) -> Result<HostSession, ContractError> {
+        let session = self
+            .engine
+            .session()
+            .map_err(|err| ContractError::from_engine(None, err))?;
+        Ok(HostSession::new(session, Arc::clone(&self.cancellations)))
+    }
+
+    /// Signals cooperative cancellation for an in-flight or upcoming `request_id`.
+    /// Returns `true` if the request was currently executing when cancelled.
+    pub fn cancel(&self, request_id: u64) -> bool {
+        self.cancellations.cancel(request_id)
+    }
+}
+
+/// Pinned lookup session, `Send + Sync` on native targets for shared foreign-language objects.
+///
+/// Serializes SQLite reader access through an internal mutex while keeping
+/// [`Self::cancel`] lock-free with respect to the SQLite connection so another
+/// thread can abort an in-flight lookup between candidate batches.
+pub struct HostSession {
+    session: Mutex<LookupSession>,
+    dictionaries: Vec<ContractDictionaryInfo>,
+    cancellations: Arc<CancellationRegistry>,
+}
+
+impl fmt::Debug for HostSession {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HostSession")
+            .field("dictionaries", &self.dictionaries)
+            .finish()
+    }
+}
+
+impl HostSession {
+    fn new(session: LookupSession, cancellations: Arc<CancellationRegistry>) -> Self {
+        let dictionaries = session
+            .dictionaries()
+            .map(ContractDictionaryInfo::from)
+            .collect();
+        Self {
+            session: Mutex::new(session),
+            dictionaries,
+            cancellations,
+        }
+    }
+
+    /// Pinned dictionary snapshots visible to this session.
+    pub fn dictionaries(&self) -> Vec<ContractDictionaryInfo> {
+        self.dictionaries.clone()
+    }
+
+    /// Whether guarded frequency ranking is available in this pinned session.
+    pub fn has_frequency_dictionary(&self) -> bool {
+        self.lock_session().frequency_dictionary().is_some()
+    }
+
+    /// The options of a reader tap in this session: [`ContractJapaneseLookupOptions::reader`] for the attached context
+    /// analyzer and frequency dictionary.
+    pub fn reader_options(&self) -> ContractJapaneseLookupOptions {
+        self.reader_options_with(&ReaderLookupConfig::default())
+    }
+
+    /// Resolve a client's reader policy against the analyzer and frequency dictionary attached to this session.
+    pub fn reader_options_with(
+        &self,
+        config: &ReaderLookupConfig,
+    ) -> ContractJapaneseLookupOptions {
+        let session = self.lock_session();
+        config.options(
+            session.context_analyzer().is_some(),
+            session.frequency_dictionary().is_some(),
+        )
+    }
+
+    /// Cancels an in-flight or upcoming request by its `request_id` without waiting
+    /// on the session SQLite lock.
+    pub fn cancel(&self, request_id: u64) -> bool {
+        self.cancellations.cancel(request_id)
+    }
+
+    pub fn metadata(&self, request: &MetadataRequest) -> Result<MetadataResponse, ContractError> {
+        let registration = self.cancellations.register(request.request_id);
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let snapshot = SnapshotId::from_str(&request.snapshot_id)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let session = self.lock_session();
+        let metadata = session
+            .metadata(&snapshot)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        Ok(MetadataResponse {
+            request_id: request.request_id,
+            metadata: ContractMetadata::from_engine(&snapshot, metadata),
+        })
+    }
+
+    pub fn lookup_exact(
+        &self,
+        request: &ExactLookupRequest,
+    ) -> Result<ExactLookupResponse, ContractError> {
+        let registration = self.cancellations.register(request.request_id);
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let mut session = self.lock_session();
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let results = session
+            .lookup_exact(&request.query, request.limit as usize)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        Ok(ExactLookupResponse {
+            request_id: request.request_id,
+            hits: results.hits.iter().map(ContractLookupHit::from).collect(),
+            truncated: results.truncated,
+        })
+    }
+
+    pub fn lookup_at(
+        &self,
+        request: &TextPositionLookupRequest,
+    ) -> Result<TextPositionLookupResponse, ContractError> {
+        let registration = self.cancellations.register(request.request_id);
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let map = TextCoordinateMap::new(&request.text);
+        let (utf8_offset, resolved_position) = resolve_tap_position(
+            &map,
+            request.position,
+            request.unit,
+            Some(request.request_id),
+        )?;
+        let text_utf8_len = checked_u32_offset(map.utf8_len(), Some(request.request_id))?;
+        let text_utf16_len = checked_u32_offset(map.utf16_len(), Some(request.request_id))?;
+
+        let options = LookupAtOptions {
+            limit: request.options.limit as usize,
+            max_word_chars: request.options.max_word_chars as usize,
+            max_candidates: request.options.max_candidates as usize,
+            cancellation: registration.token.clone(),
+        };
+
+        let mut session = self.lock_session();
+        let results = session
+            .lookup_at(&request.text, utf8_offset, &options)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let truncated = results.truncated();
+        let mut hits = Vec::with_capacity(results.hits.len());
+        for found in &results.hits {
+            hits.push(ContractTextLookupHit {
+                hit: ContractLookupHit::from(&found.hit),
+                span: map_dual_span(&map, found.span, Some(request.request_id))?,
+            });
+        }
+        Ok(TextPositionLookupResponse {
+            request_id: request.request_id,
+            resolved_position,
+            text_utf8_len,
+            text_utf16_len,
+            hits,
+            limits_reached: results.limits_reached,
+            candidates_searched: checked_u32_counter(
+                results.candidates_searched,
+                Some(request.request_id),
+            )?,
+            truncated,
+        })
+    }
+
+    pub fn lookup_japanese(
+        &self,
+        request: &JapaneseQueryLookupRequest,
+    ) -> Result<JapaneseLookupResponse, ContractError> {
+        let registration = self.cancellations.register(request.request_id);
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let map = TextCoordinateMap::new(&request.query);
+        let text_utf8_len = checked_u32_offset(map.utf8_len(), Some(request.request_id))?;
+        let text_utf16_len = checked_u32_offset(map.utf16_len(), Some(request.request_id))?;
+        let options = request.options.to_engine(registration.token.clone());
+
+        let mut session = self.lock_session();
+        let results = session
+            .lookup_japanese(&request.query, &options)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        build_japanese_response(
+            request.request_id,
+            None,
+            text_utf8_len,
+            text_utf16_len,
+            &map,
+            results,
+        )
+    }
+
+    pub fn lookup_japanese_at(
+        &self,
+        request: &JapanesePositionLookupRequest,
+    ) -> Result<JapaneseLookupResponse, ContractError> {
+        let registration = self.cancellations.register(request.request_id);
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let map = TextCoordinateMap::new(&request.text);
+        let (utf8_offset, resolved_position) = resolve_tap_position(
+            &map,
+            request.position,
+            request.unit,
+            Some(request.request_id),
+        )?;
+        let text_utf8_len = checked_u32_offset(map.utf8_len(), Some(request.request_id))?;
+        let text_utf16_len = checked_u32_offset(map.utf16_len(), Some(request.request_id))?;
+        let options = request.options.to_engine(registration.token.clone());
+
+        let mut session = self.lock_session();
+        let results = session
+            .lookup_japanese_at(&request.text, utf8_offset, &options)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        build_japanese_response(
+            request.request_id,
+            Some(resolved_position),
+            text_utf8_len,
+            text_utf16_len,
+            &map,
+            results,
+        )
+    }
+
+    /// A tap in the reader with [`Self::reader_options`]: the hits grouped into cards by headword and reading, and the
+    /// span of the first card to highlight.
+    pub fn lookup_reader_at(
+        &self,
+        request: &ReaderLookupRequest,
+    ) -> Result<ReaderLookupResponse, ContractError> {
+        self.lookup_reader_at_with(request, &ReaderLookupConfig::default())
+    }
+
+    /// A reader lookup with an explicit client policy; the request's text, coordinates and ruby stay unchanged.
+    pub fn lookup_reader_at_with(
+        &self,
+        request: &ReaderLookupRequest,
+        config: &ReaderLookupConfig,
+    ) -> Result<ReaderLookupResponse, ContractError> {
+        let ruby = request
+            .ruby
+            .iter()
+            .map(|ruby| {
+                convert_span(&request.text, ruby.base, request.unit)
+                    .map(|base| (base, ruby.reading.as_str()))
+                    .map_err(|error| error.for_request(request.request_id))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let response = self.lookup_japanese_at(&JapanesePositionLookupRequest {
+            request_id: request.request_id,
+            text: request.text.clone(),
+            position: request.position,
+            unit: request.unit,
+            options: self.reader_options_with(config),
+        })?;
+        let resolved_position = response
+            .resolved_position
+            .expect("a position lookup resolves its position");
+        ReaderLookupResponse::from_lookup(response, resolved_position, &request.text, &ruby)
+    }
+
+    /// A tap in the reader with its cards built: [`Self::lookup_reader_at`], then the articles of every hit, the
+    /// metadata of every card and the tags of every dictionary involved. A reader shows the result as it is; the two
+    /// phases stay available for hosts that load articles on demand.
+    pub fn lookup_reader_cards(
+        &self,
+        request: &ReaderLookupRequest,
+    ) -> Result<ReaderCardsResponse, ContractError> {
+        self.lookup_reader_cards_with(request, &ReaderLookupConfig::default())
+    }
+
+    /// Build the same dictionary-neutral cards with a client-selected profile and hit limit.
+    pub fn lookup_reader_cards_with(
+        &self,
+        request: &ReaderLookupRequest,
+        config: &ReaderLookupConfig,
+    ) -> Result<ReaderCardsResponse, ContractError> {
+        let found = self.lookup_reader_at_with(request, config)?;
+        let request_id = request.request_id;
+        let references: Vec<ContractEntryRef> = found
+            .words
+            .iter()
+            .flat_map(|word| word.hits.iter().map(|hit| hit.hit.entry.clone()))
+            .collect();
+        let mut articles: HashMap<ContractEntryRef, ContractArticle> = HashMap::new();
+        for article in self.articles(request_id, &references)? {
+            articles.insert(article.entry.clone(), article);
+        }
+        let keys: Vec<TermKey> = found
+            .words
+            .iter()
+            .map(|word| TermKey {
+                term: word.term.clone(),
+                reading: word.reading.clone(),
+            })
+            .collect();
+        let meta = self.term_meta_batch(request_id, &keys)?;
+        let mut banks: HashMap<String, Vec<ContractTag>> = HashMap::new();
+        for reference in &references {
+            if !banks.contains_key(&reference.snapshot_id) {
+                let bank = self.tags(request_id, &reference.snapshot_id)?;
+                banks.insert(reference.snapshot_id.clone(), bank);
+            }
+        }
+        let cards = found
+            .words
+            .into_iter()
+            .zip(meta)
+            .map(|(word, meta)| reader_card(&self.dictionaries, word, meta, &articles, &banks))
+            .collect();
+        Ok(ReaderCardsResponse {
+            request_id: found.request_id,
+            resolved_position: found.resolved_position,
+            highlight: found.highlight,
+            cards,
+            limits_reached: found.limits_reached,
+            truncated: found.truncated,
+            context: found.context,
+        })
+    }
+
+    pub fn resolve_form_of(
+        &self,
+        request: &FormOfRequest,
+    ) -> Result<FormOfResponse, ContractError> {
+        let registration = self.cancellations.register(request.request_id);
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let entry_ref = request.entry.to_engine(Some(request.request_id))?;
+        let options = FormOfOptions {
+            max_depth: request.options.max_depth as usize,
+            max_links: request.options.max_links as usize,
+            max_targets: request.options.max_targets as usize,
+            cancellation: registration.token.clone(),
+        };
+
+        let mut session = self.lock_session();
+        let resolution = session
+            .resolve_form_of(&entry_ref, &options)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let truncated = resolution.truncated();
+        let mut paths = Vec::with_capacity(resolution.paths.len());
+        for path in &resolution.paths {
+            paths.push(ContractFormOfPath::from_engine(
+                path,
+                Some(request.request_id),
+            )?);
+        }
+        Ok(FormOfResponse {
+            request_id: request.request_id,
+            paths,
+            limits_reached: resolution.limits_reached,
+            links_read: checked_u32_counter(resolution.links_read, Some(request.request_id))?,
+            targets_followed: checked_u32_counter(
+                resolution.targets_followed,
+                Some(request.request_id),
+            )?,
+            truncated,
+        })
+    }
+
+    pub fn load_article(&self, request: &ArticleRequest) -> Result<ArticleResponse, ContractError> {
+        let registration = self.cancellations.register(request.request_id);
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let entry_ref = request.entry.to_engine(Some(request.request_id))?;
+        let mut session = self.lock_session();
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let entry = session
+            .load_article(&entry_ref)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let article =
+            ContractArticle::from_engine(&request.entry, &entry, Some(request.request_id))?;
+        Ok(ArticleResponse {
+            request_id: request.request_id,
+            article,
+        })
+    }
+
+    pub fn load_resource(
+        &self,
+        request: &ResourceRequest,
+    ) -> Result<ResourceResponse, ContractError> {
+        let registration = self.cancellations.register(request.request_id);
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let snapshot = SnapshotId::from_str(&request.snapshot_id)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let mut session = self.lock_session();
+        registration
+            .token
+            .check()
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let bytes = session
+            .load_resource(&snapshot, &request.path)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        Ok(ResourceResponse {
+            request_id: request.request_id,
+            snapshot_id: request.snapshot_id.clone(),
+            path: request.path.clone(),
+            bytes,
+        })
+    }
+
+    /// Frequency, pitch and IPA data for each key, in key order.
+    pub fn term_meta_batch(
+        &self,
+        request_id: u64,
+        keys: &[TermKey],
+    ) -> Result<Vec<ContractTermMeta>, ContractError> {
+        let registration = self.cancellations.register(request_id);
+        let cancelled = |error| ContractError::from_engine(Some(request_id), error);
+        registration.token.check().map_err(cancelled)?;
+        let session = self.lock_session();
+        registration.token.check().map_err(cancelled)?;
+        let pairs: Vec<(&str, &str)> = keys
+            .iter()
+            .map(|key| (key.term.as_str(), key.reading.as_str()))
+            .collect();
+        let found = session.term_meta(&pairs).map_err(cancelled)?;
+        Ok(keys
+            .iter()
+            .zip(found)
+            .map(|(key, meta)| ContractTermMeta::from_engine(key, meta))
+            .collect())
+    }
+
+    /// Tag definitions of one pinned snapshot; empty when the dictionary had no `tag_bank`.
+    pub fn tags(
+        &self,
+        request_id: u64,
+        snapshot_id: &str,
+    ) -> Result<Vec<ContractTag>, ContractError> {
+        let registration = self.cancellations.register(request_id);
+        let failed = |error| ContractError::from_engine(Some(request_id), error);
+        registration.token.check().map_err(failed)?;
+        let snapshot = SnapshotId::from_str(snapshot_id).map_err(failed)?;
+        let session = self.lock_session();
+        Ok(session
+            .tags(&snapshot)
+            .map_err(failed)?
+            .into_iter()
+            .map(ContractTag::from)
+            .collect())
+    }
+
+    /// Loads several articles under one lock; the first failure aborts the call.
+    pub fn articles(
+        &self,
+        request_id: u64,
+        entries: &[ContractEntryRef],
+    ) -> Result<Vec<ContractArticle>, ContractError> {
+        let registration = self.cancellations.register(request_id);
+        let failed = |error| ContractError::from_engine(Some(request_id), error);
+        let mut session = self.lock_session();
+        let mut articles = Vec::with_capacity(entries.len());
+        for entry in entries {
+            registration.token.check().map_err(failed)?;
+            let reference = entry.to_engine(Some(request_id))?;
+            let loaded = session.load_article(&reference).map_err(failed)?;
+            articles.push(ContractArticle::from_engine(
+                entry,
+                &loaded,
+                Some(request_id),
+            )?);
+        }
+        Ok(articles)
+    }
+
+    fn lock_session(&self) -> std::sync::MutexGuard<'_, LookupSession> {
+        self.session
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+#[cfg(feature = "sudachi")]
+fn open_sudachi(path: &str) -> Result<Arc<dyn ContextAnalyzer>, Error> {
+    Ok(Arc::new(crate::SudachiAnalyzer::open(path)?))
+}
+
+#[cfg(not(feature = "sudachi"))]
+fn open_sudachi(_path: &str) -> Result<Arc<dyn ContextAnalyzer>, Error> {
+    Err(Error::ContextAnalysis(
+        "jp-dictionary was built without the `sudachi` feature".into(),
+    ))
+}
+
+fn build_japanese_response(
+    request_id: u64,
+    resolved_position: Option<DualOffset>,
+    text_utf8_len: u32,
+    text_utf16_len: u32,
+    map: &TextCoordinateMap,
+    results: crate::JapaneseLookupResults,
+) -> Result<JapaneseLookupResponse, ContractError> {
+    let truncated = results.truncated();
+    let mut hits = Vec::with_capacity(results.hits.len());
+    for found in &results.hits {
+        hits.push(convert_japanese_hit(map, found, Some(request_id))?);
+    }
+    Ok(JapaneseLookupResponse {
+        request_id,
+        resolved_position,
+        text_utf8_len,
+        text_utf16_len,
+        hits,
+        limits_reached: results.limits_reached,
+        source_candidates: checked_u32_counter(results.source_candidates, Some(request_id))?,
+        candidates_generated: checked_u32_counter(results.candidates_generated, Some(request_id))?,
+        candidates_searched: checked_u32_counter(results.candidates_searched, Some(request_id))?,
+        form_of_links_read: checked_u32_counter(results.form_of_links_read, Some(request_id))?,
+        form_of_targets_followed: checked_u32_counter(
+            results.form_of_targets_followed,
+            Some(request_id),
+        )?,
+        truncated,
+        context: results.context,
+    })
+}
+
+fn convert_japanese_hit(
+    map: &TextCoordinateMap,
+    found: &JapaneseLookupHit,
+    request_id: Option<u64>,
+) -> Result<ContractJapaneseLookupHit, ContractError> {
+    let mut form_of = Vec::with_capacity(found.form_of.len());
+    for path in &found.form_of {
+        form_of.push(ContractFormOfPath::from_engine(path, request_id)?);
+    }
+    Ok(ContractJapaneseLookupHit {
+        hit: ContractLookupHit::from(&found.hit),
+        span: map_dual_span(map, found.span, request_id)?,
+        normalizations: found.normalizations.clone(),
+        transformations: found.transformations.clone(),
+        form_of,
+    })
+}

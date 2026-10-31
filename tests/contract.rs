@@ -626,6 +626,20 @@ fn strict_utf16_buffer_decoding_rejects_unpaired_surrogates_at_exact_unit_index(
         decode_utf16_strict(&leading_low),
         Err(Error::InvalidUtf16Position { offset: 0 })
     ));
+
+    // A supplementary character consumes two units before the invalid surrogate.
+    for invalid in [0xD800, 0xDC00] {
+        let after_pair = [0xD83C, 0xDF61, invalid];
+        assert!(matches!(
+            decode_utf16_strict(&after_pair),
+            Err(Error::InvalidUtf16Position { offset: 2 })
+        ));
+    }
+    assert_eq!(decode_utf16_strict(&[]).unwrap(), "");
+    assert_eq!(
+        decode_utf16_strict(&[0xD800, 0xDC00, 0xDBFF, 0xDFFF]).unwrap(),
+        "\u{10000}\u{10FFFF}"
+    );
 }
 
 #[test]

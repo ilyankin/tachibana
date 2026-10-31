@@ -66,15 +66,41 @@ impl Default for NormalizationOptions {
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[non_exhaustive]
 pub enum NormalizationRule {
+    #[serde(rename = "HalfwidthKatakana")]
     HalfwidthKatakana,
+    #[serde(rename = "CombiningVoicing")]
     CombiningVoicing,
+    #[serde(rename = "KatakanaToHiragana")]
     KatakanaToHiragana,
+    #[serde(rename = "HiraganaToKatakana")]
     HiraganaToKatakana,
+    #[serde(rename = "IterationMarks")]
     IterationMarks,
+    #[serde(rename = "ProlongedSound")]
     ProlongedSound,
+    #[serde(rename = "EmphaticSequence")]
     EmphaticSequence,
+    #[serde(rename = "Nfkc")]
     Nfkc,
+    #[serde(rename = "KanjiVariant")]
     KanjiVariant,
+}
+
+impl NormalizationRule {
+    /// Stable identifier shared by serialized results and foreign-language adapters.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::HalfwidthKatakana => "HalfwidthKatakana",
+            Self::CombiningVoicing => "CombiningVoicing",
+            Self::KatakanaToHiragana => "KatakanaToHiragana",
+            Self::HiraganaToKatakana => "HiraganaToKatakana",
+            Self::IterationMarks => "IterationMarks",
+            Self::ProlongedSound => "ProlongedSound",
+            Self::EmphaticSequence => "EmphaticSequence",
+            Self::Nfkc => "Nfkc",
+            Self::KanjiVariant => "KanjiVariant",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -120,8 +146,9 @@ fn stage(
     rule: NormalizationRule,
     convert: impl Fn(&str) -> Option<String>,
 ) {
-    let mut next_seeds = seeds.clone();
-    for (current, steps) in seeds.iter() {
+    // Only visit seeds present at the start; appended seeds belong to later stages.
+    for index in 0..seeds.len() {
+        let (current, steps) = &seeds[index];
         if let Some(converted) = convert(current) {
             let mut next_steps = steps.clone();
             next_steps.push(NormalizationStep {
@@ -135,10 +162,9 @@ fn stage(
                     steps: next_steps.clone(),
                 });
             }
-            next_seeds.push((converted, next_steps));
+            seeds.push((converted, next_steps));
         }
     }
-    *seeds = next_seeds;
 }
 
 pub(crate) fn expand(source: &str, options: &NormalizationOptions) -> Vec<NormalizedVariant> {
@@ -172,73 +198,43 @@ pub(crate) fn expand(source: &str, options: &NormalizationOptions) -> Vec<Normal
     }
 
     if options.halfwidth_katakana {
-        let mut next_seeds = seeds.clone();
-        for (current, steps) in &seeds {
-            if let Some(converted) = convert_halfwidth_katakana(current) {
-                let mut next_steps = steps.clone();
-                next_steps.push(NormalizationStep {
-                    from: current.clone(),
-                    to: converted.clone(),
-                    rule: NormalizationRule::HalfwidthKatakana,
-                });
-                push_unique(&mut variants, converted.clone(), next_steps.clone());
-                next_seeds.push((converted, next_steps));
-            }
-        }
-        seeds = next_seeds;
+        stage(
+            source,
+            &mut seeds,
+            &mut variants,
+            NormalizationRule::HalfwidthKatakana,
+            convert_halfwidth_katakana,
+        );
     }
 
     if options.combining_voicing {
-        let mut next_seeds = seeds.clone();
-        for (current, steps) in &seeds {
-            if let Some(converted) = convert_combining_voicing(current) {
-                let mut next_steps = steps.clone();
-                next_steps.push(NormalizationStep {
-                    from: current.clone(),
-                    to: converted.clone(),
-                    rule: NormalizationRule::CombiningVoicing,
-                });
-                push_unique(&mut variants, converted.clone(), next_steps.clone());
-                next_seeds.push((converted, next_steps));
-            }
-        }
-        seeds = next_seeds;
+        stage(
+            source,
+            &mut seeds,
+            &mut variants,
+            NormalizationRule::CombiningVoicing,
+            convert_combining_voicing,
+        );
     }
 
     if options.katakana_to_hiragana {
-        let mut next_seeds = seeds.clone();
-        for (current, steps) in &seeds {
-            if let Some(converted) =
-                convert_katakana_to_hiragana(current, options.kana_script_boundary)
-            {
-                let mut next_steps = steps.clone();
-                next_steps.push(NormalizationStep {
-                    from: current.clone(),
-                    to: converted.clone(),
-                    rule: NormalizationRule::KatakanaToHiragana,
-                });
-                push_unique(&mut variants, converted.clone(), next_steps.clone());
-                next_seeds.push((converted, next_steps));
-            }
-        }
-        seeds = next_seeds;
+        stage(
+            source,
+            &mut seeds,
+            &mut variants,
+            NormalizationRule::KatakanaToHiragana,
+            |current| convert_katakana_to_hiragana(current, options.kana_script_boundary),
+        );
     }
 
     if options.iteration_marks {
-        let mut next_seeds = seeds.clone();
-        for (current, steps) in &seeds {
-            if let Some(converted) = convert_iteration_marks(current) {
-                let mut next_steps = steps.clone();
-                next_steps.push(NormalizationStep {
-                    from: current.clone(),
-                    to: converted.clone(),
-                    rule: NormalizationRule::IterationMarks,
-                });
-                push_unique(&mut variants, converted.clone(), next_steps.clone());
-                next_seeds.push((converted, next_steps));
-            }
-        }
-        seeds = next_seeds;
+        stage(
+            source,
+            &mut seeds,
+            &mut variants,
+            NormalizationRule::IterationMarks,
+            convert_iteration_marks,
+        );
     }
 
     if options.emphatic_sequences {
@@ -426,17 +422,14 @@ fn convert_combining_voicing(input: &str) -> Option<String> {
 fn convert_katakana_to_hiragana(input: &str, keep_script_boundary: bool) -> Option<String> {
     // Hiragana followed by katakana is a word boundary (急いで|タクシー); converting
     // it would let an inflection rule read the katakana word as an ending.
-    let chars: Vec<char> = input.chars().collect();
-    if keep_script_boundary
-        && chars
-            .windows(2)
-            .any(|pair| is_hiragana(pair[0]) && is_katakana(pair[1]))
-    {
-        return None;
-    }
     let mut output = String::with_capacity(input.len());
     let mut changed = false;
+    let mut previous = None;
     for ch in input.chars() {
+        if keep_script_boundary && previous.is_some_and(is_hiragana) && is_katakana(ch) {
+            return None;
+        }
+        previous = Some(ch);
         let converted = match ch {
             '\u{30a1}'..='\u{30f6}' => char::from_u32(ch as u32 - 0x60).unwrap_or(ch),
             'ヽ' => 'ゝ',
@@ -647,4 +640,81 @@ fn hiragana_prolonged_vowel(ch: char) -> Option<char> {
         | 'も' | 'ょ' | 'よ' | 'ろ' | 'を' => 'う',
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn combined_stages_preserve_variant_order_and_contiguous_traces() {
+        use NormalizationRule::*;
+
+        let source = "ｶ\u{3099}ヽ";
+        let options = NormalizationOptions {
+            hiragana_to_katakana: false,
+            ..NormalizationOptions::default()
+        };
+        let variants = expand(source, &options);
+        let found: Vec<_> = variants
+            .iter()
+            .map(|variant| {
+                (
+                    variant.word.as_str(),
+                    variant
+                        .steps
+                        .iter()
+                        .map(|step| step.rule)
+                        .collect::<Vec<_>>(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("カ\u{3099}ヽ", vec![HalfwidthKatakana]),
+                ("ガヽ", vec![HalfwidthKatakana, CombiningVoicing]),
+                ("ｶ\u{3099}ゝ", vec![KatakanaToHiragana]),
+                ("か\u{3099}ゝ", vec![HalfwidthKatakana, KatakanaToHiragana]),
+                (
+                    "がゝ",
+                    vec![HalfwidthKatakana, CombiningVoicing, KatakanaToHiragana],
+                ),
+                (
+                    "ガカ",
+                    vec![HalfwidthKatakana, CombiningVoicing, IterationMarks],
+                ),
+                (
+                    "がか",
+                    vec![
+                        HalfwidthKatakana,
+                        CombiningVoicing,
+                        KatakanaToHiragana,
+                        IterationMarks,
+                    ],
+                ),
+            ]
+        );
+        for variant in variants {
+            assert_eq!(variant.steps.first().unwrap().from, source);
+            assert_eq!(variant.steps.last().unwrap().to, variant.word);
+            for pair in variant.steps.windows(2) {
+                assert_eq!(pair[0].to, pair[1].from);
+            }
+        }
+    }
+
+    #[test]
+    fn kana_boundary_uses_the_original_script_of_adjacent_characters() {
+        assert_eq!(
+            convert_katakana_to_hiragana("カタカナ", true).as_deref(),
+            Some("かたかな")
+        );
+        assert_eq!(convert_katakana_to_hiragana("急いでタクシー", true), None);
+        assert_eq!(
+            convert_katakana_to_hiragana("急いでタクシー", false).as_deref(),
+            Some("急いでたくしー")
+        );
+        assert_eq!(convert_katakana_to_hiragana("かヷ", true), None);
+    }
 }

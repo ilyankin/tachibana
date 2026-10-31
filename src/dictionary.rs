@@ -1,0 +1,62 @@
+//! Eager in-memory reader for callers that do not need a persistent installation.
+
+use crate::{Entry, Error, Metadata, import};
+use std::{
+    collections::HashMap,
+    fs::File,
+    io::{Read, Seek},
+    path::Path,
+};
+
+/// Legacy eager ZIP reader. Use [`crate::Importer`] and [`crate::Engine`] for persistent installations.
+#[derive(Debug)]
+pub struct Dictionary {
+    metadata: Metadata,
+    entries: Vec<Entry>,
+    index: HashMap<String, Vec<usize>>,
+}
+
+impl Dictionary {
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, Error> {
+        Self::from_reader(File::open(path).map_err(Error::Io)?)
+    }
+
+    /// Reads source records directly from ZIP, retaining their complete glossary.
+    pub fn from_reader(reader: impl Read + Seek) -> Result<Self, Error> {
+        let mut entries = Vec::new();
+        let mut index: HashMap<String, Vec<usize>> = HashMap::new();
+        let metadata = import::yomitan::read_archive(reader, |location, record| {
+            let id = entries.len();
+            index.entry(record.term.clone()).or_default().push(id);
+            let reading = record.effective_reading();
+            if reading != record.term {
+                index.entry(reading.to_owned()).or_default().push(id);
+            }
+            entries.push(Entry::new(location, record));
+            Ok(())
+        })?;
+        Ok(Self {
+            metadata,
+            entries,
+            index,
+        })
+    }
+
+    pub fn metadata(&self) -> &Metadata {
+        &self.metadata
+    }
+
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    /// Exact spelling or effective reading matches in numeric bank/row order.
+    /// Does not normalize text, deinflect words, follow FormOf or rank results.
+    pub fn lookup(&self, query: &str) -> impl Iterator<Item = &Entry> {
+        self.index
+            .get(query)
+            .into_iter()
+            .flatten()
+            .map(|&id| &self.entries[id])
+    }
+}

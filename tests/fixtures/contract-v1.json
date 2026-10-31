@@ -1,0 +1,229 @@
+{
+  "article": {
+    "definition_tags": null,
+    "effective_reading": "ねこ",
+    "entry": {
+      "entry_id": 1,
+      "snapshot_id": "00000000-0000-4000-8000-000000000002"
+    },
+    "glossary": [
+      {
+        "Text": {
+          "text": "cat"
+        }
+      },
+      {
+        "StructuredContent": {
+          "raw_json": "{\"content\":{\"content\":[\"猫\",{\"content\":\"ねこ\",\"tag\":\"rt\"}],\"tag\":\"ruby\"},\"type\":\"structured-content\"}"
+        }
+      },
+      {
+        "Image": {
+          "path": "cat.png",
+          "raw_json": "{\"path\":\"cat.png\",\"title\":\"cat image\",\"type\":\"image\"}"
+        }
+      },
+      {
+        "Unknown": {
+          "raw_json": "{\"content\":\"preserved\",\"type\":\"future\"}"
+        }
+      }
+    ],
+    "raw_json": "[\"猫\",\"ねこ\",null,\"\",9007199254740993,[\"cat\",{\"content\":{\"content\":[\"猫\",{\"content\":\"ねこ\",\"tag\":\"rt\"}],\"tag\":\"ruby\"},\"type\":\"structured-content\"},{\"path\":\"cat.png\",\"title\":\"cat image\",\"type\":\"image\"},{\"content\":\"preserved\",\"type\":\"future\"}],42,\"common\"]",
+    "reading": "ねこ",
+    "rules": "",
+    "score": "9007199254740993",
+    "score_f64": 9007199254740992.0,
+    "sequence": 42,
+    "source": {
+      "bank": 1,
+      "row": 1
+    },
+    "term": "猫",
+    "term_tags": "common"
+  },
+  "error": {
+    "code": "InvalidPosition",
+    "message": "invalid UTF-16 position",
+    "request_id": 7
+  },
+  "reader": {
+    "cards": [
+      {
+        "meta": {
+          "frequencies": [],
+          "ipa": [],
+          "pitches": [],
+          "reading": "ねこ",
+          "term": "猫"
+        },
+        "sections": [
+          {
+            "articles": [
+              {
+                "article": {
+                  "definition_tags": null,
+                  "effective_reading": "ねこ",
+                  "entry": {
+                    "entry_id": 1,
+                    "snapshot_id": "00000000-0000-4000-8000-000000000002"
+                  },
+                  "glossary": [
+                    {
+                      "Text": {
+                        "text": "cat"
+                      }
+                    },
+                    {
+                      "StructuredContent": {
+                        "raw_json": "{\"content\":{\"content\":[\"猫\",{\"content\":\"ねこ\",\"tag\":\"rt\"}],\"tag\":\"ruby\"},\"type\":\"structured-content\"}"
+                      }
+                    },
+                    {
+                      "Image": {
+                        "path": "cat.png",
+                        "raw_json": "{\"path\":\"cat.png\",\"title\":\"cat image\",\"type\":\"image\"}"
+                      }
+                    },
+                    {
+                      "Unknown": {
+                        "raw_json": "{\"content\":\"preserved\",\"type\":\"future\"}"
+                      }
+                    }
+                  ],
+                  "raw_json": "[\"猫\",\"ねこ\",null,\"\",9007199254740993,[\"cat\",{\"content\":{\"content\":[\"猫\",{\"content\":\"ねこ\",\"tag\":\"rt\"}],\"tag\":\"ruby\"},\"type\":\"structured-content\"},{\"path\":\"cat.png\",\"title\":\"cat image\",\"type\":\"image\"},{\"content\":\"preserved\",\"type\":\"future\"}],42,\"common\"]",
+                  "reading": "ねこ",
+                  "rules": "",
+                  "score": "9007199254740993",
+                  "score_f64": 9007199254740992.0,
+                  "sequence": 42,
+                  "source": {
+                    "bank": 1,
+                    "row": 1
+                  },
+                  "term": "猫",
+                  "term_tags": "common"
+                },
+                "definition_tags": []
+              }
+            ],
+            "dictionary_id": "00000000-0000-4000-8000-000000000001",
+            "snapshot_id": "00000000-0000-4000-8000-000000000002",
+            "title": "Contract compatibility"
+          }
+        ],
+        "term_tags": [
+          {
+            "category": "",
+            "name": "common",
+            "notes": "",
+            "order": 0,
+            "score": 0
+          }
+        ],
+        "word": {
+          "hits": [
+            {
+              "form_of": [
+                {
+                  "outcome": "Terminal",
+                  "steps": []
+                }
+              ],
+              "hit": {
+                "entry": {
+                  "entry_id": 1,
+                  "snapshot_id": "00000000-0000-4000-8000-000000000002"
+                },
+                "matched_as": "Term",
+                "reading": "ねこ",
+                "source": {
+                  "bank": 1,
+                  "row": 1
+                },
+                "term": "猫"
+              },
+              "normalizations": [],
+              "span": {
+                "utf16": {
+                  "end": 3,
+                  "start": 2
+                },
+                "utf8": {
+                  "end": 7,
+                  "start": 4
+                }
+              },
+              "transformations": []
+            }
+          ],
+          "reading": "ねこ",
+          "span": {
+            "utf16": {
+              "end": 3,
+              "start": 2
+            },
+            "utf8": {
+              "end": 7,
+              "start": 4
+            }
+          },
+          "term": "猫"
+        }
+      }
+    ],
+    "context": null,
+    "highlight": {
+      "utf16": {
+        "end": 3,
+        "start": 2
+      },
+      "utf8": {
+        "end": 7,
+        "start": 4
+      }
+    },
+    "limits_reached": [],
+    "request_id": 7,
+    "resolved_position": {
+      "utf16": 2,
+      "utf8": 4
+    },
+    "truncated": false
+  },
+  "schema_version": 1,
+  "source_row": [
+    "猫",
+    "ねこ",
+    null,
+    "",
+    9007199254740993,
+    [
+      "cat",
+      {
+        "content": {
+          "content": [
+            "猫",
+            {
+              "content": "ねこ",
+              "tag": "rt"
+            }
+          ],
+          "tag": "ruby"
+        },
+        "type": "structured-content"
+      },
+      {
+        "path": "cat.png",
+        "title": "cat image",
+        "type": "image"
+      },
+      {
+        "content": "preserved",
+        "type": "future"
+      }
+    ],
+    42,
+    "common"
+  ]
+}

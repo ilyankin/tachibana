@@ -1,0 +1,374 @@
+use super::{
+    CliError,
+    args::{Command, PositionOptions},
+};
+use jp_dictionary::{
+    ContextAnalyzer, Engine, FrequencyDictionary, ImportOptions, Importer, JapaneseRanking,
+    NormalizationOptions, contract::*, eval,
+};
+use serde::Serialize;
+use std::{collections::HashSet, fs, io::Write, sync::Arc, time::Instant};
+
+#[derive(Serialize)]
+#[serde(tag = "command", content = "result", rename_all = "kebab-case")]
+pub enum CommandOutput {
+    Import(ContractDictionaryInfo),
+    Lookup(Vec<ExactResult>),
+    Search(Vec<JapaneseResult>),
+    SearchAt(JapaneseResult),
+    Resolve(Vec<ResolveResult>),
+    At(PositionResult),
+    List(Vec<ContractDictionaryInfo>),
+    Eval(Box<eval::EvalReport>),
+}
+
+#[derive(Serialize)]
+pub struct ExactResult {
+    pub query: String,
+    pub response: ExactLookupResponse,
+    pub articles: Vec<ContractArticle>,
+}
+
+#[derive(Serialize)]
+pub struct JapaneseResult {
+    pub text: String,
+    pub response: JapaneseLookupResponse,
+    pub articles: Vec<ContractArticle>,
+}
+
+#[derive(Serialize)]
+pub struct PositionResult {
+    pub text: String,
+    pub response: TextPositionLookupResponse,
+    pub articles: Vec<ContractArticle>,
+}
+
+#[derive(Serialize)]
+pub struct ResolveResult {
+    pub query: String,
+    pub response: ExactLookupResponse,
+    /// One resolution per hit, in the same order.
+    pub resolutions: Vec<FormOfResponse>,
+    pub articles: Vec<ContractArticle>,
+}
+
+pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandOutput, CliError> {
+    Ok(match command {
+        Command::Import {
+            archive,
+            store,
+            replace,
+        } => {
+            let options = ImportOptions {
+                dictionary_id: replace.map(|id| id.parse()).transpose()?,
+                ..Default::default()
+            };
+            let start = Instant::now();
+            let info = Importer::new(store)?.import_yomitan(archive, &options)?;
+            writeln!(diagnostics, "import: {:.2}s", start.elapsed().as_secs_f64())?;
+            CommandOutput::Import(ContractDictionaryInfo::from(&info))
+        }
+        Command::List { store } => {
+            CommandOutput::List(open_session(&store, diagnostics)?.dictionaries())
+        }
+        Command::Lookup { store, words } => {
+            let session = open_session(&store, diagnostics)?;
+            let mut results = Vec::new();
+            for (request_id, query) in (1..).zip(words) {
+                let start = Instant::now();
+                let response = session.lookup_exact(&ExactLookupRequest {
+                    request_id,
+                    query: query.clone(),
+                    limit: 20,
+                })?;
+                writeln!(
+                    diagnostics,
+                    "lookup {query}: {:.3}ms",
+                    start.elapsed().as_secs_f64() * 1000.0
+                )?;
+                let articles = load_articles(
+                    &session,
+                    request_id,
+                    response.hits.iter().map(|hit| &hit.entry),
+                )?;
+                results.push(ExactResult {
+                    query,
+                    response,
+                    articles,
+                });
+            }
+            CommandOutput::Lookup(results)
+        }
+        Command::Search {
+            store,
+            words,
+            frequency,
+        } => {
+            let (session, options) = search_session(
+                &store,
+                &PositionOptions {
+                    frequency,
+                    ..Default::default()
+                },
+                diagnostics,
+            )?;
+            let mut results = Vec::new();
+            for (request_id, text) in (1..).zip(words) {
+                let start = Instant::now();
+                let response = session.lookup_japanese(&JapaneseQueryLookupRequest {
+                    request_id,
+                    query: text.clone(),
+                    options: options.clone(),
+                })?;
+                search_timing(diagnostics, &text, &response, start)?;
+                let articles = japanese_articles(&session, &response)?;
+                results.push(JapaneseResult {
+                    text,
+                    response,
+                    articles,
+                });
+            }
+            CommandOutput::Search(results)
+        }
+        Command::SearchAt {
+            store,
+            text,
+            position,
+            options,
+        } => {
+            let unit = options.unit();
+            let (session, options) = search_session(&store, &options, diagnostics)?;
+            let start = Instant::now();
+            let response = session.lookup_japanese_at(&JapanesePositionLookupRequest {
+                request_id: 1,
+                text: text.clone(),
+                position,
+                unit,
+                options,
+            })?;
+            search_timing(diagnostics, "search-at", &response, start)?;
+            if let Some(context) = &response.context {
+                writeln!(
+                    diagnostics,
+                    "context: reordered={}; fallbacks: {}; promotions: {}",
+                    context.reordered,
+                    context
+                        .fallbacks
+                        .iter()
+                        .map(|code| code.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    context
+                        .promotions
+                        .iter()
+                        .map(|code| code.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )?;
+            }
+            let articles = japanese_articles(&session, &response)?;
+            CommandOutput::SearchAt(JapaneseResult {
+                text,
+                response,
+                articles,
+            })
+        }
+        Command::At {
+            store,
+            text,
+            position,
+            unit,
+        } => {
+            let session = open_session(&store, diagnostics)?;
+            let start = Instant::now();
+            let response = session.lookup_at(&TextPositionLookupRequest {
+                request_id: 1,
+                text: text.clone(),
+                position,
+                unit,
+                options: ContractLookupAtOptions::default(),
+            })?;
+            writeln!(
+                diagnostics,
+                "lookup_at: {:.3}ms; candidates: {}",
+                start.elapsed().as_secs_f64() * 1000.0,
+                response.candidates_searched
+            )?;
+            let articles = load_articles(
+                &session,
+                1,
+                response.hits.iter().map(|found| &found.hit.entry),
+            )?;
+            CommandOutput::At(PositionResult {
+                text,
+                response,
+                articles,
+            })
+        }
+        Command::Resolve { store, words } => {
+            let session = open_session(&store, diagnostics)?;
+            let mut results = Vec::new();
+            for (request_id, query) in (1..).zip(words) {
+                let response = session.lookup_exact(&ExactLookupRequest {
+                    request_id,
+                    query: query.clone(),
+                    limit: 20,
+                })?;
+                let mut resolutions = Vec::new();
+                for hit in &response.hits {
+                    let start = Instant::now();
+                    let resolution = session.resolve_form_of(&FormOfRequest {
+                        request_id,
+                        entry: hit.entry.clone(),
+                        options: ContractFormOfOptions::default(),
+                    })?;
+                    writeln!(
+                        diagnostics,
+                        "FormOf {}: {:.3}ms; links: {}; targets: {}",
+                        hit.term,
+                        start.elapsed().as_secs_f64() * 1000.0,
+                        resolution.links_read,
+                        resolution.targets_followed
+                    )?;
+                    resolutions.push(resolution);
+                }
+                let references = response.hits.iter().map(|hit| &hit.entry).chain(
+                    resolutions
+                        .iter()
+                        .flat_map(|resolution| resolution.paths.iter())
+                        .flat_map(|path| path.steps.iter())
+                        .map(|step| &step.target.entry),
+                );
+                let articles = load_articles(&session, request_id, references)?;
+                results.push(ResolveResult {
+                    query,
+                    response,
+                    resolutions,
+                    articles,
+                });
+            }
+            CommandOutput::Resolve(results)
+        }
+        Command::Eval {
+            store,
+            dataset,
+            output,
+            frequency,
+        } => {
+            let dataset = eval::load_dataset_jsonl(dataset)?;
+            let frequency = frequency
+                .map(|path| FrequencyDictionary::open_yomitan(path).map(Arc::new))
+                .transpose()?;
+            let report = eval::evaluate_store_with_frequency(store, &dataset, frequency)?;
+            if let Some(path) = output {
+                fs::write(&path, serde_json::to_vec_pretty(&report)?)?;
+                writeln!(diagnostics, "saved report: {path}")?;
+            }
+            CommandOutput::Eval(Box::new(report))
+        }
+    })
+}
+
+fn open_session(store: &str, diagnostics: &mut dyn Write) -> Result<HostSession, CliError> {
+    let start = Instant::now();
+    let session = HostEngine::open(store)?.session()?;
+    writeln!(
+        diagnostics,
+        "open + session: {:.3}ms",
+        start.elapsed().as_secs_f64() * 1000.0
+    )?;
+    Ok(session)
+}
+
+fn search_session(
+    store: &str,
+    config: &PositionOptions,
+    diagnostics: &mut dyn Write,
+) -> Result<(HostSession, ContractJapaneseLookupOptions), CliError> {
+    let start = Instant::now();
+    let mut engine = Engine::open(store)?;
+    if let Some(path) = &config.frequency {
+        engine =
+            engine.with_frequency_dictionary(Arc::new(FrequencyDictionary::open_yomitan(path)?));
+    }
+    if let Some(path) = &config.context {
+        engine = engine.with_context_analyzer(context_analyzer(path)?);
+    }
+    let session = HostEngine::from_engine(engine).session()?;
+    let options = ContractJapaneseLookupOptions {
+        normalization: Some(NormalizationOptions::default()),
+        form_of: Some(ContractFormOfOptions::default()),
+        ranking: if config.frequency.is_some() {
+            JapaneseRanking::FrequencyGuarded
+        } else {
+            JapaneseRanking::Lexical
+        },
+        diversify_spans: config.diversify_spans,
+        context_ranking: config.context.is_some(),
+        ..Default::default()
+    };
+    writeln!(
+        diagnostics,
+        "open + session: {:.3}ms",
+        start.elapsed().as_secs_f64() * 1000.0
+    )?;
+    Ok((session, options))
+}
+
+#[cfg(feature = "sudachi")]
+fn context_analyzer(path: &str) -> Result<Arc<dyn ContextAnalyzer>, CliError> {
+    Ok(Arc::new(jp_dictionary::SudachiAnalyzer::open(path)?))
+}
+
+#[cfg(not(feature = "sudachi"))]
+fn context_analyzer(_: &str) -> Result<Arc<dyn ContextAnalyzer>, CliError> {
+    Err(CliError {
+        code: "InvalidLookupOptions",
+        message: "--context requires building jpdict with --features sudachi".to_owned(),
+        request_id: None,
+    })
+}
+
+fn search_timing(
+    diagnostics: &mut dyn Write,
+    query: &str,
+    response: &JapaneseLookupResponse,
+    start: Instant,
+) -> Result<(), CliError> {
+    writeln!(
+        diagnostics,
+        "search {query}: {:.3}ms; candidates: {}",
+        start.elapsed().as_secs_f64() * 1000.0,
+        response.candidates_searched
+    )?;
+    Ok(())
+}
+
+fn japanese_articles(
+    session: &HostSession,
+    response: &JapaneseLookupResponse,
+) -> Result<Vec<ContractArticle>, CliError> {
+    let references = response.hits.iter().map(|found| &found.hit.entry).chain(
+        response
+            .hits
+            .iter()
+            .flat_map(|found| found.form_of.iter())
+            .flat_map(|path| path.steps.iter())
+            .map(|step| &step.target.entry),
+    );
+    load_articles(session, response.request_id, references)
+}
+
+fn load_articles<'a>(
+    session: &HostSession,
+    request_id: u64,
+    references: impl IntoIterator<Item = &'a ContractEntryRef>,
+) -> Result<Vec<ContractArticle>, CliError> {
+    let mut seen = HashSet::new();
+    let references: Vec<_> = references
+        .into_iter()
+        .filter(|reference| seen.insert((*reference).clone()))
+        .cloned()
+        .collect();
+    Ok(session.articles(request_id, &references)?)
+}

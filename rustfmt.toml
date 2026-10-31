@@ -2,8 +2,7 @@
 # group_imports, wrap_comments) print a warning on every stable run. Line width stays at the default 100; comments
 # are wrapped by hand at 120, rustfmt does not touch them on stable.
 #
-# hotaru/engine/rustfmt.toml is the same file: its fixture test includes tests/common/cases.rs of this crate by
-# #[path], and `cargo fmt` there formats that file too.
+# Adapters that include tests/common/cases.rs through #[path] should use the same formatting settings.
 
 # `cargo fmt` takes the edition from Cargo.toml; rustfmt run alone, as editors do, would parse and format as 2015.
 edition = "2024"

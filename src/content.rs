@@ -50,13 +50,64 @@ fn extract_marked_meanings(node: &Value, meanings: &mut Vec<String>) {
     }
 }
 
+/// Plain text of all supported glossary items, including structured content without semantic markers.
+/// Ruby annotations are omitted; the base text, block boundaries and image alternative text are retained.
+/// FormOf links and unknown glossary item kinds remain available in the source model.
+pub fn glossary_text(record: &TermEntry) -> serde_json::Result<Vec<String>> {
+    project_glossary(record, false)
+}
+
+/// Text for a compact article display: semantic meanings where recognized, plain text for other glossary items.
+/// Each item is projected independently, so a plain definition never hides adjacent unmarked structured content.
+pub fn glossary_summary(record: &TermEntry) -> serde_json::Result<Vec<String>> {
+    project_glossary(record, true)
+}
+
+fn project_glossary(record: &TermEntry, prefer_meanings: bool) -> serde_json::Result<Vec<String>> {
+    let mut text = Vec::new();
+    for gloss in &record.glossary {
+        match gloss.kind() {
+            GlossaryKind::Text(value) => push_text(&mut text, value),
+            GlossaryKind::StructuredContent => {
+                let value = gloss.json()?;
+                if let Some(content) = value.get("content") {
+                    let before = text.len();
+                    if prefer_meanings {
+                        extract_marked_meanings(content, &mut text);
+                    }
+                    if text.len() == before {
+                        push_text(&mut text, &project_text(content, true));
+                    }
+                }
+            }
+            GlossaryKind::Image { .. } => {
+                let value = gloss.json()?;
+                if let Some(alt) = value
+                    .get("alt")
+                    .or_else(|| value.get("description"))
+                    .or_else(|| value.get("title"))
+                    .and_then(Value::as_str)
+                {
+                    push_text(&mut text, alt);
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(text)
+}
+
 fn plain_text(node: &Value) -> String {
-    fn append(node: &Value, text: &mut String) {
+    project_text(node, false)
+}
+
+fn project_text(node: &Value, detailed: bool) -> String {
+    fn append(node: &Value, text: &mut String, detailed: bool) {
         match node {
             Value::String(value) => text.push_str(value),
             Value::Array(nodes) => {
                 for node in nodes {
-                    append(node, text);
+                    append(node, text, detailed);
                 }
             }
             Value::Object(object) => {
@@ -64,14 +115,27 @@ fn plain_text(node: &Value) -> String {
                 if matches!(tag, "rt" | "rp") {
                     return;
                 }
-                let block = matches!(tag, "br" | "div" | "p" | "li" | "ul" | "ol");
+                let block = matches!(tag, "br" | "div" | "p" | "li" | "ul" | "ol")
+                    || (detailed && tag == "tr");
                 if block && !text.is_empty() && !text.ends_with('\n') {
                     text.push('\n');
                 }
                 if let Some(content) = object.get("content") {
-                    append(content, text);
+                    append(content, text, detailed);
+                }
+                if detailed
+                    && tag == "img"
+                    && let Some(alt) = object.get("alt").and_then(Value::as_str)
+                {
+                    text.push_str(alt);
+                }
+                if detailed && matches!(tag, "td" | "th") && !text.ends_with(char::is_whitespace) {
+                    text.push(' ');
                 }
                 if block && !text.ends_with('\n') {
+                    if detailed {
+                        text.truncate(text.trim_end_matches(' ').len());
+                    }
                     text.push('\n');
                 }
             }
@@ -79,7 +143,7 @@ fn plain_text(node: &Value) -> String {
         }
     }
     let mut text = String::new();
-    append(node, &mut text);
+    append(node, &mut text, detailed);
     text.trim().to_owned()
 }
 

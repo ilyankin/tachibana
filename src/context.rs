@@ -51,19 +51,41 @@ pub trait ContextAnalyzer: fmt::Debug + Send + Sync {
 pub enum ContextFallback {
     /// The tapped token's part of speech contradicts the inflection of a longer first hit (a particle or an
     /// auxiliary under the tap never triggers it).
+    #[serde(rename = "InflectionPosConflict")]
     InflectionPosConflict,
     /// The tapped analyzer token is out of vocabulary.
+    #[serde(rename = "AnalyzerOov")]
     AnalyzerOov,
     /// A normalized first hit would be replaced by another span without analyzer support.
+    #[serde(rename = "UnsupportedNormalizedSpan")]
     UnsupportedNormalizedSpan,
     /// The proposal truncates a literal dictionary word at a particle or auxiliary.
+    #[serde(rename = "ParticleInsideLiteralWord")]
     ParticleInsideLiteralWord,
     /// The tap is on a suffix inside a literal dictionary word aligned to lexical tokens.
+    #[serde(rename = "SuffixInsideLiteralWord")]
     SuffixInsideLiteralWord,
     /// The proposal is a fragment of a literal FormOf entry aligned to lexical tokens.
+    #[serde(rename = "LiteralFormOfFragment")]
     LiteralFormOfFragment,
     /// The same article through a shorter fragment with the same normalized key.
+    #[serde(rename = "SameArticleNormalization")]
     SameArticleNormalization,
+}
+
+impl ContextFallback {
+    /// Stable identifier shared by serialized results and foreign-language adapters.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::InflectionPosConflict => "InflectionPosConflict",
+            Self::AnalyzerOov => "AnalyzerOov",
+            Self::UnsupportedNormalizedSpan => "UnsupportedNormalizedSpan",
+            Self::ParticleInsideLiteralWord => "ParticleInsideLiteralWord",
+            Self::SuffixInsideLiteralWord => "SuffixInsideLiteralWord",
+            Self::LiteralFormOfFragment => "LiteralFormOfFragment",
+            Self::SameArticleNormalization => "SameArticleNormalization",
+        }
+    }
 }
 
 /// A rule that moved a hit to the front after the proposal and the guards.
@@ -73,7 +95,17 @@ pub enum ContextFallback {
 pub enum ContextPromotion {
     /// The tap is on the first token of a dictionary expression, so the expression comes first instead of its first
     /// word.
+    #[serde(rename = "DictionaryExpressionAtStart")]
     DictionaryExpressionAtStart,
+}
+
+impl ContextPromotion {
+    /// Stable identifier shared by serialized results and foreign-language adapters.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::DictionaryExpressionAtStart => "DictionaryExpressionAtStart",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

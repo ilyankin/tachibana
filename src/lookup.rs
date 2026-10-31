@@ -32,9 +32,23 @@ impl Default for LookupAtOptions {
 #[non_exhaustive]
 pub enum LookupAtLimit {
     /// The contiguous word-character run permits candidates longer than allowed.
+    #[serde(rename = "WordLength")]
     WordLength,
+    #[serde(rename = "Candidates")]
     Candidates,
+    #[serde(rename = "Results")]
     Results,
+}
+
+impl LookupAtLimit {
+    /// Stable identifier shared by serialized results and foreign-language adapters.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::WordLength => "WordLength",
+            Self::Candidates => "Candidates",
+            Self::Results => "Results",
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

@@ -2,6 +2,8 @@
 //! `tests/` would otherwise be linked against the library on its own (`autotests = false` in `Cargo.toml`). Run one
 //! file with `cargo test --test it context_ranking::`. The tables of `tests/cases/` have their own binary, `cases`.
 
+#[path = "cli.rs"]
+mod cli;
 #[path = "common/mod.rs"]
 mod common;
 #[path = "compression.rs"]
@@ -10,6 +12,8 @@ mod compression;
 mod context_ranking;
 #[path = "contract.rs"]
 mod contract;
+#[path = "contract_compatibility.rs"]
+mod contract_compatibility;
 #[path = "deinflection.rs"]
 mod deinflection;
 #[path = "dictionary.rs"]

@@ -63,7 +63,7 @@ pub(crate) fn agreement(
         spoken.push(hiragana(character));
         at += character.len_utf8();
     }
-    let expected: String = reading.chars().map(hiragana).collect();
+    let expected = to_hiragana(reading);
     if !expected.starts_with(&spoken) {
         return Agreement::Contradicts;
     }
@@ -86,7 +86,7 @@ pub(crate) fn agreement(
     Agreement::Agrees { end }
 }
 
-use crate::language::kana::{hiragana_char as hiragana, is_kana};
+use crate::language::kana::{hiragana_char as hiragana, is_kana, to_hiragana};
 
 #[cfg(test)]
 mod tests {

@@ -89,6 +89,66 @@ fn extracts_translations_and_explanations_without_examples_or_metadata() {
 }
 
 #[test]
+fn projects_unmarked_structured_content_without_changing_semantic_meanings() {
+    let glossary = json!([
+        {"type": "structured-content", "content": [
+            {"tag": "div", "content": "cat"},
+            {"tag": "ruby", "content": ["猫", {"tag": "rp", "content": "("}, {"tag": "rt", "content": "ねこ"}, {"tag": "rp", "content": ")"}]},
+            {"tag": "table", "content": {"tag": "tr", "content": [
+                {"tag": "td", "content": "left"}, {"tag": "td", "content": "right"}
+            ]}},
+            {"tag": "img", "path": "cat.png", "alt": "cat image"}
+        ]},
+        {"type": "future-definition", "content": "preserved, not interpreted"},
+        ["猫", ["variant"]]
+    ]);
+    let dictionary = Dictionary::from_reader(archive(
+        metadata(),
+        &[(
+            "term_bank_1.json",
+            json!([row("猫", "ねこ", glossary.clone(), 1)]),
+        )],
+    ))
+    .unwrap();
+    let entry = dictionary.lookup("猫").next().unwrap();
+    assert!(entry.meanings().unwrap().is_empty());
+    assert_eq!(
+        entry.glossary_text().unwrap(),
+        ["cat\n猫\nleft right\ncat image"]
+    );
+    assert_eq!(
+        entry.record().glossary.len(),
+        glossary.as_array().unwrap().len()
+    );
+}
+
+#[test]
+fn a_summary_keeps_unmarked_content_next_to_semantic_and_plain_definitions() {
+    let record: jp_dictionary::model::TermEntry = serde_json::from_value(row(
+        "猫",
+        "ねこ",
+        json!([
+            "plain",
+            {"type": "structured-content", "content": {"tag": "div", "content": "unmarked"}},
+            {"type": "structured-content", "content": [
+                {"tag": "div", "data": {"content": "glossary"}, "content": "meaning"},
+                {"tag": "div", "data": {"content": "example-sentence"}, "content": "example"}
+            ]}
+        ]),
+        1,
+    ))
+    .unwrap();
+    assert_eq!(
+        jp_dictionary::content::glossary_summary(&record).unwrap(),
+        ["plain", "unmarked", "meaning"]
+    );
+    assert_eq!(
+        jp_dictionary::content::kolobok_meanings(&record).unwrap(),
+        ["plain", "meaning"]
+    );
+}
+
+#[test]
 fn handles_a_single_gloss_item_and_explanation_only_entries() {
     let dictionary = Dictionary::from_reader(archive(
         metadata(),

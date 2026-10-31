@@ -15,7 +15,9 @@ use jp_dictionary::{FileStore, HostStore};
 use serde_json::json;
 use sqlite_wasm_rs::{MemVfsUtil, WasmOsCallback};
 use std::{
+    cell::RefCell,
     io::{self, Cursor, Write},
+    rc::Rc,
     sync::Arc,
 };
 use wasm_bindgen_test::wasm_bindgen_test;
@@ -23,7 +25,7 @@ use zip::{ZipWriter, write::SimpleFileOptions};
 
 /// The memory VFS, the default VFS of sqlite-wasm-rs; its files are named by `name` itself.
 #[derive(Debug)]
-struct MemoryStore;
+struct MemoryStore(Rc<RefCell<usize>>);
 
 fn vfs() -> MemVfsUtil<WasmOsCallback> {
     MemVfsUtil::new()
@@ -31,6 +33,7 @@ fn vfs() -> MemVfsUtil<WasmOsCallback> {
 
 impl FileStore for MemoryStore {
     fn path(&self, name: &str) -> String {
+        *self.0.borrow_mut() += 1;
         name.to_owned()
     }
     fn exists(&self, name: &str) -> io::Result<bool> {
@@ -68,7 +71,8 @@ fn zip() -> Vec<u8> {
 #[wasm_bindgen_test]
 fn a_dictionary_is_installed_tapped_and_deleted_in_webassembly() {
     vfs().clear_all();
-    let store = HostStore::new(Arc::new(MemoryStore));
+    let calls = Rc::new(RefCell::new(0));
+    let store = HostStore::new(Arc::new(MemoryStore(calls.clone())));
     let installer = HostInstaller::open_store(store.clone()).unwrap();
     let installed = installer
         .import_reader(Cursor::new(zip()), &ImportJob::new())
@@ -99,4 +103,5 @@ fn a_dictionary_is_installed_tapped_and_deleted_in_webassembly() {
     assert_eq!(vfs().list().len(), 2, "the open session keeps the snapshot");
     drop(session);
     assert_eq!(vfs().list(), ["catalog.sqlite3"]);
+    assert!(*calls.borrow() > 0);
 }

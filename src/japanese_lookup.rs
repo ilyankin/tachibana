@@ -120,16 +120,42 @@ impl Default for JapaneseLookupOptions {
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[non_exhaustive]
 pub enum JapaneseLookupLimit {
+    #[serde(rename = "WordLength")]
     WordLength,
+    #[serde(rename = "SourceCandidates")]
     SourceCandidates,
+    #[serde(rename = "Candidates")]
     Candidates,
+    #[serde(rename = "Depth")]
     Depth,
+    #[serde(rename = "Results")]
     Results,
     /// The bounded pool of lexical ranking headers or paths was exhausted.
+    #[serde(rename = "RankingCandidates")]
     RankingCandidates,
+    #[serde(rename = "FormOfDepth")]
     FormOfDepth,
+    #[serde(rename = "FormOfLinks")]
     FormOfLinks,
+    #[serde(rename = "FormOfTargets")]
     FormOfTargets,
+}
+
+impl JapaneseLookupLimit {
+    /// Stable identifier shared by serialized results and foreign-language adapters.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::WordLength => "WordLength",
+            Self::SourceCandidates => "SourceCandidates",
+            Self::Candidates => "Candidates",
+            Self::Depth => "Depth",
+            Self::Results => "Results",
+            Self::RankingCandidates => "RankingCandidates",
+            Self::FormOfDepth => "FormOfDepth",
+            Self::FormOfLinks => "FormOfLinks",
+            Self::FormOfTargets => "FormOfTargets",
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

@@ -295,32 +295,10 @@ impl TextCoordinateMap {
 pub fn decode_utf16_strict(units: &[u16]) -> Result<String, Error> {
     let mut out = String::with_capacity(units.len());
     let mut index = 0usize;
-    while index < units.len() {
-        let first = units[index];
-        if (0xD800..=0xDBFF).contains(&first) {
-            let Some(&second) = units.get(index + 1) else {
-                return Err(Error::InvalidUtf16Position { offset: index });
-            };
-            if !(0xDC00..=0xDFFF).contains(&second) {
-                return Err(Error::InvalidUtf16Position { offset: index });
-            }
-            let high = u32::from(first - 0xD800);
-            let low = u32::from(second - 0xDC00);
-            let scalar = 0x10000 + ((high << 10) | low);
-            let Some(ch) = char::from_u32(scalar) else {
-                return Err(Error::InvalidUtf16Position { offset: index });
-            };
-            out.push(ch);
-            index += 2;
-        } else if (0xDC00..=0xDFFF).contains(&first) {
-            return Err(Error::InvalidUtf16Position { offset: index });
-        } else {
-            let Some(ch) = char::from_u32(u32::from(first)) else {
-                return Err(Error::InvalidUtf16Position { offset: index });
-            };
-            out.push(ch);
-            index += 1;
-        }
+    for decoded in char::decode_utf16(units.iter().copied()) {
+        let ch = decoded.map_err(|_| Error::InvalidUtf16Position { offset: index })?;
+        out.push(ch);
+        index += ch.len_utf16();
     }
     Ok(out)
 }

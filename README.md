@@ -1,5 +1,5 @@
 ---
-updated: 2026-10-21
+updated: 2026-10-31
 ---
 
 # Jp-dictionary
@@ -7,9 +7,31 @@ updated: 2026-10-21
 Rust-библиотека для импорта Yomitan v3 в SQLite, точного поиска и поиска по позиции
 в тексте. ZIP нужен только при импорте. Реализованы модель источника, постоянное
 хранилище, поиск по позиции, переходы FormOf, деинфлексия с посимвольной нормализацией,
-корпусная оценка и словарное ранжирование (этапы 3а/3б/3в/3г/3д), контракт интеграции KMP/Swift с преобразованием
-координат UTF-16 ↔ UTF-8 (этап 4а) из [плана архитектуры](../docs/engine-architecture.md).
+корпусная оценка и словарное ранжирование. Общий контракт с преобразованием
+координат UTF-16 ↔ UTF-8 предназначен для native-адаптеров KMP/Swift, браузерного
+WebAssembly и CLI. Rust-клиенты могут использовать API движка напрямую.
 Это самостоятельный Cargo-проект, без корневого workspace.
+
+## Структура кода
+
+[`src/lib.rs`](src/lib.rs) объявляет модули и реэкспортирует публичные типы движка.
+У модулей с подмодулями вход находится в `имя.rs`, а дочерние файлы — в каталоге `имя/`.
+
+| Часть | Где находится |
+|---|---|
+| Движок и закреплённые сессии SQLite | [`engine.rs`](src/engine.rs) |
+| Чтение ZIP в память через `Dictionary` | [`dictionary.rs`](src/dictionary.rs) |
+| Разбор Yomitan и публикация установки | [`import/`](src/import/), [`importer.rs`](src/importer.rs) |
+| Каталог установок, SQLite и сжатие | [`storage.rs`](src/storage.rs), [`storage/`](src/storage/) |
+| Генерация словоформ и нормализация | [`language/`](src/language/); правила спряжения — [`deinflect/rules.rs`](src/language/deinflect/rules.rs) |
+| Поиск, ранжирование и переходы FormOf | [`lookup.rs`](src/lookup.rs), [`japanese_lookup.rs`](src/japanese_lookup.rs), [`ranking.rs`](src/ranking.rs), [`form_of.rs`](src/form_of.rs) |
+| Контекстное ранжирование | [`context.rs`](src/context.rs), [`context/`](src/context/) |
+| Контракт KMP/Swift и браузера | [`contract.rs`](src/contract.rs) — публичные реэкспорты; [`contract/`](src/contract/) — DTO, запросы, координаты, ошибки, сессии, установка и карточки |
+| Корпусная оценка | [`eval.rs`](src/eval.rs) |
+| CLI, примеры и тесты | [`src/bin/jpdict.rs`](src/bin/jpdict.rs), [`src/bin/jpdict/`](src/bin/jpdict/), [`examples/`](examples/), [`tests/`](tests/) |
+
+Публичные пути `jp_dictionary::Dictionary` и `jp_dictionary::contract::HostSession`
+сохраняются при разбиении реализации на внутренние подмодули.
 
 ## Использование
 
@@ -137,6 +159,29 @@ fn main() -> Result<(), jp_dictionary::Error> {
 Если `cargo` уже в PATH, префикс `mise exec rust@stable --` не нужен.
 Импорт не изменяет ZIP. Ошибка или отмена до публикации оставляет активную версию
 прежней. Автоматического удаления установки, старых версий и незавершённых каталогов нет.
+
+### Текст и JSON
+
+Все команды принимают `--format text|json` и `--quiet` (`-q`). По умолчанию вывод
+текстовый. JSON использует общий контракт движка, включая статьи с исходным glossary,
+точным строковым `score` и диапазонами UTF-8/UTF-16:
+
+```sh
+cargo run --manifest-path jp-dictionary/Cargo.toml --bin jpdict -- \
+  --format json --quiet lookup jp-dictionary/data/kolobok 猫
+```
+
+Успешный ответ — один JSON-документ в `stdout` с полями `schema_version`, `command`
+и `result`. Для нескольких запросов `result` содержит массив в порядке запросов.
+Ошибка завершает процесс кодом 1, оставляет `stdout` пустым и записывает в `stderr`
+JSON с полями `schema_version`, `command` и `error: { code, message, request_id }`.
+Например, некорректное смещение даёт `InvalidArguments`, а смещение внутри суррогатной
+пары — `InvalidPosition`. `--quiet` скрывает замеры времени, но сохраняет ошибки.
+Закрытый принимающей стороной pipe завершает вывод успешно.
+
+Текстовый режим обрабатывает каждый элемент glossary отдельно: использует переводы
+из распознанной семантической разметки либо общую текстовую проекцию. `eval --output`
+по-прежнему сохраняет сам отчёт без CLI-оболочки.
 
 ## Контракты API
 
@@ -387,8 +432,8 @@ U+3300–33FF, иначе они обрывали бы слово.
 SudachiDict; правила проверены с SudachiDict small 20261015 в режиме C. Словарь
 в библиотеку не входит: хост передаёт путь в `SudachiAnalyzer::open` или `Vec<u8>`
 в `SudachiAnalyzer::from_bytes`. Во втором случае используются встроенные ресурсы,
-байты словаря остаются в памяти анализатора; браузерный
-[engine-web](../hotaru/engine-web/README.md) читает их из OPFS. Тест
+байты словаря остаются в памяти анализатора; браузерный адаптер может
+читать их из OPFS. Тест
 [`sudachi_bytes.rs`](tests/sudachi_bytes.rs) сравнивает оба способа на 1330 текстах
 замороженных наборов. Свой анализатор можно
 подключить через trait `ContextAnalyzer`, но числа проверки к нему не переносятся.
@@ -565,16 +610,21 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 `ImportLimits` ограничивает файлы, фактические распакованные байты, размер строки
 и число записей; настройки по умолчанию см. в [installation.rs](src/installation.rs).
 
-### Контракт интеграции для KMP и Swift (`jp_dictionary::contract`)
+### Общий контракт интеграции (`jp_dictionary::contract`)
 
-Модуль [`contract`](src/contract.rs) предоставляет потокобезопасный (`Send + Sync`) фасад
-`HostEngine` и `HostSession`, совместимый с требованиями UniFFI (`FfiConverterArc<UT>: Send + Sync`),
-Kotlin Coroutines и Swift Concurrency:
+Модуль [`contract`](src/contract.rs) предоставляет owned DTO и фасады `HostEngine`
+и `HostSession` для native-биндингов, браузерного WebAssembly и CLI. На native-целях
+фасады реализуют `Send + Sync`, как требуют UniFFI, Kotlin Coroutines и Swift Concurrency.
+Способ генерации биндингов и интерфейс приложения остаются в адаптере:
 
 - Все запросы и ответы содержат `request_id: u64` и используют типы фиксированной разрядности (`u32`, `u64`, `i64`) без заимствований, `usize`, `RawValue` или типов `rusqlite`.
 - Позиционные запросы (`TextPositionLookupRequest`, `JapanesePositionLookupRequest`) принимают `CoordinateUnit::Utf8Bytes` или `CoordinateUnit::Utf16CodeUnits`, возвращают разрешённую позицию `DualOffset { utf8, utf16 }` и для каждого совпадения — `DualSpan { utf8: ContractSpan, utf16: ContractSpan }`.
 - `HostSession::cancel(request_id)` и `HostEngine::cancel(request_id)` взводят токен отмены без ожидания мьютекса SQLite.
 - Ошибки возвращаются в виде `ContractError { code: ContractErrorCode, message, request_id }`.
+- `CONTRACT_SCHEMA_VERSION` задаёт версию сериализованного контракта. Идентификаторы правил,
+  лимитов и ошибок закреплены методами `as_str()` и именами Serde; `Debug` предназначен для отладки.
+- `ContractArticle::score` сохраняет точное число строкой, `score_f64` служит приближённым представлением.
+  Адаптеры должны сохранять точное значение, если клиент использует исходные оценки.
 - Подробное описание и сравнение с референсами — в [0006](../docs/decisions/0006-host-contract-and-utf16.md).
 
 `ContractJapaneseLookupOptions::variant_c_lexical()` включает нормализацию,
@@ -612,7 +662,15 @@ FormOf и новое ранжирование. `variant_c()` выбирает `S
 `ContractReaderCard`: слово, его частоты, pitch и IPA, теги терминов и статьи хитов по
 секциям словарей в порядке сессии, с тегами из `tag_bank` каждого словаря. Читалка
 показывает ответ как есть; двухфазные `lookup_reader_at` и `articles` остались для хостов,
-которые грузят статьи по требованию ([0030](../docs/decisions/0030-reader-cards-from-the-engine.md)).
+которые грузят статьи по требованию ([0030](docs/decisions/0030-reader-cards-from-the-engine.md)).
+
+Для другого клиентского сценария доступны `ReaderLookupConfig { profile, limit }`,
+`reader_options_with`, `lookup_reader_at_with` и `lookup_reader_cards_with`.
+Профиль `Automatic` выбирает контекст по наличию анализатора; `Extended` отключает
+контекст, `Contextual` требует анализатор, `Recall` собирает морфологические кандидаты
+в порядке источника. `limit` ограничивает хиты до объединения в карточки. Старые методы
+сохраняют `Automatic` и `READER_LOOKUP_LIMIT`; структура `ReaderLookupRequest` не изменилась.
+Общие основания этих решений описаны в [0035](docs/decisions/0035-portable-contract-and-cli-output.md).
 `recall()` находит всё, до чего доходит морфология, в порядке источника и без
 контекста: по нему инструмент разметки собирает пулы кандидатов.
 
@@ -620,7 +678,7 @@ FormOf и новое ранжирование. `variant_c()` выбирает `S
 `HostEngine::with_installed_frequency_dictionary(preferred)`, где предпочтение —
 строковый ID словаря или `None` для автоматического выбора. Проверка
 `HostSession::has_frequency_dictionary()` сообщает, доступен ли частотный профиль
-в открытой сессии. Hotaru использует этот путь, включает `FrequencyGuarded` при
+в открытой сессии. Политика поиска для читалок включает `FrequencyGuarded` при
 наличии профиля и сохраняет `Lexical`, если профиль недоступен.
 
 ## Сохранение источника
@@ -642,6 +700,9 @@ term_tags. Повторяющийся sequence не объединяет стр�
 Колобка и Jitendex (`content::kolobok_meanings`) и не заменяет glossary. Загрузка статьи и
 контракт хоста их не считают: читалки рисуют сам glossary, а на Колобке проекция занимала
 8,6 % тапа. Пустая проекция не означает отсутствия исходного содержимого.
+`Entry::glossary_text()` и `content::glossary_text` извлекают текст и без семантических
+маркеров: сохраняют базы ruby, границы блоков и альтернативный текст изображений.
+Эта общая проекция включает примеры и другой текст статьи; исходный glossary остаётся доступен.
 Остальные файлы архива сохраняются как ресурсы; банки тегов, kanji и metadata
 семантически пока не поддержаны и перечисляются в отчёте.
 
@@ -671,7 +732,10 @@ UUID и становится видимым с коммитом каталога
 открытые снимки: файлы удалённого словаря уходят, когда закроется последняя читающая его
 сессия, а `HostInstaller::collect_garbage` пропускает открытые снимки
 ([0029](../docs/decisions/0029-installation-in-a-host-file-store.md)). Браузерный адаптер
-поверх этого — `hotaru/engine-web` ([0031](../docs/decisions/0031-browser-adapter-in-a-worker.md)).
+работает в Dedicated Worker ([0031](../docs/decisions/0031-browser-adapter-in-a-worker.md)).
+В однопоточном `wasm32-unknown-unknown` `FileStore` может владеть JavaScript-объектами
+без `unsafe impl Send/Sync`. На native-целях и при WebAssembly `atomics` граница хранилища
+требует `Send + Sync`.
 
 Контекстное ранжирование подключается опцией `context_ranking`, а анализатор Sudachi собирается только с feature `sudachi` ([решение 0010](../docs/decisions/0010-context-ranking-in-sdk.md)); деинфлексия от анализатора не зависит. Сгенерированных внешних обёрток UniFFI/C-ABI пока нет; безопасный контракт хоста и преобразование UTF-16 ↔ UTF-8 реализованы в [`contract`](src/contract.rs) и [`text`](src/text.rs).
 `Dictionary::open` оставлен как эталонный eager ZIP-reader, который каждый раз

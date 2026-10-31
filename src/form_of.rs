@@ -66,9 +66,23 @@ pub struct FormOfPath {
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[non_exhaustive]
 pub enum FormOfLimit {
+    #[serde(rename = "Depth")]
     Depth,
+    #[serde(rename = "Links")]
     Links,
+    #[serde(rename = "Targets")]
     Targets,
+}
+
+impl FormOfLimit {
+    /// Stable identifier shared by serialized results and foreign-language adapters.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Depth => "Depth",
+            Self::Links => "Links",
+            Self::Targets => "Targets",
+        }
+    }
 }
 
 #[derive(Debug)]

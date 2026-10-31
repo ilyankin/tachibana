@@ -1,0 +1,391 @@
+use super::{
+    CliError,
+    args::Format,
+    commands::{CommandOutput, JapaneseResult},
+};
+use jp_dictionary::{content, contract::*, eval, model::TermEntry};
+use serde::Serialize;
+use std::io::{self, Write};
+
+#[derive(Serialize)]
+struct JsonOutput<'a> {
+    schema_version: u32,
+    #[serde(flatten)]
+    output: &'a CommandOutput,
+}
+
+pub fn write(
+    output: &mut impl Write,
+    format: Format,
+    result: &CommandOutput,
+) -> Result<(), CliError> {
+    if format == Format::Json {
+        serde_json::to_writer_pretty(
+            &mut *output,
+            &JsonOutput {
+                schema_version: CONTRACT_SCHEMA_VERSION,
+                output: result,
+            },
+        )?;
+        writeln!(output)?;
+        return Ok(());
+    }
+    match result {
+        CommandOutput::Import(info) => {
+            writeln!(output, "{}", info.title)?;
+            writeln!(output, "dictionary_id: {}", info.dictionary_id)?;
+            writeln!(output, "snapshot_id: {}", info.snapshot_id)?;
+            writeln!(
+                output,
+                "entries: {}; FormOf: {}; resources: {}",
+                info.entry_count, info.form_of_count, info.resource_count
+            )?;
+            writeln!(output, "source_sha256: {}", info.source_sha256)?;
+            if !info.uninterpreted_banks.is_empty() {
+                writeln!(
+                    output,
+                    "preserved without interpretation: {}",
+                    info.uninterpreted_banks.join(", ")
+                )?;
+            }
+        }
+        CommandOutput::List(dictionaries) => {
+            for info in dictionaries {
+                writeln!(
+                    output,
+                    "{} | {} | {} | {} entries",
+                    info.dictionary_id, info.snapshot_id, info.title, info.entry_count
+                )?;
+            }
+        }
+        CommandOutput::Lookup(results) => {
+            for result in results {
+                writeln!(output, "\n{}", result.query)?;
+                if result.response.hits.is_empty() {
+                    writeln!(output, "  Ничего не найдено")?;
+                }
+                for article in &result.articles {
+                    writeln!(
+                        output,
+                        "{} [{}] #{}",
+                        article.term, article.reading, article.sequence
+                    )?;
+                    article_text(output, article, "  ")?;
+                    for gloss in &article.glossary {
+                        if let ContractGlossaryItem::FormOf { term, rules } = gloss {
+                            writeln!(output, "  → {term} ({})", rules.join(" → "))?;
+                        }
+                    }
+                }
+                if result.response.truncated {
+                    writeln!(output, "  Выдача ограничена 20 совпадениями")?;
+                }
+            }
+        }
+        CommandOutput::Search(results) => {
+            for result in results {
+                japanese(output, result)?;
+            }
+        }
+        CommandOutput::SearchAt(result) => japanese(output, result)?,
+        CommandOutput::At(result) => {
+            if result.response.hits.is_empty() {
+                writeln!(output, "Ничего не найдено")?;
+            }
+            for found in &result.response.hits {
+                hit(output, &result.text, found.span, &found.hit)?;
+                article_text(output, article(&result.articles, &found.hit.entry)?, "  ")?;
+            }
+            if result.response.truncated {
+                writeln!(
+                    output,
+                    "Поиск ограничен: {}",
+                    codes(
+                        result
+                            .response
+                            .limits_reached
+                            .iter()
+                            .map(|code| code.as_str())
+                    )
+                )?;
+            }
+        }
+        CommandOutput::Resolve(results) => {
+            for result in results {
+                writeln!(output, "\n{}", result.query)?;
+                if result.response.hits.is_empty() {
+                    writeln!(output, "  Ничего не найдено")?;
+                }
+                for (hit, resolution) in result.response.hits.iter().zip(&result.resolutions) {
+                    writeln!(output, "{} [{}]", hit.term, hit.reading)?;
+                    article_text(output, article(&result.articles, &hit.entry)?, "  ")?;
+                    paths(output, &hit.term, &resolution.paths, &result.articles)?;
+                    if resolution.truncated {
+                        writeln!(
+                            output,
+                            "  Разрешение FormOf ограничено: {}",
+                            codes(resolution.limits_reached.iter().map(|code| code.as_str()))
+                        )?;
+                    }
+                }
+                if result.response.truncated {
+                    writeln!(output, "  Исходная выдача ограничена 20 совпадениями")?;
+                }
+            }
+        }
+        CommandOutput::Eval(report) => write_eval_summary(output, report)?,
+    }
+    Ok(())
+}
+
+fn japanese(output: &mut impl Write, result: &JapaneseResult) -> Result<(), CliError> {
+    writeln!(output, "\n{}", result.text)?;
+    if result.response.hits.is_empty() {
+        writeln!(output, "  Ничего не найдено")?;
+    }
+    for found in &result.response.hits {
+        hit(output, &result.text, found.span, &found.hit)?;
+        for step in &found.normalizations {
+            writeln!(
+                output,
+                "    {} → {} ({})",
+                step.from,
+                step.to,
+                step.rule.as_str()
+            )?;
+        }
+        for step in &found.transformations {
+            writeln!(
+                output,
+                "    {} → {} ({}, {})",
+                step.from,
+                step.to,
+                step.inflection.as_str(),
+                step.required_class.dictionary_rule()
+            )?;
+        }
+        article_text(output, article(&result.articles, &found.hit.entry)?, "  ")?;
+        paths(output, &found.hit.term, &found.form_of, &result.articles)?;
+    }
+    if result.response.truncated {
+        writeln!(
+            output,
+            "  Поиск ограничен: {}",
+            codes(
+                result
+                    .response
+                    .limits_reached
+                    .iter()
+                    .map(|code| code.as_str())
+            )
+        )?;
+    }
+    Ok(())
+}
+
+fn hit(
+    output: &mut impl Write,
+    text: &str,
+    span: DualSpan,
+    hit: &ContractLookupHit,
+) -> Result<(), CliError> {
+    let span = span.utf8;
+    writeln!(
+        output,
+        "{}..{}: {} → {} [{}]",
+        span.start,
+        span.end,
+        &text[span.start as usize..span.end as usize],
+        hit.term,
+        hit.reading
+    )?;
+    Ok(())
+}
+
+fn article<'a>(
+    articles: &'a [ContractArticle],
+    reference: &ContractEntryRef,
+) -> Result<&'a ContractArticle, CliError> {
+    articles
+        .iter()
+        .find(|article| &article.entry == reference)
+        .ok_or_else(|| CliError {
+            code: "CorruptData",
+            message: "lookup response is missing an article".to_owned(),
+            request_id: None,
+        })
+}
+
+fn article_text(
+    output: &mut impl Write,
+    article: &ContractArticle,
+    indent: &str,
+) -> Result<(), CliError> {
+    let record: TermEntry = serde_json::from_str(&article.raw_json)?;
+    let text = content::glossary_summary(&record)?;
+    for meaning in text {
+        writeln!(output, "{indent}• {meaning}")?;
+    }
+    Ok(())
+}
+
+fn paths(
+    output: &mut impl Write,
+    source_term: &str,
+    paths: &[ContractFormOfPath],
+    articles: &[ContractArticle],
+) -> Result<(), CliError> {
+    for path in paths {
+        if !path.steps.is_empty() {
+            let mut terms = vec![source_term];
+            terms.extend(path.steps.iter().map(|step| step.target.term.as_str()));
+            writeln!(output, "  {}", terms.join(" → "))?;
+            for step in &path.steps {
+                writeln!(
+                    output,
+                    "    {} [{}] ({})",
+                    step.target.term,
+                    step.target.reading,
+                    step.link.rules.join(" → ")
+                )?;
+                article_text(output, article(articles, &step.target.entry)?, "      ")?;
+            }
+        }
+        match &path.outcome {
+            ContractFormOfOutcome::Terminal => {}
+            ContractFormOfOutcome::MissingTarget { link } => writeln!(
+                output,
+                "    Не найдена цель: {:?} ({})",
+                link.term,
+                link.rules.join(" → ")
+            )?,
+            ContractFormOfOutcome::Cycle => writeln!(output, "    Цикл: переход остановлен")?,
+            ContractFormOfOutcome::DepthLimit { link } => writeln!(
+                output,
+                "    Лимит глубины: не выполнен переход к {}",
+                link.term
+            )?,
+            ContractFormOfOutcome::LinkLimit { source } => writeln!(
+                output,
+                "    Лимит ссылок: не все связи статьи {} проверены",
+                source.entry_id
+            )?,
+            ContractFormOfOutcome::TargetLimit { link } => writeln!(
+                output,
+                "    Лимит целей: не все совпадения для {} проверены",
+                link.term
+            )?,
+        }
+    }
+    Ok(())
+}
+
+fn codes(names: impl Iterator<Item = &'static str>) -> String {
+    format!("[{}]", names.collect::<Vec<_>>().join(", "))
+}
+
+fn write_eval_summary(output: &mut impl Write, report: &eval::EvalReport) -> io::Result<()> {
+    writeln!(
+        output,
+        "SDK {} ({}, {}/{}) | cases: {} (docs: {}) | dataset_sha256: {}",
+        report.metadata.sdk_version,
+        report.metadata.build_profile,
+        report.metadata.os,
+        report.metadata.arch,
+        report.metadata.total_cases,
+        report.metadata.total_documents,
+        report.metadata.dataset_sha256
+    )?;
+    for (code, variant) in &report.variants {
+        let o = &variant.overall;
+        let held = &variant.by_split["held_out"];
+        writeln!(
+            output,
+            "\nVariant {code}: cold={:.3}ms warm_p50={:.3}ms warm_p95={:.3}ms mean={:.3}ms",
+            variant.latency.cold_first_query_ms,
+            variant.latency.warm_p50_ms,
+            variant.latency.warm_p95_ms,
+            variant.latency.warm_mean_ms
+        )?;
+        writeln!(
+            output,
+            "  All      (pos={}, in_dict={}, neg={}): Top-1={}/{} ({:.1}% in-dict, {:.1}% e2e) | Top-3={}/{} ({:.1}%) | Hit@5={}/{} ({:.1}%) | Recall={}/{} ({:.1}%) | Span={}/{} ({:.1}%) | FP={}/{} ({:.1}%)",
+            o.positive_cases,
+            o.in_dictionary_positive_cases,
+            o.negative_cases,
+            o.top_1_in_dict.count,
+            o.top_1_in_dict.total,
+            o.top_1_in_dict.rate * 100.0,
+            o.top_1_all.rate * 100.0,
+            o.top_3_in_dict.count,
+            o.top_3_in_dict.total,
+            o.top_3_in_dict.rate * 100.0,
+            o.hit_at_5_in_dict.count,
+            o.hit_at_5_in_dict.total,
+            o.hit_at_5_in_dict.rate * 100.0,
+            o.candidate_recall_in_dict.count,
+            o.candidate_recall_in_dict.total,
+            o.candidate_recall_in_dict.rate * 100.0,
+            o.span_exact_match_in_dict.count,
+            o.span_exact_match_in_dict.total,
+            o.span_exact_match_in_dict.rate * 100.0,
+            o.false_positive_rate.count,
+            o.false_positive_rate.total,
+            o.false_positive_rate.rate * 100.0,
+        )?;
+        writeln!(
+            output,
+            "  Held-out (pos={}, in_dict={}, neg={}): Top-1={}/{} ({:.1}% in-dict, {:.1}% e2e) | Hit@5={}/{} ({:.1}%) | Recall={}/{} ({:.1}%) | Span={}/{} ({:.1}%) | FP={}/{} ({:.1}%)",
+            held.positive_cases,
+            held.in_dictionary_positive_cases,
+            held.negative_cases,
+            held.top_1_in_dict.count,
+            held.top_1_in_dict.total,
+            held.top_1_in_dict.rate * 100.0,
+            held.top_1_all.rate * 100.0,
+            held.hit_at_5_in_dict.count,
+            held.hit_at_5_in_dict.total,
+            held.hit_at_5_in_dict.rate * 100.0,
+            held.candidate_recall_in_dict.count,
+            held.candidate_recall_in_dict.total,
+            held.candidate_recall_in_dict.rate * 100.0,
+            held.span_exact_match_in_dict.count,
+            held.span_exact_match_in_dict.total,
+            held.span_exact_match_in_dict.rate * 100.0,
+            held.false_positive_rate.count,
+            held.false_positive_rate.total,
+            held.false_positive_rate.rate * 100.0,
+        )?;
+        writeln!(
+            output,
+            "  Failure buckets (All): missing_entry={} wrong_span={} missing_candidate={} ranking_error={}",
+            o.failure_buckets.missing_entry,
+            o.failure_buckets.wrong_span,
+            o.failure_buckets.missing_candidate,
+            o.failure_buckets.ranking_error
+        )?;
+    }
+    writeln!(output, "\nPaired comparisons:")?;
+    for cmp in &report.paired_comparisons {
+        writeln!(
+            output,
+            "  {} -> {} ({}, docs={}): ΔTop-1={:+.1}% [{:+.1}%, {:+.1}%] (+{}/-{}) | ΔRecall={:+.1}% [{:+.1}%, {:+.1}%] | ΔFP={:+.1}% (+{}/-{})",
+            cmp.baseline.code(),
+            cmp.candidate.code(),
+            cmp.scope,
+            cmp.document_clusters,
+            cmp.top_1_in_dict.delta_rate * 100.0,
+            cmp.top_1_in_dict.bootstrap_ci_95[0] * 100.0,
+            cmp.top_1_in_dict.bootstrap_ci_95[1] * 100.0,
+            cmp.top_1_in_dict.improved_cases,
+            cmp.top_1_in_dict.regressed_cases,
+            cmp.candidate_recall_in_dict.delta_rate * 100.0,
+            cmp.candidate_recall_in_dict.bootstrap_ci_95[0] * 100.0,
+            cmp.candidate_recall_in_dict.bootstrap_ci_95[1] * 100.0,
+            cmp.false_positive_rate.delta_rate * 100.0,
+            cmp.false_positive_rate.improved_cases,
+            cmp.false_positive_rate.regressed_cases,
+        )?;
+    }
+    Ok(())
+}

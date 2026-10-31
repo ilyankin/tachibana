@@ -266,6 +266,12 @@ impl Entry {
     pub fn meanings(&self) -> serde_json::Result<Vec<String>> {
         crate::content::kolobok_meanings(&self.record)
     }
+
+    /// Plain text of the glossary, including structured content without dictionary-specific markers.
+    /// Unlike [`Self::meanings`], this also includes examples and other text in the article.
+    pub fn glossary_text(&self) -> serde_json::Result<Vec<String>> {
+        crate::content::glossary_text(&self.record)
+    }
     pub fn form_of(&self) -> impl Iterator<Item = &FormOf> {
         self.record.form_of()
     }

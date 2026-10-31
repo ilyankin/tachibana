@@ -500,6 +500,7 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
     }
     zip.finish().unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_jpdict"))
+        .args(["--format", "json", "--quiet"])
         .arg("eval")
         .arg(&store)
         .arg(&dataset_path)
@@ -515,6 +516,11 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
         String::from_utf8_lossy(&output.stderr)
     );
     let loaded: EvalReport = serde_json::from_slice(&std::fs::read(&output_json).unwrap()).unwrap();
+    let envelope: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(envelope["command"], "eval");
+    let saved: Value = serde_json::from_slice(&std::fs::read(&output_json).unwrap()).unwrap();
+    assert_eq!(envelope["result"], saved);
+    assert!(output.stderr.is_empty());
     assert_eq!(loaded.variants.len(), 9);
     assert_eq!(
         loaded.metadata.frequency.as_ref().unwrap().title,
