@@ -4,12 +4,10 @@ use crate::{
     NormalizationStep, Utf8Offset, Utf8Span, context, form_of,
     language::{deinflect, japanese},
     ranking::RankedHit,
+    storage::filter::{FxHashMap, FxHashSet},
 };
 use serde::{Deserialize, Serialize};
-use std::{
-    cmp::Reverse,
-    collections::{HashMap, HashSet, VecDeque},
-};
+use std::{cmp::Reverse, collections::VecDeque};
 
 const SQL_BATCH_CANDIDATES: usize = 64;
 
@@ -313,7 +311,8 @@ pub(crate) fn lookup(
     if options.ranking != JapaneseRanking::SourceOrder {
         lookup_ranked(session, text, position, &candidates, options, &mut result)?;
     } else {
-        let mut cached: HashMap<(&str, Option<InflectionClass>), Vec<LookupHit>> = HashMap::new();
+        let mut cached: FxHashMap<(&str, Option<InflectionClass>), Vec<LookupHit>> =
+            FxHashMap::default();
         'batches: for batch in candidates.chunks(SQL_BATCH_CANDIDATES) {
             options.cancellation.check()?;
             let initial_remaining = (options.limit - result.hits.len()).max(1);
@@ -364,6 +363,15 @@ pub(crate) fn lookup(
     if let Some(form_of_options) = &options.form_of {
         let mut budget = form_of::FormOfBudget::default();
         for found in &mut result.hits {
+            if !found.hit.has_form_of {
+                options.cancellation.check()?;
+                form_of_options.cancellation.check()?;
+                found.form_of = vec![FormOfPath {
+                    steps: Vec::new(),
+                    outcome: crate::FormOfOutcome::Terminal,
+                }];
+                continue;
+            }
             found.form_of = form_of::resolve_with_budget(
                 session,
                 &found.hit.entry,
@@ -382,14 +390,11 @@ pub(crate) fn lookup(
             });
         }
     }
-    if let (true, Some(position), Some(analyzer)) = (
-        options.context_ranking,
-        position,
-        session.context_analyzer(),
-    ) {
+    if let (true, Some(position)) = (options.context_ranking, position) {
         options.cancellation.check()?;
-        let tokens = analyzer.analyze(text)?;
-        result.context = Some(context::rerank(text, position, &tokens, &mut result.hits)?);
+        if let Some(tokens) = session.analyze_text(text)? {
+            result.context = Some(context::rerank(text, position, &tokens, &mut result.hits)?);
+        }
     }
     options.cancellation.check()?;
     Ok(result)
@@ -403,7 +408,8 @@ fn lookup_ranked(
     options: &JapaneseLookupOptions,
     result: &mut JapaneseLookupResults,
 ) -> Result<(), Error> {
-    let mut cached: HashMap<(&str, Option<InflectionClass>), Vec<RankedHit>> = HashMap::new();
+    let mut cached: FxHashMap<(&str, Option<InflectionClass>), Vec<RankedHit>> =
+        FxHashMap::default();
     let mut header_budget = options.max_candidates;
     let mut pool = Vec::new();
     'batches: for batch in candidates.chunks(SQL_BATCH_CANDIDATES) {
@@ -480,7 +486,7 @@ fn lookup_ranked(
             positions.sort_by_key(|&(start, _)| start.get() != tap);
         }
     }
-    let mut groups: HashMap<_, Vec<_>> = HashMap::new();
+    let mut groups: FxHashMap<_, Vec<_>> = FxHashMap::default();
     for item in pool {
         groups
             .entry((item.0.span.start(), item.0.span.end()))
@@ -515,13 +521,13 @@ fn lookup_ranked(
         group.reverse();
     }
     if options.diversify_spans {
-        let mut seen = HashSet::new();
+        let mut seen = FxHashSet::default();
         let spans: Vec<_> = positions
             .iter()
             .copied()
             .filter(|span| seen.insert(*span))
             .collect();
-        let mut selected: HashMap<_, VecDeque<_>> = HashMap::new();
+        let mut selected: FxHashMap<_, VecDeque<_>> = FxHashMap::default();
         let mut count = 0;
         while count < options.limit {
             let before = count;

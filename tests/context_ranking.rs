@@ -684,3 +684,41 @@ fn replays_frozen_context_boundaries_v2_pools() {
         p50(&mut context_ms)
     );
 }
+
+#[test]
+fn session_caches_context_analysis_for_repeated_taps_in_the_same_text() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Debug)]
+    struct CountingAnalyzer(Arc<AtomicUsize>);
+
+    impl ContextAnalyzer for CountingAnalyzer {
+        fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(vec![AnalyzedToken {
+                surface: text.to_owned(),
+                lemma: text.to_owned(),
+                normalized: text.to_owned(),
+                pos: vec!["名詞".to_owned()],
+                span: Utf8Span::new(text, 0..text.len())?,
+                oov: false,
+            }])
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let count = Arc::new(AtomicUsize::new(0));
+    let mut session = session(dir.path(), Some(Arc::new(CountingAnalyzer(count.clone()))));
+    let options = context_options();
+
+    for offset in [0, 3, 0] {
+        let pos = Utf8Offset::new(TEXT, offset).unwrap();
+        session.lookup_japanese_at(TEXT, pos, &options).unwrap();
+    }
+    assert_eq!(count.load(Ordering::SeqCst), 1);
+
+    let other = "日本";
+    let pos = Utf8Offset::new(other, 0).unwrap();
+    session.lookup_japanese_at(other, pos, &options).unwrap();
+    assert_eq!(count.load(Ordering::SeqCst), 2);
+}

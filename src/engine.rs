@@ -99,6 +99,7 @@ impl Engine {
             readers,
             frequency,
             context: self.context.clone(),
+            analysis_cache: std::sync::Mutex::new(None),
         })
     }
 
@@ -134,6 +135,7 @@ pub struct LookupSession {
     readers: Vec<Reader>,
     frequency: Option<Arc<FrequencyDictionary>>,
     context: Option<Arc<dyn ContextAnalyzer>>,
+    analysis_cache: std::sync::Mutex<Option<(String, Arc<[crate::AnalyzedToken]>)>>,
 }
 
 impl LookupSession {
@@ -142,6 +144,32 @@ impl LookupSession {
     }
     pub fn context_analyzer(&self) -> Option<&dyn ContextAnalyzer> {
         self.context.as_deref()
+    }
+    pub(crate) fn analyze_text(
+        &self,
+        text: &str,
+    ) -> Result<Option<Arc<[crate::AnalyzedToken]>>, Error> {
+        let Some(analyzer) = self.context.as_deref() else {
+            return Ok(None);
+        };
+        {
+            let cache = self
+                .analysis_cache
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some((cached_text, tokens)) = cache.as_ref()
+                && cached_text == text
+            {
+                return Ok(Some(tokens.clone()));
+            }
+        }
+        let tokens: Arc<[crate::AnalyzedToken]> = analyzer.analyze(text)?.into();
+        let mut cache = self
+            .analysis_cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *cache = Some((text.to_owned(), tokens.clone()));
+        Ok(Some(tokens))
     }
     pub fn dictionaries(&self) -> impl ExactSizeIterator<Item = &DictionaryInfo> {
         self.readers.iter().map(|reader| &reader.info)

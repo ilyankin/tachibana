@@ -1,7 +1,10 @@
 use crate::{
     CancellationToken, Error, LookupHit, LookupSession, Utf8Offset, Utf8Span, language::japanese,
+    storage::filter::FxHashMap,
 };
 use serde::{Deserialize, Serialize};
+
+const SQL_BATCH_CANDIDATES: usize = 64;
 
 /// Budgets for direct source-text lookup. Lengths count Unicode scalar values,
 /// not UTF-8 bytes or grapheme clusters. Always direct-only; use
@@ -113,24 +116,42 @@ pub(crate) fn lookup_at(
     if candidates.candidate_limited {
         result.limits_reached.push(LookupAtLimit::Candidates);
     }
-    for span in candidates.spans {
-        options.cancellation.check()?;
-        let remaining = options.limit - result.hits.len();
-        // At a full result budget, probe remaining candidates for one more hit.
-        // Reaching exactly `limit` is not itself evidence of truncation.
-        let found = session.lookup_exact(&text[span.range()], remaining.max(1))?;
-        result.candidates_searched += 1;
-        let overflow = found.truncated || found.hits.len() > remaining;
-        result.hits.extend(
-            found
-                .hits
-                .into_iter()
-                .take(remaining)
-                .map(|hit| TextLookupHit { hit, span }),
-        );
-        if overflow {
-            result.limits_reached.push(LookupAtLimit::Results);
-            break;
+    let initial_remaining = options.limit.max(1);
+    let mut cache: FxHashMap<&str, Vec<LookupHit>> = FxHashMap::default();
+    let mut new_keys: Vec<(&str, Option<crate::InflectionClass>)> = Vec::new();
+    for spans in candidates.spans.chunks(SQL_BATCH_CANDIDATES) {
+        new_keys.clear();
+        for span in spans {
+            let key = &text[span.range()];
+            if !cache.contains_key(key) && !new_keys.iter().any(|&(k, _)| k == key) {
+                new_keys.push((key, None));
+            }
+        }
+        if !new_keys.is_empty() {
+            options.cancellation.check()?;
+            let batch = session.lookup_conditioned_batch(&new_keys, initial_remaining)?;
+            for ((key, _), hits) in new_keys.iter().zip(batch) {
+                cache.insert(key, hits);
+            }
+        }
+        for &span in spans {
+            options.cancellation.check()?;
+            let remaining = options.limit - result.hits.len();
+            let hits = cache
+                .get(&text[span.range()])
+                .map_or(&[][..], Vec::as_slice);
+            result.candidates_searched += 1;
+            let overflow = hits.len() > remaining;
+            result.hits.extend(
+                hits.iter()
+                    .take(remaining)
+                    .cloned()
+                    .map(|hit| TextLookupHit { hit, span }),
+            );
+            if overflow {
+                result.limits_reached.push(LookupAtLimit::Results);
+                return Ok(result);
+            }
         }
     }
     options.cancellation.check()?;
