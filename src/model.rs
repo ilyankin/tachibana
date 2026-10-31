@@ -111,38 +111,60 @@ impl Glossary {
     }
 }
 
+fn some_raw<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<&'de RawValue>, D::Error> {
+    <&'de RawValue as Deserialize>::deserialize(deserializer).map(Some)
+}
+
+#[derive(Deserialize)]
+struct GlossaryObjectHeader<'a> {
+    #[serde(default, borrow, rename = "type", deserialize_with = "some_raw")]
+    kind: Option<&'a RawValue>,
+    #[serde(default, borrow, deserialize_with = "some_raw")]
+    content: Option<&'a RawValue>,
+    #[serde(default, borrow, deserialize_with = "some_raw")]
+    path: Option<&'a RawValue>,
+}
+
 impl<'de> Deserialize<'de> for Glossary {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = Box::<RawValue>::deserialize(deserializer)?;
-        let value: Value = serde_json::from_str(raw.get()).map_err(de::Error::custom)?;
-        let kind = match &value {
-            Value::String(text) => GlossaryKind::Text(text.clone()),
-            Value::Object(object) => match object.get("type").and_then(Value::as_str) {
-                Some("structured-content") => {
-                    if !object.get("content").is_some_and(|content| {
-                        matches!(
-                            content,
-                            Value::String(_) | Value::Array(_) | Value::Object(_)
-                        )
-                    }) {
-                        return Err(de::Error::custom("structured-content requires content"));
+        let trimmed = raw.get().trim_start();
+        let kind = match trimmed.as_bytes().first().copied() {
+            Some(b'"') => {
+                let text: String = serde_json::from_str(trimmed).map_err(de::Error::custom)?;
+                GlossaryKind::Text(text)
+            }
+            Some(b'{') => {
+                let header: GlossaryObjectHeader<'_> =
+                    serde_json::from_str(trimmed).map_err(de::Error::custom)?;
+                let kind_str = header
+                    .kind
+                    .and_then(|k| serde_json::from_str::<std::borrow::Cow<'_, str>>(k.get()).ok());
+                match kind_str.as_deref() {
+                    Some("structured-content") => {
+                        if !header.content.is_some_and(|c| {
+                            matches!(
+                                c.get().trim_start().as_bytes().first().copied(),
+                                Some(b'"' | b'[' | b'{')
+                            )
+                        }) {
+                            return Err(de::Error::custom("structured-content requires content"));
+                        }
+                        GlossaryKind::StructuredContent
                     }
-                    GlossaryKind::StructuredContent
-                }
-                Some("image") => {
-                    let path = object
-                        .get("path")
-                        .and_then(Value::as_str)
-                        .ok_or_else(|| de::Error::custom("image requires a string path"))?;
-                    GlossaryKind::Image {
-                        path: path.to_owned(),
+                    Some("image") => {
+                        let path = header
+                            .path
+                            .and_then(|p| serde_json::from_str::<String>(p.get()).ok())
+                            .ok_or_else(|| de::Error::custom("image requires a string path"))?;
+                        GlossaryKind::Image { path }
                     }
+                    _ => GlossaryKind::Unknown,
                 }
-                _ => GlossaryKind::Unknown,
-            },
-            Value::Array(_) => {
+            }
+            Some(b'[') => {
                 let (term, rules): (String, Vec<String>) =
-                    serde_json::from_str(raw.get()).map_err(de::Error::custom)?;
+                    serde_json::from_str(trimmed).map_err(de::Error::custom)?;
                 GlossaryKind::FormOf(FormOf { term, rules })
             }
             _ => {
@@ -239,11 +261,30 @@ impl Serialize for TermEntry {
 pub struct Entry {
     source: SourceLocation,
     record: TermEntry,
+    raw_json: Option<String>,
 }
 
 impl Entry {
     pub(crate) fn new(source: SourceLocation, record: TermEntry) -> Self {
-        Self { source, record }
+        Self {
+            source,
+            record,
+            raw_json: None,
+        }
+    }
+    pub(crate) fn with_raw_json(
+        source: SourceLocation,
+        record: TermEntry,
+        raw_json: String,
+    ) -> Self {
+        Self {
+            source,
+            record,
+            raw_json: Some(raw_json),
+        }
+    }
+    pub(crate) fn raw_json(&self) -> Option<&str> {
+        self.raw_json.as_deref()
     }
     pub fn source(&self) -> SourceLocation {
         self.source

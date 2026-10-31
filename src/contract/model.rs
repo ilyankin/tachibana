@@ -441,13 +441,16 @@ impl ContractArticle {
         request_id: Option<u64>,
     ) -> Result<Self, ContractError> {
         let record = entry.record();
-        let raw_json = serde_json::to_string(record).map_err(|err| {
-            ContractError::new(
-                ContractErrorCode::CorruptData,
-                format!("cannot serialize term record: {err}"),
-                request_id,
-            )
-        })?;
+        let raw_json = match entry.raw_json() {
+            Some(raw) => raw.to_owned(),
+            None => serde_json::to_string(record).map_err(|err| {
+                ContractError::new(
+                    ContractErrorCode::CorruptData,
+                    format!("cannot serialize term record: {err}"),
+                    request_id,
+                )
+            })?,
+        };
         let glossary = record
             .glossary
             .iter()
