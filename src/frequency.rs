@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashSet,
     fs::File,
     io::{Read, Seek},
     path::Path,
@@ -36,10 +36,147 @@ pub struct FrequencyInfo {
     pub index: Value,
 }
 
+#[derive(Debug, Clone, Copy)]
+struct FreqEntry {
+    offset: u32,
+    term_len: u16,
+    reading_len: u16,
+    order_key: i64,
+}
+
+impl FreqEntry {
+    fn term<'a>(&self, arena: &'a str) -> &'a str {
+        let start = self.offset as usize;
+        &arena[start..start + self.term_len as usize]
+    }
+
+    fn reading<'a>(&self, arena: &'a str) -> &'a str {
+        let start = self.offset as usize + self.term_len as usize;
+        &arena[start..start + self.reading_len as usize]
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct FrequencyBuilder {
+    raw_arena: String,
+    raw_entries: Vec<FreqEntry>,
+}
+
+const FREQ_INDEX_MAGIC: [u8; 4] = *b"JPFI";
+
+impl FrequencyBuilder {
+    pub(crate) fn insert_raw(
+        &mut self,
+        term: &str,
+        reading: &str,
+        number: i64,
+    ) -> Result<(), &'static str> {
+        let reading = crate::language::kana::to_hiragana(reading);
+        let (Ok(term_len), Ok(reading_len)) =
+            (u16::try_from(term.len()), u16::try_from(reading.len()))
+        else {
+            return Err("frequency term or reading exceeds 65535 bytes");
+        };
+        let offset = u32::try_from(self.raw_arena.len())
+            .ok()
+            .filter(|_| {
+                self.raw_arena
+                    .len()
+                    .saturating_add(term.len())
+                    .saturating_add(reading.len())
+                    <= u32::MAX as usize
+            })
+            .ok_or("frequency string arena exceeds 4 GiB")?;
+        self.raw_arena.push_str(term);
+        self.raw_arena.push_str(&reading);
+        self.raw_entries.push(FreqEntry {
+            offset,
+            term_len,
+            reading_len,
+            order_key: number,
+        });
+        Ok(())
+    }
+
+    fn sort_and_compact(mut self, mode: FrequencyMode) -> (String, Vec<FreqEntry>) {
+        if mode == FrequencyMode::Rank {
+            self.raw_entries.retain(|e| e.order_key > 0);
+        } else {
+            for entry in &mut self.raw_entries {
+                entry.order_key = -entry.order_key;
+            }
+        }
+        let raw_arena = self.raw_arena;
+        self.raw_entries.sort_unstable_by(|a, b| {
+            a.term(&raw_arena)
+                .cmp(b.term(&raw_arena))
+                .then_with(|| a.reading(&raw_arena).cmp(b.reading(&raw_arena)))
+                .then_with(|| a.order_key.cmp(&b.order_key))
+        });
+        self.raw_entries.dedup_by(|dup, keep| {
+            dup.term(&raw_arena) == keep.term(&raw_arena)
+                && dup.reading(&raw_arena) == keep.reading(&raw_arena)
+        });
+        let total_bytes: usize = self
+            .raw_entries
+            .iter()
+            .map(|e| e.term_len as usize + e.reading_len as usize)
+            .sum();
+        let mut arena = String::with_capacity(total_bytes);
+        let mut entries = Vec::with_capacity(self.raw_entries.len());
+        for entry in self.raw_entries {
+            let term = entry.term(&raw_arena);
+            let reading = entry.reading(&raw_arena);
+            let offset = arena.len() as u32;
+            arena.push_str(term);
+            arena.push_str(reading);
+            entries.push(FreqEntry {
+                offset,
+                term_len: entry.term_len,
+                reading_len: entry.reading_len,
+                order_key: entry.order_key,
+            });
+        }
+        (arena, entries)
+    }
+
+    pub(crate) fn encode(self, mode: FrequencyMode) -> Vec<u8> {
+        if self.raw_entries.is_empty() {
+            return Vec::new();
+        }
+        let (arena, entries) = self.sort_and_compact(mode);
+        if entries.is_empty() {
+            return Vec::new();
+        }
+        let mut out = Vec::with_capacity(12 + arena.len() + entries.len() * 12);
+        out.extend_from_slice(&FREQ_INDEX_MAGIC);
+        out.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+        out.extend_from_slice(&(arena.len() as u32).to_le_bytes());
+        out.extend_from_slice(arena.as_bytes());
+        for entry in entries {
+            out.extend_from_slice(&entry.term_len.to_le_bytes());
+            out.extend_from_slice(&entry.reading_len.to_le_bytes());
+            out.extend_from_slice(&entry.order_key.to_le_bytes());
+        }
+        out
+    }
+
+    fn finish(self, mut info: FrequencyInfo) -> FrequencyDictionary {
+        let (arena, entries) = self.sort_and_compact(info.mode);
+        info.entries = entries.len();
+        FrequencyDictionary {
+            info,
+            arena: arena.into_boxed_str(),
+            entries: entries.into_boxed_slice(),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct FrequencyDictionary {
     info: FrequencyInfo,
-    values: HashMap<String, HashMap<String, i64>>,
+    arena: Box<str>,
+    entries: Box<[FreqEntry]>,
 }
 
 impl FrequencyDictionary {
@@ -143,18 +280,16 @@ impl FrequencyDictionary {
                 .map(str::to_owned)
                 .ok_or_else(|| Error::InvalidArchive(format!("missing frequency {name}")))
         };
-        let mut result = Self {
-            info: FrequencyInfo {
-                title: string("title")?,
-                revision: string("revision")?,
-                source_sha256: format!("{:x}", hash.finalize()),
-                mode,
-                entries: 0,
-                rows: 0,
-                index,
-            },
-            values: HashMap::new(),
+        let mut info = FrequencyInfo {
+            title: string("title")?,
+            revision: string("revision")?,
+            source_sha256: format!("{:x}", hash.finalize()),
+            mode,
+            entries: 0,
+            rows: 0,
+            index,
         };
+        let mut builder = FrequencyBuilder::default();
         for (_, name) in banks {
             let bytes = read_file(&mut archive, &name, options, &mut total)?;
             // Borrow row JSON from the bounded bank buffer instead of copying the bank again.
@@ -164,8 +299,10 @@ impl FrequencyDictionary {
                     source,
                 })?;
             for raw in rows {
-                options.cancellation.check()?;
-                if result.info.rows >= options.limits.max_entries {
+                if info.rows <= 64 || info.rows.is_multiple_of(256) {
+                    options.cancellation.check()?;
+                }
+                if info.rows >= options.limits.max_entries {
                     return Err(Error::LimitExceeded {
                         what: "frequency rows",
                         limit: options.limits.max_entries,
@@ -177,42 +314,35 @@ impl FrequencyDictionary {
                         limit: options.limits.max_row_bytes as u64,
                     });
                 }
-                result.info.rows += 1;
-                let (term, kind, data): (String, String, Value) =
-                    serde_json::from_str(raw.get()).map_err(|source| Error::Json {
-                        file: name.clone(),
-                        source,
-                    })?;
+                info.rows += 1;
+                let (term, kind, data): (
+                    std::borrow::Cow<'_, str>,
+                    std::borrow::Cow<'_, str>,
+                    &RawValue,
+                ) = serde_json::from_str(raw.get()).map_err(|source| Error::Json {
+                    file: name.clone(),
+                    source,
+                })?;
                 if kind != "freq" {
                     continue;
                 }
                 if term.is_empty() {
                     return Err(Error::InvalidArchive("empty frequency term".into()));
                 }
-                let (reading, value) = if let Some(object) =
-                    data.as_object().filter(|o| o.contains_key("reading"))
-                {
-                    let reading = object
-                        .get("reading")
-                        .and_then(Value::as_str)
-                        .filter(|r| !r.is_empty())
-                        .ok_or_else(|| Error::InvalidArchive("invalid frequency reading".into()))?;
-                    (
-                        reading,
-                        object.get("frequency").ok_or_else(|| {
-                            Error::InvalidArchive("missing reading frequency".into())
-                        })?,
-                    )
-                } else {
-                    ("", &data)
-                };
-                let number = value.get("value").unwrap_or(value);
-                let number = number.as_i64().or_else(|| number.as_str().and_then(|s| s.parse().ok()))
-                    .filter(|&n| n >= 0 && (mode != FrequencyMode::Rank || n > 0))
-                    .ok_or_else(|| Error::InvalidArchive("frequency must be a nonnegative integer (positive for ranks) within i64".into()))?;
-                result.insert(term, reading, number);
+                let (reading, number) = crate::meta::parse_frequency_prior(data.get())
+                    .map_err(|msg| Error::InvalidArchive(msg.into()))?;
+                if number < 0 || (mode == FrequencyMode::Rank && number == 0) {
+                    return Err(Error::InvalidArchive(
+                        "frequency must be a nonnegative integer (positive for ranks) within i64"
+                            .into(),
+                    ));
+                }
+                builder
+                    .insert_raw(&term, &reading, number)
+                    .map_err(|msg| Error::InvalidArchive(msg.into()))?;
             }
         }
+        let result = builder.finish(info);
         if result.info.entries == 0 {
             return Err(Error::InvalidArchive(
                 "frequency dictionary has no numeric frequency entries".into(),
@@ -234,66 +364,87 @@ impl FrequencyDictionary {
             Some("occurrence-based") => FrequencyMode::Occurrence,
             _ => return Ok(None),
         };
-        let mut result = Self {
-            info: FrequencyInfo {
-                title: info.title.clone(),
-                revision: info.revision.clone(),
-                source_sha256: info.source_sha256.clone(),
-                mode,
-                entries: 0,
-                rows: info.meta_count,
-                index: serde_json::from_str(metadata.raw_json().get())
-                    .map_err(|e| Error::InvalidStore(e.to_string()))?,
-            },
-            values: HashMap::new(),
+        let freq_info = FrequencyInfo {
+            title: info.title.clone(),
+            revision: info.revision.clone(),
+            source_sha256: info.source_sha256.clone(),
+            mode,
+            entries: 0,
+            rows: info.meta_count,
+            index: serde_json::from_str(metadata.raw_json().get())
+                .map_err(|e| Error::InvalidStore(e.to_string()))?,
         };
+        if let Some(bytes) =
+            crate::storage::sqlite::read_frequency_index(location, &info.snapshot_id)?
+        {
+            return Self::from_bytes(freq_info, &bytes);
+        }
+        let mut builder = FrequencyBuilder::default();
         crate::storage::sqlite::visit_frequency_rows(location, &info.snapshot_id, |term, data| {
-            let data: Value =
-                serde_json::from_str(data).map_err(|e| Error::InvalidStore(e.to_string()))?;
-            let (reading, value) =
-                if let Some(object) = data.as_object().filter(|o| o.contains_key("reading")) {
-                    let Some(reading) = object
-                        .get("reading")
-                        .and_then(Value::as_str)
-                        .filter(|r| !r.is_empty())
-                    else {
-                        return Ok(());
-                    };
-                    let Some(value) = object.get("frequency") else {
-                        return Ok(());
-                    };
-                    (reading, value)
-                } else {
-                    ("", &data)
-                };
-            let number = value.get("value").unwrap_or(value);
-            if let Some(number) = number
-                .as_i64()
-                .or_else(|| number.as_str().and_then(|s| s.parse().ok()))
-                .filter(|&n| n >= 0 && (mode != FrequencyMode::Rank || n > 0))
+            if let Ok((reading, number)) = crate::meta::parse_frequency_prior(data)
+                && number >= 0
+                && (mode != FrequencyMode::Rank || number > 0)
             {
-                result.insert(term.to_owned(), reading, number);
+                builder
+                    .insert_raw(term, &reading, number)
+                    .map_err(|msg| Error::InvalidStore(msg.into()))?;
             }
             Ok(())
         })?;
+        let result = builder.finish(freq_info);
         Ok((result.info.entries > 0).then_some(result))
     }
 
-    fn insert(&mut self, term: String, reading: &str, number: i64) {
-        let order_key = if self.info.mode == FrequencyMode::Rank {
-            number
-        } else {
-            -number
-        };
-        let readings = self.values.entry(term).or_default();
-        let key = crate::language::kana::to_hiragana(reading).into_owned();
-        readings
-            .entry(key)
-            .and_modify(|old| *old = (*old).min(order_key))
-            .or_insert_with(|| {
-                self.info.entries += 1;
-                order_key
+    fn from_bytes(mut info: FrequencyInfo, bytes: &[u8]) -> Result<Option<Self>, Error> {
+        if bytes.is_empty() {
+            return Ok(None);
+        }
+        if bytes.len() < 12 || bytes[..4] != FREQ_INDEX_MAGIC {
+            return Err(Error::InvalidStore("corrupt frequency index header".into()));
+        }
+        let count = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) as usize;
+        let arena_len = u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]) as usize;
+        let expected_len = 12usize
+            .checked_add(arena_len)
+            .and_then(|n| n.checked_add(count.checked_mul(12)?))
+            .ok_or_else(|| Error::InvalidStore("corrupt frequency index length".into()))?;
+        if bytes.len() != expected_len {
+            return Err(Error::InvalidStore("corrupt frequency index size".into()));
+        }
+        let arena = String::from_utf8(bytes[12..12 + arena_len].to_vec())
+            .map_err(|e| Error::InvalidStore(e.to_string()))?
+            .into_boxed_str();
+        let mut entries = Vec::with_capacity(count);
+        let mut offset = 0u32;
+        let table = &bytes[12 + arena_len..];
+        for chunk in table.as_chunks::<12>().0 {
+            let term_len = u16::from_le_bytes([chunk[0], chunk[1]]);
+            let reading_len = u16::from_le_bytes([chunk[2], chunk[3]]);
+            let order_key = i64::from_le_bytes([
+                chunk[4], chunk[5], chunk[6], chunk[7], chunk[8], chunk[9], chunk[10], chunk[11],
+            ]);
+            let start = offset as usize;
+            let mid = start + term_len as usize;
+            let end = mid + reading_len as usize;
+            if end > arena.len() || !arena.is_char_boundary(mid) || !arena.is_char_boundary(end) {
+                return Err(Error::InvalidStore(
+                    "corrupt frequency entry boundaries".into(),
+                ));
+            }
+            entries.push(FreqEntry {
+                offset,
+                term_len,
+                reading_len,
+                order_key,
             });
+            offset = end as u32;
+        }
+        info.entries = entries.len();
+        Ok((info.entries > 0).then_some(Self {
+            info,
+            arena,
+            entries: entries.into_boxed_slice(),
+        }))
     }
 
     pub fn info(&self) -> &FrequencyInfo {
@@ -302,10 +453,27 @@ impl FrequencyDictionary {
 
     /// Smaller keys are more common; absence is never interpreted as a zero count.
     pub fn order_key(&self, term: &str, reading: &str) -> Option<i64> {
-        let values = self.values.get(term)?;
-        values
-            .get(crate::language::kana::to_hiragana(reading).as_ref())
-            .or_else(|| values.get(""))
-            .copied()
+        let arena = &self.arena;
+        let start = self
+            .entries
+            .partition_point(|entry| entry.term(arena) < term);
+        let first = self.entries.get(start)?;
+        if first.term(arena) != term {
+            return None;
+        }
+        let fallback = (first.reading_len == 0).then_some(first.order_key);
+        if reading.is_empty() {
+            return fallback;
+        }
+        let reading = crate::language::kana::to_hiragana(reading);
+        for entry in &self.entries[start..] {
+            if entry.term(arena) != term {
+                break;
+            }
+            if entry.reading(arena) == reading.as_ref() {
+                return Some(entry.order_key);
+            }
+        }
+        fallback
     }
 }

@@ -244,6 +244,7 @@ pub(crate) fn resolve_with_budget(
                         || path.iter().any(|step| step.target.entry == target.entry);
                     let mut next = path.clone();
                     let entry = target.entry.clone();
+                    let has_form_of = target.has_form_of;
                     next.push(FormOfStep {
                         link: link.clone(),
                         target,
@@ -252,6 +253,11 @@ pub(crate) fn resolve_with_budget(
                         Work::Finish(FormOfPath {
                             steps: next,
                             outcome: FormOfOutcome::Cycle,
+                        })
+                    } else if !has_form_of {
+                        Work::Finish(FormOfPath {
+                            steps: next,
+                            outcome: FormOfOutcome::Terminal,
                         })
                     } else {
                         Work::Visit { entry, path: next }

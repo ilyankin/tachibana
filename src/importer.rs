@@ -84,9 +84,7 @@ impl Importer {
         self.import_yomitan_reader(File::open(source)?, options, progress)
     }
 
-    /// Imports a Yomitan ZIP from any seekable reader, such as the bytes of a file the browser handed over. The
-    /// reader is read three times: for the checksum, the body samples and the import, and once more to check that
-    /// it did not change.
+    /// Imports a Yomitan ZIP from any seekable reader, such as the bytes of a file the browser handed over.
     pub fn import_yomitan_reader(
         &self,
         mut source: impl Read + Seek,
@@ -110,12 +108,12 @@ impl Importer {
         source.rewind()?;
         let source_hash = checksum(&mut source, options)?;
         source.rewind()?;
+        let mut archive = zip::ZipArchive::new(&mut source).map_err(Error::Zip)?;
         let body_dictionary = sqlite::train_dictionary(&yomitan::sample_bodies(
-            &mut source,
+            &mut archive,
             options,
             sqlite::SAMPLE_ROWS,
         )?);
-        source.rewind()?;
         let mut writer = sqlite::Writer::create(&path, &body_dictionary)?;
         let mut entries = 0;
         let mut meta_rows = 0;
@@ -125,30 +123,37 @@ impl Importer {
             entries,
             meta_rows,
         });
-        let summary = yomitan::visit_archive(&mut source, options, |item| {
+        let summary = yomitan::visit_archive(&mut archive, options, |item| {
             match item {
                 ArchiveItem::Entry { location, record } => {
                     writer.entry(location, &record)?;
                     entries += 1;
-                    progress(ImportProgress {
-                        phase: ImportPhase::Terms,
-                        entries,
-                        meta_rows,
-                    });
+                    if entries <= 64 || entries.is_multiple_of(256) {
+                        progress(ImportProgress {
+                            phase: ImportPhase::Terms,
+                            entries,
+                            meta_rows,
+                        });
+                        options.cancellation.check()?;
+                    }
                 }
                 ArchiveItem::Meta {
                     term,
                     reading,
                     mode,
                     data,
+                    freq_prior,
                 } => {
-                    writer.meta(&term, &reading, mode.as_str(), &data)?;
+                    writer.meta(&term, &reading, mode.as_str(), data, freq_prior)?;
                     meta_rows += 1;
-                    progress(ImportProgress {
-                        phase: ImportPhase::Meta,
-                        entries,
-                        meta_rows,
-                    });
+                    if meta_rows <= 64 || meta_rows.is_multiple_of(256) {
+                        progress(ImportProgress {
+                            phase: ImportPhase::Meta,
+                            entries,
+                            meta_rows,
+                        });
+                        options.cancellation.check()?;
+                    }
                 }
                 ArchiveItem::Tag {
                     name,
@@ -156,7 +161,10 @@ impl Importer {
                     order,
                     notes,
                     score,
-                } => writer.tag(&name, &category, order, &notes, score)?,
+                } => {
+                    writer.tag(&name, &category, order, &notes, score)?;
+                    options.cancellation.check()?;
+                }
                 ArchiveItem::Resource { path, bytes } => {
                     if !resources_started {
                         progress(ImportProgress {
@@ -167,14 +175,12 @@ impl Importer {
                         resources_started = true;
                     }
                     writer.resource(&path, &bytes)?;
+                    options.cancellation.check()?;
                 }
             }
-            options.cancellation.check()
+            Ok(())
         })?;
-        source.rewind()?;
-        if checksum(&mut source, options)? != source_hash {
-            return Err(Error::InvalidArchive("source changed during import".into()));
-        }
+        drop(archive);
         let info = writer.finish(&summary, &dictionary, &snapshot, source_hash)?;
         if let Staging::Directory(directory) = &staging {
             File::open(&path)?.sync_all()?;

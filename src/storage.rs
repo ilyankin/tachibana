@@ -1,5 +1,6 @@
 pub(crate) mod catalog;
 pub(crate) mod codec;
+pub(crate) mod filter;
 pub(crate) mod sqlite;
 
 use crate::{Error, HostStore, SnapshotId, installation::SnapshotPin};
@@ -13,8 +14,8 @@ use std::{
 
 /// Catalog layout: 1 has no per-dictionary `enabled` flag, 2 adds it.
 pub(crate) const CATALOG_VERSION: i64 = 2;
-/// Snapshot layout written by this build: 2 stores article bodies zstd-compressed.
-pub(crate) const SNAPSHOT_VERSION: i64 = 2;
+/// Snapshot layout written by this build: 3 adds `rules_mask`, partial reading index and term filter.
+pub(crate) const SNAPSHOT_VERSION: i64 = 3;
 pub(crate) const CATALOG_APP: i64 = 0x4a504341;
 pub(crate) const SNAPSHOT_APP: i64 = 0x4a504449;
 
@@ -184,7 +185,7 @@ pub(crate) fn validate(
     app: i64,
     kind: &'static str,
     accepted: RangeInclusive<i64>,
-) -> Result<(), Error> {
+) -> Result<i64, Error> {
     let found: i64 = connection.pragma_query_value(None, "application_id", |row| row.get(0))?;
     if found != app {
         return Err(Error::InvalidStore(format!("not a {kind} database")));
@@ -193,7 +194,7 @@ pub(crate) fn validate(
     if !accepted.contains(&version) {
         return Err(Error::UnsupportedStorageVersion { kind, version });
     }
-    Ok(())
+    Ok(version)
 }
 
 pub(crate) fn initialize(connection: &Connection, app: i64, version: i64) -> Result<(), Error> {

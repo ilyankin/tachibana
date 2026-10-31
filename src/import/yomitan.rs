@@ -1,6 +1,5 @@
 use crate::{
-    DictionaryKind, Error, ImportOptions, Metadata,
-    meta::{self, PitchRow},
+    DictionaryKind, Error, ImportOptions, Metadata, meta,
     model::{SourceLocation, TermEntry},
 };
 use serde::de::{self, Deserializer as _, SeqAccess, Visitor};
@@ -31,7 +30,7 @@ impl MetaMode {
     }
 }
 
-pub(crate) enum ArchiveItem {
+pub(crate) enum ArchiveItem<'a> {
     Entry {
         location: SourceLocation,
         record: TermEntry,
@@ -42,7 +41,9 @@ pub(crate) enum ArchiveItem {
         reading: String,
         mode: MetaMode,
         /// Original JSON of the third row element.
-        data: String,
+        data: &'a str,
+        /// Optional numeric frequency candidate `(reading, number)` when `mode == MetaMode::Freq`.
+        freq_prior: Option<(std::borrow::Cow<'a, str>, i64)>,
     },
     Tag {
         name: String,
@@ -71,23 +72,25 @@ pub(crate) fn read_archive(
     reader: impl Read + Seek,
     mut accept: impl FnMut(SourceLocation, TermEntry) -> Result<(), Error>,
 ) -> Result<Metadata, Error> {
-    Ok(visit_archive(reader, &ImportOptions::default(), |item| {
-        if let ArchiveItem::Entry { location, record } = item {
-            accept(location, record)?;
-        }
-        Ok(())
-    })?
-    .metadata)
+    let mut archive = ZipArchive::new(reader).map_err(Error::Zip)?;
+    Ok(
+        visit_archive(&mut archive, &ImportOptions::default(), |item| {
+            if let ArchiveItem::Entry { location, record } = item {
+                accept(location, record)?;
+            }
+            Ok(())
+        })?
+        .metadata,
+    )
 }
 
 /// Reads each file once, checks actual decoded bytes, and emits bounded records/files.
-pub(crate) fn visit_archive(
-    reader: impl Read + Seek,
+pub(crate) fn visit_archive<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
     options: &ImportOptions,
-    mut accept: impl FnMut(ArchiveItem) -> Result<(), Error>,
+    mut accept: impl FnMut(ArchiveItem<'_>) -> Result<(), Error>,
 ) -> Result<ArchiveSummary, Error> {
     options.cancellation.check()?;
-    let mut archive = ZipArchive::new(reader).map_err(Error::Zip)?;
     if archive.len() > options.limits.max_files {
         return Err(Error::LimitExceeded {
             what: "ZIP files",
@@ -115,7 +118,7 @@ pub(crate) fn visit_archive(
         }
     }
     let mut total = 0;
-    let bytes = read_file(&mut archive, "index.json", options, &mut total)?;
+    let bytes = read_file(archive, "index.json", options, &mut total)?;
     let metadata: Metadata = serde_json::from_slice(&bytes).map_err(|source| Error::Json {
         file: "index.json".into(),
         source,
@@ -154,17 +157,19 @@ pub(crate) fn visit_archive(
     if banks.is_empty() && meta_banks.is_empty() && !has_kanji {
         return Err(Error::MissingTermBanks);
     }
-    let mut entries = 0;
-    let mut form_of = 0;
+    let mut entries: u64 = 0;
+    let mut form_of: u64 = 0;
     for (bank, name) in banks {
-        let bytes = read_file(&mut archive, &name, options, &mut total)?;
-        let rows: Vec<Box<RawValue>> =
+        let bytes = read_file(archive, &name, options, &mut total)?;
+        let rows: Vec<&RawValue> =
             serde_json::from_slice(&bytes).map_err(|source| Error::Json {
                 file: name.clone(),
                 source,
             })?;
         for (index, raw) in rows.into_iter().enumerate() {
-            options.cancellation.check()?;
+            if entries <= 64 || entries.is_multiple_of(256) {
+                options.cancellation.check()?;
+            }
             if entries >= options.limits.max_entries {
                 return Err(Error::LimitExceeded {
                     what: "entries",
@@ -190,7 +195,7 @@ pub(crate) fn visit_archive(
     }
     let mut counts = [0u64; 3];
     for (_, name) in meta_banks {
-        stream_meta_bank(&mut archive, &name, options, &mut total, |item| {
+        stream_meta_bank(archive, &name, options, &mut total, |item| {
             if let ArchiveItem::Meta { mode, .. } = &item {
                 counts[*mode as usize] += 1;
             }
@@ -198,7 +203,7 @@ pub(crate) fn visit_archive(
         })?;
     }
     for (_, name) in tag_banks {
-        let bytes = read_file(&mut archive, &name, options, &mut total)?;
+        let bytes = read_file(archive, &name, options, &mut total)?;
         for item in parse_tags(&name, &bytes)? {
             options.cancellation.check()?;
             accept(item)?;
@@ -210,7 +215,7 @@ pub(crate) fn visit_archive(
         if path.ends_with(".json") && path.contains("_bank_") {
             uninterpreted_banks.push(path.clone());
         }
-        let bytes = read_file(&mut archive, &path, options, &mut total)?;
+        let bytes = read_file(archive, &path, options, &mut total)?;
         accept(ArchiveItem::Resource { path, bytes })?;
     }
     options.cancellation.check()?;
@@ -241,12 +246,11 @@ pub(crate) fn visit_archive(
 }
 
 /// Serialized bodies of the first `limit` term rows, used to train the compression dictionary.
-pub(crate) fn sample_bodies(
-    reader: impl Read + Seek,
+pub(crate) fn sample_bodies<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
     options: &ImportOptions,
     limit: usize,
 ) -> Result<Vec<Vec<u8>>, Error> {
-    let mut archive = ZipArchive::new(reader).map_err(Error::Zip)?;
     let mut banks = Vec::new();
     for index in 0..archive.len() {
         let name = archive
@@ -266,18 +270,15 @@ pub(crate) fn sample_bodies(
         if samples.len() >= limit {
             break;
         }
-        let bytes = read_file(&mut archive, &name, options, &mut total)?;
-        let rows: Vec<Box<RawValue>> =
+        let bytes = read_file(archive, &name, options, &mut total)?;
+        let rows: Vec<&RawValue> =
             serde_json::from_slice(&bytes).map_err(|source| Error::Json {
                 file: name.clone(),
                 source,
             })?;
         for raw in rows.into_iter().take(limit - samples.len()) {
-            // Rows that do not parse are reported by the real pass with their location.
-            if let Ok(record) = serde_json::from_str::<TermEntry>(raw.get())
-                && let Ok(json) = serde_json::to_vec(&record)
-            {
-                samples.push(json);
+            if raw.get().len() <= options.limits.max_row_bytes {
+                samples.push(raw.get().as_bytes().to_vec());
             }
         }
     }
@@ -335,7 +336,7 @@ fn stream_meta_bank<R: Read + Seek>(
     name: &str,
     options: &ImportOptions,
     total: &mut u64,
-    mut accept: impl FnMut(ArchiveItem) -> Result<(), Error>,
+    mut accept: impl FnMut(ArchiveItem<'_>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     options.cancellation.check()?;
     let exceeded = Cell::new(false);
@@ -351,7 +352,9 @@ fn stream_meta_bank<R: Read + Seek>(
     let mut deserializer = serde_json::Deserializer::from_reader(BufReader::new(counting));
     let visitor = RowVisitor {
         each: |row: usize, raw: Box<RawValue>| {
-            options.cancellation.check()?;
+            if row <= 64 || row.is_multiple_of(256) {
+                options.cancellation.check()?;
+            }
             if raw.get().len() > options.limits.max_row_bytes {
                 return Err(Error::LimitExceeded {
                     what: "row bytes",
@@ -386,45 +389,41 @@ fn stream_meta_bank<R: Read + Seek>(
 }
 
 /// Turns one `[term, mode, data]` row into an item; unknown modes are skipped.
-fn meta_item(file: &str, row: usize, raw: &RawValue) -> Result<Option<ArchiveItem>, Error> {
+fn meta_item<'a>(
+    file: &str,
+    row: usize,
+    raw: &'a RawValue,
+) -> Result<Option<ArchiveItem<'a>>, Error> {
     let invalid = |message: String| Error::InvalidMeta {
         file: file.to_owned(),
         row,
         message,
     };
-    let (term, mode, data): (String, String, Box<RawValue>) =
+    let (term, mode, data): (String, std::borrow::Cow<'a, str>, &'a RawValue) =
         serde_json::from_str(raw.get()).map_err(|error| invalid(error.to_string()))?;
-    let (mode, reading) = match mode.as_str() {
+    let (mode, reading, freq_prior) = match mode.as_ref() {
         "freq" => {
-            let value = meta::parse_frequency(&data).map_err(invalid)?;
-            (MetaMode::Freq, value.reading.unwrap_or_default())
+            let (reading, prior) = meta::parse_frequency_for_import(data).map_err(invalid)?;
+            (MetaMode::Freq, reading, prior)
         }
         "pitch" => {
-            let PitchRow { reading, .. } = meta::parse_pitch(&data).map_err(invalid)?;
-            (MetaMode::Pitch, reading)
+            let reading = meta::validate_pitch_reading(data).map_err(invalid)?;
+            (MetaMode::Pitch, reading, None)
         }
-        "ipa" => {
-            let value: serde_json::Value =
-                serde_json::from_str(data.get()).map_err(|error| invalid(error.to_string()))?;
-            let reading = value
-                .get("reading")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or_default()
-                .to_owned();
-            (MetaMode::Ipa, reading)
-        }
+        "ipa" => (MetaMode::Ipa, meta::parse_ipa_reading(data), None),
         _ => return Ok(None),
     };
     Ok(Some(ArchiveItem::Meta {
         term,
         reading,
         mode,
-        data: data.get().to_owned(),
+        data: data.get(),
+        freq_prior,
     }))
 }
 
 /// `tag_bank` rows are `[name, category, order, notes, score]`; trailing parts may be missing.
-fn parse_tags(file: &str, bytes: &[u8]) -> Result<Vec<ArchiveItem>, Error> {
+fn parse_tags(file: &str, bytes: &[u8]) -> Result<Vec<ArchiveItem<'static>>, Error> {
     let rows: Vec<Vec<serde_json::Value>> =
         serde_json::from_slice(bytes).map_err(|source| Error::Json {
             file: file.to_owned(),

@@ -110,55 +110,254 @@ pub fn parse_ipa(data: &RawValue) -> Result<(String, Vec<String>), String> {
     Ok((reading, transcriptions))
 }
 
-pub fn parse_frequency(data: &RawValue) -> Result<FrequencyValue, String> {
-    let value: Value = serde_json::from_str(data.get()).map_err(|error| error.to_string())?;
-    if let Some(object) = value.as_object()
-        && let Some(inner) = object.get("frequency")
-    {
-        let reading = object
-            .get("reading")
-            .and_then(Value::as_str)
-            .map(str::to_owned);
-        return frequency_leaf(inner, reading);
-    }
-    frequency_leaf(&value, None)
+fn some_raw<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<&'de RawValue>, D::Error> {
+    <&'de RawValue as serde::Deserialize>::deserialize(deserializer).map(Some)
 }
 
-fn frequency_leaf(value: &Value, reading: Option<String>) -> Result<FrequencyValue, String> {
-    match value {
-        Value::Number(number) => Ok(FrequencyValue {
-            value: integer(number),
-            display: number.to_string(),
-            reading,
-        }),
-        Value::String(text) => Ok(FrequencyValue {
-            value: None,
-            display: text.clone(),
-            reading,
-        }),
-        Value::Object(object) => {
-            let number = object.get("value").and_then(Value::as_number);
-            let display = object.get("displayValue").and_then(Value::as_str);
-            if number.is_none() && display.is_none() {
-                return Err("frequency object has neither value nor displayValue".into());
-            }
+#[derive(serde::Deserialize)]
+struct RawFrequencyObject<'a> {
+    #[serde(default, borrow, deserialize_with = "some_raw")]
+    reading: Option<&'a RawValue>,
+    #[serde(default, borrow, deserialize_with = "some_raw")]
+    frequency: Option<&'a RawValue>,
+    #[serde(default, borrow, deserialize_with = "some_raw")]
+    value: Option<&'a RawValue>,
+    #[serde(
+        default,
+        borrow,
+        rename = "displayValue",
+        deserialize_with = "some_raw"
+    )]
+    display_value: Option<&'a RawValue>,
+}
+
+pub fn parse_frequency(data: &RawValue) -> Result<FrequencyValue, String> {
+    let raw = data.get().trim_start();
+    if raw.starts_with('{') {
+        let obj: RawFrequencyObject<'_> =
+            serde_json::from_str(raw).map_err(|error| error.to_string())?;
+        if let Some(inner) = obj.frequency {
+            let reading = obj
+                .reading
+                .and_then(|r| serde_json::from_str::<String>(r.get()).ok());
+            return frequency_leaf_raw(inner.get(), reading);
+        }
+        return frequency_object_leaf(&obj, None);
+    }
+    frequency_leaf_raw(raw, None)
+}
+
+fn frequency_leaf_raw(raw: &str, reading: Option<String>) -> Result<FrequencyValue, String> {
+    let raw = raw.trim_start();
+    match raw.as_bytes().first().copied() {
+        Some(b'{') => {
+            let obj: RawFrequencyObject<'_> =
+                serde_json::from_str(raw).map_err(|error| error.to_string())?;
+            frequency_object_leaf(&obj, reading)
+        }
+        Some(b'"') => {
+            let display: String = serde_json::from_str(raw).map_err(|error| error.to_string())?;
             Ok(FrequencyValue {
-                value: number.and_then(integer),
-                display: display
-                    .map(str::to_owned)
-                    .or_else(|| number.map(ToString::to_string))
-                    .unwrap_or_default(),
+                value: None,
+                display,
                 reading,
             })
         }
-        _ => Err("frequency must be a number, a string or an object".into()),
+        Some(b'-' | b'0'..=b'9') => {
+            let number: serde_json::Number =
+                serde_json::from_str(raw).map_err(|error| error.to_string())?;
+            Ok(FrequencyValue {
+                value: integer(&number),
+                display: number.to_string(),
+                reading,
+            })
+        }
+        _ => {
+            serde_json::from_str::<serde::de::IgnoredAny>(raw)
+                .map_err(|error| error.to_string())?;
+            Err("frequency must be a number, a string or an object".into())
+        }
     }
+}
+
+fn frequency_object_leaf(
+    obj: &RawFrequencyObject<'_>,
+    reading: Option<String>,
+) -> Result<FrequencyValue, String> {
+    let number = obj
+        .value
+        .and_then(|v| serde_json::from_str::<serde_json::Number>(v.get()).ok());
+    let display = obj
+        .display_value
+        .and_then(|v| serde_json::from_str::<std::borrow::Cow<'_, str>>(v.get()).ok());
+    if number.is_none() && display.is_none() {
+        return Err("frequency object has neither value nor displayValue".into());
+    }
+    Ok(FrequencyValue {
+        value: number.as_ref().and_then(integer),
+        display: display
+            .map(std::borrow::Cow::into_owned)
+            .or_else(|| number.map(|n| n.to_string()))
+            .unwrap_or_default(),
+        reading,
+    })
 }
 
 fn integer(number: &serde_json::Number) -> Option<i64> {
     number
         .as_i64()
         .or_else(|| number.as_f64().map(|float| float as i64))
+}
+
+pub(crate) type FrequencyPrior<'a> = (std::borrow::Cow<'a, str>, i64);
+
+/// Validates a `freq` row during import and extracts both the `term_meta.reading` and optional
+/// nonnegative `(reading, number)` candidate for `FrequencyDictionary` without allocating `Value`.
+pub(crate) fn parse_frequency_for_import<'a>(
+    data: &'a RawValue,
+) -> Result<(String, Option<FrequencyPrior<'a>>), String> {
+    let raw = data.get().trim_start();
+    match raw.as_bytes().first().copied() {
+        Some(b'{') => {
+            let obj: RawFrequencyObject<'a> =
+                serde_json::from_str(raw).map_err(|error| error.to_string())?;
+            let meta_reading = if let Some(inner) = obj.frequency {
+                validate_frequency_leaf_raw(inner.get())?;
+                obj.reading
+                    .and_then(|r| serde_json::from_str::<std::borrow::Cow<'a, str>>(r.get()).ok())
+                    .unwrap_or_default()
+                    .into_owned()
+            } else {
+                validate_frequency_object_leaf(&obj)?;
+                String::new()
+            };
+            let prior = parse_prior_from_object(&obj).ok().filter(|&(_, n)| n >= 0);
+            Ok((meta_reading, prior))
+        }
+        Some(b'"') => {
+            let text: std::borrow::Cow<'a, str> =
+                serde_json::from_str(raw).map_err(|error| error.to_string())?;
+            let prior = text
+                .parse::<i64>()
+                .ok()
+                .filter(|&n| n >= 0)
+                .map(|n| (std::borrow::Cow::Borrowed(""), n));
+            Ok((String::new(), prior))
+        }
+        Some(b'-' | b'0'..=b'9') => {
+            let number: serde_json::Number =
+                serde_json::from_str(raw).map_err(|error| error.to_string())?;
+            let prior = number
+                .as_i64()
+                .filter(|&n| n >= 0)
+                .map(|n| (std::borrow::Cow::Borrowed(""), n));
+            Ok((String::new(), prior))
+        }
+        _ => {
+            serde_json::from_str::<serde::de::IgnoredAny>(raw)
+                .map_err(|error| error.to_string())?;
+            Err("frequency must be a number, a string or an object".into())
+        }
+    }
+}
+
+fn validate_frequency_leaf_raw(raw: &str) -> Result<(), String> {
+    let raw = raw.trim_start();
+    match raw.as_bytes().first().copied() {
+        Some(b'{') => {
+            let obj: RawFrequencyObject<'_> =
+                serde_json::from_str(raw).map_err(|error| error.to_string())?;
+            validate_frequency_object_leaf(&obj)
+        }
+        Some(b'"') => serde_json::from_str::<std::borrow::Cow<'_, str>>(raw)
+            .map(|_| ())
+            .map_err(|error| error.to_string()),
+        Some(b'-' | b'0'..=b'9') => serde_json::from_str::<serde_json::Number>(raw)
+            .map(|_| ())
+            .map_err(|error| error.to_string()),
+        _ => {
+            serde_json::from_str::<serde::de::IgnoredAny>(raw)
+                .map_err(|error| error.to_string())?;
+            Err("frequency must be a number, a string or an object".into())
+        }
+    }
+}
+
+fn validate_frequency_object_leaf(obj: &RawFrequencyObject<'_>) -> Result<(), String> {
+    let has_number = obj
+        .value
+        .is_some_and(|v| serde_json::from_str::<serde_json::Number>(v.get()).is_ok());
+    let has_display = obj
+        .display_value
+        .is_some_and(|v| serde_json::from_str::<std::borrow::Cow<'_, str>>(v.get()).is_ok());
+    if !has_number && !has_display {
+        return Err("frequency object has neither value nor displayValue".into());
+    }
+    Ok(())
+}
+
+/// Extracts `(reading, number)` for `FrequencyDictionary` using the exact rules of `open_yomitan`
+/// and `from_installed` without allocating a `serde_json::Value` tree.
+pub(crate) fn parse_frequency_prior(
+    raw: &str,
+) -> Result<(std::borrow::Cow<'_, str>, i64), &'static str> {
+    let raw = raw.trim_start();
+    if raw.starts_with('{') {
+        let obj: RawFrequencyObject<'_> =
+            serde_json::from_str(raw).map_err(|_| "invalid frequency JSON")?;
+        parse_prior_from_object(&obj)
+    } else {
+        let number = parse_i64_or_numeric_str(raw)?;
+        Ok((std::borrow::Cow::Borrowed(""), number))
+    }
+}
+
+fn parse_prior_from_object<'a>(
+    obj: &RawFrequencyObject<'a>,
+) -> Result<(std::borrow::Cow<'a, str>, i64), &'static str> {
+    let (reading, leaf) = if let Some(raw_reading) = obj.reading {
+        let reading = serde_json::from_str::<std::borrow::Cow<'a, str>>(raw_reading.get())
+            .ok()
+            .filter(|r| !r.is_empty())
+            .ok_or("invalid frequency reading")?;
+        let freq_raw = obj.frequency.ok_or("missing reading frequency")?;
+        let freq_str = freq_raw.get().trim_start();
+        let leaf = if freq_str.starts_with('{') {
+            let inner: RawFrequencyObject<'a> =
+                serde_json::from_str(freq_str).map_err(|_| "invalid frequency JSON")?;
+            inner
+                .value
+                .ok_or("frequency must be a nonnegative integer (positive for ranks) within i64")?
+                .get()
+        } else {
+            freq_str
+        };
+        (reading, leaf)
+    } else {
+        let leaf = obj
+            .value
+            .ok_or("frequency must be a nonnegative integer (positive for ranks) within i64")?
+            .get();
+        (std::borrow::Cow::Borrowed(""), leaf)
+    };
+    let number = parse_i64_or_numeric_str(leaf)?;
+    Ok((reading, number))
+}
+
+fn parse_i64_or_numeric_str(raw: &str) -> Result<i64, &'static str> {
+    let raw = raw.trim();
+    match raw.as_bytes().first().copied() {
+        Some(b'-' | b'0'..=b'9') => raw
+            .parse::<i64>()
+            .map_err(|_| "frequency must be a nonnegative integer (positive for ranks) within i64"),
+        Some(b'"') => serde_json::from_str::<std::borrow::Cow<'_, str>>(raw)
+            .ok()
+            .and_then(|s| s.parse::<i64>().ok())
+            .ok_or("frequency must be a nonnegative integer (positive for ranks) within i64"),
+        _ => Err("frequency must be a nonnegative integer (positive for ranks) within i64"),
+    }
 }
 
 pub fn parse_pitch(data: &RawValue) -> Result<PitchRow, String> {
@@ -227,6 +426,75 @@ fn moras(value: Option<&Value>) -> Vec<u32> {
     }
 }
 
+#[derive(serde::Deserialize)]
+struct RawPitchData<'a> {
+    #[serde(default, borrow, deserialize_with = "some_raw")]
+    reading: Option<&'a RawValue>,
+    #[serde(borrow)]
+    pitches: Vec<RawPitchAccent<'a>>,
+}
+
+#[derive(serde::Deserialize)]
+struct RawPitchAccent<'a> {
+    #[serde(default, borrow, deserialize_with = "some_raw")]
+    position: Option<&'a RawValue>,
+}
+
+/// Validates a `pitch` row during import and extracts `reading` without allocating `Value` or vectors.
+pub(crate) fn validate_pitch_reading(data: &RawValue) -> Result<String, String> {
+    let parsed: RawPitchData<'_> =
+        serde_json::from_str(data.get()).map_err(|error| error.to_string())?;
+    for pitch in &parsed.pitches {
+        let Some(pos_raw) = pitch.position else {
+            return Err("pitch accent has no position".into());
+        };
+        let raw = pos_raw.get().trim();
+        match raw.as_bytes().first().copied() {
+            Some(b'-' | b'0'..=b'9') => {
+                serde_json::from_str::<serde_json::Number>(raw)
+                    .map_err(|error| error.to_string())?
+                    .as_u64()
+                    .and_then(|downstep| u32::try_from(downstep).ok())
+                    .ok_or_else(|| "pitch position must be a non-negative integer".to_owned())?;
+            }
+            Some(b'"') => {
+                let text: std::borrow::Cow<'_, str> =
+                    serde_json::from_str(raw).map_err(|error| error.to_string())?;
+                if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) {
+                    text.parse::<u32>()
+                        .map_err(|_| "pitch position is too large".to_owned())?;
+                } else if text.is_empty() || !text.chars().all(|c| matches!(c, 'H' | 'L')) {
+                    return Err("pitch position must be a number or an H/L pattern".into());
+                }
+            }
+            _ => return Err("pitch position must be a number or an H/L pattern".into()),
+        }
+    }
+    Ok(parsed
+        .reading
+        .and_then(|r| serde_json::from_str::<std::borrow::Cow<'_, str>>(r.get()).ok())
+        .unwrap_or_default()
+        .into_owned())
+}
+
+#[derive(serde::Deserialize)]
+struct RawIpaReading<'a> {
+    #[serde(default, borrow, deserialize_with = "some_raw")]
+    reading: Option<&'a RawValue>,
+}
+
+pub(crate) fn parse_ipa_reading(data: &RawValue) -> String {
+    if !data.get().trim_start().starts_with('{') {
+        return String::new();
+    }
+    serde_json::from_str::<RawIpaReading<'_>>(data.get())
+        .ok()
+        .and_then(|ipa| ipa.reading)
+        .and_then(|r| serde_json::from_str::<std::borrow::Cow<'_, str>>(r.get()).ok())
+        .unwrap_or_default()
+        .into_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,7 +504,10 @@ mod tests {
     }
 
     fn freq(text: &str) -> (Option<i64>, String, Option<String>) {
-        let value = parse_frequency(&raw(text)).unwrap();
+        let r = raw(text);
+        let value = parse_frequency(&r).unwrap();
+        let (import_reading, _) = parse_frequency_for_import(&r).unwrap();
+        assert_eq!(import_reading, value.reading.clone().unwrap_or_default());
         (value.value, value.display, value.reading)
     }
 
@@ -268,25 +539,27 @@ mod tests {
             r#"{"reading":"の"}"#,
             r#"{"frequency":{}}"#,
         ] {
-            assert!(parse_frequency(&raw(bad)).is_err(), "{bad}");
+            let r = raw(bad);
+            assert!(parse_frequency(&r).is_err(), "{bad}");
+            assert!(parse_frequency_for_import(&r).is_err(), "{bad}");
         }
     }
 
     #[test]
     fn pitch_accepts_number_pattern_and_scalar_positions() {
-        let row = parse_pitch(&raw(
-            r#"{"reading":"アルファか","pitches":[{"position":3}]}"#,
-        ))
-        .unwrap();
+        let r1 = raw(r#"{"reading":"アルファか","pitches":[{"position":3}]}"#);
+        let row = parse_pitch(&r1).unwrap();
+        assert_eq!(validate_pitch_reading(&r1).unwrap(), "アルファか");
         assert_eq!(row.reading, "アルファか");
         assert_eq!(row.accents.len(), 1);
         assert_eq!(row.accents[0].position, PitchPosition::Downstep(3));
         assert!(row.accents[0].nasal.is_empty() && row.accents[0].tags.is_empty());
 
-        let row = parse_pitch(&raw(
+        let r2 = raw(
             r#"{"reading":"か","pitches":[{"position":"LHH","nasal":2,"devoice":[1,3],"tags":["x"]}]}"#,
-        ))
-        .unwrap();
+        );
+        let row = parse_pitch(&r2).unwrap();
+        assert_eq!(validate_pitch_reading(&r2).unwrap(), "か");
         let accent = &row.accents[0];
         assert_eq!(accent.position, PitchPosition::Pattern("LHH".into()));
         assert_eq!(
@@ -298,10 +571,10 @@ mod tests {
 
     #[test]
     fn ipa_accepts_objects_and_plain_strings() {
-        let (reading, transcriptions) = parse_ipa(&raw(
-            r#"{"reading":"にほん","transcriptions":[{"ipa":"[nihon]","tags":[]},"[nihoN]"]}"#,
-        ))
-        .unwrap();
+        let r =
+            raw(r#"{"reading":"にほん","transcriptions":[{"ipa":"[nihon]","tags":[]},"[nihoN]"]}"#);
+        let (reading, transcriptions) = parse_ipa(&r).unwrap();
+        assert_eq!(parse_ipa_reading(&r), "にほん");
         assert_eq!(
             (reading.as_str(), transcriptions.as_slice()),
             (
@@ -329,7 +602,14 @@ mod tests {
             r#"{"reading":"か","pitches":[{"nasal":1}]}"#,
             r#"{"reading":"か","pitches":[{"position":-1}]}"#,
         ] {
-            assert!(parse_pitch(&raw(bad)).is_err(), "{bad}");
+            let r = raw(bad);
+            assert!(parse_pitch(&r).is_err(), "{bad}");
+            assert!(validate_pitch_reading(&r).is_err(), "{bad}");
         }
+        let neg = raw(r#"{"reading":"か","pitches":[{"position":-1}]}"#);
+        assert_eq!(
+            parse_pitch(&neg).unwrap_err(),
+            validate_pitch_reading(&neg).unwrap_err()
+        );
     }
 }

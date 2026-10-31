@@ -83,6 +83,7 @@ pub struct LookupHit {
     pub reading: String,
     pub source: SourceLocation,
     pub matched_as: MatchKind,
+    pub(crate) has_form_of: bool,
 }
 
 #[derive(Debug)]

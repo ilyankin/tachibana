@@ -42,7 +42,7 @@ fn sample_terms(zip: &Path, count: usize) -> Vec<String> {
 }
 
 #[test]
-fn small_dictionaries_round_trip_and_are_version_two() {
+fn small_dictionaries_round_trip_and_are_version_three() {
     let dir = tempfile::tempdir().unwrap();
     let zip = dir.path().join("a.zip");
     common::synthetic_zip(&zip, "a", 5);
@@ -52,13 +52,47 @@ fn small_dictionaries_round_trip_and_are_version_two() {
         .unwrap();
     assert_eq!(
         user_version(&snapshot_file(dir.path(), &info.snapshot_id)),
-        2
+        3
     );
     let mut session = Engine::open(dir.path()).unwrap().session().unwrap();
     let hit = session.lookup_exact("語3", 5).unwrap().hits.remove(0);
     let entry = session.load_article(&hit.entry).unwrap();
     assert_eq!(entry.term(), "語3");
     assert_eq!(entry.meanings().unwrap(), ["значение 3"]);
+}
+
+#[test]
+fn version_two_snapshots_still_open_and_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let zip = dir.path().join("a.zip");
+    common::synthetic_zip(&zip, "a", 5);
+    let info = Importer::new(dir.path())
+        .unwrap()
+        .import_yomitan(&zip, &ImportOptions::default())
+        .unwrap();
+    let file = snapshot_file(dir.path(), &info.snapshot_id);
+    let connection = Connection::open(&file).unwrap();
+    connection
+        .execute_batch(
+            "ALTER TABLE entries ADD COLUMN effective_reading TEXT NOT NULL DEFAULT '';
+             UPDATE entries SET effective_reading = CASE WHEN reading = '' THEN term ELSE reading END;
+             ALTER TABLE entries ADD COLUMN score TEXT NOT NULL DEFAULT '0';
+             UPDATE entries SET score = COALESCE(score_frac, CAST(score_int AS TEXT));
+             ALTER TABLE codec DROP COLUMN filter;
+             PRAGMA user_version = 2;",
+        )
+        .unwrap();
+    drop(connection);
+    assert_eq!(user_version(&file), 2);
+    let mut session = Engine::open(dir.path()).unwrap().session().unwrap();
+    let hit = session.lookup_exact("語3", 5).unwrap().hits.remove(0);
+    let entry = session.load_article(&hit.entry).unwrap();
+    assert_eq!(entry.term(), "語3");
+    assert_eq!(entry.meanings().unwrap(), ["значение 3"]);
+    let jp = session
+        .lookup_japanese("語3", &jp_dictionary::JapaneseLookupOptions::default())
+        .unwrap();
+    assert_eq!(jp.hits[0].hit.term, "語3");
 }
 
 #[test]
@@ -97,6 +131,17 @@ fn corrupt_compressed_bodies_fail_as_invalid_store() {
     }
     let intact = session.lookup_exact("語2", 5).unwrap().hits.remove(0);
     assert!(session.load_article(&intact.entry).is_ok());
+    drop(session);
+
+    let connection = Connection::open(snapshot_file(dir.path(), &info.snapshot_id)).unwrap();
+    connection
+        .execute("UPDATE codec SET filter = x'010203'", [])
+        .unwrap();
+    drop(connection);
+    assert!(matches!(
+        Engine::open(dir.path()).unwrap().session(),
+        Err(Error::InvalidStore(_))
+    ));
 }
 
 #[test]
@@ -113,7 +158,7 @@ fn kolobok_import_is_compact_and_identical_to_the_old_installation() {
     assert_eq!(info.entry_count, 433_885);
     assert_eq!(info.resource_count, 238);
     let file = snapshot_file(dir.path(), &info.snapshot_id);
-    assert_eq!(user_version(&file), 2);
+    assert_eq!(user_version(&file), 3);
     let size = std::fs::metadata(&file).unwrap().len();
     assert!(size <= 300 * 1024 * 1024, "snapshot is {size} bytes");
     // Bodies equal the ones of the pre-wave installation.
