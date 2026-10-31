@@ -1,5 +1,13 @@
 use crate::{AnalyzedToken, ContextAnalyzer, Error, Utf8Span};
-use std::{fmt, path::Path};
+use std::{
+    cell::RefCell,
+    fmt,
+    path::Path,
+    sync::{
+        Arc, Weak,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 use sudachi::{
     analysis::{Mode, stateful_tokenizer::StatefulTokenizer},
     config::Config,
@@ -10,10 +18,25 @@ use sudachi::{
     prelude::MorphemeList,
 };
 
+type AnalyzerState = (
+    u64,
+    Weak<()>,
+    StatefulTokenizer<Arc<JapaneseDictionary>>,
+    MorphemeList<Arc<JapaneseDictionary>>,
+);
+
+static NEXT_ANALYZER_ID: AtomicU64 = AtomicU64::new(1);
+
+thread_local! {
+    static THREAD_STATE: RefCell<Vec<AnalyzerState>> = const { RefCell::new(Vec::new()) };
+}
+
 /// Sudachi split mode C over a system dictionary with the embedded default configuration.
 /// Context ranking was validated with SudachiDict small 20261015.
 pub struct SudachiAnalyzer {
-    dictionary: JapaneseDictionary,
+    id: u64,
+    alive: Arc<()>,
+    dictionary: Arc<JapaneseDictionary>,
     source: String,
 }
 
@@ -22,9 +45,12 @@ impl SudachiAnalyzer {
         let path = system_dictionary.as_ref().to_path_buf();
         let config = Config::new(None, None, Some(path.clone()))
             .map_err(|e| Error::ContextAnalysis(e.into()))?;
-        let dictionary =
-            JapaneseDictionary::from_cfg(&config).map_err(|e| Error::ContextAnalysis(e.into()))?;
+        let dictionary = Arc::new(
+            JapaneseDictionary::from_cfg(&config).map_err(|e| Error::ContextAnalysis(e.into()))?,
+        );
         Ok(Self {
+            id: NEXT_ANALYZER_ID.fetch_add(1, Ordering::Relaxed),
+            alive: Arc::new(()),
             dictionary,
             source: path.display().to_string(),
         })
@@ -36,9 +62,26 @@ impl SudachiAnalyzer {
         let source = format!("{} bytes", system_dictionary.len());
         let config = Config::new_embedded().map_err(|e| Error::ContextAnalysis(e.into()))?;
         let data = SudachiDicData::new(Storage::Owned(system_dictionary));
-        let dictionary = JapaneseDictionary::from_cfg_storage(&config, data)
-            .map_err(|e| Error::ContextAnalysis(e.into()))?;
-        Ok(Self { dictionary, source })
+        let dictionary = Arc::new(
+            JapaneseDictionary::from_cfg_storage(&config, data)
+                .map_err(|e| Error::ContextAnalysis(e.into()))?,
+        );
+        Ok(Self {
+            id: NEXT_ANALYZER_ID.fetch_add(1, Ordering::Relaxed),
+            alive: Arc::new(()),
+            dictionary,
+            source,
+        })
+    }
+}
+
+impl Drop for SudachiAnalyzer {
+    fn drop(&mut self) {
+        let _ = THREAD_STATE.try_with(|cell| {
+            if let Ok(mut list) = cell.try_borrow_mut() {
+                list.retain(|(id, alive, _, _)| *id != self.id && alive.strong_count() > 0);
+            }
+        });
     }
 }
 
@@ -53,27 +96,40 @@ impl fmt::Debug for SudachiAnalyzer {
 impl ContextAnalyzer for SudachiAnalyzer {
     /// Fails for inputs longer than Sudachi's limit (49 149 UTF-8 bytes).
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
-        let mut tokenizer = StatefulTokenizer::new(&self.dictionary, Mode::C);
-        tokenizer.reset().push_str(text);
-        tokenizer
-            .do_tokenize()
-            .map_err(|e| Error::ContextAnalysis(e.into()))?;
-        let mut morphemes = MorphemeList::empty(&self.dictionary);
-        morphemes
-            .collect_results(&mut tokenizer)
-            .map_err(|e| Error::ContextAnalysis(e.into()))?;
-        morphemes
-            .iter()
-            .map(|m| {
-                Ok(AnalyzedToken {
-                    surface: m.surface().to_string(),
-                    lemma: m.dictionary_form().to_owned(),
-                    normalized: m.normalized_form().to_owned(),
-                    pos: m.part_of_speech().to_vec(),
-                    span: Utf8Span::new(text, m.begin()..m.end())?,
-                    oov: m.is_oov(),
+        THREAD_STATE.with_borrow_mut(|list| {
+            list.retain(|(_, alive, _, _)| alive.strong_count() > 0);
+            let idx = if let Some(idx) = list.iter().position(|(id, _, _, _)| *id == self.id) {
+                idx
+            } else {
+                if list.len() >= 4 {
+                    list.remove(0);
+                }
+                let tokenizer = StatefulTokenizer::new(Arc::clone(&self.dictionary), Mode::C);
+                let morphemes = MorphemeList::empty(Arc::clone(&self.dictionary));
+                list.push((self.id, Arc::downgrade(&self.alive), tokenizer, morphemes));
+                list.len() - 1
+            };
+            let (_, _, tokenizer, morphemes) = &mut list[idx];
+            tokenizer.reset().push_str(text);
+            tokenizer
+                .do_tokenize()
+                .map_err(|e| Error::ContextAnalysis(e.into()))?;
+            morphemes
+                .collect_results(tokenizer)
+                .map_err(|e| Error::ContextAnalysis(e.into()))?;
+            morphemes
+                .iter()
+                .map(|m| {
+                    Ok(AnalyzedToken {
+                        surface: m.surface().to_string(),
+                        lemma: m.dictionary_form().to_owned(),
+                        normalized: m.normalized_form().to_owned(),
+                        pos: m.part_of_speech().to_vec(),
+                        span: Utf8Span::new(text, m.begin()..m.end())?,
+                        oov: m.is_oov(),
+                    })
                 })
-            })
-            .collect()
+                .collect()
+        })
     }
 }
