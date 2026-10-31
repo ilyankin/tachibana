@@ -1,0 +1,438 @@
+{
+  "repository": "https://github.com/cl-tohoku/J-UniMorph",
+  "revision": "e349905eb318471a3ddafd3faf9b3f96c227d425",
+  "source": "jpn",
+  "source_sha256": "6ba4589cd43846c8afab5bdf5f4c498e03e32849f95c3e5c9840be2975d4b888",
+  "license": "CC-BY-4.0",
+  "fixture_sha256": "969093ac8a63208f074f2c3becfff8334dc538fe9138aebbdcfc01819d34f416",
+  "rows": 1158,
+  "feature_bundles": 73,
+  "lexemes": {
+    "食べる": "Ichidan",
+    "買う": "Godan",
+    "書く": "Godan",
+    "泳ぐ": "Godan",
+    "話す": "Godan",
+    "待つ": "Godan",
+    "死ぬ": "Godan",
+    "遊ぶ": "Godan",
+    "読む": "Godan",
+    "帰る": "Godan",
+    "行く": "Godan",
+    "ある": "Godan",
+    "する": "Suru",
+    "来る": "Kuru"
+  },
+  "rows_per_lemma": {
+    "ある": 83,
+    "する": 81,
+    "帰る": 85,
+    "待つ": 84,
+    "書く": 88,
+    "来る": 76,
+    "死ぬ": 82,
+    "泳ぐ": 76,
+    "行く": 88,
+    "話す": 78,
+    "読む": 85,
+    "買う": 86,
+    "遊ぶ": 87,
+    "食べる": 79
+  },
+  "excluded_tags": [
+    "ELEV",
+    "FORM",
+    "HUMB"
+  ],
+  "excluded_bundles": [
+    "V;IMP;NEG;COL",
+    "V;IMP;OBLIG;COL",
+    "V;IMP;OBLIG;NEG"
+  ],
+  "scope_exclusions": [
+    {
+      "lemma": "ある",
+      "form": "ない",
+      "features": "V;PRS;IPFV;NEG",
+      "reason": "lexical_suppletion: ない is a separate adjective, outside reverse suffix rules"
+    },
+    {
+      "lemma": "ある",
+      "form": "ないです",
+      "features": "V;PRS;IPFV;POL;NEG;COL",
+      "reason": "lexical_suppletion: ない is a separate adjective, outside reverse suffix rules"
+    },
+    {
+      "lemma": "ある",
+      "form": "ないだろう",
+      "features": "V;PRS;IPFV;PROSP;NEG",
+      "reason": "lexical_suppletion: ない is a separate adjective, outside reverse suffix rules"
+    },
+    {
+      "lemma": "ある",
+      "form": "ないでしょう",
+      "features": "V;PRS;IPFV;PROSP;POL;NEG",
+      "reason": "lexical_suppletion: ない is a separate adjective, outside reverse suffix rules"
+    },
+    {
+      "lemma": "ある",
+      "form": "なかった",
+      "features": "V;PST;PFV;NEG",
+      "reason": "lexical_suppletion: ない is a separate adjective, outside reverse suffix rules"
+    },
+    {
+      "lemma": "ある",
+      "form": "なかったです",
+      "features": "V;PST;PFV;POL;NEG;COL",
+      "reason": "lexical_suppletion: ない is a separate adjective, outside reverse suffix rules"
+    },
+    {
+      "lemma": "ある",
+      "form": "なかっただろう",
+      "features": "V;PST;PFV;PROSP;NEG",
+      "reason": "lexical_suppletion: ない is a separate adjective, outside reverse suffix rules"
+    },
+    {
+      "lemma": "ある",
+      "form": "なかったでしょう",
+      "features": "V;PST;PFV;PROSP;POL;NEG",
+      "reason": "lexical_suppletion: ない is a separate adjective, outside reverse suffix rules"
+    },
+    {
+      "lemma": "ある",
+      "form": "ないでください",
+      "features": "V;IMP;POL;NEG",
+      "reason": "lexical_suppletion: ない is a separate adjective, outside reverse suffix rules"
+    },
+    {
+      "lemma": "ある",
+      "form": "れる",
+      "features": "V;PRS;IPFV;PASS",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "れない",
+      "features": "V;PRS;IPFV;PASS;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "れます",
+      "features": "V;PRS;IPFV;PASS;POL;FOREG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "れません",
+      "features": "V;PRS;IPFV;PASS;POL;FOREG;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "れた",
+      "features": "V;PST;PFV;PASS",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "れなかった",
+      "features": "V;PST;PFV;PASS;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "れました",
+      "features": "V;PST;PFV;PASS;POL;FOREG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "れませんでした",
+      "features": "V;PST;PFV;PASS;POL;FOREG;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "せる",
+      "features": "V;PRS;IPFV;CAUS",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "せない",
+      "features": "V;PRS;IPFV;CAUS;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "せます",
+      "features": "V;PRS;IPFV;CAUS;POL;FOREG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "せません",
+      "features": "V;PRS;IPFV;CAUS;POL;FOREG;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "せた",
+      "features": "V;PST;PFV;CAUS",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "せなかった",
+      "features": "V;PST;PFV;CAUS;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "せました",
+      "features": "V;PST;PFV;CAUS;POL;FOREG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "せませんでした",
+      "features": "V;PST;PFV;CAUS;POL;FOREG;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "す",
+      "features": "V;PRS;IPFV;CAUS",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "さない",
+      "features": "V;PRS;IPFV;CAUS;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "します",
+      "features": "V;PRS;IPFV;CAUS;POL;FOREG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "しません",
+      "features": "V;PRS;IPFV;CAUS;POL;FOREG;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "した",
+      "features": "V;PST;PFV;CAUS",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "さなかった",
+      "features": "V;PST;PFV;CAUS;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "しました",
+      "features": "V;PST;PFV;CAUS;POL;FOREG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "しませんでした",
+      "features": "V;PST;PFV;CAUS;POL;FOREG;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "せられる",
+      "features": "V;PRS;IPFV;CAUS;PASS",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "せられない",
+      "features": "V;PRS;IPFV;CAUS;PASS;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "せられます",
+      "features": "V;PRS;IPFV;CAUS;PASS;POL;FOREG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "せられません",
+      "features": "V;PRS;IPFV;CAUS;PASS;POL;FOREG;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "せられた",
+      "features": "V;PST;PFV;CAUS;PASS",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "せられなかった",
+      "features": "V;PST;PFV;CAUS;PASS;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "せられました",
+      "features": "V;PST;PFV;CAUS;PASS;POL;FOREG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "せられませんでした",
+      "features": "V;PST;PFV;CAUS;PASS;POL;FOREG;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "される",
+      "features": "V;PRS;IPFV;CAUS;PASS",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "されない",
+      "features": "V;PRS;IPFV;CAUS;PASS;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "されます",
+      "features": "V;PRS;IPFV;CAUS;PASS;POL;FOREG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "されません",
+      "features": "V;PRS;IPFV;CAUS;PASS;POL;FOREG;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "された",
+      "features": "V;PST;PFV;CAUS;PASS",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "されなかった",
+      "features": "V;PST;PFV;CAUS;PASS;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "されました",
+      "features": "V;PST;PFV;CAUS;PASS;POL;FOREG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "ある",
+      "form": "されませんでした",
+      "features": "V;PST;PFV;CAUS;PASS;POL;FOREG;NEG",
+      "reason": "disputed_aru_stem: source has forms such as れる and せる without the lexical stem"
+    },
+    {
+      "lemma": "来る",
+      "form": "来さす",
+      "features": "V;PRS;IPFV;CAUS",
+      "reason": "unsupported_short_causative: irregular verbs are outside this rule group"
+    },
+    {
+      "lemma": "来る",
+      "form": "来ささない",
+      "features": "V;PRS;IPFV;CAUS;NEG",
+      "reason": "unsupported_short_causative: irregular verbs are outside this rule group"
+    },
+    {
+      "lemma": "来る",
+      "form": "来さします",
+      "features": "V;PRS;IPFV;CAUS;POL;FOREG",
+      "reason": "unsupported_short_causative: irregular verbs are outside this rule group"
+    },
+    {
+      "lemma": "来る",
+      "form": "来さした",
+      "features": "V;PST;PFV;CAUS",
+      "reason": "unsupported_short_causative: irregular verbs are outside this rule group"
+    },
+    {
+      "lemma": "する",
+      "form": "さす",
+      "features": "V;PRS;IPFV;CAUS",
+      "reason": "unsupported_short_causative: irregular verbs are outside this rule group"
+    },
+    {
+      "lemma": "する",
+      "form": "ささない",
+      "features": "V;PRS;IPFV;CAUS;NEG",
+      "reason": "unsupported_short_causative: irregular verbs are outside this rule group"
+    },
+    {
+      "lemma": "する",
+      "form": "さします",
+      "features": "V;PRS;IPFV;CAUS;POL;FOREG",
+      "reason": "unsupported_short_causative: irregular verbs are outside this rule group"
+    },
+    {
+      "lemma": "する",
+      "form": "さしません",
+      "features": "V;PRS;IPFV;CAUS;POL;FOREG;NEG",
+      "reason": "unsupported_short_causative: irregular verbs are outside this rule group"
+    },
+    {
+      "lemma": "する",
+      "form": "さした",
+      "features": "V;PST;PFV;CAUS",
+      "reason": "unsupported_short_causative: irregular verbs are outside this rule group"
+    },
+    {
+      "lemma": "する",
+      "form": "ささなかった",
+      "features": "V;PST;PFV;CAUS;NEG",
+      "reason": "unsupported_short_causative: irregular verbs are outside this rule group"
+    },
+    {
+      "lemma": "する",
+      "form": "さしました",
+      "features": "V;PST;PFV;CAUS;POL;FOREG",
+      "reason": "unsupported_short_causative: irregular verbs are outside this rule group"
+    },
+    {
+      "lemma": "する",
+      "form": "さしませんでした",
+      "features": "V;PST;PFV;CAUS;POL;FOREG;NEG",
+      "reason": "unsupported_short_causative: irregular verbs are outside this rule group"
+    },
+    {
+      "lemma": "話す",
+      "form": "話さされる",
+      "features": "V;PRS;IPFV;CAUS;PASS",
+      "reason": "unsupported_contraction: short causative passive of a -す verb"
+    },
+    {
+      "lemma": "話す",
+      "form": "話さされます",
+      "features": "V;PRS;IPFV;CAUS;PASS;POL;FOREG",
+      "reason": "unsupported_contraction: short causative passive of a -す verb"
+    },
+    {
+      "lemma": "話す",
+      "form": "話さされた",
+      "features": "V;PST;PFV;CAUS;PASS",
+      "reason": "unsupported_contraction: short causative passive of a -す verb"
+    }
+  ]
+}

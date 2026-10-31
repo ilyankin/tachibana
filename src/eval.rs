@@ -3,7 +3,8 @@
 use crate::{
     DictionaryInfo, Engine, Error, FormOfOptions, FormOfPath, FrequencyDictionary, FrequencyInfo,
     JapaneseLookupLimit, JapaneseLookupOptions, JapaneseRanking, LookupAtLimit, LookupAtOptions,
-    LookupHit, LookupSession, NormalizationOptions, Utf8Offset, Utf8Span, form_of,
+    LookupHit, LookupSession, NormalizationOptions, Utf8Offset, Utf8Span,
+    contract::ContractJapaneseLookupOptions, form_of,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -140,6 +141,26 @@ pub enum EvalVariant {
     VariantCFrequencyGuarded,
     #[serde(rename = "C_morphology_frequency_guarded")]
     VariantCMorphologyFrequencyGuarded,
+    /// Current reader policy without a context analyzer, with the reader's hit limit.
+    #[serde(rename = "reader_extended")]
+    ReaderExtended,
+    /// Current reader policy with an attached context analyzer.
+    #[serde(rename = "reader_contextual")]
+    ReaderContextual,
+    #[serde(rename = "reader_contextual_name_filtered")]
+    ReaderContextualNameFiltered,
+    #[serde(rename = "reader_extended_weighted_tie")]
+    ReaderExtendedWeightedTie,
+    #[serde(rename = "reader_extended_weighted_early")]
+    ReaderExtendedWeightedEarly,
+    #[serde(rename = "reader_contextual_weighted_tie")]
+    ReaderContextualWeightedTie,
+    #[serde(rename = "reader_contextual_weighted_early")]
+    ReaderContextualWeightedEarly,
+    #[serde(rename = "reader_extended_boundaries")]
+    ReaderExtendedBoundaries,
+    #[serde(rename = "reader_contextual_nested")]
+    ReaderContextualNested,
 }
 
 impl EvalVariant {
@@ -166,6 +187,15 @@ impl EvalVariant {
             Self::VariantCMorphologyFrequency => "C_morphology_frequency",
             Self::VariantCFrequencyGuarded => "C_frequency_guarded",
             Self::VariantCMorphologyFrequencyGuarded => "C_morphology_frequency_guarded",
+            Self::ReaderExtended => "reader_extended",
+            Self::ReaderContextual => "reader_contextual",
+            Self::ReaderContextualNameFiltered => "reader_contextual_name_filtered",
+            Self::ReaderExtendedWeightedTie => "reader_extended_weighted_tie",
+            Self::ReaderExtendedWeightedEarly => "reader_extended_weighted_early",
+            Self::ReaderContextualWeightedTie => "reader_contextual_weighted_tie",
+            Self::ReaderContextualWeightedEarly => "reader_contextual_weighted_early",
+            Self::ReaderExtendedBoundaries => "reader_extended_boundaries",
+            Self::ReaderContextualNested => "reader_contextual_nested",
         }
     }
 
@@ -221,7 +251,7 @@ impl FailureBucketCounts {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub struct CountAndRate {
     pub count: usize,
     pub total: usize,
@@ -262,6 +292,10 @@ pub struct MetricsSlice {
     pub hit_at_5_in_dict: CountAndRate,
     pub candidate_recall_all: CountAndRate,
     pub candidate_recall_in_dict: CountAndRate,
+    #[serde(default)]
+    pub returned_candidate_recall_all: CountAndRate,
+    #[serde(default)]
+    pub returned_candidate_recall_in_dict: CountAndRate,
     pub span_exact_match_all: CountAndRate,
     pub span_exact_match_in_dict: CountAndRate,
     pub lemma_reading_top_1_all: CountAndRate,
@@ -273,6 +307,11 @@ pub struct MetricsSlice {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VariantReport {
     pub variant: EvalVariant,
+    /// Exact reader options; historical A/B/C configurations retain their original definitions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reader_options: Option<ContractJapaneseLookupOptions>,
+    #[serde(default)]
+    pub session_open_ms: f64,
     pub latency: LatencySummary,
     pub overall: MetricsSlice,
     pub by_split: BTreeMap<String, MetricsSlice>,
@@ -306,6 +345,17 @@ pub struct PairedComparison {
 pub struct CaseVariantOutcome {
     pub latency_ms: f64,
     pub candidates_searched: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidates_generated: Option<usize>,
+    #[serde(default)]
+    pub katakana_name_candidates_filtered: usize,
+    #[serde(default)]
+    pub limits_reached: Vec<String>,
+    /// Recall in the primary bounded response, before the separate diagnostic probe.
+    #[serde(default)]
+    pub returned_candidate_recall: bool,
+    #[serde(default)]
+    pub recall_probe_used: bool,
     pub top_hit_span: Option<[usize; 2]>,
     pub top_hit_term: Option<String>,
     pub top_hit_reading: Option<String>,
@@ -367,9 +417,15 @@ pub struct EvalMetadata {
     pub max_source_candidates: usize,
     pub max_candidates: usize,
     pub max_depth: usize,
+    #[serde(default)]
+    pub recall_probe_limit: usize,
     pub dictionaries: Vec<EvalDictionaryMetadata>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frequency: Option<FrequencyInfo>,
+    #[serde(default)]
+    pub has_context_analyzer: bool,
+    #[serde(default)]
+    pub build_features: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -483,7 +539,110 @@ pub fn evaluate_store_with_frequency(
         .into_iter()
         .filter(|variant| !variant.uses_frequency() || frequency_info.is_some())
         .collect();
+    evaluate_engine(&engine, dataset, &variants)
+}
+
+/// Compare the current reader profiles on the same pinned dictionaries and frequency prior.
+/// An attached analyzer adds `reader_contextual`; historical A/B/C variants are unchanged.
+pub fn evaluate_reader_profiles(
+    engine: &Engine,
+    dataset: &EvalDataset,
+) -> Result<EvalReport, Error> {
+    evaluate_reader_experiments(engine, dataset, &ReaderExperiments::default())
+}
+
+/// Adds an explicitly requested name-filter ablation to the unmodified reader profiles.
+pub fn evaluate_reader_profiles_with_name_filter(
+    engine: &Engine,
+    dataset: &EvalDataset,
+) -> Result<EvalReport, Error> {
+    evaluate_reader_experiments(
+        engine,
+        dataset,
+        &ReaderExperiments {
+            name_filter: true,
+            ..Default::default()
+        },
+    )
+}
+
+/// Independent ablations; requested policies are never silently stacked.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ReaderExperiments {
+    pub name_filter: bool,
+    pub transformation_costs: bool,
+    pub boundary_ranking: bool,
+    pub nested_context: bool,
+}
+
+pub fn evaluate_reader_experiments(
+    engine: &Engine,
+    dataset: &EvalDataset,
+    experiments: &ReaderExperiments,
+) -> Result<EvalReport, Error> {
     let session = engine.session()?;
+    if (experiments.name_filter || experiments.nested_context)
+        && session.context_analyzer().is_none()
+    {
+        return Err(Error::InvalidLookupOptions(
+            "name-filter evaluation requires an attached analyzer",
+        ));
+    }
+    let dictionaries: Vec<_> = session.dictionaries().collect();
+    for case in &dataset.cases {
+        if !dictionaries.iter().any(|dictionary| {
+            dictionary.title == case.dictionary_snapshot.title
+                && dictionary.revision == case.dictionary_snapshot.revision
+                && dictionary.source_sha256 == case.dictionary_snapshot.source_sha256
+        }) {
+            return Err(Error::InvalidArchive(format!(
+                "evaluation case {} does not match an installed dictionary snapshot",
+                case.id
+            )));
+        }
+    }
+    let mut variants = vec![EvalVariant::ReaderExtended];
+    if session.context_analyzer().is_some() {
+        variants.push(EvalVariant::ReaderContextual);
+    }
+    if experiments.name_filter {
+        variants.push(EvalVariant::ReaderContextualNameFiltered);
+    }
+    if experiments.transformation_costs {
+        variants.extend([
+            EvalVariant::ReaderExtendedWeightedTie,
+            EvalVariant::ReaderExtendedWeightedEarly,
+        ]);
+        if session.context_analyzer().is_some() {
+            variants.extend([
+                EvalVariant::ReaderContextualWeightedTie,
+                EvalVariant::ReaderContextualWeightedEarly,
+            ]);
+        }
+    }
+    if experiments.boundary_ranking {
+        variants.push(EvalVariant::ReaderExtendedBoundaries);
+    }
+    if experiments.nested_context {
+        variants.push(EvalVariant::ReaderContextualNested);
+    }
+    drop(session);
+    evaluate_engine(engine, dataset, &variants)
+}
+
+fn evaluate_engine(
+    engine: &Engine,
+    dataset: &EvalDataset,
+    variants: &[EvalVariant],
+) -> Result<EvalReport, Error> {
+    if dataset.cases.is_empty() {
+        return Err(Error::InvalidArchive(
+            "evaluation dataset contains no cases".into(),
+        ));
+    }
+    let session = engine.session()?;
+    let frequency_info = session.frequency_dictionary().map(|f| f.info().clone());
+    let has_context_analyzer = session.context_analyzer().is_some();
     let dictionaries = session
         .dictionaries()
         .map(EvalDictionaryMetadata::from)
@@ -502,9 +661,23 @@ pub fn evaluate_store_with_frequency(
     let mut variant_reports: BTreeMap<String, VariantReport> = BTreeMap::new();
 
     for variant in variants.iter().copied() {
+        let start = Instant::now();
         let mut session = engine.session()?;
+        let session_open_ms = start.elapsed().as_secs_f64() * 1000.0;
+        if session
+            .dictionaries()
+            .map(EvalDictionaryMetadata::from)
+            .collect::<Vec<_>>()
+            != dictionaries
+        {
+            return Err(Error::InvalidStore(
+                "dictionary snapshots changed during evaluation".into(),
+            ));
+        }
         let (outcomes, latency) = run_variant(&mut session, &dataset.cases, variant)?;
-        let report = build_variant_report(variant, latency, &dataset.cases, &outcomes);
+        let mut report = build_variant_report(variant, latency, &dataset.cases, &outcomes);
+        report.reader_options = reader_options(variant, frequency_info.is_some());
+        report.session_open_ms = session_open_ms;
         variant_reports.insert(variant.code().to_owned(), report);
         variant_outcomes.insert(variant, outcomes);
     }
@@ -544,8 +717,37 @@ pub fn evaluate_store_with_frequency(
             EvalVariant::VariantCMorphologyFrequency,
             EvalVariant::VariantCMorphologyFrequencyGuarded,
         ),
+        (EvalVariant::ReaderExtended, EvalVariant::ReaderContextual),
+        (
+            EvalVariant::ReaderExtended,
+            EvalVariant::ReaderExtendedBoundaries,
+        ),
+        (
+            EvalVariant::ReaderContextual,
+            EvalVariant::ReaderContextualNested,
+        ),
+        (
+            EvalVariant::ReaderExtended,
+            EvalVariant::ReaderExtendedWeightedTie,
+        ),
+        (
+            EvalVariant::ReaderExtended,
+            EvalVariant::ReaderExtendedWeightedEarly,
+        ),
+        (
+            EvalVariant::ReaderContextual,
+            EvalVariant::ReaderContextualWeightedTie,
+        ),
+        (
+            EvalVariant::ReaderContextual,
+            EvalVariant::ReaderContextualWeightedEarly,
+        ),
+        (
+            EvalVariant::ReaderContextual,
+            EvalVariant::ReaderContextualNameFiltered,
+        ),
     ] {
-        if !variant_outcomes.contains_key(&candidate) {
+        if !variant_outcomes.contains_key(&baseline) || !variant_outcomes.contains_key(&candidate) {
             continue;
         }
         paired_comparisons.push(build_paired_comparison(
@@ -606,13 +808,25 @@ pub fn evaluate_store_with_frequency(
             total_documents,
             bootstrap_iterations: DEFAULT_BOOTSTRAP_ITERATIONS,
             bootstrap_seed: DEFAULT_BOOTSTRAP_SEED,
-            result_limit: defaults.limit,
+            result_limit: reader_options(variants[0], frequency_info.is_some())
+                .map_or(defaults.limit, |options| options.limit as usize),
             max_word_chars: defaults.max_word_chars,
             max_source_candidates: defaults.max_source_candidates,
             max_candidates: defaults.max_candidates,
             max_depth: defaults.max_depth,
+            recall_probe_limit: RECALL_PROBE_LIMIT,
             dictionaries,
             frequency: frequency_info,
+            has_context_analyzer,
+            build_features: [
+                (cfg!(feature = "zstd-c"), "zstd-c"),
+                (cfg!(feature = "sudachi"), "sudachi"),
+                (cfg!(feature = "typescript"), "typescript"),
+            ]
+            .into_iter()
+            .filter(|(enabled, _)| *enabled)
+            .map(|(_, name)| name.to_owned())
+            .collect(),
         },
         variants: variant_reports,
         paired_comparisons,
@@ -681,7 +895,51 @@ impl EvaluatedHit {
 struct RawQueryResult {
     hits: Vec<EvaluatedHit>,
     candidates_searched: usize,
+    candidates_generated: Option<usize>,
+    katakana_name_candidates_filtered: usize,
+    limits_reached: Vec<String>,
     results_truncated: bool,
+}
+
+fn reader_options(variant: EvalVariant, frequency: bool) -> Option<ContractJapaneseLookupOptions> {
+    match variant {
+        EvalVariant::ReaderExtended
+        | EvalVariant::ReaderContextual
+        | EvalVariant::ReaderContextualNameFiltered
+        | EvalVariant::ReaderExtendedWeightedTie
+        | EvalVariant::ReaderExtendedWeightedEarly
+        | EvalVariant::ReaderContextualWeightedTie
+        | EvalVariant::ReaderContextualWeightedEarly
+        | EvalVariant::ReaderExtendedBoundaries
+        | EvalVariant::ReaderContextualNested => {
+            let mut options = ContractJapaneseLookupOptions::reader(
+                !matches!(
+                    variant,
+                    EvalVariant::ReaderExtended
+                        | EvalVariant::ReaderExtendedWeightedTie
+                        | EvalVariant::ReaderExtendedWeightedEarly
+                        | EvalVariant::ReaderExtendedBoundaries
+                ),
+                frequency,
+            );
+            options.filter_katakana_names = variant == EvalVariant::ReaderContextualNameFiltered;
+            options.boundary_ranking = variant == EvalVariant::ReaderExtendedBoundaries;
+            options.nested_context = variant == EvalVariant::ReaderContextualNested;
+            options.transformation_ranking = match variant {
+                EvalVariant::ReaderExtendedWeightedTie
+                | EvalVariant::ReaderContextualWeightedTie => {
+                    crate::TransformationRanking::WeightedTieBreak
+                }
+                EvalVariant::ReaderExtendedWeightedEarly
+                | EvalVariant::ReaderContextualWeightedEarly => {
+                    crate::TransformationRanking::WeightedEarly
+                }
+                _ => crate::TransformationRanking::Legacy,
+            };
+            Some(options)
+        }
+        _ => None,
+    }
 }
 
 fn execute_query(
@@ -714,6 +972,13 @@ fn execute_query(
             Ok(RawQueryResult {
                 hits,
                 candidates_searched: result.candidates_searched,
+                candidates_generated: None,
+                katakana_name_candidates_filtered: 0,
+                limits_reached: result
+                    .limits_reached
+                    .iter()
+                    .map(|limit| limit.as_str().to_owned())
+                    .collect(),
                 results_truncated: result.limits_reached.contains(&LookupAtLimit::Results),
             })
         }
@@ -724,35 +989,51 @@ fn execute_query(
         | EvalVariant::VariantCFrequency
         | EvalVariant::VariantCMorphologyFrequency
         | EvalVariant::VariantCFrequencyGuarded
-        | EvalVariant::VariantCMorphologyFrequencyGuarded => {
-            let options = JapaneseLookupOptions {
-                limit,
-                normalization: (variant != EvalVariant::VariantB)
-                    .then(NormalizationOptions::context_retrieval_v3),
-                ranking: if matches!(
-                    variant,
-                    EvalVariant::VariantCFrequencyGuarded
-                        | EvalVariant::VariantCMorphologyFrequencyGuarded
-                ) {
-                    JapaneseRanking::FrequencyGuarded
-                } else if variant.uses_frequency() {
-                    JapaneseRanking::Frequency
-                } else if matches!(
-                    variant,
-                    EvalVariant::VariantCLexical | EvalVariant::VariantCMorphology
-                ) {
-                    JapaneseRanking::Lexical
-                } else {
-                    JapaneseRanking::SourceOrder
-                },
-                form_of: Some(FormOfOptions::default()),
-                extended_morphology: variant.uses_extended_morphology(),
-                stem_morphology: false,
-                connective_morphology: false,
-                auxiliary_morphology: false,
-                kansai_morphology: false,
-                ..Default::default()
+        | EvalVariant::VariantCMorphologyFrequencyGuarded
+        | EvalVariant::ReaderExtended
+        | EvalVariant::ReaderContextual
+        | EvalVariant::ReaderContextualNameFiltered
+        | EvalVariant::ReaderExtendedWeightedTie
+        | EvalVariant::ReaderExtendedWeightedEarly
+        | EvalVariant::ReaderContextualWeightedTie
+        | EvalVariant::ReaderContextualWeightedEarly
+        | EvalVariant::ReaderExtendedBoundaries
+        | EvalVariant::ReaderContextualNested => {
+            let mut options = if let Some(options) =
+                reader_options(variant, session.frequency_dictionary().is_some())
+            {
+                options.to_engine(Default::default())
+            } else {
+                JapaneseLookupOptions {
+                    limit,
+                    normalization: (variant != EvalVariant::VariantB)
+                        .then(NormalizationOptions::context_retrieval_v3),
+                    ranking: if matches!(
+                        variant,
+                        EvalVariant::VariantCFrequencyGuarded
+                            | EvalVariant::VariantCMorphologyFrequencyGuarded
+                    ) {
+                        JapaneseRanking::FrequencyGuarded
+                    } else if variant.uses_frequency() {
+                        JapaneseRanking::Frequency
+                    } else if matches!(
+                        variant,
+                        EvalVariant::VariantCLexical | EvalVariant::VariantCMorphology
+                    ) {
+                        JapaneseRanking::Lexical
+                    } else {
+                        JapaneseRanking::SourceOrder
+                    },
+                    form_of: Some(FormOfOptions::default()),
+                    extended_morphology: variant.uses_extended_morphology(),
+                    stem_morphology: false,
+                    connective_morphology: false,
+                    auxiliary_morphology: false,
+                    kansai_morphology: false,
+                    ..Default::default()
+                }
             };
+            options.limit = limit;
             let result = session.lookup_japanese_at(text, position, &options)?;
             let hits = result
                 .hits
@@ -762,6 +1043,13 @@ fn execute_query(
             Ok(RawQueryResult {
                 hits,
                 candidates_searched: result.candidates_searched,
+                candidates_generated: Some(result.candidates_generated),
+                katakana_name_candidates_filtered: result.katakana_name_candidates_filtered,
+                limits_reached: result
+                    .limits_reached
+                    .iter()
+                    .map(|limit| limit.as_str().to_owned())
+                    .collect(),
                 results_truncated: result
                     .limits_reached
                     .contains(&JapaneseLookupLimit::Results),
@@ -775,7 +1063,10 @@ fn run_variant(
     cases: &[EvalCase],
     variant: EvalVariant,
 ) -> Result<(Vec<CaseVariantOutcome>, LatencySummary), Error> {
-    let default_limit = JapaneseLookupOptions::default().limit;
+    let default_limit = reader_options(variant, session.frequency_dictionary().is_some())
+        .map_or(JapaneseLookupOptions::default().limit, |options| {
+            options.limit as usize
+        });
 
     // Measure cold start on the first case.
     let first = &cases[0];
@@ -810,6 +1101,11 @@ fn run_variant(
             outcomes.push(CaseVariantOutcome {
                 latency_ms,
                 candidates_searched: primary.candidates_searched,
+                candidates_generated: primary.candidates_generated,
+                katakana_name_candidates_filtered: primary.katakana_name_candidates_filtered,
+                limits_reached: primary.limits_reached,
+                returned_candidate_recall: false,
+                recall_probe_used: false,
                 top_hit_span,
                 top_hit_term,
                 top_hit_reading,
@@ -844,12 +1140,15 @@ fn run_variant(
             .any(|h| h.matches_case_lemma_reading(case));
 
         let mut candidate_recall = primary.hits.iter().any(|h| h.matches_case(case));
+        let returned_candidate_recall = candidate_recall;
+        let recall_probe_used =
+            !candidate_recall && primary.results_truncated && !case.accepted_entries.is_empty();
         let mut any_wrong_span_entry_match = primary
             .hits
             .iter()
             .any(|h| !case.accepted_spans.contains(&h.span) && h.matches_accepted_entry(case));
 
-        if !candidate_recall && primary.results_truncated && !case.accepted_entries.is_empty() {
+        if recall_probe_used {
             let probe = execute_query(
                 session,
                 &case.source_text,
@@ -883,6 +1182,11 @@ fn run_variant(
         outcomes.push(CaseVariantOutcome {
             latency_ms,
             candidates_searched: primary.candidates_searched,
+            candidates_generated: primary.candidates_generated,
+            katakana_name_candidates_filtered: primary.katakana_name_candidates_filtered,
+            limits_reached: primary.limits_reached,
+            returned_candidate_recall,
+            recall_probe_used,
             top_hit_span,
             top_hit_term,
             top_hit_reading,
@@ -1003,6 +1307,8 @@ fn build_variant_report(
 
     VariantReport {
         variant,
+        reader_options: None,
+        session_open_ms: 0.0,
         latency,
         overall,
         by_split,
@@ -1024,6 +1330,7 @@ fn compute_slice(
     let mut top_3_count = 0;
     let mut hit_5_count = 0;
     let mut recall_count = 0;
+    let mut returned_recall_count = 0;
     let mut span_all_count = 0;
     let mut span_in_dict_count = 0;
     let mut lr_top_1_count = 0;
@@ -1060,6 +1367,9 @@ fn compute_slice(
         if outcome.candidate_recall {
             recall_count += 1;
         }
+        if outcome.returned_candidate_recall {
+            returned_recall_count += 1;
+        }
         if outcome.span_exact_match {
             span_all_count += 1;
             if in_dict {
@@ -1090,6 +1400,8 @@ fn compute_slice(
         hit_at_5_in_dict: CountAndRate::new(hit_5_count, in_dict_cases),
         candidate_recall_all: CountAndRate::new(recall_count, positive_cases),
         candidate_recall_in_dict: CountAndRate::new(recall_count, in_dict_cases),
+        returned_candidate_recall_all: CountAndRate::new(returned_recall_count, positive_cases),
+        returned_candidate_recall_in_dict: CountAndRate::new(returned_recall_count, in_dict_cases),
         span_exact_match_all: CountAndRate::new(span_all_count, positive_cases),
         span_exact_match_in_dict: CountAndRate::new(span_in_dict_count, in_dict_cases),
         lemma_reading_top_1_all: CountAndRate::new(lr_top_1_count, positive_cases),

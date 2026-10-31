@@ -651,6 +651,10 @@ fn build_japanese_response(
         limits_reached: results.limits_reached,
         source_candidates: checked_u32_counter(results.source_candidates, Some(request_id))?,
         candidates_generated: checked_u32_counter(results.candidates_generated, Some(request_id))?,
+        katakana_name_candidates_filtered: checked_u32_counter(
+            results.katakana_name_candidates_filtered,
+            Some(request_id),
+        )?,
         candidates_searched: checked_u32_counter(results.candidates_searched, Some(request_id))?,
         form_of_links_read: checked_u32_counter(results.form_of_links_read, Some(request_id))?,
         form_of_targets_followed: checked_u32_counter(

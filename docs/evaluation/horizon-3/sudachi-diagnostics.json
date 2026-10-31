@@ -1,0 +1,402 @@
+{
+  "cases": [
+    {
+      "text": "じかんがたつ",
+      "tokens": [
+        {
+          "lemma": "じかん",
+          "normalized": "時間",
+          "oov": false,
+          "pos": [
+            "名詞",
+            "普通名詞",
+            "助数詞可能",
+            "*",
+            "*",
+            "*"
+          ],
+          "span_utf8": [
+            0,
+            9
+          ],
+          "surface": "じかん"
+        },
+        {
+          "lemma": "が",
+          "normalized": "が",
+          "oov": false,
+          "pos": [
+            "助詞",
+            "格助詞",
+            "*",
+            "*",
+            "*",
+            "*"
+          ],
+          "span_utf8": [
+            9,
+            12
+          ],
+          "surface": "が"
+        },
+        {
+          "lemma": "たつ",
+          "normalized": "たつ",
+          "oov": false,
+          "pos": [
+            "動詞",
+            "一般",
+            "*",
+            "*",
+            "五段-タ行",
+            "終止形-一般"
+          ],
+          "span_utf8": [
+            12,
+            18
+          ],
+          "surface": "たつ"
+        }
+      ],
+      "units": []
+    },
+    {
+      "text": "ともだちにあう",
+      "tokens": [
+        {
+          "lemma": "ともだち",
+          "normalized": "友達",
+          "oov": false,
+          "pos": [
+            "名詞",
+            "普通名詞",
+            "一般",
+            "*",
+            "*",
+            "*"
+          ],
+          "span_utf8": [
+            0,
+            12
+          ],
+          "surface": "ともだち"
+        },
+        {
+          "lemma": "に",
+          "normalized": "に",
+          "oov": false,
+          "pos": [
+            "助詞",
+            "格助詞",
+            "*",
+            "*",
+            "*",
+            "*"
+          ],
+          "span_utf8": [
+            12,
+            15
+          ],
+          "surface": "に"
+        },
+        {
+          "lemma": "あう",
+          "normalized": "あう",
+          "oov": false,
+          "pos": [
+            "動詞",
+            "一般",
+            "*",
+            "*",
+            "五段-ワア行",
+            "終止形-一般"
+          ],
+          "span_utf8": [
+            15,
+            21
+          ],
+          "surface": "あう"
+        }
+      ],
+      "units": []
+    },
+    {
+      "text": "事故に遭う",
+      "tokens": [
+        {
+          "lemma": "事故",
+          "normalized": "事故",
+          "oov": false,
+          "pos": [
+            "名詞",
+            "普通名詞",
+            "一般",
+            "*",
+            "*",
+            "*"
+          ],
+          "span_utf8": [
+            0,
+            6
+          ],
+          "surface": "事故"
+        },
+        {
+          "lemma": "に",
+          "normalized": "に",
+          "oov": false,
+          "pos": [
+            "助詞",
+            "格助詞",
+            "*",
+            "*",
+            "*",
+            "*"
+          ],
+          "span_utf8": [
+            6,
+            9
+          ],
+          "surface": "に"
+        },
+        {
+          "lemma": "遭う",
+          "normalized": "会う",
+          "oov": false,
+          "pos": [
+            "動詞",
+            "一般",
+            "*",
+            "*",
+            "五段-ワア行",
+            "終止形-一般"
+          ],
+          "span_utf8": [
+            9,
+            15
+          ],
+          "surface": "遭う"
+        }
+      ],
+      "units": []
+    },
+    {
+      "text": "手紙を書く",
+      "tokens": [
+        {
+          "lemma": "手紙",
+          "normalized": "手紙",
+          "oov": false,
+          "pos": [
+            "名詞",
+            "普通名詞",
+            "一般",
+            "*",
+            "*",
+            "*"
+          ],
+          "span_utf8": [
+            0,
+            6
+          ],
+          "surface": "手紙"
+        },
+        {
+          "lemma": "を",
+          "normalized": "を",
+          "oov": false,
+          "pos": [
+            "助詞",
+            "格助詞",
+            "*",
+            "*",
+            "*",
+            "*"
+          ],
+          "span_utf8": [
+            6,
+            9
+          ],
+          "surface": "を"
+        },
+        {
+          "lemma": "書く",
+          "normalized": "書く",
+          "oov": false,
+          "pos": [
+            "動詞",
+            "一般",
+            "*",
+            "*",
+            "五段-カ行",
+            "終止形-一般"
+          ],
+          "span_utf8": [
+            9,
+            15
+          ],
+          "surface": "書く"
+        }
+      ],
+      "units": []
+    },
+    {
+      "text": "礼儀を欠く",
+      "tokens": [
+        {
+          "lemma": "礼儀",
+          "normalized": "礼儀",
+          "oov": false,
+          "pos": [
+            "名詞",
+            "普通名詞",
+            "一般",
+            "*",
+            "*",
+            "*"
+          ],
+          "span_utf8": [
+            0,
+            6
+          ],
+          "surface": "礼儀"
+        },
+        {
+          "lemma": "を",
+          "normalized": "を",
+          "oov": false,
+          "pos": [
+            "助詞",
+            "格助詞",
+            "*",
+            "*",
+            "*",
+            "*"
+          ],
+          "span_utf8": [
+            6,
+            9
+          ],
+          "surface": "を"
+        },
+        {
+          "lemma": "欠く",
+          "normalized": "欠く",
+          "oov": false,
+          "pos": [
+            "動詞",
+            "一般",
+            "*",
+            "*",
+            "五段-カ行",
+            "終止形-一般"
+          ],
+          "span_utf8": [
+            9,
+            15
+          ],
+          "surface": "欠く"
+        }
+      ],
+      "units": []
+    },
+    {
+      "text": "😀国家公務員です",
+      "tokens": [
+        {
+          "lemma": "😀",
+          "normalized": "😀",
+          "oov": true,
+          "pos": [
+            "補助記号",
+            "一般",
+            "*",
+            "*",
+            "*",
+            "*"
+          ],
+          "span_utf8": [
+            0,
+            4
+          ],
+          "surface": "😀"
+        },
+        {
+          "lemma": "国家",
+          "normalized": "国家",
+          "oov": false,
+          "pos": [
+            "名詞",
+            "普通名詞",
+            "一般",
+            "*",
+            "*",
+            "*"
+          ],
+          "span_utf8": [
+            4,
+            10
+          ],
+          "surface": "国家"
+        },
+        {
+          "lemma": "公務",
+          "normalized": "公務",
+          "oov": false,
+          "pos": [
+            "名詞",
+            "普通名詞",
+            "一般",
+            "*",
+            "*",
+            "*"
+          ],
+          "span_utf8": [
+            10,
+            16
+          ],
+          "surface": "公務"
+        },
+        {
+          "lemma": "員",
+          "normalized": "員",
+          "oov": false,
+          "pos": [
+            "接尾辞",
+            "名詞的",
+            "一般",
+            "*",
+            "*",
+            "*"
+          ],
+          "span_utf8": [
+            16,
+            19
+          ],
+          "surface": "員"
+        },
+        {
+          "lemma": "です",
+          "normalized": "です",
+          "oov": false,
+          "pos": [
+            "助動詞",
+            "*",
+            "*",
+            "*",
+            "助動詞-デス",
+            "終止形-一般"
+          ],
+          "span_utf8": [
+            19,
+            25
+          ],
+          "surface": "です"
+        }
+      ],
+      "units": []
+    }
+  ],
+  "dictionary_sha256": "c5e2bb9988cc88b05c37734d985eac59c9c4b35353187f068c605f3d3908716a",
+  "status": "diagnostic evidence; no human sense labels"
+}

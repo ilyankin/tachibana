@@ -463,6 +463,7 @@ pub(crate) struct RuleSet {
     pub connective: bool,
     pub auxiliary: bool,
     pub kansai: bool,
+    pub weighted: bool,
 }
 
 pub(crate) fn generate(
@@ -506,7 +507,7 @@ pub(crate) fn generate(
             }
             let source = &text[span.range()];
             let source_chars = source.chars().count();
-            for variant in normalize::expand(source, norm) {
+            for variant in normalize::expand(source, norm, rule_set.weighted) {
                 if nodes.len() == max_candidates {
                     candidate_limited = true;
                     break 'norm_spans;

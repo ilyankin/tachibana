@@ -135,7 +135,7 @@ pub struct LookupSession {
     readers: Vec<Reader>,
     frequency: Option<Arc<FrequencyDictionary>>,
     context: Option<Arc<dyn ContextAnalyzer>>,
-    analysis_cache: std::sync::Mutex<Option<(String, Arc<[crate::AnalyzedToken]>)>>,
+    analysis_cache: std::sync::Mutex<Option<(String, bool, Arc<crate::ContextAnalysis>)>>,
 }
 
 impl LookupSession {
@@ -148,7 +148,8 @@ impl LookupSession {
     pub(crate) fn analyze_text(
         &self,
         text: &str,
-    ) -> Result<Option<Arc<[crate::AnalyzedToken]>>, Error> {
+        nested: bool,
+    ) -> Result<Option<Arc<crate::ContextAnalysis>>, Error> {
         let Some(analyzer) = self.context.as_deref() else {
             return Ok(None);
         };
@@ -157,18 +158,26 @@ impl LookupSession {
                 .analysis_cache
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            if let Some((cached_text, tokens)) = cache.as_ref()
+            if let Some((cached_text, has_units, tokens)) = cache.as_ref()
                 && cached_text == text
+                && (!nested || *has_units)
             {
                 return Ok(Some(tokens.clone()));
             }
         }
-        let tokens: Arc<[crate::AnalyzedToken]> = analyzer.analyze(text)?.into();
+        let tokens = Arc::new(if nested {
+            analyzer.analyze_with_units(text)?
+        } else {
+            crate::ContextAnalysis {
+                tokens: analyzer.analyze(text)?,
+                units: Vec::new(),
+            }
+        });
         let mut cache = self
             .analysis_cache
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *cache = Some((text.to_owned(), tokens.clone()));
+        *cache = Some((text.to_owned(), nested, tokens.clone()));
         Ok(Some(tokens))
     }
     pub fn dictionaries(&self) -> impl ExactSizeIterator<Item = &DictionaryInfo> {

@@ -144,6 +144,7 @@ fn stage(
     seeds: &mut Vec<Seed>,
     variants: &mut Vec<NormalizedVariant>,
     rule: NormalizationRule,
+    weighted: bool,
     convert: impl Fn(&str) -> Option<String>,
 ) {
     // Only visit seeds present at the start; appended seeds belong to later stages.
@@ -156,24 +157,48 @@ fn stage(
                 to: converted.clone(),
                 rule,
             });
-            if converted != source && variants.iter().all(|item| item.word != converted) {
-                variants.push(NormalizedVariant {
-                    word: converted.clone(),
-                    steps: next_steps.clone(),
-                });
-            }
+            push_variant(
+                source,
+                variants,
+                converted.clone(),
+                next_steps.clone(),
+                weighted,
+            );
             seeds.push((converted, next_steps));
         }
     }
 }
 
-pub(crate) fn expand(source: &str, options: &NormalizationOptions) -> Vec<NormalizedVariant> {
+fn push_variant(
+    source: &str,
+    list: &mut Vec<NormalizedVariant>,
+    word: String,
+    steps: Vec<NormalizationStep>,
+    weighted: bool,
+) {
+    if word == source || word.is_empty() {
+        return;
+    }
+    if let Some(existing) = list.iter_mut().find(|item| item.word == word) {
+        if weighted
+            && super::cost::normalizations(&steps) < super::cost::normalizations(&existing.steps)
+        {
+            existing.steps = steps;
+        }
+    } else {
+        list.push(NormalizedVariant { word, steps });
+    }
+}
+
+pub(crate) fn expand(
+    source: &str,
+    options: &NormalizationOptions,
+    weighted: bool,
+) -> Vec<NormalizedVariant> {
     let mut variants: Vec<NormalizedVariant> = Vec::new();
     let push_unique =
         |list: &mut Vec<NormalizedVariant>, word: String, steps: Vec<NormalizationStep>| {
-            if word != source && !word.is_empty() && list.iter().all(|item| item.word != word) {
-                list.push(NormalizedVariant { word, steps });
-            }
+            push_variant(source, list, word, steps, weighted);
         };
 
     let mut seeds = vec![(source.to_owned(), Vec::<NormalizationStep>::new())];
@@ -184,6 +209,7 @@ pub(crate) fn expand(source: &str, options: &NormalizationOptions) -> Vec<Normal
             &mut seeds,
             &mut variants,
             NormalizationRule::Nfkc,
+            weighted,
             convert_nfkc,
         );
     }
@@ -193,6 +219,7 @@ pub(crate) fn expand(source: &str, options: &NormalizationOptions) -> Vec<Normal
             &mut seeds,
             &mut variants,
             NormalizationRule::KanjiVariant,
+            weighted,
             convert_kanji_variants,
         );
     }
@@ -203,6 +230,7 @@ pub(crate) fn expand(source: &str, options: &NormalizationOptions) -> Vec<Normal
             &mut seeds,
             &mut variants,
             NormalizationRule::HalfwidthKatakana,
+            weighted,
             convert_halfwidth_katakana,
         );
     }
@@ -213,6 +241,7 @@ pub(crate) fn expand(source: &str, options: &NormalizationOptions) -> Vec<Normal
             &mut seeds,
             &mut variants,
             NormalizationRule::CombiningVoicing,
+            weighted,
             convert_combining_voicing,
         );
     }
@@ -223,6 +252,7 @@ pub(crate) fn expand(source: &str, options: &NormalizationOptions) -> Vec<Normal
             &mut seeds,
             &mut variants,
             NormalizationRule::KatakanaToHiragana,
+            weighted,
             |current| convert_katakana_to_hiragana(current, options.kana_script_boundary),
         );
     }
@@ -233,6 +263,7 @@ pub(crate) fn expand(source: &str, options: &NormalizationOptions) -> Vec<Normal
             &mut seeds,
             &mut variants,
             NormalizationRule::IterationMarks,
+            weighted,
             convert_iteration_marks,
         );
     }
@@ -243,6 +274,7 @@ pub(crate) fn expand(source: &str, options: &NormalizationOptions) -> Vec<Normal
             &mut seeds,
             &mut variants,
             NormalizationRule::EmphaticSequence,
+            weighted,
             convert_emphatic_sequences,
         );
     }
@@ -693,6 +725,48 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cheaper_late_normalization_path_propagates_through_subsequent_stages() {
+        let mut seeds = vec![("source".into(), Vec::new())];
+        let mut variants = Vec::new();
+        stage(
+            "source",
+            &mut seeds,
+            &mut variants,
+            NormalizationRule::ProlongedSound,
+            true,
+            |word| (word == "source").then(|| "same".into()),
+        );
+        stage(
+            "source",
+            &mut seeds,
+            &mut variants,
+            NormalizationRule::Nfkc,
+            true,
+            |word| (word == "source").then(|| "same".into()),
+        );
+        stage(
+            "source",
+            &mut seeds,
+            &mut variants,
+            NormalizationRule::IterationMarks,
+            true,
+            |word| (word == "same").then(|| "end".into()),
+        );
+        assert_eq!(
+            variants.iter().map(|v| v.word.as_str()).collect::<Vec<_>>(),
+            ["same", "end"]
+        );
+        let cheapest = &variants[1];
+        assert_eq!(
+            cheapest.steps.iter().map(|s| s.rule).collect::<Vec<_>>(),
+            [NormalizationRule::Nfkc, NormalizationRule::IterationMarks]
+        );
+        assert_eq!(super::super::cost::normalizations(&cheapest.steps), 6);
+        assert_eq!(cheapest.steps[0].from, "source");
+        assert_eq!(cheapest.steps[0].to, cheapest.steps[1].from);
+    }
+
+    #[test]
     fn combined_stages_preserve_variant_order_and_contiguous_traces() {
         use NormalizationRule::*;
 
@@ -701,7 +775,7 @@ mod tests {
             hiragana_to_katakana: false,
             ..NormalizationOptions::default()
         };
-        let variants = expand(source, &options);
+        let variants = expand(source, &options, false);
         let found: Vec<_> = variants
             .iter()
             .map(|variant| {

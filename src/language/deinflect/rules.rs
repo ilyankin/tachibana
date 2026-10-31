@@ -441,6 +441,7 @@ pub(super) fn cached_rules(rule_set: RuleSet) -> &'static RuleTrie {
         connective,
         auxiliary,
         kansai,
+        ..
     } = rule_set;
     let index = [extended, stem, connective, auxiliary, kansai]
         .iter()
@@ -457,6 +458,7 @@ fn rules(
         connective,
         auxiliary,
         kansai,
+        ..
     }: RuleSet,
 ) -> Vec<Rule> {
     use Inflection::*;

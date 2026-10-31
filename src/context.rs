@@ -14,7 +14,10 @@ mod boundaries;
 mod candidate;
 mod expression;
 mod guards;
+mod katakana;
 mod pos;
+
+pub(crate) use katakana::name_spans as katakana_name_spans;
 
 use crate::{Error, JapaneseLookupHit, Utf8Offset, Utf8Span};
 use boundaries::{Context, extend_explained_tail, extend_negative};
@@ -38,10 +41,112 @@ pub struct AnalyzedToken {
     pub oov: bool,
 }
 
+/// A split stored separately from the non-overlapping primary C analysis.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnalyzedUnit {
+    pub parent: Utf8Span,
+    pub mode: AnalysisMode,
+    pub tokens: Vec<AnalyzedToken>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnalysisMode {
+    A,
+    B,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ContextAnalysis {
+    pub tokens: Vec<AnalyzedToken>,
+    pub units: Vec<AnalyzedUnit>,
+}
+
 /// Morphological analysis of the whole lookup text, tokens in text order.
 /// The rules were validated with Sudachi split mode C and SudachiDict small.
 pub trait ContextAnalyzer: fmt::Debug + Send + Sync {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error>;
+
+    /// Existing analyzers have no nested units. Implementations must keep the primary
+    /// tokens in source order and each split inside its stated parent.
+    fn analyze_with_units(&self, text: &str) -> Result<ContextAnalysis, Error> {
+        Ok(ContextAnalysis {
+            tokens: self.analyze(text)?,
+            units: Vec::new(),
+        })
+    }
+}
+
+/// Primary noun and the nested units under the tap, ordered for the reader.
+pub(crate) fn unit_spans(
+    text: &str,
+    position: Utf8Offset,
+    analysis: &ContextAnalysis,
+) -> Result<Vec<Utf8Span>, Error> {
+    validate_tokens(text, &analysis.tokens)?;
+    for unit in &analysis.units {
+        validate_tokens(text, &unit.tokens)?;
+        if !analysis
+            .tokens
+            .iter()
+            .any(|token| token.span == unit.parent)
+            || unit.tokens.len() < 2
+            || unit
+                .tokens
+                .first()
+                .is_none_or(|token| token.span.start() != unit.parent.start())
+            || unit
+                .tokens
+                .last()
+                .is_none_or(|token| token.span.end() != unit.parent.end())
+            || unit
+                .tokens
+                .windows(2)
+                .any(|pair| pair[0].span.end() != pair[1].span.start())
+            || unit.tokens.iter().any(|token| {
+                token.span.range().is_empty()
+                    || token.span.start() < unit.parent.start()
+                    || token.span.end() > unit.parent.end()
+                    || text[token.span.range()] != token.surface
+            })
+        {
+            return Err(Error::InvalidLookupOptions(
+                "nested analyzer units must partition a primary token",
+            ));
+        }
+    }
+    let tap = position.get();
+    let Some(parent) = analysis.tokens.iter().find(|token| {
+        token.begin() <= tap
+            && tap < token.end()
+            && !token.oov
+            && token.word() == pos::Word::Noun
+            && text[token.span.range()] == token.surface
+    }) else {
+        return Ok(Vec::new());
+    };
+    let mut spans = Vec::new();
+    for mode in [AnalysisMode::A, AnalysisMode::B] {
+        for unit in analysis
+            .units
+            .iter()
+            .filter(|unit| unit.parent == parent.span && unit.mode == mode)
+        {
+            if let Some(token) = unit.tokens.iter().find(|token| {
+                token.begin() <= tap && tap < token.end() && !token.oov && token.is_content_word()
+            }) && !spans.contains(&token.span)
+            {
+                spans.push(token.span);
+            }
+        }
+    }
+    if !spans.is_empty() {
+        if parent.begin() == tap {
+            spans.insert(0, parent.span);
+        } else {
+            spans.insert(1.min(spans.len()), parent.span);
+        }
+    }
+    Ok(spans)
 }
 
 /// A guard that kept the lexical/frequency order instead of the context proposal.
@@ -97,6 +202,9 @@ pub enum ContextPromotion {
     /// word.
     #[serde(rename = "DictionaryExpressionAtStart")]
     DictionaryExpressionAtStart,
+    /// Separately represented C/A/B noun units were restored after the flat C proposal.
+    #[serde(rename = "NestedUnitsAtTap")]
+    NestedUnitsAtTap,
 }
 
 impl ContextPromotion {
@@ -104,6 +212,7 @@ impl ContextPromotion {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::DictionaryExpressionAtStart => "DictionaryExpressionAtStart",
+            Self::NestedUnitsAtTap => "NestedUnitsAtTap",
         }
     }
 }
@@ -133,18 +242,7 @@ pub(crate) fn rerank(
     tokens: &[AnalyzedToken],
     hits: &mut Vec<JapaneseLookupHit>,
 ) -> Result<ContextRanking, Error> {
-    for token in tokens {
-        let range = token.span.range();
-        if range.end > text.len()
-            || !text.is_char_boundary(range.start)
-            || !text.is_char_boundary(range.end)
-        {
-            return Err(Error::InvalidSpan {
-                start: range.start,
-                end: range.end,
-            });
-        }
-    }
+    validate_tokens(text, tokens)?;
     let candidates: Vec<_> = hits
         .iter()
         .map(|found| Candidate::new(text, found))
@@ -178,4 +276,20 @@ pub(crate) fn rerank(
         fallbacks,
         promotions,
     })
+}
+
+pub(crate) fn validate_tokens(text: &str, tokens: &[AnalyzedToken]) -> Result<(), Error> {
+    for token in tokens {
+        let range = token.span.range();
+        if range.end > text.len()
+            || !text.is_char_boundary(range.start)
+            || !text.is_char_boundary(range.end)
+        {
+            return Err(Error::InvalidSpan {
+                start: range.start,
+                end: range.end,
+            });
+        }
+    }
+    Ok(())
 }

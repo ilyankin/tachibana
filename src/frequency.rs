@@ -477,3 +477,5 @@ impl FrequencyDictionary {
         fallback
     }
 }
+#[cfg(test)]
+mod benchmark;

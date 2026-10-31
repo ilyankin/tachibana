@@ -1,5 +1,5 @@
 use jp_dictionary::{
-    Error, ImportOptions, Importer,
+    AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, Utf8Span,
     eval::{
         AcceptedEntry, AnnotationStatus, DatasetSplit, DictionarySnapshotRef, EvalCase, EvalReport,
         EvalVariant, FailureBucket, OffsetUnit, evaluate_store, load_dataset_jsonl,
@@ -9,6 +9,285 @@ use jp_dictionary::{
 use serde_json::{Value, json};
 use std::{fs::File, io::Write, path::Path, process::Command};
 use zip::{ZipWriter, write::SimpleFileOptions};
+
+#[derive(Debug)]
+struct ReaderAnalyzer;
+
+#[derive(Debug)]
+struct NameAnalyzer;
+
+impl ContextAnalyzer for NameAnalyzer {
+    fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        Ok(vec![AnalyzedToken {
+            surface: text.into(),
+            lemma: text.into(),
+            normalized: text.into(),
+            pos: vec!["名詞".into(), "固有名詞".into(), "人名".into()],
+            span: Utf8Span::new(text, 0..text.len())?,
+            oov: false,
+        }])
+    }
+}
+
+#[test]
+fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
+    use jp_dictionary::eval::{
+        evaluate_reader_profiles, evaluate_reader_profiles_with_name_filter,
+    };
+    use std::sync::Arc;
+    let temporary = tempfile::tempdir().unwrap();
+    let store = temporary.path().join("store");
+    let snapshot = install_synthetic(&store);
+    let case = make_case(
+        "name",
+        "name",
+        "negative",
+        DatasetSplit::HeldOut,
+        "トム",
+        0,
+        vec![],
+        vec![],
+        vec![],
+        vec![],
+        vec![[0, 6]],
+        vec!["富む"],
+        &snapshot,
+    );
+    let dataset = parse_dataset_jsonl(&serde_json::to_string(&case).unwrap(), "names").unwrap();
+    let engine = Engine::open(&store).unwrap();
+    assert!(matches!(
+        evaluate_reader_profiles_with_name_filter(&engine, &dataset),
+        Err(Error::InvalidLookupOptions(_))
+    ));
+    let engine = engine.with_context_analyzer(Arc::new(NameAnalyzer));
+    let baseline = evaluate_reader_profiles(&engine, &dataset).unwrap();
+    let report = evaluate_reader_profiles_with_name_filter(&engine, &dataset).unwrap();
+    assert_eq!(report.variants.len(), 3);
+    for name in ["reader_extended", "reader_contextual"] {
+        assert_eq!(
+            baseline.variants[name].overall,
+            report.variants[name].overall
+        );
+        assert_eq!(report.variants[name].overall.false_positive_rate.count, 1);
+    }
+    let filtered = &report.variants["reader_contextual_name_filtered"];
+    assert!(
+        filtered
+            .reader_options
+            .as_ref()
+            .unwrap()
+            .filter_katakana_names
+    );
+    assert_eq!(filtered.overall.false_positive_rate.count, 0);
+    assert!(
+        report.cases[0].outcomes["reader_contextual_name_filtered"]
+            .katakana_name_candidates_filtered
+            > 0
+    );
+    let experiments = jp_dictionary::eval::evaluate_reader_experiments(
+        &engine,
+        &dataset,
+        &jp_dictionary::eval::ReaderExperiments {
+            name_filter: true,
+            transformation_costs: true,
+            boundary_ranking: true,
+            nested_context: true,
+        },
+    )
+    .unwrap();
+    assert_eq!(experiments.variants.len(), 9);
+    for (name, variant) in &experiments.variants {
+        let options = variant.reader_options.as_ref().unwrap();
+        assert_eq!(
+            options.filter_katakana_names,
+            name.ends_with("name_filtered")
+        );
+        assert_eq!(options.boundary_ranking, name.ends_with("boundaries"));
+        assert_eq!(options.nested_context, name.ends_with("nested"));
+        assert_eq!(
+            options.transformation_ranking != jp_dictionary::TransformationRanking::Legacy,
+            name.contains("weighted")
+        );
+        assert_eq!(
+            options.context_ranking,
+            name.starts_with("reader_contextual")
+        );
+    }
+}
+
+impl ContextAnalyzer for ReaderAnalyzer {
+    fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        Ok(vec![AnalyzedToken {
+            surface: text.to_owned(),
+            lemma: "見る".to_owned(),
+            normalized: "見る".to_owned(),
+            pos: vec!["動詞".to_owned(), "一般".to_owned()],
+            span: Utf8Span::new(text, 0..text.len())?,
+            oov: false,
+        }])
+    }
+}
+
+#[test]
+fn reader_profiles_record_the_actual_policy_and_compare_context() {
+    use jp_dictionary::{contract::ContractJapaneseLookupOptions, eval::evaluate_reader_profiles};
+    use std::sync::Arc;
+
+    let temporary = tempfile::tempdir().unwrap();
+    let store = temporary.path().join("store");
+    let snapshot = install_synthetic(&store);
+    let case = make_case(
+        "reader",
+        "reader",
+        "prose",
+        DatasetSplit::HeldOut,
+        "みました",
+        0,
+        vec![[0, 12]],
+        vec!["見る"],
+        vec!["みる"],
+        vec![AcceptedEntry {
+            bank: 1,
+            row: 8,
+            term: "見る".into(),
+            reading: "みる".into(),
+        }],
+        vec![],
+        vec![],
+        &snapshot,
+    );
+    let dataset = parse_dataset_jsonl(&serde_json::to_string(&case).unwrap(), "reader").unwrap();
+    let engine = Engine::open(&store).unwrap();
+    let extended = evaluate_reader_profiles(&engine, &dataset).unwrap();
+    assert_eq!(extended.variants.len(), 1);
+    assert_eq!(extended.metadata.result_limit, 16);
+    assert!(!extended.metadata.has_context_analyzer);
+    assert_eq!(
+        extended.variants["reader_extended"].reader_options,
+        Some(ContractJapaneseLookupOptions::reader(false, false))
+    );
+
+    let engine = engine.with_context_analyzer(Arc::new(ReaderAnalyzer));
+    let report = evaluate_reader_profiles(&engine, &dataset).unwrap();
+    assert_eq!(report.variants.len(), 2);
+    assert!(report.metadata.has_context_analyzer);
+    assert_eq!(
+        report.variants["reader_contextual"].reader_options,
+        Some(ContractJapaneseLookupOptions::reader(true, false))
+    );
+    let outcome = &report.cases[0].outcomes["reader_contextual"];
+    assert!(outcome.top_1);
+    assert!(outcome.returned_candidate_recall);
+    assert!(!outcome.recall_probe_used);
+    assert!(outcome.candidates_generated.unwrap() > 0);
+    let comparison = report
+        .paired_comparisons
+        .iter()
+        .find(|item| item.scope == "held_out")
+        .unwrap();
+    assert_eq!(comparison.top_1_in_dict.improved_cases, 1);
+    assert_eq!(comparison.top_1_in_dict.regressed_cases, 0);
+
+    let dataset_path = temporary.path().join("reader.jsonl");
+    std::fs::write(&dataset_path, serde_json::to_string(&case).unwrap()).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_jpdict"))
+        .arg("eval")
+        .arg(&store)
+        .arg(&dataset_path)
+        .arg("--reader-profiles")
+        .args(["--format", "json"])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let cli: EvalReport = serde_json::from_value(json["result"].clone()).unwrap();
+    assert_eq!(
+        cli.variants["reader_extended"].overall,
+        extended.variants["reader_extended"].overall
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_jpdict"))
+        .arg("eval")
+        .arg(&store)
+        .arg(&dataset_path)
+        .args(["--context", "unused.dic"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("requires --reader-profiles"));
+
+    let mut incompatible = dataset.clone();
+    incompatible.cases[0].dictionary_snapshot.source_sha256 = "different".into();
+    assert!(matches!(
+        evaluate_reader_profiles(&engine, &incompatible),
+        Err(Error::InvalidArchive(_))
+    ));
+    incompatible.cases.clear();
+    assert!(matches!(
+        evaluate_reader_profiles(&engine, &incompatible),
+        Err(Error::InvalidArchive(_))
+    ));
+}
+
+#[test]
+fn reader_recall_distinguishes_the_bounded_response_from_the_diagnostic_probe() {
+    use jp_dictionary::eval::evaluate_reader_profiles;
+    let temporary = tempfile::tempdir().unwrap();
+    let store = temporary.path().join("store");
+    let archive = temporary.path().join("many.zip");
+    let rows: Vec<_> = (0..24)
+        .map(|i| row(&format!("語{i}"), "ねこ", "", json!("meaning")))
+        .collect();
+    crate::common::write_zip(
+        &archive,
+        crate::common::index("many"),
+        &[("term_bank_1.json", serde_json::to_vec(&rows).unwrap())],
+    );
+    let info = Importer::new(&store)
+        .unwrap()
+        .import_yomitan(&archive, &ImportOptions::default())
+        .unwrap();
+    let snapshot = DictionarySnapshotRef {
+        title: info.title,
+        revision: info.revision,
+        source_sha256: info.source_sha256,
+    };
+    let case = make_case(
+        "many",
+        "many",
+        "prose",
+        DatasetSplit::HeldOut,
+        "ねこ",
+        0,
+        vec![[0, 6]],
+        vec!["語23"],
+        vec!["ねこ"],
+        vec![AcceptedEntry {
+            bank: 1,
+            row: 24,
+            term: "語23".into(),
+            reading: "ねこ".into(),
+        }],
+        vec![],
+        vec![],
+        &snapshot,
+    );
+    let dataset = parse_dataset_jsonl(&serde_json::to_string(&case).unwrap(), "many").unwrap();
+    let report = evaluate_reader_profiles(&Engine::open(store).unwrap(), &dataset).unwrap();
+    let outcome = &report.cases[0].outcomes["reader_extended"];
+    assert!(!outcome.returned_candidate_recall);
+    assert!(outcome.recall_probe_used);
+    assert!(outcome.candidate_recall);
+    assert!(
+        outcome
+            .limits_reached
+            .iter()
+            .any(|limit| limit == "Results")
+    );
+}
 
 fn row(term: &str, reading: &str, rules: &str, glossary: Value) -> Value {
     json!([term, reading, null, rules, 0, [glossary], 1, ""])

@@ -43,7 +43,8 @@ mod sudachi;
 mod text;
 
 pub use context::{
-    AnalyzedToken, ContextAnalyzer, ContextFallback, ContextPromotion, ContextRanking,
+    AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, ContextFallback,
+    ContextPromotion, ContextRanking,
 };
 pub use dictionary::Dictionary;
 pub use engine::{Engine, LookupSession};
@@ -58,6 +59,7 @@ pub use japanese_lookup::{
     JapaneseLookupHit, JapaneseLookupLimit, JapaneseLookupOptions, JapaneseLookupResults,
     JapaneseRanking,
 };
+pub use language::cost::TransformationRanking;
 pub use language::deinflect::{DeinflectionStep, Inflection, InflectionClass};
 pub use language::normalize::{NormalizationOptions, NormalizationRule, NormalizationStep};
 pub use lookup::{LookupAtLimit, LookupAtOptions, LookupAtResults, TextLookupHit};

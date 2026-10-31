@@ -1,8 +1,8 @@
 use crate::{
     CancellationToken, ContextRanking, DeinflectionStep, Error, FormOfLimit, FormOfOptions,
     FormOfPath, InflectionClass, LookupHit, LookupSession, MatchKind, NormalizationOptions,
-    NormalizationStep, Utf8Offset, Utf8Span, context, form_of,
-    language::{deinflect, japanese},
+    NormalizationStep, TransformationRanking, Utf8Offset, Utf8Span, context, form_of,
+    language::{cost, deinflect, japanese},
     ranking::RankedHit,
     storage::filter::{FxHashMap, FxHashSet},
 };
@@ -46,6 +46,8 @@ pub struct JapaneseLookupOptions {
     /// Optional request-wide FormOf traversal across matched entries.
     pub form_of: Option<FormOfOptions>,
     pub ranking: JapaneseRanking,
+    /// Experimental additive path costs. SourceOrder requires Legacy.
+    pub transformation_ranking: TransformationRanking,
     /// Select a round-robin pool across source spans, then retain the selected hits' original order.
     /// Keeps the first ranked hit; disabled by default. Requires lexical or frequency ranking.
     pub diversify_spans: bool,
@@ -71,6 +73,13 @@ pub struct JapaneseLookupOptions {
     /// Reorder the returned hits by the session's `ContextAnalyzer`. Requires a text
     /// position; analyzes the whole text on every call. Disabled by default.
     pub context_ranking: bool,
+    /// Suppress whole-token KatakanaToHiragana paths for analyzer-confirmed personal names.
+    /// Requires an attached analyzer; independent of contextual reordering. Disabled by default.
+    pub filter_katakana_names: bool,
+    /// Prefer primary C nouns and nested A/B components; requires contextual tapped lookup.
+    pub nested_context: bool,
+    /// Experimental particle-capture preferences between found spans; never removes candidates.
+    pub boundary_ranking: bool,
     pub cancellation: CancellationToken,
 }
 
@@ -101,6 +110,7 @@ impl Default for JapaneseLookupOptions {
             normalization: None,
             form_of: None,
             ranking: JapaneseRanking::default(),
+            transformation_ranking: TransformationRanking::Legacy,
             diversify_spans: false,
             extended_morphology: true,
             stem_morphology: true,
@@ -109,6 +119,9 @@ impl Default for JapaneseLookupOptions {
             kansai_morphology: false,
             forward_span_chars: 0,
             context_ranking: false,
+            filter_katakana_names: false,
+            nested_context: false,
+            boundary_ranking: false,
             cancellation: CancellationToken::default(),
         }
     }
@@ -165,12 +178,20 @@ pub struct JapaneseLookupHit {
     pub form_of: Vec<FormOfPath>,
 }
 
+impl JapaneseLookupHit {
+    /// Additive experimental cost of the displayed, admissible transformation chain.
+    pub fn transformation_cost(&self) -> u32 {
+        cost::path(&self.normalizations, &self.transformations)
+    }
+}
+
 #[derive(Debug)]
 pub struct JapaneseLookupResults {
     pub hits: Vec<JapaneseLookupHit>,
     pub limits_reached: Vec<JapaneseLookupLimit>,
     pub source_candidates: usize,
     pub candidates_generated: usize,
+    pub katakana_name_candidates_filtered: usize,
     pub candidates_searched: usize,
     pub form_of_links_read: usize,
     pub form_of_targets_followed: usize,
@@ -213,6 +234,13 @@ pub(crate) fn lookup(
             "span diversification requires lexical or frequency ranking",
         ));
     }
+    if options.transformation_ranking != TransformationRanking::Legacy
+        && options.ranking == JapaneseRanking::SourceOrder
+    {
+        return Err(Error::InvalidLookupOptions(
+            "weighted paths require lexical or frequency ranking",
+        ));
+    }
     options.cancellation.check()?;
     if options.ranking.uses_frequency() && session.frequency_dictionary().is_none() {
         return Err(Error::InvalidLookupOptions(
@@ -224,9 +252,28 @@ pub(crate) fn lookup(
             "context ranking requires a text position",
         ));
     }
+    if options.nested_context
+        && (!options.context_ranking || options.ranking == JapaneseRanking::SourceOrder)
+    {
+        return Err(Error::InvalidLookupOptions(
+            "nested units require contextual lexical or frequency lookup",
+        ));
+    }
+    if options.boundary_ranking
+        && (position.is_none() || options.ranking == JapaneseRanking::SourceOrder)
+    {
+        return Err(Error::InvalidLookupOptions(
+            "boundary preferences require ranked tapped lookup",
+        ));
+    }
     if options.context_ranking && session.context_analyzer().is_none() {
         return Err(Error::InvalidLookupOptions(
             "context ranking requires an attached context analyzer",
+        ));
+    }
+    if options.filter_katakana_names && session.context_analyzer().is_none() {
+        return Err(Error::InvalidLookupOptions(
+            "katakana name filtering requires an attached context analyzer",
         ));
     }
     let mut result = JapaneseLookupResults {
@@ -234,12 +281,25 @@ pub(crate) fn lookup(
         limits_reached: Vec::new(),
         source_candidates: 0,
         candidates_generated: 0,
+        katakana_name_candidates_filtered: 0,
         candidates_searched: 0,
         form_of_links_read: 0,
         form_of_targets_followed: 0,
         context: None,
     };
-    let spans = if let Some(position) = position {
+    let analysis = if options.context_ranking || options.filter_katakana_names {
+        session.analyze_text(text, options.nested_context)?
+    } else {
+        None
+    };
+    let units = if let (true, Some(position), Some(analysis)) =
+        (options.nested_context, position, analysis.as_ref())
+    {
+        context::unit_spans(text, position, analysis)?
+    } else {
+        Vec::new()
+    };
+    let mut spans = if let Some(position) = position {
         let found = japanese::candidates(
             text,
             position,
@@ -268,6 +328,17 @@ pub(crate) fn lookup(
     } else {
         vec![Utf8Span::new(text, 0..text.len())?]
     };
+    for &span in units.iter().rev() {
+        if text[span.range()].chars().count() > options.max_word_chars {
+            continue;
+        }
+        if let Some(index) = spans.iter().position(|item| *item == span) {
+            spans.remove(index);
+        } else if spans.len() == options.max_source_candidates {
+            spans.pop();
+        }
+        spans.insert(0, span);
+    }
     result.source_candidates = spans.len();
     let generated = deinflect::generate(
         text,
@@ -279,6 +350,7 @@ pub(crate) fn lookup(
             connective: options.connective_morphology,
             auxiliary: options.auxiliary_morphology,
             kansai: options.kansai_morphology,
+            weighted: options.transformation_ranking != TransformationRanking::Legacy,
         },
         options.max_depth,
         options.max_candidates,
@@ -292,24 +364,69 @@ pub(crate) fn lookup(
     }
     let mut candidates = generated.items;
     result.candidates_generated = candidates.len();
+    if options.filter_katakana_names {
+        options.cancellation.check()?;
+        if let Some(analysis) = &analysis {
+            let names = context::katakana_name_spans(text, &analysis.tokens)?;
+            candidates.retain(|candidate| {
+                !names.contains(&candidate.span)
+                    || !candidate
+                        .normalizations
+                        .iter()
+                        .any(|step| step.rule == crate::NormalizationRule::KatakanaToHiragana)
+            });
+            result.katakana_name_candidates_filtered =
+                result.candidates_generated - candidates.len();
+        }
+    }
     // Stable sorting leaves rule/BFS order as the tie-breaker before installation
     // and row order. This is an explicit heuristic, not contextual ranking.
-    candidates.sort_by_key(|candidate| {
-        (
-            Reverse(candidate.source_chars),
-            candidate
-                .normalizations
+    if options.transformation_ranking != TransformationRanking::Legacy {
+        candidates.sort_by_key(|candidate| {
+            (
+                Reverse(candidate.source_chars),
+                candidate
+                    .normalizations
+                    .iter()
+                    .any(|s| s.rule == crate::NormalizationRule::HiraganaToKatakana),
+                cost::path(&candidate.normalizations, &candidate.steps),
+                candidate.span.start(),
+            )
+        });
+    } else {
+        candidates.sort_by_key(|candidate| {
+            (
+                Reverse(candidate.source_chars),
+                candidate
+                    .normalizations
+                    .iter()
+                    .any(|s| s.rule == crate::NormalizationRule::HiraganaToKatakana),
+                !candidate.steps.is_empty(),
+                candidate.steps.len(),
+                !candidate.normalizations.is_empty(),
+                candidate.normalizations.len(),
+                candidate.span.start(),
+            )
+        });
+    }
+    if !units.is_empty() {
+        candidates.sort_by_key(|candidate| {
+            units
                 .iter()
-                .any(|s| s.rule == crate::NormalizationRule::HiraganaToKatakana),
-            !candidate.steps.is_empty(),
-            candidate.steps.len(),
-            !candidate.normalizations.is_empty(),
-            candidate.normalizations.len(),
-            candidate.span.start(),
-        )
-    });
+                .position(|span| *span == candidate.span)
+                .unwrap_or(usize::MAX)
+        });
+    }
     if options.ranking != JapaneseRanking::SourceOrder {
-        lookup_ranked(session, text, position, &candidates, options, &mut result)?;
+        lookup_ranked(
+            session,
+            text,
+            position,
+            &candidates,
+            options,
+            &units,
+            &mut result,
+        )?;
     } else {
         let mut cached: FxHashMap<(&str, Option<InflectionClass>), Vec<LookupHit>> =
             FxHashMap::default();
@@ -392,8 +509,25 @@ pub(crate) fn lookup(
     }
     if let (true, Some(position)) = (options.context_ranking, position) {
         options.cancellation.check()?;
-        if let Some(tokens) = session.analyze_text(text)? {
-            result.context = Some(context::rerank(text, position, &tokens, &mut result.hits)?);
+        if let Some(analysis) = &analysis {
+            let before: Vec<_> = result
+                .hits
+                .iter()
+                .map(|hit| (hit.hit.entry.clone(), hit.span))
+                .collect();
+            let mut ranking = context::rerank(text, position, &analysis.tokens, &mut result.hits)?;
+            if !units.is_empty() {
+                if promote_units(&units, &mut result.hits) {
+                    ranking
+                        .promotions
+                        .push(crate::ContextPromotion::NestedUnitsAtTap);
+                }
+                ranking.reordered = before
+                    .iter()
+                    .zip(&result.hits)
+                    .any(|((entry, span), hit)| *entry != hit.hit.entry || *span != hit.span);
+            }
+            result.context = Some(ranking);
         }
     }
     options.cancellation.check()?;
@@ -406,6 +540,7 @@ fn lookup_ranked(
     position: Option<Utf8Offset>,
     candidates: &[deinflect::Candidate],
     options: &JapaneseLookupOptions,
+    units: &[Utf8Span],
     result: &mut JapaneseLookupResults,
 ) -> Result<(), Error> {
     let mut cached: FxHashMap<(&str, Option<InflectionClass>), Vec<RankedHit>> =
@@ -466,9 +601,6 @@ fn lookup_ranked(
             break;
         }
     }
-    if pool.len() > options.limit {
-        result.limits_reached.push(JapaneseLookupLimit::Results);
-    }
     // Keep the original span slots: lexical preferences must not promote a
     // different, equally long fragment across a particle or normalization boundary.
     let mut positions: Vec<_> = pool
@@ -486,6 +618,21 @@ fn lookup_ranked(
             positions.sort_by_key(|&(start, _)| start.get() != tap);
         }
     }
+    if !units.is_empty() {
+        positions.sort_by_key(|&(start, end)| {
+            units
+                .iter()
+                .position(|span| span.start() == start && span.end() == end)
+                .unwrap_or(usize::MAX)
+        });
+    }
+    if options.boundary_ranking
+        && let Some(position) = position
+    {
+        let penalties =
+            crate::language::boundary::penalties(text, position, pool.iter().map(|item| &item.0));
+        positions.sort_by_key(|span| penalties.contains(span));
+    }
     let mut groups: FxHashMap<_, Vec<_>> = FxHashMap::default();
     for item in pool {
         groups
@@ -495,6 +642,20 @@ fn lookup_ranked(
     }
     for group in groups.values_mut() {
         options.cancellation.check()?;
+        if options.transformation_ranking != TransformationRanking::Legacy {
+            // Keep all morphological states during generation: their class, inner-rule mask,
+            // written flag and ancestor cycle restrictions can differ. Only resolved article
+            // paths are equivalent here. Stable sorting retains the first equal-cost trace.
+            group.sort_by_key(|item| item.0.transformation_cost());
+            let mut seen = FxHashSet::default();
+            group.retain(|item| {
+                seen.insert((
+                    item.0.hit.entry.snapshot().as_str().to_owned(),
+                    item.0.hit.entry.id().get(),
+                    item.0.hit.matched_as as u8,
+                ))
+            });
+        }
         group.sort_by(
             |(a, score_a, dict_a, freq_a), (b, score_b, dict_b, freq_b)| {
                 dict_a
@@ -503,6 +664,13 @@ fn lookup_ranked(
                     .then_with(|| {
                         (a.hit.matched_as == MatchKind::Reading)
                             .cmp(&(b.hit.matched_as == MatchKind::Reading))
+                    })
+                    .then_with(|| {
+                        if options.transformation_ranking == TransformationRanking::WeightedEarly {
+                            a.transformation_cost().cmp(&b.transformation_cost())
+                        } else {
+                            std::cmp::Ordering::Equal
+                        }
                     })
                     .then_with(|| score_b.cmp(score_a))
                     .then_with(|| {
@@ -514,12 +682,49 @@ fn lookup_ranked(
                     })
                     .then_with(|| freq_a.is_none().cmp(&freq_b.is_none()))
                     .then_with(|| freq_a.cmp(freq_b))
+                    .then_with(|| {
+                        if options.transformation_ranking == TransformationRanking::WeightedTieBreak
+                        {
+                            a.transformation_cost().cmp(&b.transformation_cost())
+                        } else {
+                            std::cmp::Ordering::Equal
+                        }
+                    })
                     .then_with(|| a.transformations.len().cmp(&b.transformations.len()))
                     .then_with(|| a.normalizations.len().cmp(&b.normalizations.len()))
             },
         );
         group.reverse();
     }
+    let mut remaining: FxHashMap<_, _> = groups
+        .iter()
+        .map(|(span, hits)| (*span, hits.len()))
+        .collect();
+    positions.retain(|span| {
+        let count = remaining.get_mut(span).expect("span has a group");
+        let keep = *count > 0;
+        *count = count.saturating_sub(1);
+        keep
+    });
+    if positions.len() > options.limit {
+        result.limits_reached.push(JapaneseLookupLimit::Results);
+    }
+    // Reserve one hit per supported unit before homophones spend the hit limit.
+    let mut reserved = Vec::new();
+    for unit in units {
+        if reserved.len() == options.limit {
+            break;
+        }
+        let key = (unit.start(), unit.end());
+        if let Some((hit, _, _, _)) = groups.get_mut(&key).and_then(Vec::pop) {
+            reserved.push(hit);
+            if let Some(index) = positions.iter().position(|span| *span == key) {
+                positions.remove(index);
+            }
+        }
+    }
+    let remaining_limit = options.limit - reserved.len();
+    result.hits.extend(reserved);
     if options.diversify_spans {
         let mut seen = FxHashSet::default();
         let spans: Vec<_> = positions
@@ -529,14 +734,14 @@ fn lookup_ranked(
             .collect();
         let mut selected: FxHashMap<_, VecDeque<_>> = FxHashMap::default();
         let mut count = 0;
-        while count < options.limit {
+        while count < remaining_limit {
             let before = count;
             for span in &spans {
                 options.cancellation.check()?;
                 if let Some((hit, _, _, _)) = groups.get_mut(span).and_then(Vec::pop) {
                     selected.entry(*span).or_default().push_back(hit);
                     count += 1;
-                    if count == options.limit {
+                    if count == remaining_limit {
                         break;
                     }
                 }
@@ -551,13 +756,27 @@ fn lookup_ranked(
             }
         }
     } else {
-        for position in positions.into_iter().take(options.limit) {
+        for position in positions.into_iter().take(remaining_limit) {
             if let Some((hit, _, _, _)) = groups.get_mut(&position).and_then(Vec::pop) {
                 result.hits.push(hit);
             }
         }
     }
     Ok(())
+}
+
+fn promote_units(units: &[Utf8Span], hits: &mut Vec<JapaneseLookupHit>) -> bool {
+    let mut front = Vec::new();
+    let mut moved = false;
+    for span in units {
+        if let Some(index) = hits.iter().position(|hit| hit.span == *span) {
+            moved |= index > 0;
+            front.push(hits.remove(index));
+        }
+    }
+    front.append(hits);
+    *hits = front;
+    moved
 }
 
 fn reverse_kana(hit: &JapaneseLookupHit) -> bool {

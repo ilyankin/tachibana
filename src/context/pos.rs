@@ -106,6 +106,10 @@ impl AnalyzedToken {
         self.particle() == Some(Particle::Conjunctive)
     }
 
+    pub(super) fn is_personal_name(&self) -> bool {
+        self.word() == Word::Noun && self.level(1) == "固有名詞" && self.level(2) == "人名"
+    }
+
     /// A particle or an auxiliary.
     pub(super) fn is_grammatical(&self) -> bool {
         matches!(self.word(), Word::Particle | Word::Auxiliary)

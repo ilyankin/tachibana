@@ -31,6 +31,11 @@ pub struct ReaderLookupConfig {
     pub profile: ReaderLookupProfile,
     /// Maximum hits before grouping into cards, rather than the number of cards.
     pub limit: u32,
+    /// Experimental name-fold filter. Recall always preserves its original candidates.
+    pub filter_katakana_names: bool,
+    pub transformation_ranking: crate::TransformationRanking,
+    pub nested_context: bool,
+    pub boundary_ranking: bool,
 }
 
 impl Default for ReaderLookupConfig {
@@ -38,6 +43,10 @@ impl Default for ReaderLookupConfig {
         Self {
             profile: ReaderLookupProfile::Automatic,
             limit: super::READER_LOOKUP_LIMIT,
+            filter_katakana_names: false,
+            transformation_ranking: crate::TransformationRanking::Legacy,
+            nested_context: false,
+            boundary_ranking: false,
         }
     }
 }
@@ -57,6 +66,13 @@ impl ReaderLookupConfig {
             ReaderLookupProfile::Recall => ContractJapaneseLookupOptions::recall(),
         };
         options.limit = self.limit;
+        options.filter_katakana_names =
+            self.filter_katakana_names && self.profile != ReaderLookupProfile::Recall;
+        if self.profile != ReaderLookupProfile::Recall {
+            options.transformation_ranking = self.transformation_ranking;
+            options.nested_context = self.nested_context;
+            options.boundary_ranking = self.boundary_ranking;
+        }
         options
     }
 }

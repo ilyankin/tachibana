@@ -5,11 +5,11 @@ pub const USAGE: &str = "usage: jpdict [--format text|json] [--quiet] <command>\
        jpdict import <dictionary.zip> <store> [--replace <dictionary-id>]\n\
        jpdict lookup <store> <word> [word ...]\n\
        jpdict search <store> [--frequency <frequency.zip>] <word> [word ...]\n\
-       jpdict search-at <store> [--utf16] [--diverse-spans] [--frequency <frequency.zip>] [--context <system.dic>] <offset> <text>\n\
+       jpdict search-at <store> [--utf16] [--diverse-spans] [--frequency <frequency.zip>] [--context <system.dic>] [--filter-katakana-names] [--weighted-costs] [--boundary-ranking] [--nested-context] <offset> <text>\n\
        jpdict resolve <store> <word> [word ...]\n\
        jpdict at <store> [--utf16] <offset> <text>\n\
        jpdict list <store>\n\
-       jpdict eval <store> <dataset.jsonl> [--output <report.json>] [--frequency <frequency.zip>]\n\n\
+       jpdict eval <store> <dataset.jsonl> [--output <report.json>] [--frequency <frequency.zip>] [--reader-profiles [--context <system.dic>] [--filter-katakana-names] [--transformation-costs] [--boundary-ranking] [--nested-context]]\n\n\
 Global options may precede or follow the command. Use -- before literal arguments that match global options.";
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -105,6 +105,12 @@ pub enum Command {
         dataset: String,
         output: Option<String>,
         frequency: Option<String>,
+        reader_profiles: bool,
+        filter_katakana_names: bool,
+        transformation_costs: bool,
+        boundary_ranking: bool,
+        nested_context: bool,
+        context: Option<String>,
     },
 }
 
@@ -114,6 +120,10 @@ pub struct PositionOptions {
     pub diversify_spans: bool,
     pub frequency: Option<String>,
     pub context: Option<String>,
+    pub filter_katakana_names: bool,
+    pub transformation_ranking: jp_dictionary::TransformationRanking,
+    pub boundary_ranking: bool,
+    pub nested_context: bool,
 }
 
 impl PositionOptions {
@@ -177,6 +187,22 @@ impl Command {
                         "--diverse-spans" if !options.diversify_spans => {
                             options.diversify_spans = true
                         }
+                        "--filter-katakana-names" if !options.filter_katakana_names => {
+                            options.filter_katakana_names = true;
+                        }
+                        "--weighted-costs"
+                            if options.transformation_ranking
+                                == jp_dictionary::TransformationRanking::Legacy =>
+                        {
+                            options.transformation_ranking =
+                                jp_dictionary::TransformationRanking::WeightedTieBreak;
+                        }
+                        "--boundary-ranking" if !options.boundary_ranking => {
+                            options.boundary_ranking = true;
+                        }
+                        "--nested-context" if !options.nested_context => {
+                            options.nested_context = true;
+                        }
                         "--frequency" if options.frequency.is_none() => {
                             i += 1;
                             options.frequency = Some(get(i)?);
@@ -217,12 +243,44 @@ impl Command {
             "eval" if args.len() >= 3 => {
                 let mut output = None;
                 let mut frequency = None;
+                let mut reader_profiles = false;
+                let mut filter_katakana_names = false;
+                let mut transformation_costs = false;
+                let mut boundary_ranking = false;
+                let mut nested_context = false;
+                let mut context = None;
                 let mut i = 3;
                 while i < args.len() {
+                    if args[i] == "--reader-profiles" && !reader_profiles {
+                        reader_profiles = true;
+                        i += 1;
+                        continue;
+                    }
+                    if args[i] == "--filter-katakana-names" && !filter_katakana_names {
+                        filter_katakana_names = true;
+                        i += 1;
+                        continue;
+                    }
+                    if args[i] == "--transformation-costs" && !transformation_costs {
+                        transformation_costs = true;
+                        i += 1;
+                        continue;
+                    }
+                    if args[i] == "--boundary-ranking" && !boundary_ranking {
+                        boundary_ranking = true;
+                        i += 1;
+                        continue;
+                    }
+                    if args[i] == "--nested-context" && !nested_context {
+                        nested_context = true;
+                        i += 1;
+                        continue;
+                    }
                     let value = get(i + 1)?;
                     match args[i].as_str() {
                         "--output" if output.is_none() => output = Some(value),
                         "--frequency" if frequency.is_none() => frequency = Some(value),
+                        "--context" if context.is_none() => context = Some(value),
                         _ => {
                             return Err(
                                 format!("unknown or duplicate eval option: {}", args[i]).into()
@@ -231,11 +289,30 @@ impl Command {
                     }
                     i += 2;
                 }
+                if (context.is_some() || transformation_costs || boundary_ranking || nested_context)
+                    && !reader_profiles
+                {
+                    return Err("eval --context requires --reader-profiles".into());
+                }
+                if (filter_katakana_names || nested_context)
+                    && (!reader_profiles || context.is_none())
+                {
+                    return Err(
+                        "eval --filter-katakana-names requires --reader-profiles and --context"
+                            .into(),
+                    );
+                }
                 Self::Eval {
                     store,
                     dataset: get(2)?,
                     output,
                     frequency,
+                    reader_profiles,
+                    filter_katakana_names,
+                    transformation_costs,
+                    boundary_ranking,
+                    nested_context,
+                    context,
                 }
             }
             _ => return Err(USAGE.into()),

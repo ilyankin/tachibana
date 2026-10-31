@@ -1,0 +1,2072 @@
+{
+  "core/kolobok": {
+    "reader_contextual": {
+      "baseline": "reader_contextual",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    },
+    "reader_contextual_nested": {
+      "baseline": "reader_contextual",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": [
+        {
+          "id": "eval-0024",
+          "before": {
+            "top_hit_term": "県議会議員",
+            "top_hit_reading": "けんぎかいぎいん",
+            "top_hit_span": [
+              9,
+              24
+            ]
+          },
+          "after": {
+            "top_hit_term": "議員",
+            "top_hit_reading": "ぎいん",
+            "top_hit_span": [
+              18,
+              24
+            ]
+          }
+        },
+        {
+          "id": "eval-0045",
+          "before": {
+            "top_hit_term": "国会議員",
+            "top_hit_reading": "こっかいぎいん",
+            "top_hit_span": [
+              10,
+              22
+            ]
+          },
+          "after": {
+            "top_hit_term": "議員",
+            "top_hit_reading": "ぎいん",
+            "top_hit_span": [
+              16,
+              22
+            ]
+          }
+        },
+        {
+          "id": "eval-0054",
+          "before": {
+            "top_hit_term": "定期的",
+            "top_hit_reading": "ていきてき",
+            "top_hit_span": [
+              0,
+              9
+            ]
+          },
+          "after": {
+            "top_hit_term": "定期",
+            "top_hit_reading": "ていき",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          }
+        },
+        {
+          "id": "eval-0096",
+          "before": {
+            "top_hit_term": "宣誓式",
+            "top_hit_reading": "せんせいしき",
+            "top_hit_span": [
+              70,
+              79
+            ]
+          },
+          "after": {
+            "top_hit_term": "宣誓",
+            "top_hit_reading": "せんせい",
+            "top_hit_span": [
+              70,
+              76
+            ]
+          }
+        }
+      ]
+    },
+    "reader_extended": {
+      "baseline": "reader_extended",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    }
+  },
+  "core/nyars": {
+    "reader_contextual": {
+      "baseline": "reader_contextual",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    },
+    "reader_contextual_nested": {
+      "baseline": "reader_contextual",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    },
+    "reader_extended": {
+      "baseline": "reader_extended",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    }
+  },
+  "small/kolobok": {
+    "reader_contextual": {
+      "baseline": "reader_contextual",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    },
+    "reader_contextual_name_filtered": {
+      "baseline": "reader_contextual",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [
+            "eval-0339",
+            "eval-0340",
+            "eval-0359",
+            "eval-0360"
+          ],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": [
+        {
+          "id": "eval-0339",
+          "before": {
+            "top_hit_term": "富む",
+            "top_hit_reading": "とむ",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          },
+          "after": {
+            "top_hit_term": "と",
+            "top_hit_reading": "と",
+            "top_hit_span": [
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "id": "eval-0359",
+          "before": {
+            "top_hit_term": "花",
+            "top_hit_reading": "はな",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          },
+          "after": {
+            "top_hit_term": "は",
+            "top_hit_reading": "は",
+            "top_hit_span": [
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "id": "eval-0360",
+          "before": {
+            "top_hit_term": "玉",
+            "top_hit_reading": "たま",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          },
+          "after": {
+            "top_hit_term": "た",
+            "top_hit_reading": "た",
+            "top_hit_span": [
+              0,
+              3
+            ]
+          }
+        }
+      ]
+    },
+    "reader_contextual_nested": {
+      "baseline": "reader_contextual",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    },
+    "reader_contextual_weighted_early": {
+      "baseline": "reader_contextual",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": [
+            "eval-0022",
+            "eval-0264"
+          ]
+        },
+        "top_3": {
+          "improved": [
+            "eval-0023"
+          ],
+          "regressed": [
+            "eval-0211"
+          ]
+        },
+        "hit_at_5": {
+          "improved": [
+            "eval-0093"
+          ],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": [
+            "eval-0280"
+          ]
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": [
+            "eval-0022",
+            "eval-0264"
+          ]
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [
+            "eval-0093"
+          ],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": [
+        {
+          "id": "eval-0022",
+          "before": {
+            "top_hit_term": "ぐれる",
+            "top_hit_reading": "ぐれる",
+            "top_hit_span": [
+              0,
+              9
+            ]
+          },
+          "after": {
+            "top_hit_term": "グレる",
+            "top_hit_reading": "グレる",
+            "top_hit_span": [
+              0,
+              9
+            ]
+          }
+        },
+        {
+          "id": "eval-0064",
+          "before": {
+            "top_hit_term": "う",
+            "top_hit_reading": "う",
+            "top_hit_span": [
+              48,
+              51
+            ]
+          },
+          "after": {
+            "top_hit_term": "ウ",
+            "top_hit_reading": "ウ",
+            "top_hit_span": [
+              48,
+              51
+            ]
+          }
+        },
+        {
+          "id": "eval-0067",
+          "before": {
+            "top_hit_term": "ろ",
+            "top_hit_reading": "ろ",
+            "top_hit_span": [
+              0,
+              3
+            ]
+          },
+          "after": {
+            "top_hit_term": "ロ",
+            "top_hit_reading": "ロ",
+            "top_hit_span": [
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "id": "eval-0133",
+          "before": {
+            "top_hit_term": "れる",
+            "top_hit_reading": "れる",
+            "top_hit_span": [
+              21,
+              24
+            ]
+          },
+          "after": {
+            "top_hit_term": "レ",
+            "top_hit_reading": "レ",
+            "top_hit_span": [
+              21,
+              24
+            ]
+          }
+        },
+        {
+          "id": "eval-0140",
+          "before": {
+            "top_hit_term": "ああ",
+            "top_hit_reading": "ああ",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          },
+          "after": {
+            "top_hit_term": "アア",
+            "top_hit_reading": "アア",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          }
+        },
+        {
+          "id": "eval-0250",
+          "before": {
+            "top_hit_term": "あかん",
+            "top_hit_reading": "あかん",
+            "top_hit_span": [
+              6,
+              18
+            ]
+          },
+          "after": {
+            "top_hit_term": "あかーん",
+            "top_hit_reading": "あかーん",
+            "top_hit_span": [
+              6,
+              18
+            ]
+          }
+        },
+        {
+          "id": "eval-0257",
+          "before": {
+            "top_hit_term": "Ｎ響",
+            "top_hit_reading": "エヌきょう",
+            "top_hit_span": [
+              9,
+              15
+            ]
+          },
+          "after": {
+            "top_hit_term": "Ｎ響",
+            "top_hit_reading": "",
+            "top_hit_span": [
+              9,
+              15
+            ]
+          }
+        },
+        {
+          "id": "eval-0264",
+          "before": {
+            "top_hit_term": "疲れる",
+            "top_hit_reading": "つかれる",
+            "top_hit_span": [
+              21,
+              33
+            ]
+          },
+          "after": {
+            "top_hit_term": "疲れた",
+            "top_hit_reading": "つかれた",
+            "top_hit_span": [
+              21,
+              33
+            ]
+          }
+        },
+        {
+          "id": "eval-0357",
+          "before": {
+            "top_hit_term": "いる",
+            "top_hit_reading": "いる",
+            "top_hit_span": [
+              0,
+              3
+            ]
+          },
+          "after": {
+            "top_hit_term": "い",
+            "top_hit_reading": "い",
+            "top_hit_span": [
+              0,
+              3
+            ]
+          }
+        }
+      ]
+    },
+    "reader_contextual_weighted_tie": {
+      "baseline": "reader_contextual",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [
+            "eval-0023"
+          ],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [
+            "eval-0093"
+          ],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [
+            "eval-0093"
+          ],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    },
+    "reader_extended": {
+      "baseline": "reader_extended",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    },
+    "reader_extended_boundaries": {
+      "baseline": "reader_extended",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    },
+    "reader_extended_weighted_early": {
+      "baseline": "reader_extended",
+      "changes": {
+        "top_1": {
+          "improved": [
+            "eval-0074"
+          ],
+          "regressed": [
+            "eval-0022",
+            "eval-0062",
+            "eval-0084",
+            "eval-0092",
+            "eval-0103",
+            "eval-0116",
+            "eval-0173",
+            "eval-0181",
+            "eval-0193",
+            "eval-0195",
+            "eval-0211",
+            "eval-0219",
+            "eval-0235",
+            "eval-0264",
+            "eval-0280"
+          ]
+        },
+        "top_3": {
+          "improved": [
+            "eval-0132"
+          ],
+          "regressed": [
+            "eval-0211",
+            "eval-0280"
+          ]
+        },
+        "hit_at_5": {
+          "improved": [
+            "eval-0093"
+          ],
+          "regressed": [
+            "eval-0280"
+          ]
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": [
+            "eval-0280"
+          ]
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [
+            "eval-0074"
+          ],
+          "regressed": [
+            "eval-0022",
+            "eval-0062",
+            "eval-0084",
+            "eval-0092",
+            "eval-0103",
+            "eval-0116",
+            "eval-0173",
+            "eval-0181",
+            "eval-0193",
+            "eval-0195",
+            "eval-0219",
+            "eval-0235",
+            "eval-0264",
+            "eval-0280"
+          ]
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [
+            "eval-0093"
+          ],
+          "regressed": [
+            "eval-0280"
+          ]
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": [
+        {
+          "id": "eval-0022",
+          "before": {
+            "top_hit_term": "ぐれる",
+            "top_hit_reading": "ぐれる",
+            "top_hit_span": [
+              0,
+              9
+            ]
+          },
+          "after": {
+            "top_hit_term": "グレる",
+            "top_hit_reading": "グレる",
+            "top_hit_span": [
+              0,
+              9
+            ]
+          }
+        },
+        {
+          "id": "eval-0062",
+          "before": {
+            "top_hit_term": "出来る",
+            "top_hit_reading": "できる",
+            "top_hit_span": [
+              21,
+              30
+            ]
+          },
+          "after": {
+            "top_hit_term": "出来た",
+            "top_hit_reading": "できた",
+            "top_hit_span": [
+              21,
+              30
+            ]
+          }
+        },
+        {
+          "id": "eval-0064",
+          "before": {
+            "top_hit_term": "う",
+            "top_hit_reading": "う",
+            "top_hit_span": [
+              48,
+              51
+            ]
+          },
+          "after": {
+            "top_hit_term": "ウ",
+            "top_hit_reading": "ウ",
+            "top_hit_span": [
+              48,
+              51
+            ]
+          }
+        },
+        {
+          "id": "eval-0067",
+          "before": {
+            "top_hit_term": "ろ",
+            "top_hit_reading": "ろ",
+            "top_hit_span": [
+              0,
+              3
+            ]
+          },
+          "after": {
+            "top_hit_term": "ロ",
+            "top_hit_reading": "ロ",
+            "top_hit_span": [
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "id": "eval-0074",
+          "before": {
+            "top_hit_term": "多い",
+            "top_hit_reading": "おおい",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          },
+          "after": {
+            "top_hit_term": "多く",
+            "top_hit_reading": "おおく",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          }
+        },
+        {
+          "id": "eval-0084",
+          "before": {
+            "top_hit_term": "来る",
+            "top_hit_reading": "くる",
+            "top_hit_span": [
+              41,
+              47
+            ]
+          },
+          "after": {
+            "top_hit_term": "来た",
+            "top_hit_reading": "きた",
+            "top_hit_span": [
+              41,
+              47
+            ]
+          }
+        },
+        {
+          "id": "eval-0092",
+          "before": {
+            "top_hit_term": "挙げる",
+            "top_hit_reading": "あげる",
+            "top_hit_span": [
+              36,
+              45
+            ]
+          },
+          "after": {
+            "top_hit_term": "挙げた",
+            "top_hit_reading": "あげた",
+            "top_hit_span": [
+              36,
+              45
+            ]
+          }
+        },
+        {
+          "id": "eval-0103",
+          "before": {
+            "top_hit_term": "及ぶ",
+            "top_hit_reading": "およぶ",
+            "top_hit_span": [
+              22,
+              34
+            ]
+          },
+          "after": {
+            "top_hit_term": "及ばない",
+            "top_hit_reading": "およばない",
+            "top_hit_span": [
+              22,
+              34
+            ]
+          }
+        },
+        {
+          "id": "eval-0116",
+          "before": {
+            "top_hit_term": "困る",
+            "top_hit_reading": "こまる",
+            "top_hit_span": [
+              34,
+              43
+            ]
+          },
+          "after": {
+            "top_hit_term": "困った",
+            "top_hit_reading": "こまった",
+            "top_hit_span": [
+              34,
+              43
+            ]
+          }
+        },
+        {
+          "id": "eval-0133",
+          "before": {
+            "top_hit_term": "れる",
+            "top_hit_reading": "れる",
+            "top_hit_span": [
+              21,
+              24
+            ]
+          },
+          "after": {
+            "top_hit_term": "レ",
+            "top_hit_reading": "レ",
+            "top_hit_span": [
+              21,
+              24
+            ]
+          }
+        },
+        {
+          "id": "eval-0140",
+          "before": {
+            "top_hit_term": "ああ",
+            "top_hit_reading": "ああ",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          },
+          "after": {
+            "top_hit_term": "アア",
+            "top_hit_reading": "アア",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          }
+        },
+        {
+          "id": "eval-0173",
+          "before": {
+            "top_hit_term": "切る",
+            "top_hit_reading": "きる",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          },
+          "after": {
+            "top_hit_term": "切れ",
+            "top_hit_reading": "きれ",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          }
+        },
+        {
+          "id": "eval-0181",
+          "before": {
+            "top_hit_term": "死ぬ",
+            "top_hit_reading": "しぬ",
+            "top_hit_span": [
+              0,
+              9
+            ]
+          },
+          "after": {
+            "top_hit_term": "死なす",
+            "top_hit_reading": "しなす",
+            "top_hit_span": [
+              0,
+              9
+            ]
+          }
+        },
+        {
+          "id": "eval-0193",
+          "before": {
+            "top_hit_term": "食べる",
+            "top_hit_reading": "たべる",
+            "top_hit_span": [
+              0,
+              15
+            ]
+          },
+          "after": {
+            "top_hit_term": "食べられる",
+            "top_hit_reading": "たべられる",
+            "top_hit_span": [
+              0,
+              15
+            ]
+          }
+        },
+        {
+          "id": "eval-0195",
+          "before": {
+            "top_hit_term": "使う",
+            "top_hit_reading": "つかう",
+            "top_hit_span": [
+              0,
+              9
+            ]
+          },
+          "after": {
+            "top_hit_term": "使わす",
+            "top_hit_reading": "つかわす",
+            "top_hit_span": [
+              0,
+              9
+            ]
+          }
+        },
+        {
+          "id": "eval-0211",
+          "before": {
+            "top_hit_term": "成る",
+            "top_hit_reading": "なる",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          },
+          "after": {
+            "top_hit_term": "慣れ",
+            "top_hit_reading": "なれ",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          }
+        },
+        {
+          "id": "eval-0219",
+          "before": {
+            "top_hit_term": "走る",
+            "top_hit_reading": "はしる",
+            "top_hit_span": [
+              0,
+              9
+            ]
+          },
+          "after": {
+            "top_hit_term": "走らす",
+            "top_hit_reading": "はしらす",
+            "top_hit_span": [
+              0,
+              9
+            ]
+          }
+        },
+        {
+          "id": "eval-0235",
+          "before": {
+            "top_hit_term": "やる",
+            "top_hit_reading": "やる",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          },
+          "after": {
+            "top_hit_term": "やれ",
+            "top_hit_reading": "やれ",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          }
+        },
+        {
+          "id": "eval-0250",
+          "before": {
+            "top_hit_term": "あかん",
+            "top_hit_reading": "あかん",
+            "top_hit_span": [
+              6,
+              18
+            ]
+          },
+          "after": {
+            "top_hit_term": "あかーん",
+            "top_hit_reading": "あかーん",
+            "top_hit_span": [
+              6,
+              18
+            ]
+          }
+        },
+        {
+          "id": "eval-0257",
+          "before": {
+            "top_hit_term": "Ｎ響",
+            "top_hit_reading": "エヌきょう",
+            "top_hit_span": [
+              9,
+              15
+            ]
+          },
+          "after": {
+            "top_hit_term": "Ｎ響",
+            "top_hit_reading": "",
+            "top_hit_span": [
+              9,
+              15
+            ]
+          }
+        },
+        {
+          "id": "eval-0264",
+          "before": {
+            "top_hit_term": "疲れる",
+            "top_hit_reading": "つかれる",
+            "top_hit_span": [
+              21,
+              33
+            ]
+          },
+          "after": {
+            "top_hit_term": "疲れた",
+            "top_hit_reading": "つかれた",
+            "top_hit_span": [
+              21,
+              33
+            ]
+          }
+        },
+        {
+          "id": "eval-0280",
+          "before": {
+            "top_hit_term": "行く",
+            "top_hit_reading": "いく",
+            "top_hit_span": [
+              18,
+              27
+            ]
+          },
+          "after": {
+            "top_hit_term": "以降",
+            "top_hit_reading": "いこう",
+            "top_hit_span": [
+              18,
+              27
+            ]
+          }
+        },
+        {
+          "id": "eval-0321",
+          "before": {
+            "top_hit_term": "行う",
+            "top_hit_reading": "おこなう",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          },
+          "after": {
+            "top_hit_term": "行い",
+            "top_hit_reading": "おこない",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          }
+        },
+        {
+          "id": "eval-0341",
+          "before": {
+            "top_hit_term": "行う",
+            "top_hit_reading": "おこなう",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          },
+          "after": {
+            "top_hit_term": "行い",
+            "top_hit_reading": "おこない",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          }
+        },
+        {
+          "id": "eval-0357",
+          "before": {
+            "top_hit_term": "いる",
+            "top_hit_reading": "いる",
+            "top_hit_span": [
+              0,
+              3
+            ]
+          },
+          "after": {
+            "top_hit_term": "い",
+            "top_hit_reading": "い",
+            "top_hit_span": [
+              0,
+              3
+            ]
+          }
+        }
+      ]
+    },
+    "reader_extended_weighted_tie": {
+      "baseline": "reader_extended",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [
+            "eval-0132"
+          ],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [
+            "eval-0093"
+          ],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [
+            "eval-0093"
+          ],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    }
+  },
+  "small/nyars": {
+    "reader_contextual": {
+      "baseline": "reader_contextual",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    },
+    "reader_contextual_name_filtered": {
+      "baseline": "reader_contextual",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [
+            "eval-0359"
+          ],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": [
+        {
+          "id": "eval-0359",
+          "before": {
+            "top_hit_term": "花",
+            "top_hit_reading": "はな",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          },
+          "after": {
+            "top_hit_term": "歯",
+            "top_hit_reading": "は",
+            "top_hit_span": [
+              0,
+              3
+            ]
+          }
+        },
+        {
+          "id": "eval-0360",
+          "before": {
+            "top_hit_term": "霊",
+            "top_hit_reading": "たま",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          },
+          "after": {
+            "top_hit_term": "多",
+            "top_hit_reading": "た",
+            "top_hit_span": [
+              0,
+              3
+            ]
+          }
+        }
+      ]
+    },
+    "reader_contextual_nested": {
+      "baseline": "reader_contextual",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    },
+    "reader_contextual_weighted_early": {
+      "baseline": "reader_contextual",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": [
+            "eval-0264"
+          ]
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": [
+            "eval-0264",
+            "eval-0266"
+          ]
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": [
+        {
+          "id": "eval-0140",
+          "before": {
+            "top_hit_term": "ああ",
+            "top_hit_reading": "ああ",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          },
+          "after": {
+            "top_hit_term": "アア",
+            "top_hit_reading": "アア",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          }
+        },
+        {
+          "id": "eval-0264",
+          "before": {
+            "top_hit_term": "疲れる",
+            "top_hit_reading": "つかれる",
+            "top_hit_span": [
+              21,
+              33
+            ]
+          },
+          "after": {
+            "top_hit_term": "疲れた",
+            "top_hit_reading": "つかれた",
+            "top_hit_span": [
+              21,
+              33
+            ]
+          }
+        },
+        {
+          "id": "eval-0266",
+          "before": {
+            "top_hit_term": "おいしい",
+            "top_hit_reading": "おいしい",
+            "top_hit_span": [
+              27,
+              39
+            ]
+          },
+          "after": {
+            "top_hit_term": "オイシイ",
+            "top_hit_reading": "オイシイ",
+            "top_hit_span": [
+              27,
+              39
+            ]
+          }
+        }
+      ]
+    },
+    "reader_contextual_weighted_tie": {
+      "baseline": "reader_contextual",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    },
+    "reader_extended": {
+      "baseline": "reader_extended",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    },
+    "reader_extended_boundaries": {
+      "baseline": "reader_extended",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    },
+    "reader_extended_weighted_early": {
+      "baseline": "reader_extended",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": [
+            "eval-0148",
+            "eval-0264"
+          ]
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": [
+            "eval-0148",
+            "eval-0264",
+            "eval-0266"
+          ]
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": [
+        {
+          "id": "eval-0140",
+          "before": {
+            "top_hit_term": "ああ",
+            "top_hit_reading": "ああ",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          },
+          "after": {
+            "top_hit_term": "アア",
+            "top_hit_reading": "アア",
+            "top_hit_span": [
+              0,
+              6
+            ]
+          }
+        },
+        {
+          "id": "eval-0148",
+          "before": {
+            "top_hit_term": "歩く",
+            "top_hit_reading": "あるく",
+            "top_hit_span": [
+              0,
+              9
+            ]
+          },
+          "after": {
+            "top_hit_term": "歩こう",
+            "top_hit_reading": "ほこう",
+            "top_hit_span": [
+              0,
+              9
+            ]
+          }
+        },
+        {
+          "id": "eval-0264",
+          "before": {
+            "top_hit_term": "疲れる",
+            "top_hit_reading": "つかれる",
+            "top_hit_span": [
+              21,
+              33
+            ]
+          },
+          "after": {
+            "top_hit_term": "疲れた",
+            "top_hit_reading": "つかれた",
+            "top_hit_span": [
+              21,
+              33
+            ]
+          }
+        },
+        {
+          "id": "eval-0266",
+          "before": {
+            "top_hit_term": "おいしい",
+            "top_hit_reading": "おいしい",
+            "top_hit_span": [
+              27,
+              39
+            ]
+          },
+          "after": {
+            "top_hit_term": "オイシイ",
+            "top_hit_reading": "オイシイ",
+            "top_hit_span": [
+              27,
+              39
+            ]
+          }
+        }
+      ]
+    },
+    "reader_extended_weighted_tie": {
+      "baseline": "reader_extended",
+      "changes": {
+        "top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "top_3": {
+          "improved": [],
+          "regressed": []
+        },
+        "hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "returned_candidate_recall": {
+          "improved": [],
+          "regressed": []
+        },
+        "span_exact_match": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_top_1": {
+          "improved": [],
+          "regressed": []
+        },
+        "lemma_reading_hit_at_5": {
+          "improved": [],
+          "regressed": []
+        },
+        "false_positive": {
+          "improved": [],
+          "regressed": []
+        }
+      },
+      "changed_top_hits": []
+    }
+  }
+}

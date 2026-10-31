@@ -51,3 +51,43 @@ fn the_analyzer_from_bytes_tokenizes_as_the_one_from_a_path() {
     }
     assert_eq!(texts, 1330);
 }
+#[test]
+#[ignore = "requires SudachiDict small (JP_SDK_SUDACHI_DICTIONARY or the experiment's venv)"]
+fn nested_splits_preserve_primary_tokens_and_original_spans() {
+    let analyzer = SudachiAnalyzer::open(small_dictionary()).unwrap();
+    for text in [
+        "😀国家公務員です",
+        "東京都へ行った",
+        "じかんがたつ",
+        "事故に遭う",
+    ] {
+        let result = analyzer.analyze_with_units(text).unwrap();
+        assert_eq!(result.tokens, analyzer.analyze(text).unwrap());
+        for unit in &result.units {
+            assert!(result.tokens.iter().any(|token| token.span == unit.parent));
+            assert!(unit.tokens.len() > 1);
+            assert_eq!(
+                unit.tokens.first().unwrap().span.start(),
+                unit.parent.start()
+            );
+            assert_eq!(unit.tokens.last().unwrap().span.end(), unit.parent.end());
+            for token in &unit.tokens {
+                assert_eq!(text[token.span.range()], token.surface);
+            }
+            for pair in unit.tokens.windows(2) {
+                assert_eq!(pair[0].span.end(), pair[1].span.start());
+            }
+        }
+        if text.contains("国家公務員") {
+            // Small already emits short units in C; core supplies them through A.
+            assert!(
+                result.tokens.iter().any(|token| token.surface == "公務")
+                    || result
+                        .units
+                        .iter()
+                        .any(|unit| unit.mode == jp_dictionary::AnalysisMode::A
+                            && unit.tokens.iter().any(|token| token.surface == "公務"))
+            );
+        }
+    }
+}

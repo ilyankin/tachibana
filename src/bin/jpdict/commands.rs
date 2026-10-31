@@ -254,12 +254,38 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
             dataset,
             output,
             frequency,
+            reader_profiles,
+            filter_katakana_names,
+            transformation_costs,
+            boundary_ranking,
+            nested_context,
+            context,
         } => {
             let dataset = eval::load_dataset_jsonl(dataset)?;
             let frequency = frequency
                 .map(|path| FrequencyDictionary::open_yomitan(path).map(Arc::new))
                 .transpose()?;
-            let report = eval::evaluate_store_with_frequency(store, &dataset, frequency)?;
+            let report = if reader_profiles {
+                let mut engine = Engine::open(store)?;
+                if let Some(frequency) = frequency {
+                    engine = engine.with_frequency_dictionary(frequency);
+                }
+                if let Some(path) = context {
+                    engine = engine.with_context_analyzer(context_analyzer(&path)?);
+                }
+                eval::evaluate_reader_experiments(
+                    &engine,
+                    &dataset,
+                    &eval::ReaderExperiments {
+                        name_filter: filter_katakana_names,
+                        transformation_costs,
+                        boundary_ranking,
+                        nested_context,
+                    },
+                )?
+            } else {
+                eval::evaluate_store_with_frequency(store, &dataset, frequency)?
+            };
             if let Some(path) = output {
                 fs::write(&path, serde_json::to_vec_pretty(&report)?)?;
                 writeln!(diagnostics, "saved report: {path}")?;
@@ -305,6 +331,10 @@ fn search_session(
         },
         diversify_spans: config.diversify_spans,
         context_ranking: config.context.is_some(),
+        filter_katakana_names: config.filter_katakana_names,
+        transformation_ranking: config.transformation_ranking,
+        nested_context: config.nested_context,
+        boundary_ranking: config.boundary_ranking,
         ..Default::default()
     };
     writeln!(

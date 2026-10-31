@@ -77,6 +77,7 @@ fn reader_policy_is_configurable_without_changing_existing_defaults() {
     let contextual = ReaderLookupConfig {
         profile: ReaderLookupProfile::Contextual,
         limit: 16,
+        ..Default::default()
     };
     assert_eq!(
         session
@@ -99,6 +100,7 @@ fn reader_policy_is_configurable_without_changing_existing_defaults() {
     let recall = ReaderLookupConfig {
         profile: ReaderLookupProfile::Recall,
         limit: 1,
+        ..Default::default()
     };
     assert!(!session.reader_options_with(&recall).context_ranking);
     assert_eq!(session.reader_options_with(&recall).limit, 1);

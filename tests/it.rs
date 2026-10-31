@@ -22,6 +22,7 @@ mod dictionary;
 mod error_codes;
 #[path = "evaluation.rs"]
 mod evaluation;
+mod experimental_ranking;
 #[path = "file_store.rs"]
 mod file_store;
 #[path = "form_of.rs"]
@@ -36,12 +37,16 @@ mod installation;
 mod installed_frequency;
 #[path = "installer.rs"]
 mod installer;
+#[path = "katakana_names.rs"]
+mod katakana_names;
 #[path = "kolobok.rs"]
 mod kolobok;
 #[path = "kolobok_storage.rs"]
 mod kolobok_storage;
 #[path = "lookup_at.rs"]
 mod lookup_at;
+#[path = "paradigms.rs"]
+mod paradigms;
 #[path = "session_meta.rs"]
 mod session_meta;
 #[path = "storage_versions.rs"]
@@ -51,3 +56,4 @@ mod storage_versions;
 mod sudachi_bytes;
 #[path = "term_meta_import.rs"]
 mod term_meta_import;
+mod transformation_costs;

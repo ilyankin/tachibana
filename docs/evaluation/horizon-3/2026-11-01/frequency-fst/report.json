@@ -1,0 +1,20 @@
+{
+  "arena_bytes": 9718512,
+  "binary_lookup_mean_ns": 260.1296830255752,
+  "entries": 465810,
+  "exact_checks": 465810,
+  "fallback_checks": 931620,
+  "fst_build_ms": 828.4905,
+  "fst_bytes": 13053476,
+  "fst_lookup_mean_ns": 391.0264639083638,
+  "fst_open_buffer_ms": 0.004334,
+  "iterations": 10,
+  "jpfi_decode_ms": 7.7486250000000005,
+  "jpfi_encoded_bytes": 15308244,
+  "jpfi_resident_payload_bytes": 17171472,
+  "probes_per_iteration": 10127,
+  "scope": "native representation prototype; I/O, zstd decompression and Wasm excluded",
+  "jpfi_zstd1_bytes": 5008455,
+  "fst_zstd1_bytes": 6513904,
+  "fst_sha256": "3945aa64f3c91257dabc972cf1617df5c3e103d3ba46c167bb568ab00009666d"
+}

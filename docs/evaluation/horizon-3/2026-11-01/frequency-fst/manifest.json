@@ -1,0 +1,23 @@
+{
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "command": [
+    "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/jp-dictionary/scripts/frequency-fst/target/release/jpdict-frequency-fst-probe",
+    "/private/tmp/jpdict-horizon3-frequency.jpfi",
+    "/var/folders/tb/vpf0q0xs2p739j4x0nhwt3fm0000gn/T/jpdict-fst-3amrgclp/index.fst"
+  ],
+  "binary_sha256": "2f37a1bcaabebd1b63bdb7e97bf4559fc38c0b6de76de948f2000288b8641e0a",
+  "jpfi_sha256": "fc479daf336cffde7e177cd23f34c56ed54656bedb68df44cfc27128d6d6dfe4",
+  "frequency_zip_sha256": "579e07a99d71eb20a7350515b9187b3687ce7b3014fcc72f13427cc7b80ea226",
+  "source_sha256": {
+    "src/frequency.rs": "520257741519bf04efd0bb700423f5d2248761dec683e56c49c2be5212e9246f",
+    "src/frequency/benchmark.rs": "0802e083836eff29f35789bc279f235d6cc6785a27a132a8a3f3acdd2e30e6ed",
+    "scripts/frequency-fst-benchmark.py": "f55625bd654b6c5e78d326f2017726dd54938c731b871c4d42f4123ebce4dcbd",
+    "scripts/frequency-fst/src/main.rs": "cfd9399e12df6d0582a046b082af05a79dddbdaabb3c7da08d67762898a8203a",
+    "scripts/frequency-fst/Cargo.toml": "22e925b6bb5a7fd7a1372aabfc9f500bd3e7767b16758380070553f0a0dca6ce",
+    "scripts/frequency-fst/Cargo.lock": "6e23a4cfef0bffdea9cf351daf03be2aa4c277b253d59508b98d23e09a05ac02"
+  },
+  "fst_revision": "5907b4739793b3d5d7061eaa3f85274e09769d6a",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "report_sha256": "5df30f3c5f7c3803ee0ff78a1582a5ea23bff7f2eaf007e099048c995e1db863",
+  "limits": "resident payload estimate, not measured RSS or Wasm heap; normalized query keys; no production migration"
+}

@@ -107,6 +107,8 @@ pub struct ContractJapaneseLookupOptions {
     #[serde(default)]
     pub ranking: JapaneseRanking,
     #[serde(default)]
+    pub transformation_ranking: crate::TransformationRanking,
+    #[serde(default)]
     pub diversify_spans: bool,
     #[serde(default)]
     pub extended_morphology: bool,
@@ -124,6 +126,13 @@ pub struct ContractJapaneseLookupOptions {
     /// Requires a position request and an engine built with a context analyzer.
     #[serde(default)]
     pub context_ranking: bool,
+    /// Experimental whole-token personal-name fold filter; requires an attached analyzer.
+    #[serde(default)]
+    pub filter_katakana_names: bool,
+    #[serde(default)]
+    pub nested_context: bool,
+    #[serde(default)]
+    pub boundary_ranking: bool,
 }
 
 impl Default for ContractJapaneseLookupOptions {
@@ -138,6 +147,7 @@ impl Default for ContractJapaneseLookupOptions {
             normalization: None,
             form_of: None,
             ranking: defaults.ranking,
+            transformation_ranking: defaults.transformation_ranking,
             diversify_spans: defaults.diversify_spans,
             extended_morphology: defaults.extended_morphology,
             stem_morphology: defaults.stem_morphology,
@@ -146,6 +156,9 @@ impl Default for ContractJapaneseLookupOptions {
             kansai_morphology: defaults.kansai_morphology,
             forward_span_chars: defaults.forward_span_chars as u32,
             context_ranking: defaults.context_ranking,
+            filter_katakana_names: defaults.filter_katakana_names,
+            nested_context: defaults.nested_context,
+            boundary_ranking: defaults.boundary_ranking,
         }
     }
 }
@@ -238,7 +251,7 @@ impl ContractJapaneseLookupOptions {
         }
     }
 
-    pub(super) fn to_engine(&self, cancellation: CancellationToken) -> JapaneseLookupOptions {
+    pub(crate) fn to_engine(&self, cancellation: CancellationToken) -> JapaneseLookupOptions {
         let form_of = self.form_of.map(|form_of| FormOfOptions {
             max_depth: form_of.max_depth as usize,
             max_links: form_of.max_links as usize,
@@ -254,6 +267,7 @@ impl ContractJapaneseLookupOptions {
             normalization: self.normalization.clone(),
             form_of,
             ranking: self.ranking,
+            transformation_ranking: self.transformation_ranking,
             diversify_spans: self.diversify_spans,
             extended_morphology: self.extended_morphology,
             stem_morphology: self.stem_morphology,
@@ -262,6 +276,9 @@ impl ContractJapaneseLookupOptions {
             kansai_morphology: self.kansai_morphology,
             forward_span_chars: self.forward_span_chars as usize,
             context_ranking: self.context_ranking,
+            filter_katakana_names: self.filter_katakana_names,
+            nested_context: self.nested_context,
+            boundary_ranking: self.boundary_ranking,
             cancellation,
         }
     }
@@ -299,6 +316,8 @@ pub struct JapaneseLookupResponse {
     pub limits_reached: Vec<JapaneseLookupLimit>,
     pub source_candidates: u32,
     pub candidates_generated: u32,
+    #[serde(default)]
+    pub katakana_name_candidates_filtered: u32,
     pub candidates_searched: u32,
     pub form_of_links_read: u32,
     pub form_of_targets_followed: u32,

@@ -160,6 +160,11 @@ fn main() -> Result<(), jp_dictionary::Error> {
 Импорт не изменяет ZIP. Ошибка или отмена до публикации оставляет активную версию
 прежней. Автоматического удаления установки, старых версий и незавершённых каталогов нет.
 
+`eval --reader-profiles` оценивает действующий профиль `Extended`; с `--context <system.dic>`
+и feature `sudachi` добавляет `Contextual`. JSON сохраняет точные опции профилей, достигнутые лимиты
+и recall основного списка отдельно от диагностического поиска. Воспроизводимый запуск с хешами
+данных и замером native RSS описан в [baseline Горизонта 3](docs/evaluation/horizon-3/README.md).
+
 ### Текст и JSON
 
 Все команды принимают `--format text|json` и `--quiet` (`-q`). По умолчанию вывод
@@ -425,6 +430,16 @@ U+3300–33FF, иначе они обрывали бы слово.
 Код лежит в `src/context/`: `boundaries.rs` предлагает границы слова под нажатием,
 `guards.rs` держит защитные правила, `expression.rs` подтверждает словарные выражения,
 `pos.rs` называет части речи UniDic, о которых спрашивают правила.
+
+Отдельная экспериментальная опция `filter_katakana_names = true` удаляет пути `KatakanaToHiragana`
+для целого катаканного токена, который анализатор пометил `名詞, 固有名詞, 人名` без OOV и без канонической
+формы на кандзи. Фильтр выполняется до поиска и лимита хитов, требует подключённого анализатора
+и выключен по умолчанию. Прямые совпадения и другие пути сохраняются; обычная катакана не фильтруется.
+Географические имена и токены без подтипа `人名` сохраняются: Sudachi может прочитать стилистическое
+`ﾀﾍﾞﾙ` как название места. Генерационные бюджеты сохраняются, включая сообщения об их исчерпании.
+Число удалённых кандидатов возвращается в `katakana_name_candidates_filtered`.
+CLI: `search-at --context <system.dic> --filter-katakana-names`; для сравнения профилей:
+`eval --reader-profiles --context <system.dic> --filter-katakana-names`.
 Опция выключена по умолчанию, требует позицию в тексте и анализатор, подключённый
 к `Engine`. Без них поиск вернёт `InvalidLookupOptions`.
 
@@ -674,12 +689,27 @@ FormOf и новое ранжирование. `variant_c()` выбирает `S
 `recall()` находит всё, до чего доходит морфология, в порядке источника и без
 контекста: по нему инструмент разметки собирает пулы кандидатов.
 
+В `ReaderLookupConfig` опция `filter_katakana_names` включает тот же экспериментальный фильтр;
+старые конфигурации получают `false`. Профиль `Recall` игнорирует этот флаг и сохраняет прежних кандидатов.
+
 Для установленных частот хост может вызвать
 `HostEngine::with_installed_frequency_dictionary(preferred)`, где предпочтение —
 строковый ID словаря или `None` для автоматического выбора. Проверка
 `HostSession::has_frequency_dictionary()` сообщает, доступен ли частотный профиль
 в открытой сессии. Политика поиска для читалок включает `FrequencyGuarded` при
 наличии профиля и сохраняет `Lexical`, если профиль недоступен.
+
+Эксперименты Горизонта 3 доступны отдельно от действующих профилей:
+`transformation_ranking: WeightedTieBreak | WeightedEarly`, `boundary_ranking` и `nested_context`
+в native/contract options и `ReaderLookupConfig`. Все выключены по умолчанию;
+`Recall` сохраняет прежние настройки. `search-at --weighted-costs` выбирает `WeightedTieBreak`,
+`--boundary-ranking` включает предпочтения границ, `--nested-context --context <system.dic>` —
+вложенные A/B/C-единицы. Для независимых ablation-вариантов evaluator принимает
+`--reader-profiles --transformation-costs --boundary-ranking --nested-context --context <system.dic>`.
+`WeightedEarly` ухудшил v1 и оставлен для явного эксперимента. Результаты и границы применения:
+[ранжирование](docs/evaluation/horizon-3/ranking-experiments.md),
+[пилот WSD](docs/evaluation/horizon-3/wsd-pilot.md),
+[сравнение FST](docs/evaluation/horizon-3/frequency-fst.md).
 
 ## Сохранение источника
 
