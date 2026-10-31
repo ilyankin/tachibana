@@ -385,7 +385,12 @@ U+3300–33FF, иначе они обрывали бы слово.
 
 Анализатор Sudachi собирается с `--features sudachi` и открывает системный словарь
 SudachiDict; правила проверены с SudachiDict small 20261015 в режиме C. Словарь
-в библиотеку не входит: путь к `system.dic` передаёт хост. Свой анализатор можно
+в библиотеку не входит: хост передаёт путь в `SudachiAnalyzer::open` или `Vec<u8>`
+в `SudachiAnalyzer::from_bytes`. Во втором случае используются встроенные ресурсы,
+байты словаря остаются в памяти анализатора; браузерный
+[engine-web](../hotaru/engine-web/README.md) читает их из OPFS. Тест
+[`sudachi_bytes.rs`](tests/sudachi_bytes.rs) сравнивает оба способа на 1330 текстах
+замороженных наборов. Свой анализатор можно
 подключить через trait `ContextAnalyzer`, но числа проверки к нему не переносятся.
 Под Android и wasm32 checkout `02-language/sudachi-rs` собирается только с патчами из
 [`third_party/sudachi-rs`](third_party/sudachi-rs/README.md); их накладывает

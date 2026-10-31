@@ -42,5 +42,8 @@ mod lookup_at;
 mod session_meta;
 #[path = "storage_versions.rs"]
 mod storage_versions;
+#[cfg(feature = "sudachi")]
+#[path = "sudachi_bytes.rs"]
+mod sudachi_bytes;
 #[path = "term_meta_import.rs"]
 mod term_meta_import;
