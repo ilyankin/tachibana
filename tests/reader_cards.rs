@@ -386,21 +386,36 @@ fn the_extended_and_recall_profiles_keep_the_cards_of_the_dictionaries_and_give_
 fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_others() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
-    let many: Vec<Value> = (0..20)
-        .map(|index| json!(["一日", "いちにち", null, "", 0, ["day"], index + 1, ""]))
+    let many: Vec<Value> = (1..=20)
+        .map(|index| {
+            json!([
+                "一日",
+                "いちにち",
+                null,
+                "",
+                0,
+                [format!("b{index}")],
+                index,
+                ""
+            ])
+        })
         .collect();
     install(
         &root,
         &[
             (
                 "A",
-                json!([["一日", "いちにち", null, "", 9, ["a day"], 1, ""]]),
+                json!([["一日", "いちにち", null, "", 9, ["a"], 1, ""]]),
                 json!([]),
             ),
             ("B", Value::Array(many), json!([])),
             (
                 "C",
-                json!([["一日", "いちにち", null, "", 0, ["сутки"], 1, ""]]),
+                json!([
+                    ["一日", "いちにち", null, "", 0, ["c1"], 1, ""],
+                    ["一日", "いちにち", null, "", 0, ["c2"], 2, ""],
+                    ["一日", "いちにち", null, "", 0, ["c3"], 3, ""]
+                ]),
                 json!([]),
             ),
         ],
@@ -409,34 +424,131 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
         limit: 1,
         ..ReaderLookupConfig::default()
     };
-    let response = HostEngine::open(&root)
-        .unwrap()
-        .session()
-        .unwrap()
-        .lookup_reader_cards_with(&tap("一日", 0), &config)
-        .unwrap();
-    // The limit chose the entry of A. B has twenty more, more than the budget of the word; C still gets its entry.
-    let titles = |response: &ReaderCardsResponse| -> Vec<String> {
+    let lookup = |config: &ReaderLookupConfig| {
+        HostEngine::open(&root)
+            .unwrap()
+            .session()
+            .unwrap()
+            .lookup_reader_cards_with(&tap("一日", 0), config)
+            .unwrap()
+    };
+    // The limit chose the entry of A. The budget of the word (16 hits) leaves 15 for B and C, which have 23 between
+    // them. The hits go by rank within their dictionary, so C keeps all its three entries and B the first twelve, in
+    // the order of the search.
+    let response = lookup(&config);
+    let glosses = |response: &ReaderCardsResponse| -> Vec<(String, Vec<String>)> {
         response.cards[0]
             .sections
             .iter()
-            .map(|section| section.title.clone())
+            .map(|section| {
+                let texts = section
+                    .articles
+                    .iter()
+                    .map(|article| match &article.article.glossary[0] {
+                        jp_dictionary::contract::ContractGlossaryItem::Text { text } => {
+                            text.clone()
+                        }
+                        other => panic!("{other:?}"),
+                    })
+                    .collect();
+                (section.title.clone(), texts)
+            })
             .collect()
     };
-    assert_eq!(titles(&response), ["A", "B", "C"]);
+    let expected_b: Vec<String> = (1..=12).map(|index| format!("b{index}")).collect();
+    assert_eq!(
+        glosses(&response),
+        [
+            ("A".to_owned(), vec!["a".to_owned()]),
+            ("B".to_owned(), expected_b),
+            (
+                "C".to_owned(),
+                vec!["c1".to_owned(), "c2".to_owned(), "c3".to_owned()]
+            ),
+        ]
+    );
     // A host that wants only the hits of the limit turns the extra hits off.
     let config = ReaderLookupConfig {
         limit: 1,
         word_hits: Some(0),
         ..ReaderLookupConfig::default()
     };
-    let response = HostEngine::open(&root)
+    assert_eq!(
+        glosses(&lookup(&config)),
+        [("A".to_owned(), vec!["a".to_owned()])]
+    );
+}
+
+/// The stem 高 of 高さ, an adjective in the form 語幹.
+#[derive(Debug)]
+struct Stem;
+
+impl ContextAnalyzer for Stem {
+    fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        Ok(vec![AnalyzedToken::new(
+            "高",
+            "高い",
+            "高い",
+            ["形容詞", "一般", "*", "*", "形容詞", "語幹-一般"]
+                .map(str::to_owned)
+                .to_vec(),
+            Utf8Span::new(text, 0..3)?,
+            false,
+        )])
+    }
+}
+
+#[test]
+fn any_inflected_form_of_the_analyzer_is_a_tag_of_the_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "A",
+            json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""]]),
+            json!([]),
+        )],
+    );
+    let engine = Engine::open(&root)
+        .unwrap()
+        .with_context_analyzer(Arc::new(Stem));
+    let response = HostEngine::from_engine(engine)
+        .session()
+        .unwrap()
+        .lookup_reader_cards(&tap("高さ", 0))
+        .unwrap();
+    // The form is the analyzer's own name for it, whichever it is; no list of forms limits it.
+    assert_eq!(
+        token_tags(&response.token.unwrap().tags),
+        [("形容詞", "partOfSpeech", 0), ("語幹", "rule", 2)]
+    );
+}
+
+#[test]
+fn reading_ranking_without_context_ranking_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "A",
+            json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""]]),
+            json!([]),
+        )],
+    );
+    let config = ReaderLookupConfig {
+        profile: ReaderLookupProfile::Extended,
+        reading_ranking: Some(true),
+        ..ReaderLookupConfig::default()
+    };
+    let error = HostEngine::open(&root)
         .unwrap()
         .session()
         .unwrap()
-        .lookup_reader_cards_with(&tap("一日", 0), &config)
-        .unwrap();
-    assert_eq!(titles(&response), ["A"]);
+        .lookup_reader_cards_with(&tap("猫", 0), &config)
+        .unwrap_err();
+    assert_eq!(error.code.as_str(), "InvalidLookupOptions");
 }
 
 /// 食べる in the attributive form, spelled as its dictionary form (食べる人).

@@ -417,7 +417,7 @@ impl HostSession {
         let request_id = request.request_id;
         // The analyzer shapes the cards only when the profile ranks by context: `Extended` and `Recall` keep the
         // cards of the dictionaries as the search found them.
-        let with_analyzer = found.context.is_some();
+        let with_analyzer = self.reader_options_with(config).context_ranking;
         let mut cards = self.cards_for(request_id, found.words)?;
         let mut highlight = found.highlight;
         let mut token_info = None;
@@ -540,14 +540,7 @@ impl HostSession {
         preferred_reading: &str,
         span: DualSpan,
     ) -> Result<Vec<ContractReaderCard>, ContractError> {
-        let hits: Vec<ContractLookupHit> = self
-            .lock_session()
-            .lookup_headword(term, LEMMA_LOOKUP_HITS as usize)
-            .map_err(|err| ContractError::from_engine(Some(request_id), err))?
-            .hits
-            .iter()
-            .map(ContractLookupHit::from)
-            .collect();
+        let hits = self.headword_hits(request_id, term)?;
         let mut readings: Vec<&str> = Vec::new();
         for hit in &hits {
             if !readings.contains(&hit.reading.as_str()) {
@@ -556,6 +549,9 @@ impl HostSession {
         }
         // Stable: the readings keep the order of the hits, the preferred one moves to the front.
         readings.sort_by_key(|reading| *reading != preferred_reading);
+        if readings.is_empty() {
+            return Ok(Vec::new());
+        }
         let words: Vec<ContractReaderWord> = readings
             .into_iter()
             .map(|reading| ContractReaderWord {
@@ -576,6 +572,28 @@ impl HostSession {
             })
             .collect();
         self.cards_for(request_id, words)
+    }
+
+    /// The entries whose headword is exactly `term`, with the cancellation checks of every lookup.
+    fn headword_hits(
+        &self,
+        request_id: u64,
+        term: &str,
+    ) -> Result<Vec<ContractLookupHit>, ContractError> {
+        let registration = self.cancellations.register(request_id);
+        let check = || {
+            registration
+                .token
+                .check()
+                .map_err(|err| ContractError::from_engine(Some(request_id), err))
+        };
+        check()?;
+        let mut session = self.lock_session();
+        check()?;
+        let results = session
+            .lookup_headword(term, LEMMA_LOOKUP_HITS as usize)
+            .map_err(|err| ContractError::from_engine(Some(request_id), err))?;
+        Ok(results.hits.iter().map(ContractLookupHit::from).collect())
     }
 
     /// The cards of `words`: the articles of their hits, the tag banks of the dictionaries involved and the metadata

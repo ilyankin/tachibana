@@ -33,8 +33,8 @@ pub struct ReaderLookupConfig {
     /// profile but `Recall` then adds the hits of the dictionaries that have none of a chosen word, so a response can
     /// hold more hits than `limit`; the first `limit` hits are the same either way.
     pub limit: u32,
-    /// Hits of one word at most when those are added; `None` follows the profile (`READER_WORD_HITS`, 0 for `Recall`)
-    /// and `Some(0)` adds none.
+    /// Hits of one word at most when those are added; `None` follows the profile (`READER_WORD_HITS`, 0 for `Recall`),
+    /// `Some(0)` adds none and `Some(n)` sets the limit for every profile, `Recall` included.
     pub word_hits: Option<u32>,
     /// Name-fold filter; `None` follows the profile. Recall always preserves its original candidates.
     pub filter_katakana_names: Option<bool>,
@@ -93,11 +93,12 @@ impl ReaderLookupConfig {
             if let Some(reading) = self.reading_ranking {
                 options.reading_ranking = reading;
             }
-            if let Some(word_hits) = self.word_hits {
-                options.word_hits = word_hits;
-            }
             options.boundary_ranking = self.boundary_ranking;
             options.rendaku = self.rendaku;
+        }
+        // The size of the response, not a policy: every profile takes it, `Recall` included.
+        if let Some(word_hits) = self.word_hits {
+            options.word_hits = word_hits;
         }
         options
     }

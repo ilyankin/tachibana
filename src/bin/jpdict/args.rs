@@ -155,7 +155,7 @@ pub enum Command {
     ///
     /// Профиль, лимит и добор хитов (`word_hits`) выбираются как в `ReaderLookupConfig`; без флагов
     /// действует профиль автоматического выбора. С --context в ответе есть слово анализатора (`token`).
-    /// JSON — тот же DTO контракта, что получает хост.
+    /// В JSON ответ контракта, как его получает хост, лежит в `result.response`; рядом `result.text`.
     #[command(
         after_long_help = "Примеры:\n  jpdict reader data/kolobok 0 '猫です'\n  jpdict reader data/kolobok --context system.dic --frequency frequency.zip 0 'これは猫です'\n  jpdict reader data/kolobok --profile recall --word-hits 0 3 '食べなかった'\n  jpdict reader data/kolobok --ruby '0..3=みん' 0 '皆なの前'\n  jpdict --format json reader data/kolobok 0 '猫'"
     )]

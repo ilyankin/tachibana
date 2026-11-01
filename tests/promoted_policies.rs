@@ -173,6 +173,21 @@ fn the_recall_profile_ignores_the_policy_settings() {
 }
 
 #[test]
+fn the_recall_profile_takes_the_word_hits_setting() {
+    let (_dir, session) = session(true);
+    let recall = |word_hits| {
+        session.reader_options_with(&ReaderLookupConfig {
+            profile: ReaderLookupProfile::Recall,
+            word_hits,
+            ..ReaderLookupConfig::default()
+        })
+    };
+    // The size of the response is not a policy: Recall adds nothing by default and obeys an explicit setting.
+    assert_eq!(recall(None).word_hits, 0);
+    assert_eq!(recall(Some(5)).word_hits, 5);
+}
+
+#[test]
 fn existing_json_configs_still_parse() {
     let on: ReaderLookupConfig =
         serde_json::from_value(json!({"filter_katakana_names": true})).unwrap();

@@ -3,8 +3,8 @@ use super::{
     args::{Command, PositionOptions},
 };
 use jp_dictionary::{
-    AnalyzedToken, ContextAnalyzer, Engine, FrequencyDictionary, ImportOptions, Importer,
-    JapaneseRanking, NormalizationOptions, Utf8Span, contract::*, eval,
+    AnalyzedToken, ContextAnalysis, ContextAnalyzer, Engine, FrequencyDictionary, ImportOptions,
+    Importer, JapaneseRanking, NormalizationOptions, Utf8Span, contract::*, eval,
 };
 use serde::Serialize;
 use std::{collections::HashSet, fs, io::Write, sync::Arc, time::Instant};
@@ -348,7 +348,14 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
         } => {
             let analyzer = context_analyzer(&dictionary)?;
             let start = Instant::now();
-            let analysis = analyzer.analyze_with_units(&text)?;
+            let analysis = if units {
+                analyzer.analyze_with_units(&text)?
+            } else {
+                ContextAnalysis {
+                    tokens: analyzer.analyze(&text)?,
+                    units: Vec::new(),
+                }
+            };
             writeln!(
                 diagnostics,
                 "analyze: {:.3}ms; tokens: {}",

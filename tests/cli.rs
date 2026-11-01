@@ -527,10 +527,15 @@ fn cli_analyze_needs_a_build_with_the_analyzer() {
 
 #[cfg(feature = "sudachi")]
 #[test]
+#[ignore = "requires SudachiDict small (JP_SDK_SUDACHI_DICTIONARY or the experiment's venv)"]
 fn cli_analyze_prints_the_tokens_and_the_units() {
-    let dictionary = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-        "../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_small/resources/system.dic",
-    );
+    let dictionary = std::env::var_os("JP_SDK_SUDACHI_DICTIONARY")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(
+                "../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_small/resources/system.dic",
+            )
+        });
     let dictionary = dictionary.to_str().unwrap();
     let output = run(&[
         "--format",

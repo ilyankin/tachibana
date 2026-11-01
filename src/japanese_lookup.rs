@@ -88,7 +88,8 @@ pub struct JapaneseLookupOptions {
     pub rendaku: bool,
     /// Dictionaries that have an entry for a word in the result but no hit of it there. After `limit` hits are
     /// chosen, the remaining hits of such dictionaries are added for each word (headword, reading and source span),
-    /// best first, until the word has this many hits. So a word keeps the entries of every dictionary when another
+    /// by rank within their dictionary (the best hit of each dictionary, then the second best of each, and so on),
+    /// until the word has this many hits. So a word keeps the entries of every dictionary when another
     /// dictionary's homophones have used the limit up. The added hits do not count against `limit`, and the order
     /// of the first `limit` hits does not change. 0 adds nothing.
     pub word_hits: usize,
@@ -272,6 +273,11 @@ pub(crate) fn lookup(
     {
         return Err(Error::InvalidLookupOptions(
             "nested units require contextual lexical or frequency lookup",
+        ));
+    }
+    if options.reading_ranking && !options.context_ranking {
+        return Err(Error::InvalidLookupOptions(
+            "reading ranking requires context ranking",
         ));
     }
     if options.boundary_ranking
@@ -897,49 +903,45 @@ fn add_word_hits<S, D, F>(
         let Some(group) = groups.get_mut(&word.span) else {
             continue;
         };
-        // The best hit is last. The candidates are the hits of the word from dictionaries that have none of it in the
-        // result; the best of each dictionary come first, so that one dictionary's homophones cannot use the
-        // whole budget, then the rest in order. What is not taken keeps its place.
-        let mut items = Vec::with_capacity(group.len());
-        while let Some(item) = group.pop() {
-            items.push(item);
-        }
-        let candidate = |hit: &JapaneseLookupHit| {
-            hit.hit.term == word.term
-                && hit.hit.reading == word.reading
-                && !word
-                    .dictionaries
-                    .iter()
-                    .any(|known| known == hit.hit.entry.snapshot().as_str())
-        };
-        let mut room = per_word.saturating_sub(word.count);
-        let mut taken = vec![false; items.len()];
-        let mut firsts: Vec<&str> = Vec::new();
-        for (index, item) in items.iter().enumerate() {
-            let snapshot = item.0.hit.entry.snapshot().as_str();
-            if room > 0 && candidate(&item.0) && !firsts.contains(&snapshot) {
-                firsts.push(snapshot);
-                taken[index] = true;
-                room -= 1;
+        // The best hit is last, so the group is walked backwards. The candidates are the hits of the word from the
+        // dictionaries that have none of it in the result, each ranked within its dictionary; taking them by rank
+        // gives every dictionary its best hit before any gets a second, so one dictionary's homophones cannot use the
+        // whole budget.
+        let mut candidates: Vec<(usize, usize)> = Vec::new();
+        {
+            let mut seen: Vec<(&str, usize)> = Vec::new();
+            for (index, item) in group.iter().enumerate().rev() {
+                let hit = &item.0.hit;
+                let snapshot = hit.entry.snapshot().as_str();
+                if hit.term != word.term
+                    || hit.reading != word.reading
+                    || word.dictionaries.iter().any(|known| known == snapshot)
+                {
+                    continue;
+                }
+                let rank = match seen.iter_mut().find(|(known, _)| *known == snapshot) {
+                    Some((_, count)) => {
+                        *count += 1;
+                        *count - 1
+                    }
+                    None => {
+                        seen.push((snapshot, 1));
+                        0
+                    }
+                };
+                candidates.push((rank, index));
             }
         }
-        for (index, item) in items.iter().enumerate() {
-            if room > 0 && !taken[index] && candidate(&item.0) {
-                taken[index] = true;
-                room -= 1;
-            }
+        // Stable: within a rank the hits keep their order, best first.
+        candidates.sort_by_key(|&(rank, _)| rank);
+        candidates.truncate(per_word.saturating_sub(word.count));
+        // The chosen hits join the result best first; what is not taken keeps its place.
+        let mut chosen: Vec<usize> = candidates.into_iter().map(|(_, index)| index).collect();
+        chosen.sort_unstable_by(|a, b| b.cmp(a));
+        for index in chosen {
+            added.push(group.remove(index).0);
+            word.count += 1;
         }
-        let mut kept = Vec::with_capacity(items.len());
-        for (item, taken) in items.into_iter().zip(taken) {
-            if taken {
-                word.count += 1;
-                added.push(item.0);
-            } else {
-                kept.push(item);
-            }
-        }
-        kept.reverse();
-        *group = kept;
     }
     hits.extend(added);
 }
