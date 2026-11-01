@@ -84,7 +84,8 @@
     "RankingCandidates",
     "FormOfDepth",
     "FormOfLinks",
-    "FormOfTargets"
+    "FormOfTargets",
+    "WordHits"
   ],
   "LookupAtLimit": [
     "WordLength",

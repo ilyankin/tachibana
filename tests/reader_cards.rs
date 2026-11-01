@@ -180,6 +180,12 @@ fn a_word_keeps_the_entries_of_every_dictionary_when_the_hit_limit_is_spent() {
         .unwrap();
     // The limit chose the bridge and the chopsticks of A; the bridge of B joins the bridge it belongs to.
     assert_eq!(terms(&response), [("橋", "はし"), ("箸", "はし")]);
+    // The bridge of B fits the budget of its word, so nothing was left out of it.
+    assert!(
+        !response
+            .limits_reached
+            .contains(&jp_dictionary::JapaneseLookupLimit::WordHits)
+    );
     let titles: Vec<&str> = response.cards[0]
         .sections
         .iter()
@@ -436,6 +442,13 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
     // them. The hits go by rank within their dictionary, so C keeps all its three entries and B the first twelve, in
     // the order of the search.
     let response = lookup(&config);
+    // B and C have 23 hits for 15 places: the response says that some were left out.
+    assert!(response.truncated);
+    assert!(
+        response
+            .limits_reached
+            .contains(&jp_dictionary::JapaneseLookupLimit::WordHits)
+    );
     let glosses = |response: &ReaderCardsResponse| -> Vec<(String, Vec<String>)> {
         response.cards[0]
             .sections
@@ -473,9 +486,12 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
         word_hits: Some(0),
         ..ReaderLookupConfig::default()
     };
-    assert_eq!(
-        glosses(&lookup(&config)),
-        [("A".to_owned(), vec!["a".to_owned()])]
+    let response = lookup(&config);
+    assert_eq!(glosses(&response), [("A".to_owned(), vec!["a".to_owned()])]);
+    assert!(
+        !response
+            .limits_reached
+            .contains(&jp_dictionary::JapaneseLookupLimit::WordHits)
     );
 }
 

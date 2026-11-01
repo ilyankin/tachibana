@@ -91,7 +91,8 @@ pub struct JapaneseLookupOptions {
     /// by rank within their dictionary (the best hit of each dictionary, then the second best of each, and so on),
     /// until the word has this many hits. So a word keeps the entries of every dictionary when another
     /// dictionary's homophones have used the limit up. The added hits do not count against `limit`, and the order
-    /// of the first `limit` hits does not change. 0 adds nothing.
+    /// of the first `limit` hits does not change. 0 adds nothing. When a word has more such hits than its budget,
+    /// [`JapaneseLookupLimit::WordHits`] is reached.
     pub word_hits: usize,
     pub cancellation: CancellationToken,
 }
@@ -166,6 +167,9 @@ pub enum JapaneseLookupLimit {
     FormOfLinks,
     #[serde(rename = "FormOfTargets")]
     FormOfTargets,
+    /// The hits that `word_hits` adds were more than its budget of a word, and some were left out.
+    #[serde(rename = "WordHits")]
+    WordHits,
 }
 
 impl JapaneseLookupLimit {
@@ -181,6 +185,7 @@ impl JapaneseLookupLimit {
             Self::FormOfDepth => "FormOfDepth",
             Self::FormOfLinks => "FormOfLinks",
             Self::FormOfTargets => "FormOfTargets",
+            Self::WordHits => "WordHits",
         }
     }
 }
@@ -853,20 +858,21 @@ fn lookup_ranked(
             }
         }
     }
-    if options.word_hits > 0 {
-        add_word_hits(&mut result.hits, &mut groups, options.word_hits);
+    if options.word_hits > 0 && add_word_hits(&mut result.hits, &mut groups, options.word_hits) {
+        result.limits_reached.push(JapaneseLookupLimit::WordHits);
     }
     Ok(())
 }
 
 /// Adds the hits left in `groups` for the words already in `hits`, but only from dictionaries that have no hit of the
-/// word yet, best first, until a word has `per_word` hits. A word is a headword and a reading at one source span; its
-/// added hits follow all the chosen ones, in the order of the words' first hits.
+/// word yet, by rank within their dictionary, until a word has `per_word` hits. A word is a headword and a reading at
+/// one source span; its added hits follow all the chosen ones, in the order of the words' first hits. Returns whether
+/// some word had more such hits than its budget.
 fn add_word_hits<S, D, F>(
     hits: &mut Vec<JapaneseLookupHit>,
     groups: &mut SpanGroups<S, D, F>,
     per_word: usize,
-) {
+) -> bool {
     struct Word {
         span: (Utf8Offset, Utf8Offset),
         term: String,
@@ -899,6 +905,8 @@ fn add_word_hits<S, D, F>(
         }
     }
     let mut added = Vec::new();
+    // Some word had more candidates than the budget left it.
+    let mut left_out = false;
     for word in &mut words {
         let Some(group) = groups.get_mut(&word.span) else {
             continue;
@@ -934,7 +942,9 @@ fn add_word_hits<S, D, F>(
         }
         // Stable: within a rank the hits keep their order, best first.
         candidates.sort_by_key(|&(rank, _)| rank);
-        candidates.truncate(per_word.saturating_sub(word.count));
+        let room = per_word.saturating_sub(word.count);
+        left_out |= candidates.len() > room;
+        candidates.truncate(room);
         // The chosen hits join the result best first; what is not taken keeps its place.
         let mut chosen: Vec<usize> = candidates.into_iter().map(|(_, index)| index).collect();
         chosen.sort_unstable_by(|a, b| b.cmp(a));
@@ -944,6 +954,7 @@ fn add_word_hits<S, D, F>(
         }
     }
     hits.extend(added);
+    left_out
 }
 
 /// Ranked hits of one lookup keyed by their source span, with the score, dictionary order and frequency of each.
