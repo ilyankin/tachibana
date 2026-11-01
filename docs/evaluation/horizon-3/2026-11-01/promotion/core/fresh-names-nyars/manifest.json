@@ -1,6 +1,6 @@
 {
-  "recorded_at_utc": "2026-11-01T09:37:01.766003+00:00",
-  "base_commit": "1532bb7eef9649845a552374ac2d40a7d1f13da9",
+  "recorded_at_utc": "2026-11-01T10:03:24.423751+00:00",
+  "base_commit": "5b77450005d777382a9f29498845f647beb8f119",
   "source_files_sha256": {
     "Cargo.lock": "de1c58885d742907aa70399a70164d4caf0ab792dd561cf0933c167ceebc8686",
     "Cargo.toml": "bb13cc400aebea110f22fb152358da23e40e7b3c8aa239b10c7016be5de40d03",
@@ -24,6 +24,7 @@
     "scripts/sudachi-patches.sh": "4857cdbd06c1a55ac8dbe390bfc41aae687d232b504b7a363f22498842edffe6",
     "scripts/tests/test_prepare_reader_review.py": "d84e9960f5f44b054551c713b5117d06f904786baf7cc96c1e9af965cad2296c",
     "scripts/tests/test_wsd_pilot.py": "8921b99fc34708e92e3b2b4df37968d89219aec1477184a71600160e7d5a0e87",
+    "scripts/ud-compound-start-eval.py": "be93c9938e05f59a9284efebd76fbd8a3aac45a42cb3eded701cd3cda3d633a3",
     "scripts/ud-fresh-eval.py": "3da5cf2d8645de6f186fbdbfa011791e707613d6f01dce337a7d268cc6dde14d",
     "scripts/ud-rendaku-eval.py": "72576fec7ad5737b6bec5331d9a42221779390eff9757cacf9fefab5b705ee35",
     "scripts/wsd-pilot.py": "6ba75ab20b2e1e3f55c136d12b8e9441b044fae4c04ad40d50ce2d09f81b72c8",
@@ -32,7 +33,7 @@
     "src/bin/jpdict/commands.rs": "3924085918f8ea06eb71f2700d7d2e0df12bf7e24c0ed56906d179ec09dcc7e6",
     "src/bin/jpdict/output.rs": "a28106dcd24c19a46c41561fa0d7e84450d89ba8918be648d91d639a49dbdfcd",
     "src/content.rs": "9cbc5ab073db138f8287125f4fad25c9581385f7dfa7d3dfe59a0f46dce0089b",
-    "src/context.rs": "9ead42486692557fd2220492520dfa9954df2147c48adb618352ad78558f727e",
+    "src/context.rs": "4ee4bb9d85f6325e988c0050cafa4fb58268322e6101afd8459c28c7e2b9e7db",
     "src/context/boundaries.rs": "c00af9f7e25624290c43203a6bcfe66a0af0a188400ceb72e9f213563371c697",
     "src/context/candidate.rs": "fc6046b19a41a867fa65591d21c32bc9d1a0a2c5ae6b959e57cc5383ec8e8413",
     "src/context/expression.rs": "a337a7974c0c6361304563fb893df74e9e77801cfa1297ad37848acd3f8e344f",
@@ -60,7 +61,7 @@
     "src/import/yomitan.rs": "db78ffb3bd5e69bee8940624d1c28f626fbfe567cf0b56f10c41ef1451fd0f3e",
     "src/importer.rs": "58f8c2453f221d4186e55315779a25bfc61ada61680ab952e850f5d82b06f571",
     "src/installation.rs": "9f6418730e33ba2a1d5afd1515abf9ed2db9126ce6f80c99aaa78c058d6caa0f",
-    "src/japanese_lookup.rs": "975a66b77cba7c03feb151bdc2f93f9298ea7d89de51262a5502267000faf9fa",
+    "src/japanese_lookup.rs": "b566204efdf5e7a7700c9d4dbedf06842253e1f3495380cfc3a019f70c46fe44",
     "src/language.rs": "7f68b5a4af37a30f8e08f4d3d873617dbaa10eadbf4b43202c382e240aab64bf",
     "src/language/boundary.rs": "ef242f658ef7fcd3c0e9317bae4a880dc1b30eba0d094a2483a2931d805fb60d",
     "src/language/cost.rs": "7b2ac9b2c92924960eb2aed0024de4482f53b0e2685710a6ddb018ea2a7f9799",
@@ -82,7 +83,7 @@
     "src/storage/sqlite.rs": "7164107729722b392c4006387cc5d1d49513acb8bde8e1ceb576459806bd271a",
     "src/sudachi.rs": "733985ee6c0cb0854a77b10fccec1e89582b198261aea5e5897a72bfef967ac9",
     "src/text.rs": "d3518ca6eeebd01c1d34666ae3e40b779f4ee0b6a94b98a676dc07f77bdb5da3",
-    "tests/README.md": "4dc37e6bbb311af3ed39df96586f5a7b6a11981239e8b1ebce62afd45753af86",
+    "tests/README.md": "fe2d13374e030cf605be3bda239c8cac3439192002dd55b59ce903c4b65df783",
     "tests/cases/forms.md": "8c723e3f16fc8f87ec7ed3dc5054a49fe545309c8495b93b992d4e2cb9672970",
     "tests/cases/forms.rs": "ff7fa08b1569324af253fd15427562fec8a2c435b81b027f92bf26faec4ca9d7",
     "tests/cases/main.rs": "1c841737be8b674b20582b8e0821fa82dcb3de8b6c3f05706e15c07ff0a87cef",
@@ -103,7 +104,7 @@
     "tests/dictionary.rs": "a3a10e9edbda20e095ecc17f5b558e6ef125f97bd42d153132aab0287473b93d",
     "tests/error_codes.rs": "54d8399a6407bd0fc489a885adfefcc5de0d83e10ae519633feeb7fb0b2aafb1",
     "tests/evaluation.rs": "8133a8a2da43144e4762041e63ea0a9baa2898b632de6346e2c9d5ab2da2365f",
-    "tests/experimental_ranking.rs": "5de86c912318beea109c9ac888219d3a2767a4c700864bab757c260bf0d5c307",
+    "tests/experimental_ranking.rs": "64de5afb5189c1b685a2eea26450fe6cf3f58cddc41d126fa11c8faa79afc0b2",
     "tests/file_store.rs": "9ab08cfe0287631f05d615856b5bd3a0ddbd5d3ca70b02f0bf4980924306a183",
     "tests/fixtures/contract-codes-v1.json": "b50452f545c34c3ac54eda6e46820ad8d824a6871b913f42147ade37a7822e1f",
     "tests/fixtures/contract-v1.json": "c44b06c39dbec3738b6e269417e9e5df0e93db41b8ce08adb9eddd04d658d781",
@@ -134,7 +135,7 @@
     "third_party/j-unimorph/paradigms.tsv": "969093ac8a63208f074f2c3becfff8334dc538fe9138aebbdcfc01819d34f416",
     "third_party/j-unimorph/provenance.json": "7728d7e03ac53799cbbf6d14d3a3860537b3a15ec0c95545a55987e67ba6dda1"
   },
-  "binary_sha256": "53f02dbee439dfb3101c3f28f66153187afad388361c42d5412bcba97035818e",
+  "binary_sha256": "6729e7f03a9792f356560ab8b0bd4393859450759653ff72c828000cc7286552",
   "inputs": {
     "dataset": {
       "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/jp-dictionary/docs/evaluation/horizon-3/fresh-v1/names-nyars.jsonl",
@@ -169,9 +170,9 @@
     "/private/tmp/jpdict-uv-cache/archive-v0/TJL9787Kr-vUNqnQw31Qn/lib/python3.15/site-packages/sudachidict_core/resources/system.dic",
     "--baseline"
   ],
-  "process_elapsed_seconds": 0.8155775839695707,
+  "process_elapsed_seconds": 0.7329219169914722,
   "exit_code": 0,
-  "process_peak_rss_bytes": 233701376,
+  "process_peak_rss_bytes": 235700224,
   "memory_scope": "whole native eval subprocess including dictionaries and analyzer; not Wasm heap",
-  "report_sha256": "46eb1b5dfb48c71ab3b9bdaa6fa9ffeeca705190616119df9b44634812a53045"
+  "report_sha256": "a16ce688ff20e91a89d515265c0d79032634a5b5efe3e25e89f1c4d49cfa0ff6"
 }

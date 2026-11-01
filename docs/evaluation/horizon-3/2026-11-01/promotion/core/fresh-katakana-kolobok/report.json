@@ -92,13 +92,13 @@
         "boundary_ranking": false,
         "rendaku": false
       },
-      "session_open_ms": 1.559167,
+      "session_open_ms": 1.1315,
       "latency": {
-        "cold_first_query_ms": 3.2650829999999997,
-        "warm_p50_ms": 1.2113334999999998,
-        "warm_p95_ms": 3.786864399999989,
-        "warm_mean_ms": 1.6087328399999998,
-        "warm_max_ms": 8.389709
+        "cold_first_query_ms": 1.194792,
+        "warm_p50_ms": 1.055938,
+        "warm_p95_ms": 3.158276749999999,
+        "warm_mean_ms": 1.3991727733333332,
+        "warm_max_ms": 6.876250000000001
       },
       "overall": {
         "total_cases": 150,
@@ -493,13 +493,13 @@
         "boundary_ranking": false,
         "rendaku": false
       },
-      "session_open_ms": 1.1019999999999999,
+      "session_open_ms": 0.951291,
       "latency": {
-        "cold_first_query_ms": 1.0505829999999998,
-        "warm_p50_ms": 1.3117290000000001,
-        "warm_p95_ms": 3.7066812499999977,
-        "warm_mean_ms": 1.646308546666667,
-        "warm_max_ms": 7.601375
+        "cold_first_query_ms": 0.904125,
+        "warm_p50_ms": 1.0935419999999998,
+        "warm_p95_ms": 3.6179415499999994,
+        "warm_mean_ms": 1.4626869266666667,
+        "warm_max_ms": 8.432167000000002
       },
       "overall": {
         "total_cases": 150,
@@ -894,13 +894,13 @@
         "boundary_ranking": false,
         "rendaku": false
       },
-      "session_open_ms": 0.5875,
+      "session_open_ms": 0.47566600000000003,
       "latency": {
-        "cold_first_query_ms": 1.364458,
-        "warm_p50_ms": 1.3006250000000001,
-        "warm_p95_ms": 4.1670373499999975,
-        "warm_mean_ms": 1.7134941399999994,
-        "warm_max_ms": 8.243625
+        "cold_first_query_ms": 1.169333,
+        "warm_p50_ms": 1.0252705,
+        "warm_p95_ms": 3.2684621999999983,
+        "warm_mean_ms": 1.3559194399999996,
+        "warm_max_ms": 7.072458
       },
       "overall": {
         "total_cases": 150,
@@ -1295,13 +1295,13 @@
         "boundary_ranking": false,
         "rendaku": false
       },
-      "session_open_ms": 0.75125,
+      "session_open_ms": 0.800542,
       "latency": {
-        "cold_first_query_ms": 0.841792,
-        "warm_p50_ms": 1.2224795,
-        "warm_p95_ms": 3.4884794999999995,
-        "warm_mean_ms": 1.5509503599999996,
-        "warm_max_ms": 7.4085
+        "cold_first_query_ms": 0.80825,
+        "warm_p50_ms": 0.9732915,
+        "warm_p95_ms": 3.0312914499999977,
+        "warm_mean_ms": 1.3119082866666671,
+        "warm_max_ms": 6.788375
       },
       "overall": {
         "total_cases": 150,
@@ -1992,7 +1992,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.775292,
+          "latency_ms": 0.593,
           "candidates_searched": 126,
           "candidates_generated": 126,
           "katakana_name_candidates_filtered": 0,
@@ -2016,7 +2016,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.804,
+          "latency_ms": 0.613834,
           "candidates_searched": 126,
           "candidates_generated": 126,
           "katakana_name_candidates_filtered": 0,
@@ -2040,7 +2040,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended": {
-          "latency_ms": 0.722667,
+          "latency_ms": 0.6351669999999999,
           "candidates_searched": 126,
           "candidates_generated": 126,
           "katakana_name_candidates_filtered": 0,
@@ -2064,7 +2064,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.6637080000000001,
+          "latency_ms": 0.618958,
           "candidates_searched": 126,
           "candidates_generated": 126,
           "katakana_name_candidates_filtered": 0,
@@ -2097,7 +2097,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.271875,
+          "latency_ms": 0.19320900000000002,
           "candidates_searched": 9,
           "candidates_generated": 9,
           "katakana_name_candidates_filtered": 0,
@@ -2121,7 +2121,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.236542,
+          "latency_ms": 0.18220899999999998,
           "candidates_searched": 9,
           "candidates_generated": 9,
           "katakana_name_candidates_filtered": 0,
@@ -2145,7 +2145,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.202917,
+          "latency_ms": 0.187584,
           "candidates_searched": 9,
           "candidates_generated": 9,
           "katakana_name_candidates_filtered": 0,
@@ -2169,7 +2169,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.17979199999999998,
+          "latency_ms": 0.162875,
           "candidates_searched": 9,
           "candidates_generated": 9,
           "katakana_name_candidates_filtered": 0,
@@ -2202,7 +2202,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.14125,
+          "latency_ms": 1.681959,
           "candidates_searched": 288,
           "candidates_generated": 288,
           "katakana_name_candidates_filtered": 0,
@@ -2228,7 +2228,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.848,
+          "latency_ms": 1.533125,
           "candidates_searched": 288,
           "candidates_generated": 288,
           "katakana_name_candidates_filtered": 0,
@@ -2254,7 +2254,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 1.895667,
+          "latency_ms": 1.791042,
           "candidates_searched": 288,
           "candidates_generated": 288,
           "katakana_name_candidates_filtered": 0,
@@ -2280,7 +2280,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.7327919999999999,
+          "latency_ms": 1.437916,
           "candidates_searched": 288,
           "candidates_generated": 288,
           "katakana_name_candidates_filtered": 0,
@@ -2315,7 +2315,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.637333,
+          "latency_ms": 0.562958,
           "candidates_searched": 47,
           "candidates_generated": 47,
           "katakana_name_candidates_filtered": 0,
@@ -2341,7 +2341,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.078125,
+          "latency_ms": 0.555375,
           "candidates_searched": 47,
           "candidates_generated": 47,
           "katakana_name_candidates_filtered": 0,
@@ -2367,7 +2367,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.74725,
+          "latency_ms": 0.6365000000000001,
           "candidates_searched": 47,
           "candidates_generated": 47,
           "katakana_name_candidates_filtered": 0,
@@ -2393,7 +2393,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.632042,
+          "latency_ms": 0.535125,
           "candidates_searched": 47,
           "candidates_generated": 47,
           "katakana_name_candidates_filtered": 0,
@@ -2428,7 +2428,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.7717500000000002,
+          "latency_ms": 1.4966249999999999,
           "candidates_searched": 327,
           "candidates_generated": 327,
           "katakana_name_candidates_filtered": 0,
@@ -2454,7 +2454,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.878542,
+          "latency_ms": 1.4766670000000002,
           "candidates_searched": 327,
           "candidates_generated": 327,
           "katakana_name_candidates_filtered": 0,
@@ -2480,7 +2480,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.757875,
+          "latency_ms": 1.7535420000000002,
           "candidates_searched": 327,
           "candidates_generated": 327,
           "katakana_name_candidates_filtered": 0,
@@ -2506,7 +2506,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.582084,
+          "latency_ms": 1.42125,
           "candidates_searched": 327,
           "candidates_generated": 327,
           "katakana_name_candidates_filtered": 0,
@@ -2541,7 +2541,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.72575,
+          "latency_ms": 0.501125,
           "candidates_searched": 27,
           "candidates_generated": 27,
           "katakana_name_candidates_filtered": 0,
@@ -2565,7 +2565,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.274625,
+          "latency_ms": 0.441,
           "candidates_searched": 27,
           "candidates_generated": 27,
           "katakana_name_candidates_filtered": 0,
@@ -2589,7 +2589,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.462625,
+          "latency_ms": 0.5197080000000001,
           "candidates_searched": 27,
           "candidates_generated": 27,
           "katakana_name_candidates_filtered": 0,
@@ -2613,7 +2613,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.440333,
+          "latency_ms": 0.38916599999999996,
           "candidates_searched": 27,
           "candidates_generated": 27,
           "katakana_name_candidates_filtered": 0,
@@ -2646,7 +2646,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.2385420000000003,
+          "latency_ms": 1.99375,
           "candidates_searched": 595,
           "candidates_generated": 595,
           "katakana_name_candidates_filtered": 0,
@@ -2672,7 +2672,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.281458,
+          "latency_ms": 1.848208,
           "candidates_searched": 595,
           "candidates_generated": 595,
           "katakana_name_candidates_filtered": 0,
@@ -2698,7 +2698,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.936166,
+          "latency_ms": 1.880333,
           "candidates_searched": 595,
           "candidates_generated": 595,
           "katakana_name_candidates_filtered": 0,
@@ -2724,7 +2724,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.801375,
+          "latency_ms": 1.7585000000000002,
           "candidates_searched": 595,
           "candidates_generated": 595,
           "katakana_name_candidates_filtered": 0,
@@ -2759,7 +2759,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.5387500000000003,
+          "latency_ms": 1.6555,
           "candidates_searched": 199,
           "candidates_generated": 199,
           "katakana_name_candidates_filtered": 0,
@@ -2785,7 +2785,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.8730419999999999,
+          "latency_ms": 1.49775,
           "candidates_searched": 199,
           "candidates_generated": 199,
           "katakana_name_candidates_filtered": 0,
@@ -2811,7 +2811,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 1.8590410000000002,
+          "latency_ms": 1.7210420000000002,
           "candidates_searched": 199,
           "candidates_generated": 199,
           "katakana_name_candidates_filtered": 0,
@@ -2837,7 +2837,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.6065829999999999,
+          "latency_ms": 1.519125,
           "candidates_searched": 199,
           "candidates_generated": 199,
           "katakana_name_candidates_filtered": 0,
@@ -2872,7 +2872,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.150625,
+          "latency_ms": 0.76125,
           "candidates_searched": 94,
           "candidates_generated": 94,
           "katakana_name_candidates_filtered": 0,
@@ -2898,7 +2898,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.888125,
+          "latency_ms": 0.710791,
           "candidates_searched": 94,
           "candidates_generated": 94,
           "katakana_name_candidates_filtered": 0,
@@ -2924,7 +2924,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.7335,
+          "latency_ms": 0.698625,
           "candidates_searched": 94,
           "candidates_generated": 94,
           "katakana_name_candidates_filtered": 0,
@@ -2950,7 +2950,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.034834,
+          "latency_ms": 0.660416,
           "candidates_searched": 94,
           "candidates_generated": 94,
           "katakana_name_candidates_filtered": 0,
@@ -2985,7 +2985,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.900292,
+          "latency_ms": 0.81275,
           "candidates_searched": 88,
           "candidates_generated": 88,
           "katakana_name_candidates_filtered": 0,
@@ -3011,7 +3011,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.9520419999999999,
+          "latency_ms": 0.793875,
           "candidates_searched": 88,
           "candidates_generated": 88,
           "katakana_name_candidates_filtered": 0,
@@ -3037,7 +3037,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.873709,
+          "latency_ms": 0.91225,
           "candidates_searched": 88,
           "candidates_generated": 88,
           "katakana_name_candidates_filtered": 0,
@@ -3063,7 +3063,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.901375,
+          "latency_ms": 0.751,
           "candidates_searched": 88,
           "candidates_generated": 88,
           "katakana_name_candidates_filtered": 0,
@@ -3098,7 +3098,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.2624170000000001,
+          "latency_ms": 1.206625,
           "candidates_searched": 206,
           "candidates_generated": 206,
           "katakana_name_candidates_filtered": 0,
@@ -3124,7 +3124,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.338541,
+          "latency_ms": 1.0042499999999999,
           "candidates_searched": 206,
           "candidates_generated": 206,
           "katakana_name_candidates_filtered": 0,
@@ -3150,7 +3150,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.8832499999999999,
+          "latency_ms": 1.057709,
           "candidates_searched": 206,
           "candidates_generated": 206,
           "katakana_name_candidates_filtered": 0,
@@ -3176,7 +3176,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.1409580000000001,
+          "latency_ms": 1.000833,
           "candidates_searched": 206,
           "candidates_generated": 206,
           "katakana_name_candidates_filtered": 0,
@@ -3211,7 +3211,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.1265419999999997,
+          "latency_ms": 2.1539580000000003,
           "candidates_searched": 527,
           "candidates_generated": 527,
           "katakana_name_candidates_filtered": 0,
@@ -3237,7 +3237,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.232416,
+          "latency_ms": 1.9742499999999998,
           "candidates_searched": 527,
           "candidates_generated": 527,
           "katakana_name_candidates_filtered": 0,
@@ -3263,7 +3263,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 3.279166,
+          "latency_ms": 1.932625,
           "candidates_searched": 527,
           "candidates_generated": 527,
           "katakana_name_candidates_filtered": 0,
@@ -3289,7 +3289,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.022542,
+          "latency_ms": 1.9743339999999998,
           "candidates_searched": 527,
           "candidates_generated": 527,
           "katakana_name_candidates_filtered": 0,
@@ -3324,7 +3324,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.0384579999999999,
+          "latency_ms": 0.9432079999999999,
           "candidates_searched": 133,
           "candidates_generated": 133,
           "katakana_name_candidates_filtered": 0,
@@ -3350,7 +3350,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.02475,
+          "latency_ms": 0.957792,
           "candidates_searched": 133,
           "candidates_generated": 133,
           "katakana_name_candidates_filtered": 0,
@@ -3376,7 +3376,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.202875,
+          "latency_ms": 0.8746659999999999,
           "candidates_searched": 133,
           "candidates_generated": 133,
           "katakana_name_candidates_filtered": 0,
@@ -3402,7 +3402,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.938459,
+          "latency_ms": 0.8605830000000001,
           "candidates_searched": 133,
           "candidates_generated": 133,
           "katakana_name_candidates_filtered": 0,
@@ -3437,7 +3437,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.725917,
+          "latency_ms": 1.640458,
           "candidates_searched": 417,
           "candidates_generated": 417,
           "katakana_name_candidates_filtered": 0,
@@ -3461,7 +3461,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.716416,
+          "latency_ms": 1.950167,
           "candidates_searched": 417,
           "candidates_generated": 417,
           "katakana_name_candidates_filtered": 0,
@@ -3485,7 +3485,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.746417,
+          "latency_ms": 1.5902500000000002,
           "candidates_searched": 417,
           "candidates_generated": 417,
           "katakana_name_candidates_filtered": 0,
@@ -3509,7 +3509,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.646417,
+          "latency_ms": 1.55025,
           "candidates_searched": 417,
           "candidates_generated": 417,
           "katakana_name_candidates_filtered": 0,
@@ -3542,7 +3542,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 3.42925,
+          "latency_ms": 3.181958,
           "candidates_searched": 814,
           "candidates_generated": 814,
           "katakana_name_candidates_filtered": 0,
@@ -3569,7 +3569,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 3.547541,
+          "latency_ms": 3.541125,
           "candidates_searched": 814,
           "candidates_generated": 814,
           "katakana_name_candidates_filtered": 0,
@@ -3596,7 +3596,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 4.23675,
+          "latency_ms": 3.321375,
           "candidates_searched": 814,
           "candidates_generated": 814,
           "katakana_name_candidates_filtered": 0,
@@ -3623,7 +3623,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended_baseline": {
-          "latency_ms": 3.3271669999999998,
+          "latency_ms": 2.955667,
           "candidates_searched": 814,
           "candidates_generated": 814,
           "katakana_name_candidates_filtered": 0,
@@ -3659,7 +3659,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.79225,
+          "latency_ms": 0.6409159999999999,
           "candidates_searched": 57,
           "candidates_generated": 57,
           "katakana_name_candidates_filtered": 0,
@@ -3685,7 +3685,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.5345,
+          "latency_ms": 0.6085,
           "candidates_searched": 57,
           "candidates_generated": 57,
           "katakana_name_candidates_filtered": 0,
@@ -3711,7 +3711,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.606834,
+          "latency_ms": 0.552583,
           "candidates_searched": 57,
           "candidates_generated": 57,
           "katakana_name_candidates_filtered": 0,
@@ -3737,7 +3737,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.5597500000000001,
+          "latency_ms": 0.531,
           "candidates_searched": 57,
           "candidates_generated": 57,
           "katakana_name_candidates_filtered": 0,
@@ -3772,7 +3772,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.22825,
+          "latency_ms": 0.9577500000000001,
           "candidates_searched": 61,
           "candidates_generated": 61,
           "katakana_name_candidates_filtered": 0,
@@ -3798,7 +3798,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.97875,
+          "latency_ms": 0.83175,
           "candidates_searched": 61,
           "candidates_generated": 61,
           "katakana_name_candidates_filtered": 0,
@@ -3824,7 +3824,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.837209,
+          "latency_ms": 0.735042,
           "candidates_searched": 61,
           "candidates_generated": 61,
           "katakana_name_candidates_filtered": 0,
@@ -3850,7 +3850,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.217709,
+          "latency_ms": 0.754875,
           "candidates_searched": 61,
           "candidates_generated": 61,
           "katakana_name_candidates_filtered": 0,
@@ -3885,7 +3885,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 8.389709,
+          "latency_ms": 6.876250000000001,
           "candidates_searched": 2406,
           "candidates_generated": 2406,
           "katakana_name_candidates_filtered": 0,
@@ -3911,7 +3911,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 7.601375,
+          "latency_ms": 8.432167000000002,
           "candidates_searched": 2406,
           "candidates_generated": 2406,
           "katakana_name_candidates_filtered": 0,
@@ -3937,7 +3937,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 8.243625,
+          "latency_ms": 7.072458,
           "candidates_searched": 2406,
           "candidates_generated": 2406,
           "katakana_name_candidates_filtered": 0,
@@ -3963,7 +3963,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 7.4085,
+          "latency_ms": 6.788375,
           "candidates_searched": 2406,
           "candidates_generated": 2406,
           "katakana_name_candidates_filtered": 0,
@@ -3998,7 +3998,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 3.2545,
+          "latency_ms": 2.906958,
           "candidates_searched": 938,
           "candidates_generated": 938,
           "katakana_name_candidates_filtered": 0,
@@ -4025,7 +4025,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 3.0157920000000003,
+          "latency_ms": 3.788583,
           "candidates_searched": 938,
           "candidates_generated": 938,
           "katakana_name_candidates_filtered": 0,
@@ -4052,7 +4052,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 3.439292,
+          "latency_ms": 3.088417,
           "candidates_searched": 938,
           "candidates_generated": 938,
           "katakana_name_candidates_filtered": 0,
@@ -4079,7 +4079,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended_baseline": {
-          "latency_ms": 3.7247920000000003,
+          "latency_ms": 2.75375,
           "candidates_searched": 938,
           "candidates_generated": 938,
           "katakana_name_candidates_filtered": 0,
@@ -4115,7 +4115,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.775708,
+          "latency_ms": 1.599,
           "candidates_searched": 457,
           "candidates_generated": 457,
           "katakana_name_candidates_filtered": 0,
@@ -4139,7 +4139,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.976083,
+          "latency_ms": 2.023208,
           "candidates_searched": 457,
           "candidates_generated": 457,
           "katakana_name_candidates_filtered": 0,
@@ -4163,7 +4163,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 1.592083,
+          "latency_ms": 1.5222499999999999,
           "candidates_searched": 457,
           "candidates_generated": 457,
           "katakana_name_candidates_filtered": 0,
@@ -4187,7 +4187,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.104375,
+          "latency_ms": 1.4350829999999999,
           "candidates_searched": 457,
           "candidates_generated": 457,
           "katakana_name_candidates_filtered": 0,
@@ -4220,7 +4220,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.6125,
+          "latency_ms": 2.438417,
           "candidates_searched": 686,
           "candidates_generated": 686,
           "katakana_name_candidates_filtered": 0,
@@ -4246,7 +4246,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.827,
+          "latency_ms": 2.4917920000000002,
           "candidates_searched": 686,
           "candidates_generated": 686,
           "katakana_name_candidates_filtered": 0,
@@ -4272,7 +4272,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 2.292125,
+          "latency_ms": 2.204584,
           "candidates_searched": 686,
           "candidates_generated": 686,
           "katakana_name_candidates_filtered": 0,
@@ -4298,7 +4298,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 4.1246659999999995,
+          "latency_ms": 2.196875,
           "candidates_searched": 686,
           "candidates_generated": 686,
           "katakana_name_candidates_filtered": 0,
@@ -4333,7 +4333,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.83575,
+          "latency_ms": 0.841208,
           "candidates_searched": 76,
           "candidates_generated": 76,
           "katakana_name_candidates_filtered": 0,
@@ -4359,7 +4359,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.816083,
+          "latency_ms": 0.759583,
           "candidates_searched": 76,
           "candidates_generated": 76,
           "katakana_name_candidates_filtered": 0,
@@ -4385,7 +4385,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.6752499999999999,
+          "latency_ms": 0.657709,
           "candidates_searched": 76,
           "candidates_generated": 76,
           "katakana_name_candidates_filtered": 0,
@@ -4411,7 +4411,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.738,
+          "latency_ms": 0.644291,
           "candidates_searched": 76,
           "candidates_generated": 76,
           "katakana_name_candidates_filtered": 0,
@@ -4446,7 +4446,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.583791,
+          "latency_ms": 2.5328749999999998,
           "candidates_searched": 639,
           "candidates_generated": 639,
           "katakana_name_candidates_filtered": 0,
@@ -4473,7 +4473,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.508041,
+          "latency_ms": 3.627167,
           "candidates_searched": 639,
           "candidates_generated": 639,
           "katakana_name_candidates_filtered": 0,
@@ -4500,7 +4500,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 2.924791,
+          "latency_ms": 2.305667,
           "candidates_searched": 639,
           "candidates_generated": 639,
           "katakana_name_candidates_filtered": 0,
@@ -4527,7 +4527,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 3.145334,
+          "latency_ms": 2.289375,
           "candidates_searched": 639,
           "candidates_generated": 639,
           "katakana_name_candidates_filtered": 0,
@@ -4563,7 +4563,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 4.196666,
+          "latency_ms": 4.029667,
           "candidates_searched": 1301,
           "candidates_generated": 1301,
           "katakana_name_candidates_filtered": 0,
@@ -4590,7 +4590,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 4.165584,
+          "latency_ms": 4.3945,
           "candidates_searched": 1301,
           "candidates_generated": 1301,
           "katakana_name_candidates_filtered": 0,
@@ -4617,7 +4617,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 5.142958,
+          "latency_ms": 4.0018329999999995,
           "candidates_searched": 1301,
           "candidates_generated": 1301,
           "katakana_name_candidates_filtered": 0,
@@ -4644,7 +4644,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 4.46275,
+          "latency_ms": 3.935458,
           "candidates_searched": 1301,
           "candidates_generated": 1301,
           "katakana_name_candidates_filtered": 0,
@@ -4680,7 +4680,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.5130000000000001,
+          "latency_ms": 1.480166,
           "candidates_searched": 336,
           "candidates_generated": 336,
           "katakana_name_candidates_filtered": 0,
@@ -4704,7 +4704,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.518833,
+          "latency_ms": 1.796917,
           "candidates_searched": 336,
           "candidates_generated": 336,
           "katakana_name_candidates_filtered": 0,
@@ -4728,7 +4728,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 2.61275,
+          "latency_ms": 1.387917,
           "candidates_searched": 336,
           "candidates_generated": 336,
           "katakana_name_candidates_filtered": 0,
@@ -4752,7 +4752,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.724709,
+          "latency_ms": 1.382042,
           "candidates_searched": 336,
           "candidates_generated": 336,
           "katakana_name_candidates_filtered": 0,
@@ -4785,7 +4785,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.329417,
+          "latency_ms": 1.8935,
           "candidates_searched": 412,
           "candidates_generated": 412,
           "katakana_name_candidates_filtered": 0,
@@ -4811,7 +4811,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.15225,
+          "latency_ms": 2.210417,
           "candidates_searched": 412,
           "candidates_generated": 412,
           "katakana_name_candidates_filtered": 0,
@@ -4837,7 +4837,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 3.0234170000000002,
+          "latency_ms": 1.87125,
           "candidates_searched": 412,
           "candidates_generated": 412,
           "katakana_name_candidates_filtered": 0,
@@ -4863,7 +4863,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.59,
+          "latency_ms": 1.820833,
           "candidates_searched": 412,
           "candidates_generated": 412,
           "katakana_name_candidates_filtered": 0,
@@ -4898,7 +4898,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.499584,
+          "latency_ms": 0.449208,
           "candidates_searched": 28,
           "candidates_generated": 28,
           "katakana_name_candidates_filtered": 0,
@@ -4922,7 +4922,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.48725,
+          "latency_ms": 0.496791,
           "candidates_searched": 28,
           "candidates_generated": 28,
           "katakana_name_candidates_filtered": 0,
@@ -4946,7 +4946,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.46045800000000003,
+          "latency_ms": 0.414584,
           "candidates_searched": 28,
           "candidates_generated": 28,
           "katakana_name_candidates_filtered": 0,
@@ -4970,7 +4970,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.50125,
+          "latency_ms": 0.409333,
           "candidates_searched": 28,
           "candidates_generated": 28,
           "katakana_name_candidates_filtered": 0,
@@ -5003,7 +5003,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.563458,
+          "latency_ms": 0.505042,
           "candidates_searched": 42,
           "candidates_generated": 42,
           "katakana_name_candidates_filtered": 0,
@@ -5029,7 +5029,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.543083,
+          "latency_ms": 0.513125,
           "candidates_searched": 42,
           "candidates_generated": 42,
           "katakana_name_candidates_filtered": 0,
@@ -5055,7 +5055,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.504959,
+          "latency_ms": 0.459958,
           "candidates_searched": 42,
           "candidates_generated": 42,
           "katakana_name_candidates_filtered": 0,
@@ -5081,7 +5081,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.553417,
+          "latency_ms": 0.473042,
           "candidates_searched": 42,
           "candidates_generated": 42,
           "katakana_name_candidates_filtered": 0,
@@ -5116,7 +5116,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.968792,
+          "latency_ms": 0.883125,
           "candidates_searched": 94,
           "candidates_generated": 94,
           "katakana_name_candidates_filtered": 0,
@@ -5142,7 +5142,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.954625,
+          "latency_ms": 0.90825,
           "candidates_searched": 94,
           "candidates_generated": 94,
           "katakana_name_candidates_filtered": 0,
@@ -5168,7 +5168,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.021625,
+          "latency_ms": 0.8253750000000001,
           "candidates_searched": 94,
           "candidates_generated": 94,
           "katakana_name_candidates_filtered": 0,
@@ -5194,7 +5194,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.836833,
+          "latency_ms": 0.8654170000000001,
           "candidates_searched": 94,
           "candidates_generated": 94,
           "katakana_name_candidates_filtered": 0,
@@ -5229,7 +5229,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.1512499999999999,
+          "latency_ms": 1.136833,
           "candidates_searched": 238,
           "candidates_generated": 238,
           "katakana_name_candidates_filtered": 0,
@@ -5255,7 +5255,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.613167,
+          "latency_ms": 1.1412499999999999,
           "candidates_searched": 238,
           "candidates_generated": 238,
           "katakana_name_candidates_filtered": 0,
@@ -5281,7 +5281,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended": {
-          "latency_ms": 1.391375,
+          "latency_ms": 1.0623749999999998,
           "candidates_searched": 238,
           "candidates_generated": 238,
           "katakana_name_candidates_filtered": 0,
@@ -5307,7 +5307,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.290042,
+          "latency_ms": 1.061292,
           "candidates_searched": 238,
           "candidates_generated": 238,
           "katakana_name_candidates_filtered": 0,
@@ -5342,7 +5342,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.151875,
+          "latency_ms": 2.1111250000000004,
           "candidates_searched": 649,
           "candidates_generated": 649,
           "katakana_name_candidates_filtered": 0,
@@ -5368,7 +5368,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.542167,
+          "latency_ms": 2.089,
           "candidates_searched": 649,
           "candidates_generated": 649,
           "katakana_name_candidates_filtered": 0,
@@ -5394,7 +5394,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 2.7447079999999997,
+          "latency_ms": 2.072375,
           "candidates_searched": 649,
           "candidates_generated": 649,
           "katakana_name_candidates_filtered": 0,
@@ -5420,7 +5420,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.217959,
+          "latency_ms": 1.9611250000000002,
           "candidates_searched": 649,
           "candidates_generated": 649,
           "katakana_name_candidates_filtered": 0,
@@ -5455,7 +5455,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.734375,
+          "latency_ms": 1.710667,
           "candidates_searched": 510,
           "candidates_generated": 510,
           "katakana_name_candidates_filtered": 0,
@@ -5481,7 +5481,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.476125,
+          "latency_ms": 1.771625,
           "candidates_searched": 510,
           "candidates_generated": 510,
           "katakana_name_candidates_filtered": 0,
@@ -5507,7 +5507,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 2.5877909999999997,
+          "latency_ms": 1.663666,
           "candidates_searched": 510,
           "candidates_generated": 510,
           "katakana_name_candidates_filtered": 0,
@@ -5533,7 +5533,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.093416,
+          "latency_ms": 1.6058750000000002,
           "candidates_searched": 510,
           "candidates_generated": 510,
           "katakana_name_candidates_filtered": 0,
@@ -5568,7 +5568,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.725792,
+          "latency_ms": 0.730792,
           "candidates_searched": 134,
           "candidates_generated": 134,
           "katakana_name_candidates_filtered": 0,
@@ -5592,7 +5592,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.4825000000000002,
+          "latency_ms": 0.873,
           "candidates_searched": 134,
           "candidates_generated": 134,
           "katakana_name_candidates_filtered": 0,
@@ -5616,7 +5616,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 1.0631659999999998,
+          "latency_ms": 0.648792,
           "candidates_searched": 134,
           "candidates_generated": 134,
           "katakana_name_candidates_filtered": 0,
@@ -5640,7 +5640,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.8717090000000001,
+          "latency_ms": 0.632417,
           "candidates_searched": 134,
           "candidates_generated": 134,
           "katakana_name_candidates_filtered": 0,
@@ -5673,7 +5673,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.513292,
+          "latency_ms": 1.8927919999999998,
           "candidates_searched": 443,
           "candidates_generated": 443,
           "katakana_name_candidates_filtered": 0,
@@ -5700,7 +5700,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.175208,
+          "latency_ms": 1.9340410000000001,
           "candidates_searched": 443,
           "candidates_generated": 443,
           "katakana_name_candidates_filtered": 0,
@@ -5727,7 +5727,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 2.565791,
+          "latency_ms": 1.872208,
           "candidates_searched": 443,
           "candidates_generated": 443,
           "katakana_name_candidates_filtered": 0,
@@ -5754,7 +5754,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.337541,
+          "latency_ms": 1.796167,
           "candidates_searched": 443,
           "candidates_generated": 443,
           "katakana_name_candidates_filtered": 0,
@@ -5790,7 +5790,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.3166250000000002,
+          "latency_ms": 1.161125,
           "candidates_searched": 238,
           "candidates_generated": 238,
           "katakana_name_candidates_filtered": 0,
@@ -5816,7 +5816,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.25725,
+          "latency_ms": 1.150041,
           "candidates_searched": 238,
           "candidates_generated": 238,
           "katakana_name_candidates_filtered": 0,
@@ -5842,7 +5842,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.2350830000000002,
+          "latency_ms": 1.223334,
           "candidates_searched": 238,
           "candidates_generated": 238,
           "katakana_name_candidates_filtered": 0,
@@ -5868,7 +5868,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.2787499999999998,
+          "latency_ms": 1.067833,
           "candidates_searched": 238,
           "candidates_generated": 238,
           "katakana_name_candidates_filtered": 0,
@@ -5903,7 +5903,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.255042,
+          "latency_ms": 1.136958,
           "candidates_searched": 204,
           "candidates_generated": 204,
           "katakana_name_candidates_filtered": 0,
@@ -5929,7 +5929,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.17125,
+          "latency_ms": 1.0735000000000001,
           "candidates_searched": 204,
           "candidates_generated": 204,
           "katakana_name_candidates_filtered": 0,
@@ -5955,7 +5955,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 1.104458,
+          "latency_ms": 1.0375409999999998,
           "candidates_searched": 204,
           "candidates_generated": 204,
           "katakana_name_candidates_filtered": 0,
@@ -5981,7 +5981,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.19175,
+          "latency_ms": 1.0193750000000001,
           "candidates_searched": 204,
           "candidates_generated": 204,
           "katakana_name_candidates_filtered": 0,
@@ -6016,7 +6016,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.8195830000000001,
+          "latency_ms": 0.664833,
           "candidates_searched": 41,
           "candidates_generated": 41,
           "katakana_name_candidates_filtered": 0,
@@ -6042,7 +6042,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.72825,
+          "latency_ms": 0.6562920000000001,
           "candidates_searched": 41,
           "candidates_generated": 41,
           "katakana_name_candidates_filtered": 0,
@@ -6068,7 +6068,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.662625,
+          "latency_ms": 0.6561250000000001,
           "candidates_searched": 41,
           "candidates_generated": 41,
           "katakana_name_candidates_filtered": 0,
@@ -6094,7 +6094,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.730167,
+          "latency_ms": 0.650292,
           "candidates_searched": 41,
           "candidates_generated": 41,
           "katakana_name_candidates_filtered": 0,
@@ -6129,7 +6129,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.4924999999999997,
+          "latency_ms": 1.706625,
           "candidates_searched": 348,
           "candidates_generated": 348,
           "katakana_name_candidates_filtered": 0,
@@ -6155,7 +6155,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.761375,
+          "latency_ms": 1.886958,
           "candidates_searched": 348,
           "candidates_generated": 348,
           "katakana_name_candidates_filtered": 0,
@@ -6181,7 +6181,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.6994580000000001,
+          "latency_ms": 2.403625,
           "candidates_searched": 348,
           "candidates_generated": 348,
           "katakana_name_candidates_filtered": 0,
@@ -6207,7 +6207,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.889917,
+          "latency_ms": 1.579834,
           "candidates_searched": 348,
           "candidates_generated": 348,
           "katakana_name_candidates_filtered": 0,
@@ -6242,7 +6242,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.0360420000000001,
+          "latency_ms": 0.8187920000000001,
           "candidates_searched": 110,
           "candidates_generated": 110,
           "katakana_name_candidates_filtered": 0,
@@ -6268,7 +6268,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.753541,
+          "latency_ms": 0.7889579999999999,
           "candidates_searched": 110,
           "candidates_generated": 110,
           "katakana_name_candidates_filtered": 0,
@@ -6294,7 +6294,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.6842079999999999,
+          "latency_ms": 0.750833,
           "candidates_searched": 110,
           "candidates_generated": 110,
           "katakana_name_candidates_filtered": 0,
@@ -6320,7 +6320,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.7927500000000001,
+          "latency_ms": 0.641166,
           "candidates_searched": 110,
           "candidates_generated": 110,
           "katakana_name_candidates_filtered": 0,
@@ -6355,7 +6355,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.38625,
+          "latency_ms": 0.857375,
           "candidates_searched": 70,
           "candidates_generated": 70,
           "katakana_name_candidates_filtered": 0,
@@ -6382,7 +6382,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.858625,
+          "latency_ms": 0.85175,
           "candidates_searched": 70,
           "candidates_generated": 70,
           "katakana_name_candidates_filtered": 0,
@@ -6409,7 +6409,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.8142079999999999,
+          "latency_ms": 0.858666,
           "candidates_searched": 70,
           "candidates_generated": 70,
           "katakana_name_candidates_filtered": 0,
@@ -6436,7 +6436,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.9529160000000001,
+          "latency_ms": 0.763209,
           "candidates_searched": 70,
           "candidates_generated": 70,
           "katakana_name_candidates_filtered": 0,
@@ -6472,7 +6472,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 4.466042,
+          "latency_ms": 3.1293330000000004,
           "candidates_searched": 851,
           "candidates_generated": 851,
           "katakana_name_candidates_filtered": 0,
@@ -6499,7 +6499,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 3.6270000000000002,
+          "latency_ms": 3.163792,
           "candidates_searched": 851,
           "candidates_generated": 851,
           "katakana_name_candidates_filtered": 0,
@@ -6526,7 +6526,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended": {
-          "latency_ms": 3.343,
+          "latency_ms": 3.2037910000000003,
           "candidates_searched": 851,
           "candidates_generated": 851,
           "katakana_name_candidates_filtered": 0,
@@ -6553,7 +6553,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended_baseline": {
-          "latency_ms": 3.3888339999999997,
+          "latency_ms": 3.093166,
           "candidates_searched": 851,
           "candidates_generated": 851,
           "katakana_name_candidates_filtered": 0,
@@ -6589,7 +6589,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.945542,
+          "latency_ms": 2.579125,
           "candidates_searched": 619,
           "candidates_generated": 619,
           "katakana_name_candidates_filtered": 0,
@@ -6616,7 +6616,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.917833,
+          "latency_ms": 2.521959,
           "candidates_searched": 619,
           "candidates_generated": 619,
           "katakana_name_candidates_filtered": 0,
@@ -6643,7 +6643,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 3.087125,
+          "latency_ms": 2.517708,
           "candidates_searched": 619,
           "candidates_generated": 619,
           "katakana_name_candidates_filtered": 0,
@@ -6670,7 +6670,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.769167,
+          "latency_ms": 2.3985830000000004,
           "candidates_searched": 619,
           "candidates_generated": 619,
           "katakana_name_candidates_filtered": 0,
@@ -6706,7 +6706,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.722292,
+          "latency_ms": 2.3234589999999997,
           "candidates_searched": 695,
           "candidates_generated": 695,
           "katakana_name_candidates_filtered": 0,
@@ -6730,7 +6730,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 3.9992500000000004,
+          "latency_ms": 2.385,
           "candidates_searched": 695,
           "candidates_generated": 695,
           "katakana_name_candidates_filtered": 0,
@@ -6754,7 +6754,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 2.388459,
+          "latency_ms": 2.168291,
           "candidates_searched": 695,
           "candidates_generated": 695,
           "katakana_name_candidates_filtered": 0,
@@ -6778,7 +6778,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.270042,
+          "latency_ms": 2.0725000000000002,
           "candidates_searched": 695,
           "candidates_generated": 695,
           "katakana_name_candidates_filtered": 0,
@@ -6811,7 +6811,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.9812919999999999,
+          "latency_ms": 0.789458,
           "candidates_searched": 84,
           "candidates_generated": 84,
           "katakana_name_candidates_filtered": 0,
@@ -6837,7 +6837,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.227708,
+          "latency_ms": 1.0970419999999999,
           "candidates_searched": 84,
           "candidates_generated": 84,
           "katakana_name_candidates_filtered": 0,
@@ -6863,7 +6863,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.955917,
+          "latency_ms": 0.741,
           "candidates_searched": 84,
           "candidates_generated": 84,
           "katakana_name_candidates_filtered": 0,
@@ -6889,7 +6889,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.817417,
+          "latency_ms": 0.725375,
           "candidates_searched": 84,
           "candidates_generated": 84,
           "katakana_name_candidates_filtered": 0,
@@ -6924,7 +6924,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.711459,
+          "latency_ms": 0.532334,
           "candidates_searched": 26,
           "candidates_generated": 26,
           "katakana_name_candidates_filtered": 0,
@@ -6950,7 +6950,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.630334,
+          "latency_ms": 0.745958,
           "candidates_searched": 26,
           "candidates_generated": 26,
           "katakana_name_candidates_filtered": 0,
@@ -6976,7 +6976,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.5655,
+          "latency_ms": 0.48391599999999996,
           "candidates_searched": 26,
           "candidates_generated": 26,
           "katakana_name_candidates_filtered": 0,
@@ -7002,7 +7002,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.530125,
+          "latency_ms": 0.48620800000000003,
           "candidates_searched": 26,
           "candidates_generated": 26,
           "katakana_name_candidates_filtered": 0,
@@ -7037,7 +7037,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.7183750000000001,
+          "latency_ms": 0.608084,
           "candidates_searched": 16,
           "candidates_generated": 16,
           "katakana_name_candidates_filtered": 0,
@@ -7063,7 +7063,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.697417,
+          "latency_ms": 0.728666,
           "candidates_searched": 16,
           "candidates_generated": 16,
           "katakana_name_candidates_filtered": 0,
@@ -7089,7 +7089,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended": {
-          "latency_ms": 0.7365419999999999,
+          "latency_ms": 0.5455829999999999,
           "candidates_searched": 16,
           "candidates_generated": 16,
           "katakana_name_candidates_filtered": 0,
@@ -7115,7 +7115,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.598167,
+          "latency_ms": 0.5240410000000001,
           "candidates_searched": 16,
           "candidates_generated": 16,
           "katakana_name_candidates_filtered": 0,
@@ -7150,7 +7150,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.241541,
+          "latency_ms": 1.133625,
           "candidates_searched": 323,
           "candidates_generated": 323,
           "katakana_name_candidates_filtered": 0,
@@ -7174,7 +7174,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.339333,
+          "latency_ms": 1.2384169999999999,
           "candidates_searched": 323,
           "candidates_generated": 323,
           "katakana_name_candidates_filtered": 0,
@@ -7198,7 +7198,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended": {
-          "latency_ms": 1.3432089999999999,
+          "latency_ms": 1.101791,
           "candidates_searched": 323,
           "candidates_generated": 323,
           "katakana_name_candidates_filtered": 0,
@@ -7222,7 +7222,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.127209,
+          "latency_ms": 1.070709,
           "candidates_searched": 323,
           "candidates_generated": 323,
           "katakana_name_candidates_filtered": 0,
@@ -7255,7 +7255,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.0367499999999998,
+          "latency_ms": 0.874291,
           "candidates_searched": 160,
           "candidates_generated": 160,
           "katakana_name_candidates_filtered": 0,
@@ -7279,7 +7279,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.97425,
+          "latency_ms": 0.95875,
           "candidates_searched": 160,
           "candidates_generated": 160,
           "katakana_name_candidates_filtered": 0,
@@ -7303,7 +7303,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 1.00825,
+          "latency_ms": 0.835375,
           "candidates_searched": 160,
           "candidates_generated": 160,
           "katakana_name_candidates_filtered": 0,
@@ -7327,7 +7327,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.855583,
+          "latency_ms": 0.834875,
           "candidates_searched": 160,
           "candidates_generated": 160,
           "katakana_name_candidates_filtered": 0,
@@ -7360,7 +7360,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.8681249999999999,
+          "latency_ms": 0.7175,
           "candidates_searched": 84,
           "candidates_generated": 84,
           "katakana_name_candidates_filtered": 0,
@@ -7384,7 +7384,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.771041,
+          "latency_ms": 0.775458,
           "candidates_searched": 84,
           "candidates_generated": 84,
           "katakana_name_candidates_filtered": 0,
@@ -7408,7 +7408,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 4.358708,
+          "latency_ms": 0.5634159999999999,
           "candidates_searched": 84,
           "candidates_generated": 84,
           "katakana_name_candidates_filtered": 0,
@@ -7432,7 +7432,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.579958,
+          "latency_ms": 0.613666,
           "candidates_searched": 84,
           "candidates_generated": 84,
           "katakana_name_candidates_filtered": 0,
@@ -7465,7 +7465,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.899625,
+          "latency_ms": 0.850042,
           "candidates_searched": 86,
           "candidates_generated": 86,
           "katakana_name_candidates_filtered": 0,
@@ -7491,7 +7491,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.80325,
+          "latency_ms": 0.76725,
           "candidates_searched": 86,
           "candidates_generated": 86,
           "katakana_name_candidates_filtered": 0,
@@ -7517,7 +7517,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.131375,
+          "latency_ms": 0.702083,
           "candidates_searched": 86,
           "candidates_generated": 86,
           "katakana_name_candidates_filtered": 0,
@@ -7543,7 +7543,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.7190840000000001,
+          "latency_ms": 0.705083,
           "candidates_searched": 86,
           "candidates_generated": 86,
           "katakana_name_candidates_filtered": 0,
@@ -7578,7 +7578,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 5.538457999999999,
+          "latency_ms": 5.329917,
           "candidates_searched": 2006,
           "candidates_generated": 2006,
           "katakana_name_candidates_filtered": 0,
@@ -7605,7 +7605,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 5.648708,
+          "latency_ms": 5.784333,
           "candidates_searched": 2006,
           "candidates_generated": 2006,
           "katakana_name_candidates_filtered": 0,
@@ -7632,7 +7632,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 5.753625,
+          "latency_ms": 5.445208,
           "candidates_searched": 2006,
           "candidates_generated": 2006,
           "katakana_name_candidates_filtered": 0,
@@ -7659,7 +7659,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 6.041208,
+          "latency_ms": 5.213208000000001,
           "candidates_searched": 2006,
           "candidates_generated": 2006,
           "katakana_name_candidates_filtered": 0,
@@ -7695,7 +7695,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.1944169999999998,
+          "latency_ms": 1.115875,
           "candidates_searched": 280,
           "candidates_generated": 280,
           "katakana_name_candidates_filtered": 0,
@@ -7721,7 +7721,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.185208,
+          "latency_ms": 1.406041,
           "candidates_searched": 280,
           "candidates_generated": 280,
           "katakana_name_candidates_filtered": 0,
@@ -7747,7 +7747,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.5647499999999999,
+          "latency_ms": 1.1216659999999998,
           "candidates_searched": 280,
           "candidates_generated": 280,
           "katakana_name_candidates_filtered": 0,
@@ -7773,7 +7773,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.2112500000000002,
+          "latency_ms": 1.088166,
           "candidates_searched": 280,
           "candidates_generated": 280,
           "katakana_name_candidates_filtered": 0,
@@ -7808,7 +7808,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 3.015667,
+          "latency_ms": 2.9190829999999997,
           "candidates_searched": 735,
           "candidates_generated": 735,
           "katakana_name_candidates_filtered": 0,
@@ -7835,7 +7835,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.978792,
+          "latency_ms": 3.1212079999999998,
           "candidates_searched": 735,
           "candidates_generated": 735,
           "katakana_name_candidates_filtered": 0,
@@ -7862,7 +7862,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 4.081833,
+          "latency_ms": 2.9244589999999997,
           "candidates_searched": 735,
           "candidates_generated": 735,
           "katakana_name_candidates_filtered": 0,
@@ -7889,7 +7889,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 3.051625,
+          "latency_ms": 2.781375,
           "candidates_searched": 735,
           "candidates_generated": 735,
           "katakana_name_candidates_filtered": 0,
@@ -7925,7 +7925,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.542959,
+          "latency_ms": 0.525208,
           "candidates_searched": 93,
           "candidates_generated": 93,
           "katakana_name_candidates_filtered": 0,
@@ -7949,7 +7949,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.5029159999999999,
+          "latency_ms": 0.48879100000000003,
           "candidates_searched": 93,
           "candidates_generated": 93,
           "katakana_name_candidates_filtered": 0,
@@ -7973,7 +7973,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.5777920000000001,
+          "latency_ms": 0.424,
           "candidates_searched": 93,
           "candidates_generated": 93,
           "katakana_name_candidates_filtered": 0,
@@ -7997,7 +7997,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.484958,
+          "latency_ms": 0.421666,
           "candidates_searched": 93,
           "candidates_generated": 93,
           "katakana_name_candidates_filtered": 0,
@@ -8030,7 +8030,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.7865,
+          "latency_ms": 0.773958,
           "candidates_searched": 80,
           "candidates_generated": 80,
           "katakana_name_candidates_filtered": 0,
@@ -8056,7 +8056,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.722334,
+          "latency_ms": 0.721791,
           "candidates_searched": 80,
           "candidates_generated": 80,
           "katakana_name_candidates_filtered": 0,
@@ -8082,7 +8082,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 0.853958,
+          "latency_ms": 0.6655829999999999,
           "candidates_searched": 80,
           "candidates_generated": 80,
           "katakana_name_candidates_filtered": 0,
@@ -8108,7 +8108,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.756459,
+          "latency_ms": 0.649458,
           "candidates_searched": 80,
           "candidates_generated": 80,
           "katakana_name_candidates_filtered": 0,
@@ -8143,7 +8143,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.9744579999999999,
+          "latency_ms": 0.9285,
           "candidates_searched": 191,
           "candidates_generated": 191,
           "katakana_name_candidates_filtered": 0,
@@ -8167,7 +8167,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.959,
+          "latency_ms": 0.956333,
           "candidates_searched": 191,
           "candidates_generated": 191,
           "katakana_name_candidates_filtered": 0,
@@ -8191,7 +8191,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.08425,
+          "latency_ms": 0.861208,
           "candidates_searched": 191,
           "candidates_generated": 191,
           "katakana_name_candidates_filtered": 0,
@@ -8215,7 +8215,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.9554579999999999,
+          "latency_ms": 0.847459,
           "candidates_searched": 191,
           "candidates_generated": 191,
           "katakana_name_candidates_filtered": 0,
@@ -8248,7 +8248,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.038,
+          "latency_ms": 1.011584,
           "candidates_searched": 249,
           "candidates_generated": 249,
           "katakana_name_candidates_filtered": 0,
@@ -8272,7 +8272,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.0393329999999998,
+          "latency_ms": 1.039375,
           "candidates_searched": 249,
           "candidates_generated": 249,
           "katakana_name_candidates_filtered": 0,
@@ -8296,7 +8296,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 1.096959,
+          "latency_ms": 0.9632080000000001,
           "candidates_searched": 249,
           "candidates_generated": 249,
           "katakana_name_candidates_filtered": 0,
@@ -8320,7 +8320,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.027334,
+          "latency_ms": 0.942917,
           "candidates_searched": 249,
           "candidates_generated": 249,
           "katakana_name_candidates_filtered": 0,
@@ -8353,7 +8353,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.667375,
+          "latency_ms": 1.585917,
           "candidates_searched": 425,
           "candidates_generated": 425,
           "katakana_name_candidates_filtered": 0,
@@ -8377,7 +8377,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.646708,
+          "latency_ms": 1.665292,
           "candidates_searched": 425,
           "candidates_generated": 425,
           "katakana_name_candidates_filtered": 0,
@@ -8401,7 +8401,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.740917,
+          "latency_ms": 1.579333,
           "candidates_searched": 425,
           "candidates_generated": 425,
           "katakana_name_candidates_filtered": 0,
@@ -8425,7 +8425,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.627458,
+          "latency_ms": 1.5596670000000001,
           "candidates_searched": 425,
           "candidates_generated": 425,
           "katakana_name_candidates_filtered": 0,
@@ -8458,7 +8458,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.484459,
+          "latency_ms": 1.428375,
           "candidates_searched": 383,
           "candidates_generated": 383,
           "katakana_name_candidates_filtered": 0,
@@ -8482,7 +8482,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.5776670000000002,
+          "latency_ms": 1.406167,
           "candidates_searched": 383,
           "candidates_generated": 383,
           "katakana_name_candidates_filtered": 0,
@@ -8506,7 +8506,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.474542,
+          "latency_ms": 1.3845,
           "candidates_searched": 383,
           "candidates_generated": 383,
           "katakana_name_candidates_filtered": 0,
@@ -8530,7 +8530,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.586458,
+          "latency_ms": 1.386375,
           "candidates_searched": 383,
           "candidates_generated": 383,
           "katakana_name_candidates_filtered": 0,
@@ -8563,7 +8563,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.943875,
+          "latency_ms": 2.403167,
           "candidates_searched": 703,
           "candidates_generated": 703,
           "katakana_name_candidates_filtered": 0,
@@ -8589,7 +8589,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.740834,
+          "latency_ms": 2.400292,
           "candidates_searched": 703,
           "candidates_generated": 703,
           "katakana_name_candidates_filtered": 0,
@@ -8615,7 +8615,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 2.420833,
+          "latency_ms": 2.286458,
           "candidates_searched": 703,
           "candidates_generated": 703,
           "katakana_name_candidates_filtered": 0,
@@ -8641,7 +8641,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.549042,
+          "latency_ms": 2.277291,
           "candidates_searched": 703,
           "candidates_generated": 703,
           "katakana_name_candidates_filtered": 0,
@@ -8676,7 +8676,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.495708,
+          "latency_ms": 1.149833,
           "candidates_searched": 269,
           "candidates_generated": 269,
           "katakana_name_candidates_filtered": 0,
@@ -8700,7 +8700,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.277208,
+          "latency_ms": 1.1343340000000002,
           "candidates_searched": 269,
           "candidates_generated": 269,
           "katakana_name_candidates_filtered": 0,
@@ -8724,7 +8724,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 1.1924590000000002,
+          "latency_ms": 1.067958,
           "candidates_searched": 269,
           "candidates_generated": 269,
           "katakana_name_candidates_filtered": 0,
@@ -8748,7 +8748,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.1687500000000002,
+          "latency_ms": 1.0458749999999999,
           "candidates_searched": 269,
           "candidates_generated": 269,
           "katakana_name_candidates_filtered": 0,
@@ -8781,7 +8781,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 4.373208,
+          "latency_ms": 3.67375,
           "candidates_searched": 969,
           "candidates_generated": 969,
           "katakana_name_candidates_filtered": 0,
@@ -8807,7 +8807,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 4.101125,
+          "latency_ms": 3.606666,
           "candidates_searched": 969,
           "candidates_generated": 969,
           "katakana_name_candidates_filtered": 0,
@@ -8833,7 +8833,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended": {
-          "latency_ms": 4.353125,
+          "latency_ms": 3.6743330000000003,
           "candidates_searched": 969,
           "candidates_generated": 969,
           "katakana_name_candidates_filtered": 0,
@@ -8859,7 +8859,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended_baseline": {
-          "latency_ms": 3.7394160000000003,
+          "latency_ms": 3.549458,
           "candidates_searched": 969,
           "candidates_generated": 969,
           "katakana_name_candidates_filtered": 0,
@@ -8894,7 +8894,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.5427089999999999,
+          "latency_ms": 1.486583,
           "candidates_searched": 386,
           "candidates_generated": 386,
           "katakana_name_candidates_filtered": 0,
@@ -8920,7 +8920,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.12325,
+          "latency_ms": 1.475833,
           "candidates_searched": 386,
           "candidates_generated": 386,
           "katakana_name_candidates_filtered": 0,
@@ -8946,7 +8946,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.713709,
+          "latency_ms": 1.496708,
           "candidates_searched": 386,
           "candidates_generated": 386,
           "katakana_name_candidates_filtered": 0,
@@ -8972,7 +8972,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.463083,
+          "latency_ms": 1.449417,
           "candidates_searched": 386,
           "candidates_generated": 386,
           "katakana_name_candidates_filtered": 0,
@@ -9007,7 +9007,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.478041,
+          "latency_ms": 1.40175,
           "candidates_searched": 352,
           "candidates_generated": 352,
           "katakana_name_candidates_filtered": 0,
@@ -9033,7 +9033,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.644292,
+          "latency_ms": 1.434666,
           "candidates_searched": 352,
           "candidates_generated": 352,
           "katakana_name_candidates_filtered": 0,
@@ -9059,7 +9059,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.7719159999999998,
+          "latency_ms": 1.4255419999999999,
           "candidates_searched": 352,
           "candidates_generated": 352,
           "katakana_name_candidates_filtered": 0,
@@ -9085,7 +9085,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.463459,
+          "latency_ms": 1.3797080000000002,
           "candidates_searched": 352,
           "candidates_generated": 352,
           "katakana_name_candidates_filtered": 0,
@@ -9120,7 +9120,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.738875,
+          "latency_ms": 0.71075,
           "candidates_searched": 69,
           "candidates_generated": 69,
           "katakana_name_candidates_filtered": 0,
@@ -9146,7 +9146,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.803042,
+          "latency_ms": 0.6876249999999999,
           "candidates_searched": 69,
           "candidates_generated": 69,
           "katakana_name_candidates_filtered": 0,
@@ -9172,7 +9172,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.748375,
+          "latency_ms": 0.706291,
           "candidates_searched": 69,
           "candidates_generated": 69,
           "katakana_name_candidates_filtered": 0,
@@ -9198,7 +9198,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.655125,
+          "latency_ms": 0.643,
           "candidates_searched": 69,
           "candidates_generated": 69,
           "katakana_name_candidates_filtered": 0,
@@ -9233,7 +9233,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.831125,
+          "latency_ms": 0.7770830000000001,
           "candidates_searched": 90,
           "candidates_generated": 90,
           "katakana_name_candidates_filtered": 0,
@@ -9259,7 +9259,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.869208,
+          "latency_ms": 0.743375,
           "candidates_searched": 90,
           "candidates_generated": 90,
           "katakana_name_candidates_filtered": 0,
@@ -9285,7 +9285,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.831291,
+          "latency_ms": 0.790667,
           "candidates_searched": 90,
           "candidates_generated": 90,
           "katakana_name_candidates_filtered": 0,
@@ -9311,7 +9311,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.822583,
+          "latency_ms": 0.739125,
           "candidates_searched": 90,
           "candidates_generated": 90,
           "katakana_name_candidates_filtered": 0,
@@ -9346,7 +9346,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.90175,
+          "latency_ms": 1.6917499999999999,
           "candidates_searched": 405,
           "candidates_generated": 405,
           "katakana_name_candidates_filtered": 0,
@@ -9370,7 +9370,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.70725,
+          "latency_ms": 1.626167,
           "candidates_searched": 405,
           "candidates_generated": 405,
           "katakana_name_candidates_filtered": 0,
@@ -9394,7 +9394,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.924334,
+          "latency_ms": 1.5895,
           "candidates_searched": 405,
           "candidates_generated": 405,
           "katakana_name_candidates_filtered": 0,
@@ -9418,7 +9418,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.686375,
+          "latency_ms": 1.549625,
           "candidates_searched": 405,
           "candidates_generated": 405,
           "katakana_name_candidates_filtered": 0,
@@ -9451,7 +9451,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.473209,
+          "latency_ms": 0.381,
           "candidates_searched": 31,
           "candidates_generated": 31,
           "katakana_name_candidates_filtered": 0,
@@ -9475,7 +9475,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.416708,
+          "latency_ms": 0.368625,
           "candidates_searched": 31,
           "candidates_generated": 31,
           "katakana_name_candidates_filtered": 0,
@@ -9499,7 +9499,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.603959,
+          "latency_ms": 0.39675000000000005,
           "candidates_searched": 31,
           "candidates_generated": 31,
           "katakana_name_candidates_filtered": 0,
@@ -9523,7 +9523,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.46408400000000005,
+          "latency_ms": 0.35329099999999997,
           "candidates_searched": 31,
           "candidates_generated": 31,
           "katakana_name_candidates_filtered": 0,
@@ -9556,7 +9556,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.095708,
+          "latency_ms": 0.9785830000000001,
           "candidates_searched": 216,
           "candidates_generated": 216,
           "katakana_name_candidates_filtered": 0,
@@ -9580,7 +9580,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.0302499999999999,
+          "latency_ms": 1.327667,
           "candidates_searched": 216,
           "candidates_generated": 216,
           "katakana_name_candidates_filtered": 0,
@@ -9604,7 +9604,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.128125,
+          "latency_ms": 0.891917,
           "candidates_searched": 216,
           "candidates_generated": 216,
           "katakana_name_candidates_filtered": 0,
@@ -9628,7 +9628,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.755417,
+          "latency_ms": 0.8861249999999999,
           "candidates_searched": 216,
           "candidates_generated": 216,
           "katakana_name_candidates_filtered": 0,
@@ -9661,7 +9661,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.7044590000000001,
+          "latency_ms": 0.50575,
           "candidates_searched": 50,
           "candidates_generated": 50,
           "katakana_name_candidates_filtered": 0,
@@ -9685,7 +9685,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.512041,
+          "latency_ms": 0.6237499999999999,
           "candidates_searched": 50,
           "candidates_generated": 50,
           "katakana_name_candidates_filtered": 0,
@@ -9709,7 +9709,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 0.6722090000000001,
+          "latency_ms": 0.420792,
           "candidates_searched": 50,
           "candidates_generated": 50,
           "katakana_name_candidates_filtered": 0,
@@ -9733,7 +9733,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.997834,
+          "latency_ms": 0.430917,
           "candidates_searched": 50,
           "candidates_generated": 50,
           "katakana_name_candidates_filtered": 0,
@@ -9766,7 +9766,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.5721669999999999,
+          "latency_ms": 1.435209,
           "candidates_searched": 249,
           "candidates_generated": 249,
           "katakana_name_candidates_filtered": 0,
@@ -9792,7 +9792,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.418041,
+          "latency_ms": 1.445791,
           "candidates_searched": 249,
           "candidates_generated": 249,
           "katakana_name_candidates_filtered": 0,
@@ -9818,7 +9818,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.585709,
+          "latency_ms": 1.251,
           "candidates_searched": 249,
           "candidates_generated": 249,
           "katakana_name_candidates_filtered": 0,
@@ -9844,7 +9844,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.892875,
+          "latency_ms": 1.268917,
           "candidates_searched": 249,
           "candidates_generated": 249,
           "katakana_name_candidates_filtered": 0,
@@ -9879,7 +9879,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.35,
+          "latency_ms": 1.285125,
           "candidates_searched": 413,
           "candidates_generated": 413,
           "katakana_name_candidates_filtered": 0,
@@ -9903,7 +9903,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.456083,
+          "latency_ms": 1.430083,
           "candidates_searched": 413,
           "candidates_generated": 413,
           "katakana_name_candidates_filtered": 0,
@@ -9927,7 +9927,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended": {
-          "latency_ms": 1.315917,
+          "latency_ms": 1.200292,
           "candidates_searched": 413,
           "candidates_generated": 413,
           "katakana_name_candidates_filtered": 0,
@@ -9951,7 +9951,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.636125,
+          "latency_ms": 1.159416,
           "candidates_searched": 413,
           "candidates_generated": 413,
           "katakana_name_candidates_filtered": 0,
@@ -9984,7 +9984,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.9218339999999999,
+          "latency_ms": 0.857375,
           "candidates_searched": 116,
           "candidates_generated": 116,
           "katakana_name_candidates_filtered": 0,
@@ -10008,7 +10008,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.008,
+          "latency_ms": 0.806417,
           "candidates_searched": 116,
           "candidates_generated": 116,
           "katakana_name_candidates_filtered": 0,
@@ -10032,7 +10032,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 0.78525,
+          "latency_ms": 0.719583,
           "candidates_searched": 116,
           "candidates_generated": 116,
           "katakana_name_candidates_filtered": 0,
@@ -10056,7 +10056,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.099291,
+          "latency_ms": 0.693875,
           "candidates_searched": 116,
           "candidates_generated": 116,
           "katakana_name_candidates_filtered": 0,
@@ -10089,7 +10089,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.0975,
+          "latency_ms": 1.765959,
           "candidates_searched": 564,
           "candidates_generated": 564,
           "katakana_name_candidates_filtered": 0,
@@ -10115,7 +10115,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.070042,
+          "latency_ms": 1.742083,
           "candidates_searched": 564,
           "candidates_generated": 564,
           "katakana_name_candidates_filtered": 0,
@@ -10141,7 +10141,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.875875,
+          "latency_ms": 1.636166,
           "candidates_searched": 564,
           "candidates_generated": 564,
           "katakana_name_candidates_filtered": 0,
@@ -10167,7 +10167,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.934,
+          "latency_ms": 1.658666,
           "candidates_searched": 564,
           "candidates_generated": 564,
           "katakana_name_candidates_filtered": 0,
@@ -10202,7 +10202,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 3.057041,
+          "latency_ms": 2.559625,
           "candidates_searched": 729,
           "candidates_generated": 729,
           "katakana_name_candidates_filtered": 0,
@@ -10228,7 +10228,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.7629170000000003,
+          "latency_ms": 2.4575,
           "candidates_searched": 729,
           "candidates_generated": 729,
           "katakana_name_candidates_filtered": 0,
@@ -10254,7 +10254,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 2.688875,
+          "latency_ms": 2.452792,
           "candidates_searched": 729,
           "candidates_generated": 729,
           "katakana_name_candidates_filtered": 0,
@@ -10280,7 +10280,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.726166,
+          "latency_ms": 2.472,
           "candidates_searched": 729,
           "candidates_generated": 729,
           "katakana_name_candidates_filtered": 0,
@@ -10315,7 +10315,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.185125,
+          "latency_ms": 1.8185,
           "candidates_searched": 476,
           "candidates_generated": 476,
           "katakana_name_candidates_filtered": 0,
@@ -10341,7 +10341,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.9659170000000001,
+          "latency_ms": 2.247083,
           "candidates_searched": 476,
           "candidates_generated": 476,
           "katakana_name_candidates_filtered": 0,
@@ -10367,7 +10367,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 2.235958,
+          "latency_ms": 1.875875,
           "candidates_searched": 476,
           "candidates_generated": 476,
           "katakana_name_candidates_filtered": 0,
@@ -10393,7 +10393,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.92625,
+          "latency_ms": 1.8174160000000001,
           "candidates_searched": 476,
           "candidates_generated": 476,
           "katakana_name_candidates_filtered": 0,
@@ -10428,7 +10428,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.4375,
+          "latency_ms": 0.37033299999999997,
           "candidates_searched": 36,
           "candidates_generated": 36,
           "katakana_name_candidates_filtered": 0,
@@ -10452,7 +10452,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.398334,
+          "latency_ms": 0.451792,
           "candidates_searched": 36,
           "candidates_generated": 36,
           "katakana_name_candidates_filtered": 0,
@@ -10476,7 +10476,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.603375,
+          "latency_ms": 0.369625,
           "candidates_searched": 36,
           "candidates_generated": 36,
           "katakana_name_candidates_filtered": 0,
@@ -10500,7 +10500,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.455291,
+          "latency_ms": 0.35179200000000005,
           "candidates_searched": 36,
           "candidates_generated": 36,
           "katakana_name_candidates_filtered": 0,
@@ -10533,7 +10533,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.873583,
+          "latency_ms": 0.7267079999999999,
           "candidates_searched": 34,
           "candidates_generated": 34,
           "katakana_name_candidates_filtered": 0,
@@ -10559,7 +10559,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.785667,
+          "latency_ms": 0.819083,
           "candidates_searched": 34,
           "candidates_generated": 34,
           "katakana_name_candidates_filtered": 0,
@@ -10585,7 +10585,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.27575,
+          "latency_ms": 0.668708,
           "candidates_searched": 34,
           "candidates_generated": 34,
           "katakana_name_candidates_filtered": 0,
@@ -10611,7 +10611,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.730042,
+          "latency_ms": 0.632459,
           "candidates_searched": 34,
           "candidates_generated": 34,
           "katakana_name_candidates_filtered": 0,
@@ -10646,7 +10646,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.2393330000000002,
+          "latency_ms": 1.697333,
           "candidates_searched": 461,
           "candidates_generated": 461,
           "katakana_name_candidates_filtered": 0,
@@ -10670,7 +10670,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.72425,
+          "latency_ms": 1.819125,
           "candidates_searched": 461,
           "candidates_generated": 461,
           "katakana_name_candidates_filtered": 0,
@@ -10694,7 +10694,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended": {
-          "latency_ms": 2.444,
+          "latency_ms": 1.677458,
           "candidates_searched": 461,
           "candidates_generated": 461,
           "katakana_name_candidates_filtered": 0,
@@ -10718,7 +10718,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.8545,
+          "latency_ms": 1.633041,
           "candidates_searched": 461,
           "candidates_generated": 461,
           "katakana_name_candidates_filtered": 0,
@@ -10751,7 +10751,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.779667,
+          "latency_ms": 1.9881669999999998,
           "candidates_searched": 582,
           "candidates_generated": 582,
           "katakana_name_candidates_filtered": 0,
@@ -10777,7 +10777,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.3375000000000004,
+          "latency_ms": 2.034,
           "candidates_searched": 582,
           "candidates_generated": 582,
           "katakana_name_candidates_filtered": 0,
@@ -10803,7 +10803,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 2.559541,
+          "latency_ms": 1.9307079999999999,
           "candidates_searched": 582,
           "candidates_generated": 582,
           "katakana_name_candidates_filtered": 0,
@@ -10829,7 +10829,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.244125,
+          "latency_ms": 1.944,
           "candidates_searched": 582,
           "candidates_generated": 582,
           "katakana_name_candidates_filtered": 0,
@@ -10864,7 +10864,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.8235830000000001,
+          "latency_ms": 0.481208,
           "candidates_searched": 12,
           "candidates_generated": 12,
           "katakana_name_candidates_filtered": 0,
@@ -10890,7 +10890,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.6015,
+          "latency_ms": 0.472208,
           "candidates_searched": 12,
           "candidates_generated": 12,
           "katakana_name_candidates_filtered": 0,
@@ -10916,7 +10916,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 0.644625,
+          "latency_ms": 0.445375,
           "candidates_searched": 12,
           "candidates_generated": 12,
           "katakana_name_candidates_filtered": 0,
@@ -10942,7 +10942,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.572208,
+          "latency_ms": 0.422583,
           "candidates_searched": 12,
           "candidates_generated": 12,
           "katakana_name_candidates_filtered": 0,
@@ -10977,7 +10977,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.5584589999999999,
+          "latency_ms": 0.44741699999999995,
           "candidates_searched": 118,
           "candidates_generated": 118,
           "katakana_name_candidates_filtered": 0,
@@ -11001,7 +11001,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.501667,
+          "latency_ms": 0.437041,
           "candidates_searched": 118,
           "candidates_generated": 118,
           "katakana_name_candidates_filtered": 0,
@@ -11025,7 +11025,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.518417,
+          "latency_ms": 0.419084,
           "candidates_searched": 118,
           "candidates_generated": 118,
           "katakana_name_candidates_filtered": 0,
@@ -11049,7 +11049,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.49316699999999997,
+          "latency_ms": 0.425125,
           "candidates_searched": 118,
           "candidates_generated": 118,
           "katakana_name_candidates_filtered": 0,
@@ -11082,7 +11082,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.960583,
+          "latency_ms": 0.885625,
           "candidates_searched": 241,
           "candidates_generated": 241,
           "katakana_name_candidates_filtered": 0,
@@ -11106,7 +11106,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.0584170000000002,
+          "latency_ms": 0.9263750000000001,
           "candidates_searched": 241,
           "candidates_generated": 241,
           "katakana_name_candidates_filtered": 0,
@@ -11130,7 +11130,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.971667,
+          "latency_ms": 0.8906670000000001,
           "candidates_searched": 241,
           "candidates_generated": 241,
           "katakana_name_candidates_filtered": 0,
@@ -11154,7 +11154,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.9857920000000001,
+          "latency_ms": 0.904583,
           "candidates_searched": 241,
           "candidates_generated": 241,
           "katakana_name_candidates_filtered": 0,
@@ -11187,7 +11187,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.0703749999999999,
+          "latency_ms": 0.934667,
           "candidates_searched": 179,
           "candidates_generated": 179,
           "katakana_name_candidates_filtered": 0,
@@ -11213,7 +11213,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.420458,
+          "latency_ms": 0.951375,
           "candidates_searched": 179,
           "candidates_generated": 179,
           "katakana_name_candidates_filtered": 0,
@@ -11239,7 +11239,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.0044170000000001,
+          "latency_ms": 0.968875,
           "candidates_searched": 179,
           "candidates_generated": 179,
           "katakana_name_candidates_filtered": 0,
@@ -11265,7 +11265,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.011625,
+          "latency_ms": 0.952833,
           "candidates_searched": 179,
           "candidates_generated": 179,
           "katakana_name_candidates_filtered": 0,
@@ -11300,7 +11300,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.8192079999999999,
+          "latency_ms": 0.689167,
           "candidates_searched": 179,
           "candidates_generated": 179,
           "katakana_name_candidates_filtered": 0,
@@ -11324,7 +11324,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.669334,
+          "latency_ms": 0.8365,
           "candidates_searched": 179,
           "candidates_generated": 179,
           "katakana_name_candidates_filtered": 0,
@@ -11348,7 +11348,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 0.8425,
+          "latency_ms": 0.6579999999999999,
           "candidates_searched": 179,
           "candidates_generated": 179,
           "katakana_name_candidates_filtered": 0,
@@ -11372,7 +11372,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.7322500000000001,
+          "latency_ms": 0.676459,
           "candidates_searched": 179,
           "candidates_generated": 179,
           "katakana_name_candidates_filtered": 0,
@@ -11405,7 +11405,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.153458,
+          "latency_ms": 2.0153749999999997,
           "candidates_searched": 541,
           "candidates_generated": 541,
           "katakana_name_candidates_filtered": 0,
@@ -11431,7 +11431,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.378875,
+          "latency_ms": 2.328166,
           "candidates_searched": 541,
           "candidates_generated": 541,
           "katakana_name_candidates_filtered": 0,
@@ -11457,7 +11457,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 2.8152500000000003,
+          "latency_ms": 1.9737919999999998,
           "candidates_searched": 541,
           "candidates_generated": 541,
           "katakana_name_candidates_filtered": 0,
@@ -11483,7 +11483,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.2396249999999998,
+          "latency_ms": 1.846167,
           "candidates_searched": 541,
           "candidates_generated": 541,
           "katakana_name_candidates_filtered": 0,
@@ -11518,7 +11518,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.732583,
+          "latency_ms": 2.608583,
           "candidates_searched": 751,
           "candidates_generated": 751,
           "katakana_name_candidates_filtered": 0,
@@ -11545,7 +11545,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.6873750000000003,
+          "latency_ms": 2.6489170000000004,
           "candidates_searched": 751,
           "candidates_generated": 751,
           "katakana_name_candidates_filtered": 0,
@@ -11572,7 +11572,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 2.9455,
+          "latency_ms": 2.6157500000000002,
           "candidates_searched": 751,
           "candidates_generated": 751,
           "katakana_name_candidates_filtered": 0,
@@ -11599,7 +11599,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.668875,
+          "latency_ms": 2.3943329999999996,
           "candidates_searched": 751,
           "candidates_generated": 751,
           "katakana_name_candidates_filtered": 0,
@@ -11635,7 +11635,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.0973330000000001,
+          "latency_ms": 1.021291,
           "candidates_searched": 80,
           "candidates_generated": 80,
           "katakana_name_candidates_filtered": 0,
@@ -11661,7 +11661,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.090084,
+          "latency_ms": 0.991167,
           "candidates_searched": 80,
           "candidates_generated": 80,
           "katakana_name_candidates_filtered": 0,
@@ -11687,7 +11687,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.082416,
+          "latency_ms": 1.119,
           "candidates_searched": 80,
           "candidates_generated": 80,
           "katakana_name_candidates_filtered": 0,
@@ -11713,7 +11713,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.14225,
+          "latency_ms": 0.949375,
           "candidates_searched": 80,
           "candidates_generated": 80,
           "katakana_name_candidates_filtered": 0,
@@ -11748,7 +11748,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.6080409999999998,
+          "latency_ms": 1.2661250000000002,
           "candidates_searched": 360,
           "candidates_generated": 360,
           "katakana_name_candidates_filtered": 0,
@@ -11772,7 +11772,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.269125,
+          "latency_ms": 1.188834,
           "candidates_searched": 360,
           "candidates_generated": 360,
           "katakana_name_candidates_filtered": 0,
@@ -11796,7 +11796,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.3195,
+          "latency_ms": 1.27725,
           "candidates_searched": 360,
           "candidates_generated": 360,
           "katakana_name_candidates_filtered": 0,
@@ -11820,7 +11820,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.2011669999999999,
+          "latency_ms": 1.176334,
           "candidates_searched": 360,
           "candidates_generated": 360,
           "katakana_name_candidates_filtered": 0,
@@ -11853,7 +11853,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.2768339999999998,
+          "latency_ms": 0.923875,
           "candidates_searched": 123,
           "candidates_generated": 123,
           "katakana_name_candidates_filtered": 0,
@@ -11879,7 +11879,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.910625,
+          "latency_ms": 0.840375,
           "candidates_searched": 123,
           "candidates_generated": 123,
           "katakana_name_candidates_filtered": 0,
@@ -11905,7 +11905,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.891375,
+          "latency_ms": 0.8156669999999999,
           "candidates_searched": 123,
           "candidates_generated": 123,
           "katakana_name_candidates_filtered": 0,
@@ -11931,7 +11931,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.810916,
+          "latency_ms": 0.784584,
           "candidates_searched": 123,
           "candidates_generated": 123,
           "katakana_name_candidates_filtered": 0,
@@ -11966,7 +11966,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.7819590000000001,
+          "latency_ms": 0.5933750000000001,
           "candidates_searched": 45,
           "candidates_generated": 45,
           "katakana_name_candidates_filtered": 0,
@@ -11992,7 +11992,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.61275,
+          "latency_ms": 0.710291,
           "candidates_searched": 45,
           "candidates_generated": 45,
           "katakana_name_candidates_filtered": 0,
@@ -12018,7 +12018,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.546041,
+          "latency_ms": 0.5315,
           "candidates_searched": 45,
           "candidates_generated": 45,
           "katakana_name_candidates_filtered": 0,
@@ -12044,7 +12044,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.499667,
+          "latency_ms": 0.491625,
           "candidates_searched": 45,
           "candidates_generated": 45,
           "katakana_name_candidates_filtered": 0,
@@ -12079,7 +12079,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.415625,
+          "latency_ms": 1.296917,
           "candidates_searched": 317,
           "candidates_generated": 317,
           "katakana_name_candidates_filtered": 0,
@@ -12105,7 +12105,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.3476670000000002,
+          "latency_ms": 1.458834,
           "candidates_searched": 317,
           "candidates_generated": 317,
           "katakana_name_candidates_filtered": 0,
@@ -12131,7 +12131,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.280916,
+          "latency_ms": 1.249209,
           "candidates_searched": 317,
           "candidates_generated": 317,
           "katakana_name_candidates_filtered": 0,
@@ -12157,7 +12157,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.246834,
+          "latency_ms": 1.189458,
           "candidates_searched": 317,
           "candidates_generated": 317,
           "katakana_name_candidates_filtered": 0,
@@ -12192,7 +12192,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.415667,
+          "latency_ms": 0.364458,
           "candidates_searched": 31,
           "candidates_generated": 31,
           "katakana_name_candidates_filtered": 0,
@@ -12216,7 +12216,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.38445900000000005,
+          "latency_ms": 0.396458,
           "candidates_searched": 31,
           "candidates_generated": 31,
           "katakana_name_candidates_filtered": 0,
@@ -12240,7 +12240,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.302917,
+          "latency_ms": 0.29683299999999996,
           "candidates_searched": 31,
           "candidates_generated": 31,
           "katakana_name_candidates_filtered": 0,
@@ -12264,7 +12264,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.301708,
+          "latency_ms": 0.277334,
           "candidates_searched": 31,
           "candidates_generated": 31,
           "katakana_name_candidates_filtered": 0,
@@ -12297,7 +12297,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.174917,
+          "latency_ms": 0.9740000000000001,
           "candidates_searched": 100,
           "candidates_generated": 100,
           "katakana_name_candidates_filtered": 0,
@@ -12323,7 +12323,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.1571660000000001,
+          "latency_ms": 1.090042,
           "candidates_searched": 100,
           "candidates_generated": 100,
           "katakana_name_candidates_filtered": 0,
@@ -12349,7 +12349,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.188,
+          "latency_ms": 0.878042,
           "candidates_searched": 100,
           "candidates_generated": 100,
           "katakana_name_candidates_filtered": 0,
@@ -12375,7 +12375,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.892709,
+          "latency_ms": 0.818458,
           "candidates_searched": 100,
           "candidates_generated": 100,
           "katakana_name_candidates_filtered": 0,
@@ -12410,7 +12410,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 3.1984589999999997,
+          "latency_ms": 3.0115,
           "candidates_searched": 773,
           "candidates_generated": 773,
           "katakana_name_candidates_filtered": 0,
@@ -12437,7 +12437,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 3.4722500000000003,
+          "latency_ms": 3.056666,
           "candidates_searched": 773,
           "candidates_generated": 773,
           "katakana_name_candidates_filtered": 0,
@@ -12464,7 +12464,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 3.491333,
+          "latency_ms": 3.1077090000000003,
           "candidates_searched": 773,
           "candidates_generated": 773,
           "katakana_name_candidates_filtered": 0,
@@ -12491,7 +12491,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 3.478167,
+          "latency_ms": 2.923958,
           "candidates_searched": 773,
           "candidates_generated": 773,
           "katakana_name_candidates_filtered": 0,
@@ -12527,7 +12527,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.649167,
+          "latency_ms": 1.242125,
           "candidates_searched": 291,
           "candidates_generated": 291,
           "katakana_name_candidates_filtered": 0,
@@ -12551,7 +12551,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.6427919999999998,
+          "latency_ms": 1.2829169999999999,
           "candidates_searched": 291,
           "candidates_generated": 291,
           "katakana_name_candidates_filtered": 0,
@@ -12577,7 +12577,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.400875,
+          "latency_ms": 1.197958,
           "candidates_searched": 291,
           "candidates_generated": 291,
           "katakana_name_candidates_filtered": 0,
@@ -12601,7 +12601,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.523583,
+          "latency_ms": 1.213916,
           "candidates_searched": 291,
           "candidates_generated": 291,
           "katakana_name_candidates_filtered": 0,
@@ -12636,7 +12636,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.7215,
+          "latency_ms": 0.478167,
           "candidates_searched": 11,
           "candidates_generated": 11,
           "katakana_name_candidates_filtered": 0,
@@ -12662,7 +12662,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.56275,
+          "latency_ms": 0.49799999999999994,
           "candidates_searched": 11,
           "candidates_generated": 11,
           "katakana_name_candidates_filtered": 0,
@@ -12688,7 +12688,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.461458,
+          "latency_ms": 0.46012499999999995,
           "candidates_searched": 11,
           "candidates_generated": 11,
           "katakana_name_candidates_filtered": 0,
@@ -12714,7 +12714,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.533208,
+          "latency_ms": 0.434875,
           "candidates_searched": 11,
           "candidates_generated": 11,
           "katakana_name_candidates_filtered": 0,
@@ -12749,7 +12749,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.8784580000000001,
+          "latency_ms": 0.663417,
           "candidates_searched": 40,
           "candidates_generated": 40,
           "katakana_name_candidates_filtered": 0,
@@ -12775,7 +12775,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.730333,
+          "latency_ms": 0.659167,
           "candidates_searched": 40,
           "candidates_generated": 40,
           "katakana_name_candidates_filtered": 0,
@@ -12801,7 +12801,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.820041,
+          "latency_ms": 0.6435409999999999,
           "candidates_searched": 40,
           "candidates_generated": 40,
           "katakana_name_candidates_filtered": 0,
@@ -12827,7 +12827,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.739375,
+          "latency_ms": 0.643875,
           "candidates_searched": 40,
           "candidates_generated": 40,
           "katakana_name_candidates_filtered": 0,
@@ -12862,7 +12862,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.304916,
+          "latency_ms": 1.923417,
           "candidates_searched": 458,
           "candidates_generated": 458,
           "katakana_name_candidates_filtered": 0,
@@ -12889,7 +12889,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.0751250000000003,
+          "latency_ms": 1.881167,
           "candidates_searched": 458,
           "candidates_generated": 458,
           "katakana_name_candidates_filtered": 0,
@@ -12916,7 +12916,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 2.4125,
+          "latency_ms": 1.85125,
           "candidates_searched": 458,
           "candidates_generated": 458,
           "katakana_name_candidates_filtered": 0,
@@ -12943,7 +12943,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.1723329999999996,
+          "latency_ms": 1.911625,
           "candidates_searched": 458,
           "candidates_generated": 458,
           "katakana_name_candidates_filtered": 0,
@@ -12979,7 +12979,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.89525,
+          "latency_ms": 1.706542,
           "candidates_searched": 379,
           "candidates_generated": 379,
           "katakana_name_candidates_filtered": 0,
@@ -13005,7 +13005,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.858041,
+          "latency_ms": 1.7039170000000001,
           "candidates_searched": 379,
           "candidates_generated": 379,
           "katakana_name_candidates_filtered": 0,
@@ -13031,7 +13031,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 2.008375,
+          "latency_ms": 1.6758330000000001,
           "candidates_searched": 379,
           "candidates_generated": 379,
           "katakana_name_candidates_filtered": 0,
@@ -13057,7 +13057,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.841375,
+          "latency_ms": 1.688791,
           "candidates_searched": 379,
           "candidates_generated": 379,
           "katakana_name_candidates_filtered": 0,
@@ -13092,7 +13092,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.073792,
+          "latency_ms": 1.9780829999999998,
           "candidates_searched": 557,
           "candidates_generated": 557,
           "katakana_name_candidates_filtered": 0,
@@ -13118,7 +13118,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.0638330000000003,
+          "latency_ms": 2.3760830000000004,
           "candidates_searched": 557,
           "candidates_generated": 557,
           "katakana_name_candidates_filtered": 0,
@@ -13144,7 +13144,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 2.012916,
+          "latency_ms": 1.8988340000000001,
           "candidates_searched": 557,
           "candidates_generated": 557,
           "katakana_name_candidates_filtered": 0,
@@ -13170,7 +13170,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.118375,
+          "latency_ms": 1.893875,
           "candidates_searched": 557,
           "candidates_generated": 557,
           "katakana_name_candidates_filtered": 0,
@@ -13205,7 +13205,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 3.323125,
+          "latency_ms": 2.8088330000000004,
           "candidates_searched": 815,
           "candidates_generated": 815,
           "katakana_name_candidates_filtered": 0,
@@ -13232,7 +13232,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 3.367875,
+          "latency_ms": 2.890125,
           "candidates_searched": 815,
           "candidates_generated": 815,
           "katakana_name_candidates_filtered": 0,
@@ -13259,7 +13259,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 3.1593329999999997,
+          "latency_ms": 2.7169999999999996,
           "candidates_searched": 815,
           "candidates_generated": 815,
           "katakana_name_candidates_filtered": 0,
@@ -13286,7 +13286,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.9275830000000003,
+          "latency_ms": 2.709542,
           "candidates_searched": 815,
           "candidates_generated": 815,
           "katakana_name_candidates_filtered": 0,
@@ -13322,7 +13322,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.894959,
+          "latency_ms": 0.733666,
           "candidates_searched": 89,
           "candidates_generated": 89,
           "katakana_name_candidates_filtered": 0,
@@ -13348,7 +13348,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.885667,
+          "latency_ms": 0.7835840000000001,
           "candidates_searched": 89,
           "candidates_generated": 89,
           "katakana_name_candidates_filtered": 0,
@@ -13374,7 +13374,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended": {
-          "latency_ms": 1.037542,
+          "latency_ms": 0.668084,
           "candidates_searched": 89,
           "candidates_generated": 89,
           "katakana_name_candidates_filtered": 0,
@@ -13400,7 +13400,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.710625,
+          "latency_ms": 0.684416,
           "candidates_searched": 89,
           "candidates_generated": 89,
           "katakana_name_candidates_filtered": 0,
@@ -13435,7 +13435,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.558125,
+          "latency_ms": 2.364083,
           "candidates_searched": 800,
           "candidates_generated": 800,
           "katakana_name_candidates_filtered": 0,
@@ -13461,7 +13461,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 3.0125830000000002,
+          "latency_ms": 2.4740830000000003,
           "candidates_searched": 800,
           "candidates_generated": 800,
           "katakana_name_candidates_filtered": 0,
@@ -13487,7 +13487,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 4.877417,
+          "latency_ms": 2.336083,
           "candidates_searched": 800,
           "candidates_generated": 800,
           "katakana_name_candidates_filtered": 0,
@@ -13513,7 +13513,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.371917,
+          "latency_ms": 2.4075830000000003,
           "candidates_searched": 800,
           "candidates_generated": 800,
           "katakana_name_candidates_filtered": 0,
@@ -13548,7 +13548,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.705792,
+          "latency_ms": 1.4215,
           "candidates_searched": 328,
           "candidates_generated": 328,
           "katakana_name_candidates_filtered": 0,
@@ -13574,7 +13574,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.721708,
+          "latency_ms": 1.394458,
           "candidates_searched": 328,
           "candidates_generated": 328,
           "katakana_name_candidates_filtered": 0,
@@ -13600,7 +13600,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 3.756042,
+          "latency_ms": 1.3994170000000001,
           "candidates_searched": 328,
           "candidates_generated": 328,
           "katakana_name_candidates_filtered": 0,
@@ -13626,7 +13626,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.378542,
+          "latency_ms": 1.4014170000000001,
           "candidates_searched": 328,
           "candidates_generated": 328,
           "katakana_name_candidates_filtered": 0,
@@ -13661,7 +13661,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.507667,
+          "latency_ms": 0.4435,
           "candidates_searched": 47,
           "candidates_generated": 47,
           "katakana_name_candidates_filtered": 0,
@@ -13685,7 +13685,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.616375,
+          "latency_ms": 0.47516600000000003,
           "candidates_searched": 47,
           "candidates_generated": 47,
           "katakana_name_candidates_filtered": 0,
@@ -13709,7 +13709,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 0.691875,
+          "latency_ms": 0.354125,
           "candidates_searched": 47,
           "candidates_generated": 47,
           "katakana_name_candidates_filtered": 0,
@@ -13733,7 +13733,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.365125,
+          "latency_ms": 0.350459,
           "candidates_searched": 47,
           "candidates_generated": 47,
           "katakana_name_candidates_filtered": 0,
@@ -13766,7 +13766,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 3.3952090000000004,
+          "latency_ms": 3.10975,
           "candidates_searched": 808,
           "candidates_generated": 808,
           "katakana_name_candidates_filtered": 0,
@@ -13793,7 +13793,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 3.392416,
+          "latency_ms": 3.139417,
           "candidates_searched": 808,
           "candidates_generated": 808,
           "katakana_name_candidates_filtered": 0,
@@ -13820,7 +13820,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended": {
-          "latency_ms": 3.715584,
+          "latency_ms": 2.874583,
           "candidates_searched": 808,
           "candidates_generated": 808,
           "katakana_name_candidates_filtered": 0,
@@ -13847,7 +13847,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended_baseline": {
-          "latency_ms": 3.426375,
+          "latency_ms": 2.8718329999999996,
           "candidates_searched": 808,
           "candidates_generated": 808,
           "katakana_name_candidates_filtered": 0,
@@ -13883,7 +13883,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.604292,
+          "latency_ms": 1.4825409999999999,
           "candidates_searched": 428,
           "candidates_generated": 428,
           "katakana_name_candidates_filtered": 0,
@@ -13909,7 +13909,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.6414579999999999,
+          "latency_ms": 1.486542,
           "candidates_searched": 428,
           "candidates_generated": 428,
           "katakana_name_candidates_filtered": 0,
@@ -13935,7 +13935,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 5.63725,
+          "latency_ms": 1.492125,
           "candidates_searched": 428,
           "candidates_generated": 428,
           "katakana_name_candidates_filtered": 0,
@@ -13961,7 +13961,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.571625,
+          "latency_ms": 1.734542,
           "candidates_searched": 428,
           "candidates_generated": 428,
           "katakana_name_candidates_filtered": 0,
@@ -13996,7 +13996,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.9601670000000001,
+          "latency_ms": 0.8587090000000001,
           "candidates_searched": 119,
           "candidates_generated": 119,
           "katakana_name_candidates_filtered": 0,
@@ -14022,7 +14022,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.9710829999999999,
+          "latency_ms": 0.820959,
           "candidates_searched": 119,
           "candidates_generated": 119,
           "katakana_name_candidates_filtered": 0,
@@ -14048,7 +14048,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 1.285333,
+          "latency_ms": 0.799917,
           "candidates_searched": 119,
           "candidates_generated": 119,
           "katakana_name_candidates_filtered": 0,
@@ -14074,7 +14074,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.81575,
+          "latency_ms": 0.800292,
           "candidates_searched": 119,
           "candidates_generated": 119,
           "katakana_name_candidates_filtered": 0,
@@ -14109,7 +14109,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.3355000000000001,
+          "latency_ms": 1.254208,
           "candidates_searched": 258,
           "candidates_generated": 258,
           "katakana_name_candidates_filtered": 0,
@@ -14135,7 +14135,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.548041,
+          "latency_ms": 1.195042,
           "candidates_searched": 258,
           "candidates_generated": 258,
           "katakana_name_candidates_filtered": 0,
@@ -14161,7 +14161,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended": {
-          "latency_ms": 2.2710410000000003,
+          "latency_ms": 1.206625,
           "candidates_searched": 258,
           "candidates_generated": 258,
           "katakana_name_candidates_filtered": 0,
@@ -14187,7 +14187,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.180167,
+          "latency_ms": 1.231958,
           "candidates_searched": 258,
           "candidates_generated": 258,
           "katakana_name_candidates_filtered": 0,
@@ -14222,7 +14222,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.154959,
+          "latency_ms": 1.006875,
           "candidates_searched": 188,
           "candidates_generated": 188,
           "katakana_name_candidates_filtered": 0,
@@ -14248,7 +14248,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.891208,
+          "latency_ms": 1.065916,
           "candidates_searched": 188,
           "candidates_generated": 188,
           "katakana_name_candidates_filtered": 0,
@@ -14274,7 +14274,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.7469160000000001,
+          "latency_ms": 0.9445840000000001,
           "candidates_searched": 188,
           "candidates_generated": 188,
           "katakana_name_candidates_filtered": 0,
@@ -14300,7 +14300,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.189292,
+          "latency_ms": 0.947708,
           "candidates_searched": 188,
           "candidates_generated": 188,
           "katakana_name_candidates_filtered": 0,
@@ -14335,7 +14335,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.40462499999999996,
+          "latency_ms": 0.33962499999999995,
           "candidates_searched": 36,
           "candidates_generated": 36,
           "katakana_name_candidates_filtered": 0,
@@ -14359,7 +14359,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.6553340000000001,
+          "latency_ms": 0.364292,
           "candidates_searched": 36,
           "candidates_generated": 36,
           "katakana_name_candidates_filtered": 0,
@@ -14383,7 +14383,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended": {
-          "latency_ms": 0.66325,
+          "latency_ms": 0.23608400000000002,
           "candidates_searched": 36,
           "candidates_generated": 36,
           "katakana_name_candidates_filtered": 0,
@@ -14407,7 +14407,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.289791,
+          "latency_ms": 0.24958400000000003,
           "candidates_searched": 36,
           "candidates_generated": 36,
           "katakana_name_candidates_filtered": 0,
@@ -14440,7 +14440,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.468375,
+          "latency_ms": 0.426417,
           "candidates_searched": 75,
           "candidates_generated": 75,
           "katakana_name_candidates_filtered": 0,
@@ -14464,7 +14464,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.77025,
+          "latency_ms": 0.44595799999999997,
           "candidates_searched": 75,
           "candidates_generated": 75,
           "katakana_name_candidates_filtered": 0,
@@ -14488,7 +14488,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 0.6384160000000001,
+          "latency_ms": 0.392666,
           "candidates_searched": 75,
           "candidates_generated": 75,
           "katakana_name_candidates_filtered": 0,
@@ -14512,7 +14512,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.488042,
+          "latency_ms": 0.408125,
           "candidates_searched": 75,
           "candidates_generated": 75,
           "katakana_name_candidates_filtered": 0,
@@ -14545,7 +14545,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.073667,
+          "latency_ms": 0.962834,
           "candidates_searched": 232,
           "candidates_generated": 232,
           "katakana_name_candidates_filtered": 0,
@@ -14569,7 +14569,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.695875,
+          "latency_ms": 1.020958,
           "candidates_searched": 232,
           "candidates_generated": 232,
           "katakana_name_candidates_filtered": 0,
@@ -14593,7 +14593,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.6408749999999999,
+          "latency_ms": 0.891708,
           "candidates_searched": 232,
           "candidates_generated": 232,
           "katakana_name_candidates_filtered": 0,
@@ -14617,7 +14617,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.40575,
+          "latency_ms": 0.942458,
           "candidates_searched": 232,
           "candidates_generated": 232,
           "katakana_name_candidates_filtered": 0,
@@ -14650,7 +14650,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.1330419999999999,
+          "latency_ms": 1.065042,
           "candidates_searched": 244,
           "candidates_generated": 244,
           "katakana_name_candidates_filtered": 0,
@@ -14676,7 +14676,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.885958,
+          "latency_ms": 1.0173750000000001,
           "candidates_searched": 244,
           "candidates_generated": 244,
           "katakana_name_candidates_filtered": 0,
@@ -14702,7 +14702,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended": {
-          "latency_ms": 1.513875,
+          "latency_ms": 1.0115,
           "candidates_searched": 244,
           "candidates_generated": 244,
           "katakana_name_candidates_filtered": 0,
@@ -14728,7 +14728,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.281959,
+          "latency_ms": 0.9907920000000001,
           "candidates_searched": 244,
           "candidates_generated": 244,
           "katakana_name_candidates_filtered": 0,
@@ -14763,7 +14763,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.94175,
+          "latency_ms": 0.835833,
           "candidates_searched": 61,
           "candidates_generated": 61,
           "katakana_name_candidates_filtered": 0,
@@ -14789,7 +14789,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.0453750000000002,
+          "latency_ms": 0.8007920000000001,
           "candidates_searched": 61,
           "candidates_generated": 61,
           "katakana_name_candidates_filtered": 0,
@@ -14815,7 +14815,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.629875,
+          "latency_ms": 0.7533340000000001,
           "candidates_searched": 61,
           "candidates_generated": 61,
           "katakana_name_candidates_filtered": 0,
@@ -14841,7 +14841,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.61775,
+          "latency_ms": 0.840333,
           "candidates_searched": 61,
           "candidates_generated": 61,
           "katakana_name_candidates_filtered": 0,
@@ -14876,7 +14876,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.936958,
+          "latency_ms": 0.840709,
           "candidates_searched": 152,
           "candidates_generated": 152,
           "katakana_name_candidates_filtered": 0,
@@ -14900,7 +14900,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.9676659999999999,
+          "latency_ms": 0.8350420000000001,
           "candidates_searched": 152,
           "candidates_generated": 152,
           "katakana_name_candidates_filtered": 0,
@@ -14924,7 +14924,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.1688749999999999,
+          "latency_ms": 0.750083,
           "candidates_searched": 152,
           "candidates_generated": 152,
           "katakana_name_candidates_filtered": 0,
@@ -14948,7 +14948,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.1985,
+          "latency_ms": 0.8554590000000001,
           "candidates_searched": 152,
           "candidates_generated": 152,
           "katakana_name_candidates_filtered": 0,
@@ -14981,7 +14981,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.8507089999999999,
+          "latency_ms": 0.805541,
           "candidates_searched": 283,
           "candidates_generated": 283,
           "katakana_name_candidates_filtered": 0,
@@ -15005,7 +15005,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.851166,
+          "latency_ms": 0.770875,
           "candidates_searched": 283,
           "candidates_generated": 283,
           "katakana_name_candidates_filtered": 0,
@@ -15029,7 +15029,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.9268329999999999,
+          "latency_ms": 0.770209,
           "candidates_searched": 283,
           "candidates_generated": 283,
           "katakana_name_candidates_filtered": 0,
@@ -15053,7 +15053,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.909125,
+          "latency_ms": 0.82175,
           "candidates_searched": 283,
           "candidates_generated": 283,
           "katakana_name_candidates_filtered": 0,
@@ -15086,7 +15086,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.543458,
+          "latency_ms": 0.499208,
           "candidates_searched": 24,
           "candidates_generated": 24,
           "katakana_name_candidates_filtered": 0,
@@ -15112,7 +15112,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.565916,
+          "latency_ms": 0.49137499999999995,
           "candidates_searched": 24,
           "candidates_generated": 24,
           "katakana_name_candidates_filtered": 0,
@@ -15138,7 +15138,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.558667,
+          "latency_ms": 0.487834,
           "candidates_searched": 24,
           "candidates_generated": 24,
           "katakana_name_candidates_filtered": 0,
@@ -15164,7 +15164,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.5966250000000001,
+          "latency_ms": 0.48812500000000003,
           "candidates_searched": 24,
           "candidates_generated": 24,
           "katakana_name_candidates_filtered": 0,
@@ -15199,7 +15199,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.303375,
+          "latency_ms": 0.280666,
           "candidates_searched": 28,
           "candidates_generated": 28,
           "katakana_name_candidates_filtered": 0,
@@ -15223,7 +15223,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.30804200000000004,
+          "latency_ms": 0.273625,
           "candidates_searched": 28,
           "candidates_generated": 28,
           "katakana_name_candidates_filtered": 0,
@@ -15247,7 +15247,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.309292,
+          "latency_ms": 0.264125,
           "candidates_searched": 28,
           "candidates_generated": 28,
           "katakana_name_candidates_filtered": 0,
@@ -15271,7 +15271,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.32916599999999996,
+          "latency_ms": 0.267375,
           "candidates_searched": 28,
           "candidates_generated": 28,
           "katakana_name_candidates_filtered": 0,
@@ -15304,7 +15304,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.95225,
+          "latency_ms": 1.825,
           "candidates_searched": 416,
           "candidates_generated": 416,
           "katakana_name_candidates_filtered": 0,
@@ -15331,7 +15331,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.949708,
+          "latency_ms": 1.7598749999999999,
           "candidates_searched": 416,
           "candidates_generated": 416,
           "katakana_name_candidates_filtered": 0,
@@ -15358,7 +15358,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.90825,
+          "latency_ms": 1.736291,
           "candidates_searched": 416,
           "candidates_generated": 416,
           "katakana_name_candidates_filtered": 0,
@@ -15385,7 +15385,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.9088340000000001,
+          "latency_ms": 1.723917,
           "candidates_searched": 416,
           "candidates_generated": 416,
           "katakana_name_candidates_filtered": 0,
@@ -15421,7 +15421,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.585792,
+          "latency_ms": 0.5330419999999999,
           "candidates_searched": 45,
           "candidates_generated": 45,
           "katakana_name_candidates_filtered": 0,
@@ -15447,7 +15447,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.734375,
+          "latency_ms": 0.517333,
           "candidates_searched": 45,
           "candidates_generated": 45,
           "katakana_name_candidates_filtered": 0,
@@ -15473,7 +15473,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended": {
-          "latency_ms": 0.586584,
+          "latency_ms": 0.50225,
           "candidates_searched": 45,
           "candidates_generated": 45,
           "katakana_name_candidates_filtered": 0,
@@ -15499,7 +15499,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.615958,
+          "latency_ms": 0.506708,
           "candidates_searched": 45,
           "candidates_generated": 45,
           "katakana_name_candidates_filtered": 0,
@@ -15534,7 +15534,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 4.079458,
+          "latency_ms": 1.9114589999999998,
           "candidates_searched": 498,
           "candidates_generated": 498,
           "katakana_name_candidates_filtered": 0,
@@ -15560,7 +15560,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.569166,
+          "latency_ms": 2.053083,
           "candidates_searched": 498,
           "candidates_generated": 498,
           "katakana_name_candidates_filtered": 0,
@@ -15586,7 +15586,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 1.952416,
+          "latency_ms": 1.834375,
           "candidates_searched": 498,
           "candidates_generated": 498,
           "katakana_name_candidates_filtered": 0,
@@ -15612,7 +15612,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.0730000000000004,
+          "latency_ms": 1.8284580000000001,
           "candidates_searched": 498,
           "candidates_generated": 498,
           "katakana_name_candidates_filtered": 0,
@@ -15647,7 +15647,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.848125,
+          "latency_ms": 2.703459,
           "candidates_searched": 712,
           "candidates_generated": 712,
           "katakana_name_candidates_filtered": 0,
@@ -15673,7 +15673,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.902875,
+          "latency_ms": 2.629625,
           "candidates_searched": 712,
           "candidates_generated": 712,
           "katakana_name_candidates_filtered": 0,
@@ -15699,7 +15699,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 2.8141659999999997,
+          "latency_ms": 2.498083,
           "candidates_searched": 712,
           "candidates_generated": 712,
           "katakana_name_candidates_filtered": 0,
@@ -15725,7 +15725,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.495375,
+          "latency_ms": 2.5855840000000003,
           "candidates_searched": 712,
           "candidates_generated": 712,
           "katakana_name_candidates_filtered": 0,
@@ -15760,7 +15760,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.9796670000000001,
+          "latency_ms": 0.958458,
           "candidates_searched": 130,
           "candidates_generated": 130,
           "katakana_name_candidates_filtered": 0,
@@ -15786,7 +15786,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.936458,
+          "latency_ms": 0.935917,
           "candidates_searched": 130,
           "candidates_generated": 130,
           "katakana_name_candidates_filtered": 0,
@@ -15812,7 +15812,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.815333,
+          "latency_ms": 0.793708,
           "candidates_searched": 130,
           "candidates_generated": 130,
           "katakana_name_candidates_filtered": 0,
@@ -15838,7 +15838,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.8175,
+          "latency_ms": 0.817875,
           "candidates_searched": 130,
           "candidates_generated": 130,
           "katakana_name_candidates_filtered": 0,
@@ -15873,7 +15873,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 4.259375,
+          "latency_ms": 3.493417,
           "candidates_searched": 1112,
           "candidates_generated": 1112,
           "katakana_name_candidates_filtered": 0,
@@ -15899,7 +15899,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 4.029999999999999,
+          "latency_ms": 3.722125,
           "candidates_searched": 1112,
           "candidates_generated": 1112,
           "katakana_name_candidates_filtered": 0,
@@ -15925,7 +15925,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 3.931833,
+          "latency_ms": 3.526375,
           "candidates_searched": 1112,
           "candidates_generated": 1112,
           "katakana_name_candidates_filtered": 0,
@@ -15951,7 +15951,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 3.496917,
+          "latency_ms": 3.6129170000000004,
           "candidates_searched": 1112,
           "candidates_generated": 1112,
           "katakana_name_candidates_filtered": 0,
@@ -15986,7 +15986,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.284375,
+          "latency_ms": 2.002083,
           "candidates_searched": 339,
           "candidates_generated": 339,
           "katakana_name_candidates_filtered": 0,
@@ -16012,7 +16012,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.1612910000000003,
+          "latency_ms": 2.1247089999999997,
           "candidates_searched": 339,
           "candidates_generated": 339,
           "katakana_name_candidates_filtered": 0,
@@ -16038,7 +16038,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.9910420000000002,
+          "latency_ms": 1.871583,
           "candidates_searched": 339,
           "candidates_generated": 339,
           "katakana_name_candidates_filtered": 0,
@@ -16064,7 +16064,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.206,
+          "latency_ms": 1.814125,
           "candidates_searched": 339,
           "candidates_generated": 339,
           "katakana_name_candidates_filtered": 0,
@@ -16099,7 +16099,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.082625,
+          "latency_ms": 0.994375,
           "candidates_searched": 147,
           "candidates_generated": 147,
           "katakana_name_candidates_filtered": 0,
@@ -16125,7 +16125,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.1835,
+          "latency_ms": 1.123542,
           "candidates_searched": 147,
           "candidates_generated": 147,
           "katakana_name_candidates_filtered": 0,
@@ -16151,7 +16151,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.027125,
+          "latency_ms": 1.013,
           "candidates_searched": 147,
           "candidates_generated": 147,
           "katakana_name_candidates_filtered": 0,
@@ -16177,7 +16177,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.001584,
+          "latency_ms": 0.967167,
           "candidates_searched": 147,
           "candidates_generated": 147,
           "katakana_name_candidates_filtered": 0,
@@ -16212,7 +16212,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 3.4085,
+          "latency_ms": 3.339875,
           "candidates_searched": 1078,
           "candidates_generated": 1078,
           "katakana_name_candidates_filtered": 0,
@@ -16236,7 +16236,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 3.771875,
+          "latency_ms": 3.714125,
           "candidates_searched": 1078,
           "candidates_generated": 1078,
           "katakana_name_candidates_filtered": 0,
@@ -16260,7 +16260,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 3.8811660000000003,
+          "latency_ms": 3.3249999999999997,
           "candidates_searched": 1078,
           "candidates_generated": 1078,
           "katakana_name_candidates_filtered": 0,
@@ -16284,7 +16284,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 3.226709,
+          "latency_ms": 3.21225,
           "candidates_searched": 1078,
           "candidates_generated": 1078,
           "katakana_name_candidates_filtered": 0,
@@ -16317,7 +16317,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 3.016875,
+          "latency_ms": 2.73825,
           "candidates_searched": 690,
           "candidates_generated": 690,
           "katakana_name_candidates_filtered": 0,
@@ -16344,7 +16344,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 3.1342499999999998,
+          "latency_ms": 2.761625,
           "candidates_searched": 690,
           "candidates_generated": 690,
           "katakana_name_candidates_filtered": 0,
@@ -16371,7 +16371,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 3.048292,
+          "latency_ms": 2.669542,
           "candidates_searched": 690,
           "candidates_generated": 690,
           "katakana_name_candidates_filtered": 0,
@@ -16398,7 +16398,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 2.732042,
+          "latency_ms": 2.683208,
           "candidates_searched": 690,
           "candidates_generated": 690,
           "katakana_name_candidates_filtered": 0,
@@ -16434,7 +16434,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 2.339583,
+          "latency_ms": 1.955166,
           "candidates_searched": 484,
           "candidates_generated": 484,
           "katakana_name_candidates_filtered": 0,
@@ -16461,7 +16461,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 2.018583,
+          "latency_ms": 1.863083,
           "candidates_searched": 484,
           "candidates_generated": 484,
           "katakana_name_candidates_filtered": 0,
@@ -16488,7 +16488,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended": {
-          "latency_ms": 2.128333,
+          "latency_ms": 1.8582500000000002,
           "candidates_searched": 484,
           "candidates_generated": 484,
           "katakana_name_candidates_filtered": 0,
@@ -16515,7 +16515,7 @@
           "failure_bucket": "missing_candidate"
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.946375,
+          "latency_ms": 1.840542,
           "candidates_searched": 484,
           "candidates_generated": 484,
           "katakana_name_candidates_filtered": 0,
@@ -16551,7 +16551,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.843625,
+          "latency_ms": 0.743958,
           "candidates_searched": 99,
           "candidates_generated": 99,
           "katakana_name_candidates_filtered": 0,
@@ -16575,7 +16575,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.8185,
+          "latency_ms": 0.732708,
           "candidates_searched": 99,
           "candidates_generated": 99,
           "katakana_name_candidates_filtered": 0,
@@ -16599,7 +16599,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended": {
-          "latency_ms": 0.698833,
+          "latency_ms": 0.636,
           "candidates_searched": 99,
           "candidates_generated": 99,
           "katakana_name_candidates_filtered": 0,
@@ -16623,7 +16623,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.743208,
+          "latency_ms": 0.6447090000000001,
           "candidates_searched": 99,
           "candidates_generated": 99,
           "katakana_name_candidates_filtered": 0,
@@ -16656,7 +16656,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.5185,
+          "latency_ms": 0.461125,
           "candidates_searched": 66,
           "candidates_generated": 66,
           "katakana_name_candidates_filtered": 0,
@@ -16680,7 +16680,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.5247080000000001,
+          "latency_ms": 0.479042,
           "candidates_searched": 66,
           "candidates_generated": 66,
           "katakana_name_candidates_filtered": 0,
@@ -16704,7 +16704,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.425584,
+          "latency_ms": 0.407917,
           "candidates_searched": 66,
           "candidates_generated": 66,
           "katakana_name_candidates_filtered": 0,
@@ -16728,7 +16728,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.442667,
+          "latency_ms": 0.393209,
           "candidates_searched": 66,
           "candidates_generated": 66,
           "katakana_name_candidates_filtered": 0,
@@ -16761,7 +16761,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.283792,
+          "latency_ms": 1.197958,
           "candidates_searched": 196,
           "candidates_generated": 196,
           "katakana_name_candidates_filtered": 0,
@@ -16787,7 +16787,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.2348750000000002,
+          "latency_ms": 1.258875,
           "candidates_searched": 196,
           "candidates_generated": 196,
           "katakana_name_candidates_filtered": 0,
@@ -16813,7 +16813,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.037125,
+          "latency_ms": 0.984541,
           "candidates_searched": 196,
           "candidates_generated": 196,
           "katakana_name_candidates_filtered": 0,
@@ -16839,7 +16839,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.08175,
+          "latency_ms": 0.9601660000000001,
           "candidates_searched": 196,
           "candidates_generated": 196,
           "katakana_name_candidates_filtered": 0,
@@ -16874,7 +16874,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 4.267957999999999,
+          "latency_ms": 3.90575,
           "candidates_searched": 1276,
           "candidates_generated": 1276,
           "katakana_name_candidates_filtered": 0,
@@ -16900,7 +16900,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 4.021208,
+          "latency_ms": 3.8335,
           "candidates_searched": 1276,
           "candidates_generated": 1276,
           "katakana_name_candidates_filtered": 0,
@@ -16926,7 +16926,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 4.050083000000001,
+          "latency_ms": 3.877042,
           "candidates_searched": 1276,
           "candidates_generated": 1276,
           "katakana_name_candidates_filtered": 0,
@@ -16952,7 +16952,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 4.037584000000001,
+          "latency_ms": 3.830625,
           "candidates_searched": 1276,
           "candidates_generated": 1276,
           "katakana_name_candidates_filtered": 0,
@@ -16987,7 +16987,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.704084,
+          "latency_ms": 0.553042,
           "candidates_searched": 10,
           "candidates_generated": 10,
           "katakana_name_candidates_filtered": 0,
@@ -17013,7 +17013,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.537166,
+          "latency_ms": 0.526792,
           "candidates_searched": 10,
           "candidates_generated": 10,
           "katakana_name_candidates_filtered": 0,
@@ -17039,7 +17039,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.503417,
+          "latency_ms": 0.445625,
           "candidates_searched": 10,
           "candidates_generated": 10,
           "katakana_name_candidates_filtered": 0,
@@ -17065,7 +17065,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.48216600000000004,
+          "latency_ms": 0.44991699999999996,
           "candidates_searched": 10,
           "candidates_generated": 10,
           "katakana_name_candidates_filtered": 0,
@@ -17100,7 +17100,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.782792,
+          "latency_ms": 0.7194579999999999,
           "candidates_searched": 72,
           "candidates_generated": 72,
           "katakana_name_candidates_filtered": 0,
@@ -17126,7 +17126,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.737667,
+          "latency_ms": 0.702709,
           "candidates_searched": 72,
           "candidates_generated": 72,
           "katakana_name_candidates_filtered": 0,
@@ -17152,7 +17152,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.8719589999999999,
+          "latency_ms": 0.638667,
           "candidates_searched": 72,
           "candidates_generated": 72,
           "katakana_name_candidates_filtered": 0,
@@ -17178,7 +17178,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.724875,
+          "latency_ms": 0.632541,
           "candidates_searched": 72,
           "candidates_generated": 72,
           "katakana_name_candidates_filtered": 0,
@@ -17213,7 +17213,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.7534590000000001,
+          "latency_ms": 0.752875,
           "candidates_searched": 181,
           "candidates_generated": 181,
           "katakana_name_candidates_filtered": 0,
@@ -17237,7 +17237,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.800334,
+          "latency_ms": 0.825542,
           "candidates_searched": 181,
           "candidates_generated": 181,
           "katakana_name_candidates_filtered": 0,
@@ -17261,7 +17261,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.764625,
+          "latency_ms": 0.672333,
           "candidates_searched": 181,
           "candidates_generated": 181,
           "katakana_name_candidates_filtered": 0,
@@ -17285,7 +17285,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.756333,
+          "latency_ms": 0.676458,
           "candidates_searched": 181,
           "candidates_generated": 181,
           "katakana_name_candidates_filtered": 0,
@@ -17318,7 +17318,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.55175,
+          "latency_ms": 1.469791,
           "candidates_searched": 375,
           "candidates_generated": 375,
           "katakana_name_candidates_filtered": 0,
@@ -17344,7 +17344,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.5730410000000001,
+          "latency_ms": 1.528208,
           "candidates_searched": 375,
           "candidates_generated": 375,
           "katakana_name_candidates_filtered": 0,
@@ -17370,7 +17370,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.513333,
+          "latency_ms": 1.645958,
           "candidates_searched": 375,
           "candidates_generated": 375,
           "katakana_name_candidates_filtered": 0,
@@ -17396,7 +17396,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.472625,
+          "latency_ms": 1.466417,
           "candidates_searched": 375,
           "candidates_generated": 375,
           "katakana_name_candidates_filtered": 0,
@@ -17431,7 +17431,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.1117080000000001,
+          "latency_ms": 1.033166,
           "candidates_searched": 126,
           "candidates_generated": 126,
           "katakana_name_candidates_filtered": 0,
@@ -17457,7 +17457,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.08975,
+          "latency_ms": 0.9464579999999999,
           "candidates_searched": 126,
           "candidates_generated": 126,
           "katakana_name_candidates_filtered": 0,
@@ -17483,7 +17483,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 2.065666,
+          "latency_ms": 1.038375,
           "candidates_searched": 126,
           "candidates_generated": 126,
           "katakana_name_candidates_filtered": 0,
@@ -17509,7 +17509,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.997959,
+          "latency_ms": 0.9794160000000001,
           "candidates_searched": 126,
           "candidates_generated": 126,
           "katakana_name_candidates_filtered": 0,
@@ -17544,7 +17544,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.3627500000000001,
+          "latency_ms": 1.541417,
           "candidates_searched": 212,
           "candidates_generated": 212,
           "katakana_name_candidates_filtered": 0,
@@ -17570,7 +17570,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.471875,
+          "latency_ms": 1.218583,
           "candidates_searched": 212,
           "candidates_generated": 212,
           "katakana_name_candidates_filtered": 0,
@@ -17596,7 +17596,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.5099580000000001,
+          "latency_ms": 1.147792,
           "candidates_searched": 212,
           "candidates_generated": 212,
           "katakana_name_candidates_filtered": 0,
@@ -17622,7 +17622,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.183,
+          "latency_ms": 1.130583,
           "candidates_searched": 212,
           "candidates_generated": 212,
           "katakana_name_candidates_filtered": 0,
@@ -17657,7 +17657,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.650583,
+          "latency_ms": 1.678833,
           "candidates_searched": 376,
           "candidates_generated": 376,
           "katakana_name_candidates_filtered": 0,
@@ -17683,7 +17683,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.73675,
+          "latency_ms": 1.5261669999999998,
           "candidates_searched": 376,
           "candidates_generated": 376,
           "katakana_name_candidates_filtered": 0,
@@ -17709,7 +17709,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.655583,
+          "latency_ms": 1.606792,
           "candidates_searched": 376,
           "candidates_generated": 376,
           "katakana_name_candidates_filtered": 0,
@@ -17735,7 +17735,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.964917,
+          "latency_ms": 1.587625,
           "candidates_searched": 376,
           "candidates_generated": 376,
           "katakana_name_candidates_filtered": 0,
@@ -17770,7 +17770,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.551958,
+          "latency_ms": 1.321417,
           "candidates_searched": 200,
           "candidates_generated": 200,
           "katakana_name_candidates_filtered": 0,
@@ -17796,7 +17796,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.284917,
+          "latency_ms": 1.168625,
           "candidates_searched": 200,
           "candidates_generated": 200,
           "katakana_name_candidates_filtered": 0,
@@ -17822,7 +17822,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.361875,
+          "latency_ms": 1.1397499999999998,
           "candidates_searched": 200,
           "candidates_generated": 200,
           "katakana_name_candidates_filtered": 0,
@@ -17848,7 +17848,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.649667,
+          "latency_ms": 1.0616670000000001,
           "candidates_searched": 200,
           "candidates_generated": 200,
           "katakana_name_candidates_filtered": 0,
@@ -17883,7 +17883,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.1344580000000002,
+          "latency_ms": 0.971,
           "candidates_searched": 146,
           "candidates_generated": 146,
           "katakana_name_candidates_filtered": 0,
@@ -17909,7 +17909,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.0155830000000001,
+          "latency_ms": 0.912125,
           "candidates_searched": 146,
           "candidates_generated": 146,
           "katakana_name_candidates_filtered": 0,
@@ -17935,7 +17935,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.0285,
+          "latency_ms": 0.958291,
           "candidates_searched": 146,
           "candidates_generated": 146,
           "katakana_name_candidates_filtered": 0,
@@ -17961,7 +17961,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.1607500000000002,
+          "latency_ms": 0.893875,
           "candidates_searched": 146,
           "candidates_generated": 146,
           "katakana_name_candidates_filtered": 0,
@@ -17996,7 +17996,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.613375,
+          "latency_ms": 0.5245,
           "candidates_searched": 17,
           "candidates_generated": 17,
           "katakana_name_candidates_filtered": 0,
@@ -18022,7 +18022,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.58775,
+          "latency_ms": 0.5782079999999999,
           "candidates_searched": 17,
           "candidates_generated": 17,
           "katakana_name_candidates_filtered": 0,
@@ -18048,7 +18048,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.554042,
+          "latency_ms": 0.476167,
           "candidates_searched": 17,
           "candidates_generated": 17,
           "katakana_name_candidates_filtered": 0,
@@ -18074,7 +18074,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.539542,
+          "latency_ms": 0.472333,
           "candidates_searched": 17,
           "candidates_generated": 17,
           "katakana_name_candidates_filtered": 0,
@@ -18109,7 +18109,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.655666,
+          "latency_ms": 0.541834,
           "candidates_searched": 13,
           "candidates_generated": 13,
           "katakana_name_candidates_filtered": 0,
@@ -18133,7 +18133,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.6221249999999999,
+          "latency_ms": 0.618166,
           "candidates_searched": 13,
           "candidates_generated": 13,
           "katakana_name_candidates_filtered": 0,
@@ -18157,7 +18157,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.549083,
+          "latency_ms": 0.484834,
           "candidates_searched": 13,
           "candidates_generated": 13,
           "katakana_name_candidates_filtered": 0,
@@ -18181,7 +18181,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.634209,
+          "latency_ms": 0.471791,
           "candidates_searched": 13,
           "candidates_generated": 13,
           "katakana_name_candidates_filtered": 0,
@@ -18214,7 +18214,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.562292,
+          "latency_ms": 0.48208399999999996,
           "candidates_searched": 89,
           "candidates_generated": 89,
           "katakana_name_candidates_filtered": 0,
@@ -18238,7 +18238,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.520917,
+          "latency_ms": 0.544667,
           "candidates_searched": 89,
           "candidates_generated": 89,
           "katakana_name_candidates_filtered": 0,
@@ -18262,7 +18262,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 0.450583,
+          "latency_ms": 0.395333,
           "candidates_searched": 89,
           "candidates_generated": 89,
           "katakana_name_candidates_filtered": 0,
@@ -18286,7 +18286,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.8355,
+          "latency_ms": 0.40275,
           "candidates_searched": 89,
           "candidates_generated": 89,
           "katakana_name_candidates_filtered": 0,
@@ -18319,7 +18319,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.7672920000000001,
+          "latency_ms": 0.650541,
           "candidates_searched": 90,
           "candidates_generated": 90,
           "katakana_name_candidates_filtered": 0,
@@ -18345,7 +18345,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.709292,
+          "latency_ms": 0.7920419999999999,
           "candidates_searched": 90,
           "candidates_generated": 90,
           "katakana_name_candidates_filtered": 0,
@@ -18371,7 +18371,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended": {
-          "latency_ms": 0.6736249999999999,
+          "latency_ms": 0.668959,
           "candidates_searched": 90,
           "candidates_generated": 90,
           "katakana_name_candidates_filtered": 0,
@@ -18397,7 +18397,7 @@
           "failure_bucket": "wrong_span"
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.411167,
+          "latency_ms": 0.6057499999999999,
           "candidates_searched": 90,
           "candidates_generated": 90,
           "katakana_name_candidates_filtered": 0,
@@ -18432,7 +18432,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 0.708875,
+          "latency_ms": 0.6205419999999999,
           "candidates_searched": 92,
           "candidates_generated": 92,
           "katakana_name_candidates_filtered": 0,
@@ -18456,7 +18456,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_contextual_baseline": {
-          "latency_ms": 0.656542,
+          "latency_ms": 0.6308750000000001,
           "candidates_searched": 92,
           "candidates_generated": 92,
           "katakana_name_candidates_filtered": 0,
@@ -18480,7 +18480,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended": {
-          "latency_ms": 0.655042,
+          "latency_ms": 0.6279589999999999,
           "candidates_searched": 92,
           "candidates_generated": 92,
           "katakana_name_candidates_filtered": 0,
@@ -18504,7 +18504,7 @@
           "failure_bucket": "ranking_error"
         },
         "reader_extended_baseline": {
-          "latency_ms": 0.867083,
+          "latency_ms": 0.5775,
           "candidates_searched": 92,
           "candidates_generated": 92,
           "katakana_name_candidates_filtered": 0,
@@ -18537,7 +18537,7 @@
       "in_dictionary": true,
       "outcomes": {
         "reader_contextual": {
-          "latency_ms": 1.156666,
+          "latency_ms": 1.046834,
           "candidates_searched": 195,
           "candidates_generated": 195,
           "katakana_name_candidates_filtered": 0,
@@ -18563,7 +18563,7 @@
           "failure_bucket": null
         },
         "reader_contextual_baseline": {
-          "latency_ms": 1.049666,
+          "latency_ms": 1.061458,
           "candidates_searched": 195,
           "candidates_generated": 195,
           "katakana_name_candidates_filtered": 0,
@@ -18589,7 +18589,7 @@
           "failure_bucket": null
         },
         "reader_extended": {
-          "latency_ms": 1.033917,
+          "latency_ms": 0.959917,
           "candidates_searched": 195,
           "candidates_generated": 195,
           "katakana_name_candidates_filtered": 0,
@@ -18615,7 +18615,7 @@
           "failure_bucket": null
         },
         "reader_extended_baseline": {
-          "latency_ms": 1.22725,
+          "latency_ms": 0.928,
           "candidates_searched": 195,
           "candidates_generated": 195,
           "katakana_name_candidates_filtered": 0,

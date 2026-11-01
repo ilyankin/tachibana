@@ -1,21 +1,21 @@
 SDK 0.1.0 (release, macos/aarch64) | cases: 12 (docs: 12) | dataset_sha256: 92ec34fd69a358358b2ae1cba5e2cb1b0abfcb3b85777264f2bbc7e8fd33a785
 
-Variant reader_contextual: cold=0.385ms warm_p50=0.153ms warm_p95=0.191ms mean=0.152ms
+Variant reader_contextual: cold=0.435ms warm_p50=0.175ms warm_p95=0.226ms mean=0.174ms
   All      (pos=12, in_dict=8, neg=0): Top-1=5/8 (62.5% in-dict, 41.7% e2e) | Top-3=7/8 (87.5%) | Hit@5=8/8 (100.0%) | Recall=8/8 (100.0%) | Span=8/8 (100.0%) | FP=0/0 (0.0%)
   Held-out (pos=12, in_dict=8, neg=0): Top-1=5/8 (62.5% in-dict, 41.7% e2e) | Hit@5=8/8 (100.0%) | Recall=8/8 (100.0%) | Span=8/8 (100.0%) | FP=0/0 (0.0%)
   Failure buckets (All): missing_entry=4 wrong_span=0 missing_candidate=0 ranking_error=3
 
-Variant reader_contextual_baseline: cold=0.295ms warm_p50=0.141ms warm_p95=0.182ms mean=0.138ms
+Variant reader_contextual_baseline: cold=0.449ms warm_p50=0.150ms warm_p95=0.195ms mean=0.150ms
   All      (pos=12, in_dict=8, neg=0): Top-1=5/8 (62.5% in-dict, 41.7% e2e) | Top-3=7/8 (87.5%) | Hit@5=8/8 (100.0%) | Recall=8/8 (100.0%) | Span=8/8 (100.0%) | FP=0/0 (0.0%)
   Held-out (pos=12, in_dict=8, neg=0): Top-1=5/8 (62.5% in-dict, 41.7% e2e) | Hit@5=8/8 (100.0%) | Recall=8/8 (100.0%) | Span=8/8 (100.0%) | FP=0/0 (0.0%)
   Failure buckets (All): missing_entry=4 wrong_span=0 missing_candidate=0 ranking_error=3
 
-Variant reader_extended: cold=0.700ms warm_p50=0.164ms warm_p95=0.210ms mean=0.154ms
+Variant reader_extended: cold=0.687ms warm_p50=0.162ms warm_p95=0.203ms mean=0.156ms
   All      (pos=12, in_dict=8, neg=0): Top-1=5/8 (62.5% in-dict, 41.7% e2e) | Top-3=7/8 (87.5%) | Hit@5=8/8 (100.0%) | Recall=8/8 (100.0%) | Span=8/8 (100.0%) | FP=0/0 (0.0%)
   Held-out (pos=12, in_dict=8, neg=0): Top-1=5/8 (62.5% in-dict, 41.7% e2e) | Hit@5=8/8 (100.0%) | Recall=8/8 (100.0%) | Span=8/8 (100.0%) | FP=0/0 (0.0%)
   Failure buckets (All): missing_entry=4 wrong_span=0 missing_candidate=0 ranking_error=3
 
-Variant reader_extended_baseline: cold=0.331ms warm_p50=0.132ms warm_p95=0.172ms mean=0.134ms
+Variant reader_extended_baseline: cold=0.437ms warm_p50=0.151ms warm_p95=0.188ms mean=0.147ms
   All      (pos=12, in_dict=8, neg=0): Top-1=5/8 (62.5% in-dict, 41.7% e2e) | Top-3=7/8 (87.5%) | Hit@5=8/8 (100.0%) | Recall=8/8 (100.0%) | Span=8/8 (100.0%) | FP=0/0 (0.0%)
   Held-out (pos=12, in_dict=8, neg=0): Top-1=5/8 (62.5% in-dict, 41.7% e2e) | Hit@5=8/8 (100.0%) | Recall=8/8 (100.0%) | Span=8/8 (100.0%) | FP=0/0 (0.0%)
   Failure buckets (All): missing_entry=4 wrong_span=0 missing_candidate=0 ranking_error=3
