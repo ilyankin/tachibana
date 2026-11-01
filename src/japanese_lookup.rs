@@ -887,15 +887,41 @@ fn add_word_hits<S, D, F>(
         let Some(group) = groups.get_mut(&word.span) else {
             continue;
         };
-        // The best hit is last; what is not taken keeps its place.
-        let mut kept = Vec::with_capacity(group.len());
+        // The best hit is last. The candidates are the hits of the word from dictionaries that have none of it in the
+        // result; the best of each dictionary come first, so that one dictionary's homophones cannot use the
+        // whole budget, then the rest in order. What is not taken keeps its place.
+        let mut items = Vec::with_capacity(group.len());
         while let Some(item) = group.pop() {
+            items.push(item);
+        }
+        let candidate = |hit: &JapaneseLookupHit| {
+            hit.hit.term == word.term
+                && hit.hit.reading == word.reading
+                && !word
+                    .dictionaries
+                    .iter()
+                    .any(|known| known == hit.hit.entry.snapshot().as_str())
+        };
+        let mut room = per_word.saturating_sub(word.count);
+        let mut taken = vec![false; items.len()];
+        let mut firsts: Vec<&str> = Vec::new();
+        for (index, item) in items.iter().enumerate() {
             let snapshot = item.0.hit.entry.snapshot().as_str();
-            let wanted = word.count < per_word
-                && item.0.hit.term == word.term
-                && item.0.hit.reading == word.reading
-                && !word.dictionaries.iter().any(|known| known == snapshot);
-            if wanted {
+            if room > 0 && candidate(&item.0) && !firsts.contains(&snapshot) {
+                firsts.push(snapshot);
+                taken[index] = true;
+                room -= 1;
+            }
+        }
+        for (index, item) in items.iter().enumerate() {
+            if room > 0 && !taken[index] && candidate(&item.0) {
+                taken[index] = true;
+                room -= 1;
+            }
+        }
+        let mut kept = Vec::with_capacity(items.len());
+        for (item, taken) in items.into_iter().zip(taken) {
+            if taken {
                 word.count += 1;
                 added.push(item.0);
             } else {

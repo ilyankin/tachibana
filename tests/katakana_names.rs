@@ -41,15 +41,14 @@ impl ContextAnalyzer for Token {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let start = text.find(self.surface).unwrap();
-        Ok(vec![AnalyzedToken {
-            surface: self.surface.into(),
-            lemma: self.lemma.into(),
-            normalized: self.normalized.into(),
-            reading: String::new(),
-            pos: vec!["名詞".into(), self.pos.into(), self.kind.into()],
-            span: Utf8Span::new(text, start..start + self.surface.len())?,
-            oov: self.oov,
-        }])
+        Ok(vec![AnalyzedToken::new(
+            self.surface,
+            self.lemma,
+            self.normalized,
+            vec!["名詞".into(), self.pos.into(), self.kind.into()],
+            Utf8Span::new(text, start..start + self.surface.len())?,
+            self.oov,
+        )])
     }
 }
 
@@ -290,15 +289,14 @@ fn a_name_filter_requires_an_analyzer_and_rejects_foreign_spans() {
     struct ForeignSpan;
     impl ContextAnalyzer for ForeignSpan {
         fn analyze(&self, _: &str) -> Result<Vec<AnalyzedToken>, Error> {
-            Ok(vec![AnalyzedToken {
-                surface: "トム".into(),
-                lemma: "トム".into(),
-                normalized: "トム".into(),
-                reading: String::new(),
-                pos: vec!["名詞".into(), "固有名詞".into()],
-                span: Utf8Span::new("長いテキスト", 6..15)?,
-                oov: false,
-            }])
+            Ok(vec![AnalyzedToken::new(
+                "トム",
+                "トム",
+                "トム",
+                vec!["名詞".into(), "固有名詞".into()],
+                Utf8Span::new("長いテキスト", 6..15)?,
+                false,
+            )])
         }
     }
     let mut session = engine

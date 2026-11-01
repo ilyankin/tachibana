@@ -28,8 +28,10 @@ use guards::{confidence_guarded, particle_inside_literal_word, whole_entry_prote
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// One analyzer morpheme over the original text.
+/// One analyzer morpheme over the original text. A host builds it with [`AnalyzedToken::new`] and the `with_` methods,
+/// so a field added later does not break its analyzer.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AnalyzedToken {
     pub surface: String,
     /// Dictionary form.
@@ -42,6 +44,34 @@ pub struct AnalyzedToken {
     /// Original UTF-8 byte span; analyzer-inserted tokens may be empty.
     pub span: Utf8Span,
     pub oov: bool,
+}
+
+impl AnalyzedToken {
+    /// A token with no reading; [`Self::with_reading`] gives one.
+    pub fn new(
+        surface: impl Into<String>,
+        lemma: impl Into<String>,
+        normalized: impl Into<String>,
+        pos: Vec<String>,
+        span: Utf8Span,
+        oov: bool,
+    ) -> Self {
+        Self {
+            surface: surface.into(),
+            lemma: lemma.into(),
+            normalized: normalized.into(),
+            reading: String::new(),
+            pos,
+            span,
+            oov,
+        }
+    }
+
+    /// The analyzer's reading of the surface form, in katakana or hiragana.
+    pub fn with_reading(mut self, reading: impl Into<String>) -> Self {
+        self.reading = reading.into();
+        self
+    }
 }
 
 /// A split stored separately from the non-overlapping primary C analysis.
@@ -71,7 +101,9 @@ pub trait ContextAnalyzer: fmt::Debug + Send + Sync {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error>;
 
     /// Existing analyzers have no nested units. Implementations must keep the primary
-    /// tokens in source order and each split inside its stated parent.
+    /// tokens in source order and each split inside its stated parent. A reader tap whose word no card spans keeps
+    /// the fragment cards that are one of these units (国際 of 国際連合) and drops the rest, so an analyzer without
+    /// units drops every fragment.
     fn analyze_with_units(&self, text: &str) -> Result<ContextAnalysis, Error> {
         Ok(ContextAnalysis {
             tokens: self.analyze(text)?,

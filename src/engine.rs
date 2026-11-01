@@ -193,11 +193,27 @@ impl LookupSession {
         self.lookup_conditioned(query, None, limit)
     }
 
+    /// Entries whose headword is exactly `query`, in dictionary order; unlike [`Self::lookup_exact`] a reading equal
+    /// to `query` does not match, so homophones cannot use up the limit.
+    pub fn lookup_headword(&mut self, query: &str, limit: usize) -> Result<LookupResults, Error> {
+        self.lookup_matching(query, None, limit, true)
+    }
+
     pub(crate) fn lookup_conditioned(
         &self,
         query: &str,
         class: Option<InflectionClass>,
         limit: usize,
+    ) -> Result<LookupResults, Error> {
+        self.lookup_matching(query, class, limit, false)
+    }
+
+    fn lookup_matching(
+        &self,
+        query: &str,
+        class: Option<InflectionClass>,
+        limit: usize,
+        headword_only: bool,
     ) -> Result<LookupResults, Error> {
         let probe = limit
             .checked_add(1)
@@ -210,7 +226,12 @@ impl LookupSession {
                 if hits.len() == probe {
                     break;
                 }
-                hits.extend(reader.lookup_conditioned(query, probe - hits.len(), class)?);
+                let room = probe - hits.len();
+                hits.extend(if headword_only {
+                    reader.lookup_headword(query, room)?
+                } else {
+                    reader.lookup_conditioned(query, room, class)?
+                });
             }
         }
         let truncated = hits.len() > limit;

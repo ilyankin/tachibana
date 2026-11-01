@@ -564,6 +564,22 @@ impl Reader {
         limit: usize,
         class: Option<InflectionClass>,
     ) -> Result<Vec<LookupHit>, Error> {
+        self.lookup_matching(query, limit, class, false)
+    }
+
+    /// Entries whose headword is `query`; a reading equal to `query` does not match, so homophones cannot use up
+    /// the limit.
+    pub fn lookup_headword(&self, query: &str, limit: usize) -> Result<Vec<LookupHit>, Error> {
+        self.lookup_matching(query, limit, None, true)
+    }
+
+    fn lookup_matching(
+        &self,
+        query: &str,
+        limit: usize,
+        class: Option<InflectionClass>,
+        headword_only: bool,
+    ) -> Result<Vec<LookupHit>, Error> {
         let limit = i64::try_from(limit).map_err(|_| Error::InvalidLimit)?;
         if let Some(filter) = &self.filter
             && !filter.contains(query)
@@ -574,12 +590,17 @@ impl Reader {
         if self.schema_v3 {
             let mut statement = self.connection.prepare_cached(
                 "SELECT id,bank,row,term,reading,rules_mask FROM entries
-                 WHERE (term = ?1 OR (reading != '' AND reading = ?1))
+                 WHERE (term = ?1 OR (reading != '' AND reading = ?1 AND ?4 = 0))
                    AND (rules_mask & ?3) = ?3
                  ORDER BY id LIMIT ?2",
             )?;
             let rows = statement.query_map(
-                params![query, limit, class.map_or(0, InflectionClass::rule_bit)],
+                params![
+                    query,
+                    limit,
+                    class.map_or(0, InflectionClass::rule_bit),
+                    headword_only
+                ],
                 |row| {
                     Ok((
                         row.get::<_, i64>(0)?,
@@ -598,7 +619,7 @@ impl Reader {
             let has_form_of = self.info.form_of_count > 0;
             let mut statement = self.connection.prepare_cached(
                 "SELECT id,bank,row,term,reading FROM entries
-                 WHERE (term=?1 OR effective_reading=?1) AND (?3='' OR
+                 WHERE (term=?1 OR (effective_reading=?1 AND ?4=0)) AND (?3='' OR
                     instr(' ' || replace(replace(replace(replace(replace(rules,
                         char(9),' '),char(10),' '),char(11),' '),char(12),' '),char(13),' ') || ' ',
                         ' ' || ?3 || ' ') > 0)
@@ -608,7 +629,8 @@ impl Reader {
                 params![
                     query,
                     limit,
-                    class.map_or("", InflectionClass::dictionary_rule)
+                    class.map_or("", InflectionClass::dictionary_rule),
+                    headword_only
                 ],
                 |row| {
                     Ok((

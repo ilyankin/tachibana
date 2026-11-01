@@ -145,11 +145,9 @@ fn tags(token: &AnalyzedToken) -> Vec<ContractTag> {
         }
     }
 
-    let form = level(5).split('-').next().unwrap_or_default();
-    if matches!(
-        form,
-        "未然形" | "連用形" | "連体形" | "仮定形" | "命令形" | "意志推量形"
-    ) {
+    // 終止形 and 連体形 are spelled as the dictionary form: only an inflected word has a form to name.
+    if token.is_inflected() {
+        let form = level(5).split('-').next().unwrap_or_default();
         tags.push(tag(form, RULE, 2));
     }
     tags

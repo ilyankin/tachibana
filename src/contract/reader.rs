@@ -29,7 +29,9 @@ pub enum ReaderLookupProfile {
 #[serde(default)]
 pub struct ReaderLookupConfig {
     pub profile: ReaderLookupProfile,
-    /// Maximum hits before grouping into cards, rather than the number of cards.
+    /// Maximum hits before grouping into cards, rather than the number of cards. Every profile but `Recall` then adds
+    /// the hits of the dictionaries that have none of a chosen word, up to `READER_WORD_HITS` hits per word, so a
+    /// response can hold more hits than `limit`; the first `limit` hits are the same either way.
     pub limit: u32,
     /// Name-fold filter; `None` follows the profile. Recall always preserves its original candidates.
     pub filter_katakana_names: Option<bool>,

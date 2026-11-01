@@ -19,15 +19,14 @@ struct OneToken;
 
 impl ContextAnalyzer for OneToken {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
-        Ok(vec![AnalyzedToken {
-            surface: text.to_owned(),
-            lemma: text.to_owned(),
-            normalized: text.to_owned(),
-            reading: String::new(),
-            pos: vec!["名詞".to_owned()],
-            span: Utf8Span::new(text, 0..text.len())?,
-            oov: false,
-        }])
+        Ok(vec![AnalyzedToken::new(
+            text.to_owned(),
+            text.to_owned(),
+            text.to_owned(),
+            vec!["名詞".to_owned()],
+            Utf8Span::new(text, 0..text.len())?,
+            false,
+        )])
     }
 }
 

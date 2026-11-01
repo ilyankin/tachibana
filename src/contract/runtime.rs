@@ -415,40 +415,18 @@ impl HostSession {
     ) -> Result<ReaderCardsResponse, ContractError> {
         let found = self.lookup_reader_at_with(request, config)?;
         let request_id = request.request_id;
-        let references: Vec<ContractEntryRef> = found
-            .words
-            .iter()
-            .flat_map(|word| word.hits.iter().map(|hit| hit.hit.entry.clone()))
-            .collect();
-        let mut articles: HashMap<ContractEntryRef, ContractArticle> = HashMap::new();
-        for article in self.articles(request_id, &references)? {
-            articles.insert(article.entry.clone(), article);
-        }
-        let keys: Vec<TermKey> = found
-            .words
-            .iter()
-            .map(|word| TermKey {
-                term: word.term.clone(),
-                reading: word.reading.clone(),
-            })
-            .collect();
-        let meta = self.term_meta_batch(request_id, &keys)?;
-        let mut banks: HashMap<String, Vec<ContractTag>> = HashMap::new();
-        for reference in &references {
-            if !banks.contains_key(&reference.snapshot_id) {
-                let bank = self.tags(request_id, &reference.snapshot_id)?;
-                banks.insert(reference.snapshot_id.clone(), bank);
-            }
-        }
-        let mut cards: Vec<ContractReaderCard> = found
-            .words
-            .into_iter()
-            .zip(meta)
-            .map(|(word, meta)| reader_card(&self.dictionaries, word, meta, &articles, &banks))
-            .collect();
+        // The analyzer shapes the cards only when the profile ranks by context: `Extended` and `Recall` keep the
+        // cards of the dictionaries as the search found them.
+        let with_analyzer = found.context.is_some();
+        let mut cards = self.cards_for(request_id, found.words)?;
         let mut highlight = found.highlight;
         let mut token_info = None;
-        if let Some((token, map)) = self.tapped_token(request)? {
+        let tapped = if with_analyzer {
+            self.tapped_token(request)?
+        } else {
+            None
+        };
+        if let Some((token, map)) = tapped {
             let span = map_dual_span(&map, token.span, Some(request_id))?;
             if !token.oov {
                 analysis::drop_inflected_cards(&mut cards, &token);
@@ -562,15 +540,13 @@ impl HostSession {
         preferred_reading: &str,
         span: DualSpan,
     ) -> Result<Vec<ContractReaderCard>, ContractError> {
-        let exact = self.lookup_exact(&ExactLookupRequest {
-            request_id,
-            query: term.to_owned(),
-            limit: LEMMA_LOOKUP_HITS,
-        })?;
-        let hits: Vec<ContractLookupHit> = exact
+        let hits: Vec<ContractLookupHit> = self
+            .lock_session()
+            .lookup_headword(term, LEMMA_LOOKUP_HITS as usize)
+            .map_err(|err| ContractError::from_engine(Some(request_id), err))?
             .hits
-            .into_iter()
-            .filter(|hit| hit.term == term)
+            .iter()
+            .map(ContractLookupHit::from)
             .collect();
         let mut readings: Vec<&str> = Vec::new();
         for hit in &hits {
@@ -580,36 +556,15 @@ impl HostSession {
         }
         // Stable: the readings keep the order of the hits, the preferred one moves to the front.
         readings.sort_by_key(|reading| *reading != preferred_reading);
-        if readings.is_empty() {
-            return Ok(Vec::new());
-        }
-        let references: Vec<ContractEntryRef> = hits.iter().map(|hit| hit.entry.clone()).collect();
-        let mut articles: HashMap<ContractEntryRef, ContractArticle> = HashMap::new();
-        for article in self.articles(request_id, &references)? {
-            articles.insert(article.entry.clone(), article);
-        }
-        let mut banks: HashMap<String, Vec<ContractTag>> = HashMap::new();
-        for reference in &references {
-            if !banks.contains_key(&reference.snapshot_id) {
-                let bank = self.tags(request_id, &reference.snapshot_id)?;
-                banks.insert(reference.snapshot_id.clone(), bank);
-            }
-        }
-        let keys: Vec<TermKey> = readings
-            .iter()
-            .map(|reading| TermKey {
-                term: term.to_owned(),
-                reading: (*reading).to_owned(),
-            })
-            .collect();
-        let meta = self.term_meta_batch(request_id, &keys)?;
-        Ok(keys
+        let words: Vec<ContractReaderWord> = readings
             .into_iter()
-            .zip(meta)
-            .map(|(key, meta)| {
-                let word_hits = hits
+            .map(|reading| ContractReaderWord {
+                term: term.to_owned(),
+                reading: reading.to_owned(),
+                span,
+                hits: hits
                     .iter()
-                    .filter(|hit| hit.reading == key.reading)
+                    .filter(|hit| hit.reading == reading)
                     .map(|hit| ContractJapaneseLookupHit {
                         hit: hit.clone(),
                         span,
@@ -617,15 +572,46 @@ impl HostSession {
                         transformations: Vec::new(),
                         form_of: Vec::new(),
                     })
-                    .collect();
-                let word = ContractReaderWord {
-                    term: key.term,
-                    reading: key.reading,
-                    span,
-                    hits: word_hits,
-                };
-                reader_card(&self.dictionaries, word, meta, &articles, &banks)
+                    .collect(),
             })
+            .collect();
+        self.cards_for(request_id, words)
+    }
+
+    /// The cards of `words`: the articles of their hits, the tag banks of the dictionaries involved and the metadata
+    /// of each word.
+    fn cards_for(
+        &self,
+        request_id: u64,
+        words: Vec<ContractReaderWord>,
+    ) -> Result<Vec<ContractReaderCard>, ContractError> {
+        let references: Vec<ContractEntryRef> = words
+            .iter()
+            .flat_map(|word| word.hits.iter().map(|hit| hit.hit.entry.clone()))
+            .collect();
+        let mut articles: HashMap<ContractEntryRef, ContractArticle> = HashMap::new();
+        for article in self.articles(request_id, &references)? {
+            articles.insert(article.entry.clone(), article);
+        }
+        let keys: Vec<TermKey> = words
+            .iter()
+            .map(|word| TermKey {
+                term: word.term.clone(),
+                reading: word.reading.clone(),
+            })
+            .collect();
+        let meta = self.term_meta_batch(request_id, &keys)?;
+        let mut banks: HashMap<String, Vec<ContractTag>> = HashMap::new();
+        for reference in &references {
+            if !banks.contains_key(&reference.snapshot_id) {
+                let bank = self.tags(request_id, &reference.snapshot_id)?;
+                banks.insert(reference.snapshot_id.clone(), bank);
+            }
+        }
+        Ok(words
+            .into_iter()
+            .zip(meta)
+            .map(|(word, meta)| reader_card(&self.dictionaries, word, meta, &articles, &banks))
             .collect())
     }
 

@@ -23,15 +23,14 @@ impl ContextAnalyzer for Fixed {
             .map(|&(surface, pos, oov)| {
                 let span = Utf8Span::new(text, start..start + surface.len())?;
                 start += surface.len();
-                Ok(AnalyzedToken {
-                    surface: surface.to_owned(),
-                    lemma: surface.to_owned(),
-                    normalized: surface.to_owned(),
-                    reading: String::new(),
-                    pos: [pos, "*", "*", "*", "*", "*"].map(str::to_owned).to_vec(),
+                Ok(AnalyzedToken::new(
+                    surface.to_owned(),
+                    surface.to_owned(),
+                    surface.to_owned(),
+                    [pos, "*", "*", "*", "*", "*"].map(str::to_owned).to_vec(),
                     span,
                     oov,
-                })
+                ))
             })
             .collect()
     }
@@ -52,15 +51,14 @@ struct OutOfText;
 impl ContextAnalyzer for OutOfText {
     fn analyze(&self, _: &str) -> Result<Vec<AnalyzedToken>, Error> {
         let longer = "日本語です";
-        Ok(vec![AnalyzedToken {
-            surface: "です".to_owned(),
-            lemma: "です".to_owned(),
-            normalized: "です".to_owned(),
-            reading: String::new(),
-            pos: vec!["助動詞".to_owned()],
-            span: Utf8Span::new(longer, 9..15)?,
-            oov: false,
-        }])
+        Ok(vec![AnalyzedToken::new(
+            "です".to_owned(),
+            "です".to_owned(),
+            "です".to_owned(),
+            vec!["助動詞".to_owned()],
+            Utf8Span::new(longer, 9..15)?,
+            false,
+        )])
     }
 }
 
@@ -164,17 +162,16 @@ impl ContextAnalyzer for Pos2 {
             .map(|&(surface, first, second)| {
                 let span = Utf8Span::new(text, start..start + surface.len())?;
                 start += surface.len();
-                Ok(AnalyzedToken {
-                    surface: surface.to_owned(),
-                    lemma: surface.to_owned(),
-                    normalized: surface.to_owned(),
-                    reading: String::new(),
-                    pos: [first, second, "*", "*", "*", "*"]
+                Ok(AnalyzedToken::new(
+                    surface.to_owned(),
+                    surface.to_owned(),
+                    surface.to_owned(),
+                    [first, second, "*", "*", "*", "*"]
                         .map(str::to_owned)
                         .to_vec(),
                     span,
-                    oov: false,
-                })
+                    false,
+                ))
             })
             .collect()
     }
@@ -229,17 +226,16 @@ fn expression_tokens(text: &str, rows: &[(&str, &str, &str, &str)]) -> Vec<Analy
         .map(|&(surface, lemma, first, second)| {
             let span = Utf8Span::new(text, start..start + surface.len()).unwrap();
             start += surface.len();
-            AnalyzedToken {
-                surface: surface.into(),
-                lemma: lemma.into(),
-                normalized: lemma.into(),
-                reading: String::new(),
-                pos: [first, second, "*", "*", "*", "*"]
+            AnalyzedToken::new(
+                surface,
+                lemma,
+                lemma,
+                [first, second, "*", "*", "*", "*"]
                     .map(str::to_owned)
                     .to_vec(),
                 span,
-                oov: false,
-            }
+                false,
+            )
         })
         .collect()
 }
@@ -699,15 +695,14 @@ fn session_caches_context_analysis_for_repeated_taps_in_the_same_text() {
     impl ContextAnalyzer for CountingAnalyzer {
         fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
             self.0.fetch_add(1, Ordering::SeqCst);
-            Ok(vec![AnalyzedToken {
-                surface: text.to_owned(),
-                lemma: text.to_owned(),
-                normalized: text.to_owned(),
-                reading: String::new(),
-                pos: vec!["名詞".to_owned()],
-                span: Utf8Span::new(text, 0..text.len())?,
-                oov: false,
-            }])
+            Ok(vec![AnalyzedToken::new(
+                text.to_owned(),
+                text.to_owned(),
+                text.to_owned(),
+                vec!["名詞".to_owned()],
+                Utf8Span::new(text, 0..text.len())?,
+                false,
+            )])
         }
     }
 
@@ -744,12 +739,11 @@ fn a_pronoun_token_keeps_the_conjugated_homophone_below_it() {
     impl ContextAnalyzer for PronounAnalyzer {
         fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
             Ok(vec![
-                AnalyzedToken {
-                    surface: "これ".into(),
-                    lemma: "これ".into(),
-                    normalized: "これ".into(),
-                    reading: "コレ".into(),
-                    pos: vec![
+                AnalyzedToken::new(
+                    "これ",
+                    "これ",
+                    "これ",
+                    vec![
                         "代名詞".into(),
                         "*".into(),
                         "*".into(),
@@ -757,15 +751,15 @@ fn a_pronoun_token_keeps_the_conjugated_homophone_below_it() {
                         "*".into(),
                         "*".into(),
                     ],
-                    span: Utf8Span::new(text, 0..6)?,
-                    oov: false,
-                },
-                AnalyzedToken {
-                    surface: "は".into(),
-                    lemma: "は".into(),
-                    normalized: "は".into(),
-                    reading: "ワ".into(),
-                    pos: vec![
+                    Utf8Span::new(text, 0..6)?,
+                    false,
+                )
+                .with_reading("コレ"),
+                AnalyzedToken::new(
+                    "は",
+                    "は",
+                    "は",
+                    vec![
                         "助詞".into(),
                         "係助詞".into(),
                         "*".into(),
@@ -773,9 +767,10 @@ fn a_pronoun_token_keeps_the_conjugated_homophone_below_it() {
                         "*".into(),
                         "*".into(),
                     ],
-                    span: Utf8Span::new(text, 6..9)?,
-                    oov: false,
-                },
+                    Utf8Span::new(text, 6..9)?,
+                    false,
+                )
+                .with_reading("ワ"),
             ])
         }
     }
@@ -811,22 +806,24 @@ fn analyzer_reading_disambiguates_readings() {
     struct CornerAnalyzer;
     impl ContextAnalyzer for CornerAnalyzer {
         fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
-            Ok(vec![AnalyzedToken {
-                surface: "角".into(),
-                lemma: "角".into(),
-                normalized: "角".into(),
-                reading: "カド".into(),
-                pos: vec![
-                    "名詞".into(),
-                    "普通名詞".into(),
-                    "一般".into(),
-                    "*".into(),
-                    "*".into(),
-                    "*".into(),
-                ],
-                span: Utf8Span::new(text, 0..3)?,
-                oov: false,
-            }])
+            Ok(vec![
+                AnalyzedToken::new(
+                    "角",
+                    "角",
+                    "角",
+                    vec![
+                        "名詞".into(),
+                        "普通名詞".into(),
+                        "一般".into(),
+                        "*".into(),
+                        "*".into(),
+                        "*".into(),
+                    ],
+                    Utf8Span::new(text, 0..3)?,
+                    false,
+                )
+                .with_reading("カド"),
+            ])
         }
     }
 
@@ -863,17 +860,19 @@ fn the_reading_of_a_conjugated_token_does_not_pick_an_entry_of_its_lemma() {
     struct PastAnalyzer(&'static str);
     impl ContextAnalyzer for PastAnalyzer {
         fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
-            Ok(vec![AnalyzedToken {
-                surface: "よんだ".into(),
-                lemma: "読む".into(),
-                normalized: "読む".into(),
-                reading: self.0.into(),
-                pos: ["動詞", "一般", "*", "*", "五段-マ行", "連用形-撥音便"]
-                    .map(str::to_owned)
-                    .to_vec(),
-                span: Utf8Span::new(text, 0..9)?,
-                oov: false,
-            }])
+            Ok(vec![
+                AnalyzedToken::new(
+                    "よんだ",
+                    "読む",
+                    "読む",
+                    ["動詞", "一般", "*", "*", "五段-マ行", "連用形-撥音便"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                    Utf8Span::new(text, 0..9)?,
+                    false,
+                )
+                .with_reading(self.0),
+            ])
         }
     }
 

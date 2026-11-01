@@ -8,7 +8,8 @@ use jp_dictionary::{
     Utf8Span,
     contract::{
         ContractReaderCard, ContractTag, CoordinateUnit, HostEngine, HostInstaller, HostSession,
-        ImportJob, ReaderCardsResponse, ReaderLookupConfig, ReaderLookupRequest,
+        ImportJob, ReaderCardsResponse, ReaderLookupConfig, ReaderLookupProfile,
+        ReaderLookupRequest,
     },
 };
 use serde_json::{Value, json};
@@ -58,15 +59,17 @@ impl ContextAnalyzer for Tokens {
         let mut start = 0;
         let mut tokens = Vec::new();
         for &(surface, lemma, normalized, reading, pos) in &self.0 {
-            tokens.push(AnalyzedToken {
-                surface: surface.into(),
-                lemma: lemma.into(),
-                normalized: normalized.into(),
-                reading: reading.into(),
-                pos: [pos, "*", "*", "*", "*", "*"].map(str::to_owned).to_vec(),
-                span: Utf8Span::new(text, start..start + surface.len())?,
-                oov: false,
-            });
+            tokens.push(
+                AnalyzedToken::new(
+                    surface,
+                    lemma,
+                    normalized,
+                    [pos, "*", "*", "*", "*", "*"].map(str::to_owned).to_vec(),
+                    Utf8Span::new(text, start..start + surface.len())?,
+                    false,
+                )
+                .with_reading(reading),
+            );
             start += surface.len();
         }
         assert_eq!(start, text.len(), "the tokens must cover the text");
@@ -250,17 +253,19 @@ struct Negative;
 
 impl ContextAnalyzer for Negative {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
-        Ok(vec![AnalyzedToken {
-            surface: "買わ".into(),
-            lemma: "買う".into(),
-            normalized: "買う".into(),
-            reading: "カワ".into(),
-            pos: ["動詞", "一般", "*", "*", "五段-ワア行", "未然形-一般"]
-                .map(str::to_owned)
-                .to_vec(),
-            span: Utf8Span::new(text, 0..6)?,
-            oov: false,
-        }])
+        Ok(vec![
+            AnalyzedToken::new(
+                "買わ",
+                "買う",
+                "買う",
+                ["動詞", "一般", "*", "*", "五段-ワア行", "未然形-一般"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                Utf8Span::new(text, 0..6)?,
+                false,
+            )
+            .with_reading("カワ"),
+        ])
     }
 }
 
@@ -302,6 +307,169 @@ fn the_categories_the_dictionary_fills_stay_its_own_and_the_form_is_left_to_the_
             ("五段", "partOfSpeech", 1),
             ("未然形", "rule", 2)
         ]
+    );
+}
+
+#[test]
+fn homophones_of_the_normalized_form_do_not_hide_its_headword() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    // Seventy entries of A have the reading 猫, more than the lookup of the normalized form reads; the headword 猫
+    // is in B.
+    let flood: Vec<Value> = (0..70)
+        .map(|index| {
+            json!([
+                format!("家{index}"),
+                "猫",
+                null,
+                "",
+                0,
+                ["house"],
+                index + 1,
+                ""
+            ])
+        })
+        .collect();
+    install(
+        &root,
+        &[
+            ("A", Value::Array(flood), json!([])),
+            (
+                "B",
+                json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""]]),
+                json!([]),
+            ),
+        ],
+    );
+    let session = analyzed(
+        &root,
+        Tokens(vec![("ニャンコ", "ニャンコ", "猫", "ネコ", "名詞")]),
+    );
+    let response = session.lookup_reader_cards(&tap("ニャンコ", 0)).unwrap();
+    assert_eq!(terms(&response), [("猫", "ねこ")]);
+}
+
+#[test]
+fn the_extended_and_recall_profiles_keep_the_cards_of_the_dictionaries_and_give_no_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "A",
+            json!([["子", "こ", null, "", 0, ["child"], 1, ""]]),
+            json!([]),
+        )],
+    );
+    let session = analyzed(
+        &root,
+        Tokens(vec![
+            ("これ", "これ", "これ", "コレ", "代名詞"),
+            ("は", "は", "は", "ワ", "助詞"),
+        ]),
+    );
+    // The default profile drops 子, the first character of これ, and has the token (see the test above).
+    for profile in [ReaderLookupProfile::Extended, ReaderLookupProfile::Recall] {
+        let config = ReaderLookupConfig {
+            profile,
+            ..ReaderLookupConfig::default()
+        };
+        let response = session
+            .lookup_reader_cards_with(&tap("これは", 0), &config)
+            .unwrap();
+        assert_eq!(terms(&response), [("子", "こ")], "{profile:?}");
+        assert_eq!(response.token, None, "{profile:?}");
+    }
+}
+
+#[test]
+fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    let many: Vec<Value> = (0..20)
+        .map(|index| json!(["一日", "いちにち", null, "", 0, ["day"], index + 1, ""]))
+        .collect();
+    install(
+        &root,
+        &[
+            (
+                "A",
+                json!([["一日", "いちにち", null, "", 9, ["a day"], 1, ""]]),
+                json!([]),
+            ),
+            ("B", Value::Array(many), json!([])),
+            (
+                "C",
+                json!([["一日", "いちにち", null, "", 0, ["сутки"], 1, ""]]),
+                json!([]),
+            ),
+        ],
+    );
+    let config = ReaderLookupConfig {
+        limit: 1,
+        ..ReaderLookupConfig::default()
+    };
+    let response = HostEngine::open(&root)
+        .unwrap()
+        .session()
+        .unwrap()
+        .lookup_reader_cards_with(&tap("一日", 0), &config)
+        .unwrap();
+    // The limit chose the entry of A. B has twenty more, more than the budget of the word; C still gets its entry.
+    let titles: Vec<&str> = response.cards[0]
+        .sections
+        .iter()
+        .map(|section| section.title.as_str())
+        .collect();
+    assert_eq!(titles, ["A", "B", "C"]);
+}
+
+/// 食べる in the attributive form, spelled as its dictionary form (食べる人).
+#[derive(Debug)]
+struct Attributive;
+
+impl ContextAnalyzer for Attributive {
+    fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        Ok(vec![
+            AnalyzedToken::new(
+                "食べる",
+                "食べる",
+                "食べる",
+                ["動詞", "一般", "*", "*", "下一段-バ行", "連体形-一般"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                Utf8Span::new(text, 0..9)?,
+                false,
+            )
+            .with_reading("タベル"),
+        ])
+    }
+}
+
+#[test]
+fn a_word_in_the_attributive_form_is_not_given_a_conjugation_form() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "A",
+            json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""]]),
+            json!([]),
+        )],
+    );
+    let engine = Engine::open(&root)
+        .unwrap()
+        .with_context_analyzer(Arc::new(Attributive));
+    let response = HostEngine::from_engine(engine)
+        .session()
+        .unwrap()
+        .lookup_reader_cards(&tap("食べる人", 0))
+        .unwrap();
+    // 連体形 is spelled as the dictionary form, so only the part of speech and the class are tags.
+    assert_eq!(
+        token_tags(&response.token.unwrap().tags),
+        [("動詞", "partOfSpeech", 0), ("一段", "partOfSpeech", 1)]
     );
 }
 
@@ -397,15 +565,14 @@ struct Compound;
 
 impl Compound {
     fn token(text: &str, surface: &str, start: usize, pos: &str) -> AnalyzedToken {
-        AnalyzedToken {
-            surface: surface.into(),
-            lemma: surface.into(),
-            normalized: surface.into(),
-            reading: String::new(),
-            pos: [pos, "*", "*", "*", "*", "*"].map(str::to_owned).to_vec(),
-            span: Utf8Span::new(text, start..start + surface.len()).unwrap(),
-            oov: false,
-        }
+        AnalyzedToken::new(
+            surface,
+            surface,
+            surface,
+            [pos, "*", "*", "*", "*", "*"].map(str::to_owned).to_vec(),
+            Utf8Span::new(text, start..start + surface.len()).unwrap(),
+            false,
+        )
     }
 }
 

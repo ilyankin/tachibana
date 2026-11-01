@@ -18,15 +18,14 @@ struct NameAnalyzer;
 
 impl ContextAnalyzer for NameAnalyzer {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
-        Ok(vec![AnalyzedToken {
-            surface: text.into(),
-            lemma: text.into(),
-            normalized: text.into(),
-            reading: String::new(),
-            pos: vec!["名詞".into(), "固有名詞".into(), "人名".into()],
-            span: Utf8Span::new(text, 0..text.len())?,
-            oov: false,
-        }])
+        Ok(vec![AnalyzedToken::new(
+            text,
+            text,
+            text,
+            vec!["名詞".into(), "固有名詞".into(), "人名".into()],
+            Utf8Span::new(text, 0..text.len())?,
+            false,
+        )])
     }
 }
 
@@ -157,15 +156,14 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
 
 impl ContextAnalyzer for ReaderAnalyzer {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
-        Ok(vec![AnalyzedToken {
-            surface: text.to_owned(),
-            lemma: "見る".to_owned(),
-            normalized: "見る".to_owned(),
-            reading: String::new(),
-            pos: vec!["動詞".to_owned(), "一般".to_owned()],
-            span: Utf8Span::new(text, 0..text.len())?,
-            oov: false,
-        }])
+        Ok(vec![AnalyzedToken::new(
+            text.to_owned(),
+            "見る".to_owned(),
+            "見る".to_owned(),
+            vec!["動詞".to_owned(), "一般".to_owned()],
+            Utf8Span::new(text, 0..text.len())?,
+            false,
+        )])
     }
 }
 

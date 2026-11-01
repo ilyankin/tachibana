@@ -129,15 +129,14 @@ impl ContextAnalyzer for Compound {
         let token = |range: std::ops::Range<usize>| -> Result<AnalyzedToken, Error> {
             let span = Utf8Span::new(text, start + range.start..start + range.end)?;
             let surface = text[span.range()].to_owned();
-            Ok(AnalyzedToken {
-                lemma: surface.clone(),
-                normalized: surface.clone(),
+            Ok(AnalyzedToken::new(
+                surface.clone(),
+                surface.clone(),
                 surface,
-                reading: String::new(),
+                vec!["名詞".into()],
                 span,
-                pos: vec!["名詞".into()],
-                oov: false,
-            })
+                false,
+            ))
         };
         let parent = token(0..15)?;
         let mut a = vec![token(0..6)?, token(6..12)?, token(12..15)?];
@@ -324,15 +323,14 @@ impl ContextAnalyzer for SplitHead {
         let token = |range: std::ops::Range<usize>| -> Result<AnalyzedToken, Error> {
             let span = Utf8Span::new(text, range)?;
             let surface = text[span.range()].to_owned();
-            Ok(AnalyzedToken {
-                lemma: surface.clone(),
-                normalized: surface.clone(),
+            Ok(AnalyzedToken::new(
+                surface.clone(),
+                surface.clone(),
                 surface,
-                reading: String::new(),
+                vec!["名詞".into()],
                 span,
-                pos: vec!["名詞".into()],
-                oov: false,
-            })
+                false,
+            ))
         };
         let head = token(0..9)?;
         Ok(ContextAnalysis {
@@ -402,15 +400,14 @@ impl ContextAnalyzer for Prefecture {
         let token = |range: std::ops::Range<usize>| -> Result<AnalyzedToken, Error> {
             let span = Utf8Span::new(text, range)?;
             let surface = text[span.range()].to_owned();
-            Ok(AnalyzedToken {
-                lemma: surface.clone(),
-                normalized: surface.clone(),
+            Ok(AnalyzedToken::new(
+                surface.clone(),
+                surface.clone(),
                 surface,
-                reading: String::new(),
+                vec!["名詞".into()],
                 span,
-                pos: vec!["名詞".into()],
-                oov: false,
-            })
+                false,
+            ))
         };
         let parent = token(0..21)?;
         Ok(ContextAnalysis {
