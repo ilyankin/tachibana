@@ -141,6 +141,9 @@ pub(crate) fn unit_spans(
     }
     if !spans.is_empty() {
         if parent.begin() == tap {
+            // At the start of the word the longest component comes first: 神奈川県 before 神奈川. The sort is
+            // stable, so equally long components keep the A before B order.
+            spans.sort_by_key(|span| std::cmp::Reverse(span.end().get() - span.start().get()));
             spans.insert(0, parent.span);
         } else {
             spans.insert(1.min(spans.len()), parent.span);

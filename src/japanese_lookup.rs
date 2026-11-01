@@ -522,7 +522,7 @@ pub(crate) fn lookup(
                 .collect();
             let mut ranking = context::rerank(text, position, &analysis.tokens, &mut result.hits)?;
             if !units.is_empty() {
-                if promote_units(&units, &mut result.hits) {
+                if promote_units(&units, Some(position), &mut result.hits) {
                     ranking
                         .promotions
                         .push(crate::ContextPromotion::NestedUnitsAtTap);
@@ -759,8 +759,26 @@ fn lookup_ranked(
     if positions.len() > options.limit {
         result.limits_reached.push(JapaneseLookupLimit::Results);
     }
-    // Reserve one hit per supported unit before homophones spend the hit limit.
+    // Reserve one hit per supported unit before homophones spend the hit limit. A word that starts at the tap and is
+    // longer than the primary token (日本語教育 when the analyzer splits it) is reserved before the units.
     let mut reserved = Vec::new();
+    let mut longer: Vec<_> = groups
+        .keys()
+        .filter(|&&(start, end)| outranks_units(units, position, start, end))
+        .copied()
+        .collect();
+    longer.sort_by_key(|&(_, end)| Reverse(end));
+    for key in longer {
+        if reserved.len() == options.limit {
+            break;
+        }
+        if let Some((hit, _, _, _)) = groups.get_mut(&key).and_then(Vec::pop) {
+            reserved.push(hit);
+            if let Some(index) = positions.iter().position(|span| *span == key) {
+                positions.remove(index);
+            }
+        }
+    }
     for unit in units {
         if reserved.len() == options.limit {
             break;
@@ -867,9 +885,39 @@ fn demote_voiced_back<S, D, F>(
     *positions = front;
 }
 
-fn promote_units(units: &[Utf8Span], hits: &mut Vec<JapaneseLookupHit>) -> bool {
+/// A span that starts at the tap and is longer than the widest nested unit, which is the primary token: the analyzer
+/// does not know the word (it splits 日本語教育 into 日本語 and 教育), but the dictionary does. Units do not outrank it.
+fn outranks_units(
+    units: &[Utf8Span],
+    tap: Option<Utf8Offset>,
+    start: Utf8Offset,
+    end: Utf8Offset,
+) -> bool {
+    let Some(tap) = tap else {
+        return false;
+    };
+    units
+        .iter()
+        .max_by_key(|unit| unit.end().get() - unit.start().get())
+        .is_some_and(|widest| widest.start() == tap && start == tap && end > widest.end())
+}
+
+fn promote_units(
+    units: &[Utf8Span],
+    tap: Option<Utf8Offset>,
+    hits: &mut Vec<JapaneseLookupHit>,
+) -> bool {
     let mut front = Vec::new();
     let mut moved = false;
+    let mut index = 0;
+    while index < hits.len() {
+        if outranks_units(units, tap, hits[index].span.start(), hits[index].span.end()) {
+            moved |= index != front.len();
+            front.push(hits.remove(index));
+        } else {
+            index += 1;
+        }
+    }
     for span in units {
         if let Some(index) = hits.iter().position(|hit| hit.span == *span) {
             moved |= index > 0;

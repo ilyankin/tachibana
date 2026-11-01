@@ -310,3 +310,160 @@ fn malformed_nested_units_are_errors_and_source_budgets_remain_bounded() {
         }
     }
 }
+
+/// The analyzer has no token for 日本語教育: its primary tokens are 日本語 and 教育, as SudachiDict Core splits them.
+#[derive(Debug)]
+struct SplitHead;
+
+impl ContextAnalyzer for SplitHead {
+    fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        Ok(self.analyze_with_units(text)?.tokens)
+    }
+    fn analyze_with_units(&self, text: &str) -> Result<ContextAnalysis, Error> {
+        let token = |range: std::ops::Range<usize>| -> Result<AnalyzedToken, Error> {
+            let span = Utf8Span::new(text, range)?;
+            let surface = text[span.range()].to_owned();
+            Ok(AnalyzedToken {
+                lemma: surface.clone(),
+                normalized: surface.clone(),
+                surface,
+                span,
+                pos: vec!["名詞".into()],
+                oov: false,
+            })
+        };
+        let head = token(0..9)?;
+        Ok(ContextAnalysis {
+            tokens: vec![head.clone(), token(9..15)?],
+            units: vec![AnalyzedUnit {
+                parent: head.span,
+                mode: AnalysisMode::A,
+                tokens: vec![token(0..6)?, token(6..9)?],
+            }],
+        })
+    }
+}
+
+#[test]
+fn a_dictionary_word_longer_than_the_primary_token_stays_first_at_its_start() {
+    // 日本語教育 is a dictionary word although the analyzer splits it: a tap on 日 must give it before 日本語 and 日本.
+    let (_dir, engine) = setup(json!([
+        [
+            "日本語教育",
+            "にほんごきょういく",
+            "",
+            "",
+            0,
+            ["whole"],
+            1,
+            ""
+        ],
+        ["日本語", "にほんご", "", "", 0, ["language"], 2, ""],
+        ["日本", "にほん", "", "", 0, ["Japan"], 3, ""]
+    ]));
+    let mut session = engine
+        .with_context_analyzer(Arc::new(SplitHead))
+        .session()
+        .unwrap();
+    let text = "日本語教育について";
+    let mut options = JapaneseLookupOptions::default();
+    options.context_ranking = true;
+    options.nested_context = true;
+    for diversify in [false, true] {
+        options.diversify_spans = diversify;
+        for limit in [1, 2, 8] {
+            options.limit = limit;
+            let found = session
+                .lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &options)
+                .unwrap();
+            let terms: Vec<_> = found
+                .hits
+                .iter()
+                .take(3)
+                .map(|hit| hit.hit.term.as_str())
+                .collect();
+            let expected = ["日本語教育", "日本語", "日本"];
+            assert_eq!(terms, expected[..limit.min(3)], "{limit}:{diversify}");
+        }
+    }
+}
+
+/// One primary token 神奈川県横浜市 that is not a dictionary word, with the A and B splits SudachiDict Core gives it.
+#[derive(Debug)]
+struct Prefecture;
+
+impl ContextAnalyzer for Prefecture {
+    fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        Ok(self.analyze_with_units(text)?.tokens)
+    }
+    fn analyze_with_units(&self, text: &str) -> Result<ContextAnalysis, Error> {
+        let token = |range: std::ops::Range<usize>| -> Result<AnalyzedToken, Error> {
+            let span = Utf8Span::new(text, range)?;
+            let surface = text[span.range()].to_owned();
+            Ok(AnalyzedToken {
+                lemma: surface.clone(),
+                normalized: surface.clone(),
+                surface,
+                span,
+                pos: vec!["名詞".into()],
+                oov: false,
+            })
+        };
+        let parent = token(0..21)?;
+        Ok(ContextAnalysis {
+            tokens: vec![parent.clone()],
+            units: vec![
+                AnalyzedUnit {
+                    parent: parent.span,
+                    mode: AnalysisMode::B,
+                    tokens: vec![token(0..12)?, token(12..21)?],
+                },
+                AnalyzedUnit {
+                    parent: parent.span,
+                    mode: AnalysisMode::A,
+                    tokens: vec![token(0..9)?, token(9..12)?, token(12..18)?, token(18..21)?],
+                },
+            ],
+        })
+    }
+}
+
+#[test]
+fn at_the_start_of_a_compound_the_longest_dictionary_component_comes_first() {
+    let (_dir, engine) = setup(json!([
+        ["神奈川", "かながわ", "", "", 0, ["Kanagawa"], 1, ""],
+        [
+            "神奈川県",
+            "かながわけん",
+            "",
+            "",
+            0,
+            ["Kanagawa Prefecture"],
+            2,
+            ""
+        ],
+        ["横浜市", "よこはまし", "", "", 0, ["Yokohama"], 3, ""]
+    ]));
+    let mut session = engine
+        .with_context_analyzer(Arc::new(Prefecture))
+        .session()
+        .unwrap();
+    let text = "神奈川県横浜市に所在する";
+    let mut options = JapaneseLookupOptions::default();
+    options.context_ranking = true;
+    options.nested_context = true;
+    for limit in [1, 2, 8] {
+        options.limit = limit;
+        let found = session
+            .lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &options)
+            .unwrap();
+        let terms: Vec<_> = found
+            .hits
+            .iter()
+            .take(2)
+            .map(|hit| hit.hit.term.as_str())
+            .collect();
+        let expected = ["神奈川県", "神奈川"];
+        assert_eq!(terms, expected[..limit.min(2)], "{limit}");
+    }
+}
