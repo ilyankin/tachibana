@@ -14,8 +14,8 @@ use jp_dictionary::{
         ContractLookupAtOptions, ContractRuby, ContractSpan, CoordinateUnit, DualOffset, DualSpan,
         ExactLookupRequest, FormOfRequest, HostEngine, HostEngineConfig, HostSession,
         JapaneseLookupResponse, JapanesePositionLookupRequest, JapaneseQueryLookupRequest,
-        MetadataRequest, READER_LOOKUP_LIMIT, ReaderLookupRequest, ResourceRequest,
-        TextPositionLookupRequest, convert_offset, convert_span,
+        MetadataRequest, READER_LOOKUP_LIMIT, READER_WORD_HITS, ReaderLookupRequest,
+        ResourceRequest, TextPositionLookupRequest, convert_offset, convert_span,
     },
     decode_utf16_strict, encode_utf16_units,
 };
@@ -387,6 +387,7 @@ fn reader_options_follow_the_attached_context_analyzer_and_frequency_dictionary(
             ContractJapaneseLookupOptions::reader(context, frequency),
             ContractJapaneseLookupOptions {
                 limit: READER_LOOKUP_LIMIT,
+                word_hits: READER_WORD_HITS,
                 ranking,
                 diversify_spans,
                 // Decision 0039: equal candidates are ordered by cost in the reader profiles.

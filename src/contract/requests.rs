@@ -136,6 +136,9 @@ pub struct ContractJapaneseLookupOptions {
     /// Experimental 連濁 spelling search; see `JapaneseLookupOptions::rendaku`.
     #[serde(default)]
     pub rendaku: bool,
+    /// See `JapaneseLookupOptions::word_hits`; 0 adds no hits beyond `limit`.
+    #[serde(default)]
+    pub word_hits: u32,
 }
 
 impl Default for ContractJapaneseLookupOptions {
@@ -163,6 +166,7 @@ impl Default for ContractJapaneseLookupOptions {
             nested_context: defaults.nested_context,
             boundary_ranking: defaults.boundary_ranking,
             rendaku: defaults.rendaku,
+            word_hits: defaults.word_hits as u32,
         }
     }
 }
@@ -171,6 +175,11 @@ impl Default for ContractJapaneseLookupOptions {
 /// is among 12 hits for 93.4% of the words, among 16 for 95.8%, among 24 for 96.1%; 16 adds 17% to the page and
 /// nothing to the search time.
 pub const READER_LOOKUP_LIMIT: u32 = 16;
+
+/// Hits of one word in a reader tap at most, when the entries of the dictionaries that the limit left out of a word
+/// are added to it (`JapaneseLookupOptions::word_hits`), so that one dictionary's homophones do not take the card of a
+/// word away from the others.
+pub const READER_WORD_HITS: u32 = 16;
 
 impl ContractJapaneseLookupOptions {
     /// Preset corresponding to `Variant C` in `docs/EVALUATION.md`
@@ -262,6 +271,7 @@ impl ContractJapaneseLookupOptions {
             options.ranking = JapaneseRanking::Lexical;
         }
         options.limit = READER_LOOKUP_LIMIT;
+        options.word_hits = READER_WORD_HITS;
         options
     }
 
@@ -306,6 +316,7 @@ impl ContractJapaneseLookupOptions {
             nested_context: self.nested_context,
             boundary_ranking: self.boundary_ranking,
             rendaku: self.rendaku,
+            word_hits: self.word_hits as usize,
             cancellation,
         }
     }

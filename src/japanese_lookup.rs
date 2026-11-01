@@ -83,6 +83,12 @@ pub struct JapaneseLookupOptions {
     /// Experimental 連濁: a tapped span that follows another element of the same word and starts with a voiced
     /// kana also searches its unvoiced spelling (ガニ → カニ). Disabled by default.
     pub rendaku: bool,
+    /// Dictionaries that have an entry for a word in the result but no hit of it there. After `limit` hits are
+    /// chosen, the remaining hits of such dictionaries are added for each word (headword, reading and source span),
+    /// best first, until the word has this many hits. So a word keeps the entries of every dictionary when another
+    /// dictionary's homophones have used the limit up. The added hits do not count against `limit`, and the order
+    /// of the first `limit` hits does not change. 0 adds nothing.
+    pub word_hits: usize,
     pub cancellation: CancellationToken,
 }
 
@@ -126,6 +132,7 @@ impl Default for JapaneseLookupOptions {
             nested_context: false,
             boundary_ranking: false,
             rendaku: false,
+            word_hits: 0,
             cancellation: CancellationToken::default(),
         }
     }
@@ -830,7 +837,75 @@ fn lookup_ranked(
             }
         }
     }
+    if options.word_hits > 0 {
+        add_word_hits(&mut result.hits, &mut groups, options.word_hits);
+    }
     Ok(())
+}
+
+/// Adds the hits left in `groups` for the words already in `hits`, but only from dictionaries that have no hit of the
+/// word yet, best first, until a word has `per_word` hits. A word is a headword and a reading at one source span; its
+/// added hits follow all the chosen ones, in the order of the words' first hits.
+fn add_word_hits<S, D, F>(
+    hits: &mut Vec<JapaneseLookupHit>,
+    groups: &mut SpanGroups<S, D, F>,
+    per_word: usize,
+) {
+    struct Word {
+        span: (Utf8Offset, Utf8Offset),
+        term: String,
+        reading: String,
+        /// Snapshots with a hit of the word in the result.
+        dictionaries: Vec<String>,
+        count: usize,
+    }
+    let mut words: Vec<Word> = Vec::new();
+    for hit in hits.iter() {
+        let span = (hit.span.start(), hit.span.end());
+        let snapshot = hit.hit.entry.snapshot().as_str();
+        let word = words.iter_mut().find(|word| {
+            word.span == span && word.term == hit.hit.term && word.reading == hit.hit.reading
+        });
+        match word {
+            Some(word) => {
+                word.count += 1;
+                if !word.dictionaries.iter().any(|known| known == snapshot) {
+                    word.dictionaries.push(snapshot.to_owned());
+                }
+            }
+            None => words.push(Word {
+                span,
+                term: hit.hit.term.clone(),
+                reading: hit.hit.reading.clone(),
+                dictionaries: vec![snapshot.to_owned()],
+                count: 1,
+            }),
+        }
+    }
+    let mut added = Vec::new();
+    for word in &mut words {
+        let Some(group) = groups.get_mut(&word.span) else {
+            continue;
+        };
+        // The best hit is last; what is not taken keeps its place.
+        let mut kept = Vec::with_capacity(group.len());
+        while let Some(item) = group.pop() {
+            let snapshot = item.0.hit.entry.snapshot().as_str();
+            let wanted = word.count < per_word
+                && item.0.hit.term == word.term
+                && item.0.hit.reading == word.reading
+                && !word.dictionaries.iter().any(|known| known == snapshot);
+            if wanted {
+                word.count += 1;
+                added.push(item.0);
+            } else {
+                kept.push(item);
+            }
+        }
+        kept.reverse();
+        *group = kept;
+    }
+    hits.extend(added);
 }
 
 /// Ranked hits of one lookup keyed by their source span, with the score, dictionary order and frequency of each.

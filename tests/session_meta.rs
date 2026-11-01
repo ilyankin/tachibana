@@ -328,3 +328,86 @@ fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
         ]
     );
 }
+
+#[test]
+fn reader_cards_interleave_multiple_dictionaries_and_prevent_starvation() {
+    use jp_dictionary::contract::{CoordinateUnit, ReaderLookupRequest};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    let zip_a = dir.path().join("dict_a.zip");
+    let zip_b = dir.path().join("dict_b.zip");
+
+    // Dictionary A has 10 entries across various readings (similar to NYARS for 一日)
+    let rows_a = json!([
+        ["一日", "いちにち", null, "", 0, ["день первый"], 1, ""],
+        ["一日", "いちにち", null, "", 0, ["день второй"], 2, ""],
+        ["一日", "いちじつ", null, "", 0, ["один день 1"], 3, ""],
+        ["一日", "いちじつ", null, "", 0, ["один день 2"], 4, ""],
+        ["一日", "ついたち", null, "", 0, ["первое число 1"], 5, ""],
+        ["一日", "ついたち", null, "", 0, ["первое число 2"], 6, ""],
+        ["一日", "ひとひ", null, "", 0, ["день 1"], 7, ""],
+        ["一日", "ひとひ", null, "", 0, ["день 2"], 8, ""],
+        ["一日", "いっぴ", null, "", 0, ["первое число архив"], 9, ""],
+        [
+            "一日",
+            "つきたち",
+            null,
+            "",
+            0,
+            ["первое число стар."],
+            10,
+            ""
+        ]
+    ]);
+    common::write_zip(
+        &zip_a,
+        common::index("Dict A (High Homophones)"),
+        &[("term_bank_1.json", serde_json::to_vec(&rows_a).unwrap())],
+    );
+
+    // Dictionary B has 1 primary entry for 一日 / いちにち (similar to Kolobok)
+    let rows_b = json!([[
+        "一日",
+        "いちにち",
+        null,
+        "",
+        200,
+        ["сутки, целый день (Колобок)"],
+        1,
+        "★"
+    ]]);
+    common::write_zip(
+        &zip_b,
+        common::index("Dict B (Kolobok)"),
+        &[("term_bank_1.json", serde_json::to_vec(&rows_b).unwrap())],
+    );
+
+    let installer = HostInstaller::open(&root).unwrap();
+    installer.import(&zip_a, &ImportJob::new()).unwrap();
+    installer.import(&zip_b, &ImportJob::new()).unwrap();
+
+    let response = session(&root)
+        .lookup_reader_cards(&ReaderLookupRequest {
+            request_id: 1,
+            text: "きょう一日なんぎしたけれど".into(),
+            position: 3, // tap on 一 in 一日
+            unit: CoordinateUnit::Utf16CodeUnits,
+            ruby: Vec::new(),
+        })
+        .unwrap();
+
+    // Find the card for (一日, いちにち)
+    let card = response
+        .cards
+        .iter()
+        .find(|c| c.word.term == "一日" && c.word.reading == "いちにち")
+        .expect("card for 一日 (いちにち) should exist");
+
+    // Must have sections from BOTH dictionaries!
+    let section_titles: Vec<&str> = card.sections.iter().map(|s| s.title.as_str()).collect();
+    assert_eq!(
+        section_titles,
+        ["Dict A (High Homophones)", "Dict B (Kolobok)"],
+        "Secondary dictionary (Dict B) should not be starved by Dict A's multiple rows/readings"
+    );
+}

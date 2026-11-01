@@ -51,6 +51,7 @@ pub use requests::{
     ContractLookupAtOptions, ExactLookupRequest, ExactLookupResponse, FormOfRequest,
     FormOfResponse, JapaneseLookupResponse, JapanesePositionLookupRequest,
     JapaneseQueryLookupRequest, MetadataRequest, MetadataResponse, READER_LOOKUP_LIMIT,
-    ResourceRequest, ResourceResponse, TextPositionLookupRequest, TextPositionLookupResponse,
+    READER_WORD_HITS, ResourceRequest, ResourceResponse, TextPositionLookupRequest,
+    TextPositionLookupResponse,
 };
 pub use runtime::{HostEngine, HostEngineConfig, HostSession};
