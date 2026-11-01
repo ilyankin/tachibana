@@ -13,12 +13,12 @@
 //! - Every request/response carries a `request_id: u64` for asynchronous UI
 //!   correlation and cooperative out-of-band cancellation via [`HostSession::cancel`].
 
+mod analysis;
 mod cancellation;
 mod coordinates;
 mod error;
 mod installer;
 mod model;
-mod morphology;
 mod reader;
 mod requests;
 mod ruby;
@@ -44,7 +44,7 @@ pub use model::{
 };
 pub use reader::{
     ContractReaderArticle, ContractReaderCard, ContractReaderSection, ContractReaderWord,
-    ContractRuby, ReaderCardsResponse, ReaderLookupConfig, ReaderLookupProfile,
+    ContractRuby, ContractTokenInfo, ReaderCardsResponse, ReaderLookupConfig, ReaderLookupProfile,
     ReaderLookupRequest, ReaderLookupResponse,
 };
 pub use requests::{

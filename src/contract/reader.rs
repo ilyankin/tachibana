@@ -210,12 +210,32 @@ pub struct ContractReaderArticle {
 pub struct ReaderCardsResponse {
     pub request_id: u64,
     pub resolved_position: DualOffset,
-    /// The span of the first card; `None` when nothing was found.
+    /// The span of the first card; with an analyzer and no card, the span of its word; `None` when nothing was found.
     pub highlight: Option<DualSpan>,
     pub cards: Vec<ContractReaderCard>,
     pub limits_reached: Vec<JapaneseLookupLimit>,
     pub truncated: bool,
     pub context: Option<ContextRanking>,
+    /// The analyzer's word under the tap, whether or not a dictionary has it; `None` without an analyzer, on a symbol
+    /// and outside every token.
+    #[serde(default)]
+    pub token: Option<ContractTokenInfo>,
+}
+
+/// What the analyzer says of the word under a reader tap. Names are the analyzer's (UniDic); nothing here is needed to
+/// show the cards.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct ContractTokenInfo {
+    /// The token in the text of the request.
+    pub span: DualSpan,
+    /// The analyzer's dictionary form, which a dictionary may spell otherwise.
+    pub lemma: String,
+    /// The part of speech (`partOfSpeech`), the subtype of a proper noun (`name`) and, for an inflected word, the
+    /// conjugation class (`partOfSpeech`) and form (`rule`), sorted by `order`.
+    pub tags: Vec<ContractTag>,
+    /// The analyzer does not know the word.
+    pub oov: bool,
 }
 
 /// Tag names of an article (`definition_tags`, `term_tags`: separated by whitespace) with the definitions of the tag

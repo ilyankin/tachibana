@@ -896,7 +896,7 @@ fn the_reading_of_a_conjugated_token_does_not_pick_an_entry_of_its_lemma() {
 
 #[cfg(feature = "sudachi")]
 #[test]
-fn morphological_fallback_card_for_unknown_words_with_sudachi() {
+fn the_word_of_the_analyzer_is_given_for_unknown_words_with_sudachi() {
     let dir = tempfile::tempdir().unwrap();
     // Install a dictionary that has NO entry for これ or こる
     let root = install_rows(
@@ -924,38 +924,16 @@ fn morphological_fallback_card_for_unknown_words_with_sudachi() {
     };
 
     let response = session.lookup_reader_cards(&request).unwrap();
-    assert_eq!(response.cards.len(), 1);
-    let card = &response.cards[0];
-    assert_eq!(card.word.term, "これ");
-    assert_eq!(card.word.reading, "これ");
-    assert_eq!(response.highlight.unwrap().utf8.start, 0);
-    assert_eq!(response.highlight.unwrap().utf8.end, 6); // "これ" is 6 bytes in UTF-8
-    assert_eq!(card.term_tags[0].name, "代名詞");
-    assert_eq!(card.sections.len(), 1);
-    assert_eq!(card.sections[0].title, "Морфологический анализ (Sudachi)");
-    assert_eq!(card.sections[0].articles.len(), 1);
-    let gloss = &card.sections[0].articles[0].article.glossary;
-    assert!(gloss.iter().any(|item| match item {
-        jp_dictionary::contract::ContractGlossaryItem::Text { text } =>
-            text.contains("Местоимение (代名詞)"),
-        _ => false,
-    }));
-    assert!(gloss.iter().any(|item| match item {
-        jp_dictionary::contract::ContractGlossaryItem::Text { text } =>
-            text.contains("Статья отсутствует в установленных словарях."),
-        _ => false,
-    }));
-
-    // Resource and tag calls on synthetic snapshot return empty safely:
-    assert!(session.tags(1, "morphology").unwrap().is_empty());
-    let res = session
-        .load_resource(&jp_dictionary::contract::ResourceRequest {
-            request_id: 1,
-            snapshot_id: "morphology".to_string(),
-            path: "styles.css".to_string(),
-        })
-        .unwrap();
-    assert_eq!(res.bytes, None);
+    // No dictionary has これ, so there is no card; the analyzer's word is what the response has.
+    assert!(response.cards.is_empty());
+    let token = response.token.unwrap();
+    assert_eq!(token.lemma, "これ");
+    assert!(!token.oov);
+    assert_eq!(token.tags[0].name, "代名詞");
+    assert_eq!(token.tags[0].category, "partOfSpeech");
+    assert_eq!(token.span.utf8.start, 0);
+    assert_eq!(token.span.utf8.end, 6); // "これ" is 6 bytes in UTF-8
+    assert_eq!(response.highlight, Some(token.span));
 }
 
 #[cfg(feature = "sudachi")]
@@ -992,14 +970,11 @@ fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
         ruby: Vec::new(),
     };
     let res1 = session.lookup_reader_cards(&req1).unwrap();
-    assert_eq!(res1.cards.len(), 1);
-    assert_eq!(res1.cards[0].word.term, "これ");
-    assert_eq!(res1.highlight.unwrap().utf8.start, 0);
-    assert_eq!(res1.highlight.unwrap().utf8.end, 6);
-    assert_eq!(
-        res1.cards[0].sections[0].title,
-        "Морфологический анализ (Sudachi)"
-    );
+    assert!(res1.cards.is_empty());
+    let token1 = res1.token.unwrap();
+    assert_eq!(token1.lemma, "これ");
+    assert_eq!(res1.highlight, Some(token1.span));
+    assert_eq!(token1.span.utf8.end, 6);
 
     // 2. Tapping kana 'きょう' in 'きょうは猫です' retrieves kanji '今日' from dictionary
     let req2 = jp_dictionary::contract::ReaderLookupRequest {
@@ -1014,10 +989,6 @@ fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
     assert_eq!(res2.cards[0].word.term, "今日");
     assert_eq!(res2.highlight.unwrap().utf8.start, 0);
     assert_eq!(res2.highlight.unwrap().utf8.end, 9); // covers "きょう" in the source text
-    assert_ne!(
-        res2.cards[0].sections[0].title,
-        "Морфологический анализ (Sudachi)"
-    );
     assert_eq!(res2.cards[0].term_tags[0].name, "名詞");
     assert_eq!(res2.cards[0].term_tags[0].category, "partOfSpeech");
 

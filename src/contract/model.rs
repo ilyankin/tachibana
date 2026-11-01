@@ -165,17 +165,6 @@ pub struct ContractTag {
 }
 
 impl ContractTermMeta {
-    /// A term without frequencies, pitches or IPA.
-    pub(super) fn empty(key: &TermKey) -> Self {
-        Self {
-            term: key.term.clone(),
-            reading: key.reading.clone(),
-            frequencies: Vec::new(),
-            pitches: Vec::new(),
-            ipa: Vec::new(),
-        }
-    }
-
     pub(super) fn from_engine(key: &TermKey, meta: crate::meta::TermMeta) -> Self {
         use crate::meta::PitchPosition;
         Self {

@@ -173,6 +173,7 @@
       }
     ],
     "context": null,
+    "token": null,
     "highlight": {
       "utf16": {
         "end": 3,

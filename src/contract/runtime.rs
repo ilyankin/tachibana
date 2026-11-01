@@ -2,14 +2,14 @@
 
 use super::{
     ArticleRequest, ArticleResponse, ContractArticle, ContractDictionaryInfo, ContractEntryRef,
-    ContractError, ContractErrorCode, ContractFormOfPath, ContractJapaneseLookupHit,
-    ContractJapaneseLookupOptions, ContractLookupHit, ContractMetadata, ContractReaderCard,
-    ContractReaderWord, ContractTag, ContractTermMeta, ContractTextLookupHit, DualOffset, DualSpan,
-    ExactLookupRequest, ExactLookupResponse, FormOfRequest, FormOfResponse, JapaneseLookupResponse,
+    ContractError, ContractFormOfPath, ContractJapaneseLookupHit, ContractJapaneseLookupOptions,
+    ContractLookupHit, ContractMetadata, ContractReaderCard, ContractReaderWord, ContractTag,
+    ContractTermMeta, ContractTextLookupHit, DualOffset, DualSpan, ExactLookupRequest,
+    ExactLookupResponse, FormOfRequest, FormOfResponse, JapaneseLookupResponse,
     JapanesePositionLookupRequest, JapaneseQueryLookupRequest, MetadataRequest, MetadataResponse,
     ReaderCardsResponse, ReaderLookupConfig, ReaderLookupRequest, ReaderLookupResponse,
     ResourceRequest, ResourceResponse, TermKey, TextPositionLookupRequest,
-    TextPositionLookupResponse, convert_span, morphology,
+    TextPositionLookupResponse, analysis, convert_span,
 };
 use super::{
     cancellation::CancellationRegistry,
@@ -209,12 +209,6 @@ impl HostSession {
             .token
             .check()
             .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
-        if morphology::is_synthetic(&request.snapshot_id) {
-            return Ok(MetadataResponse {
-                request_id: request.request_id,
-                metadata: morphology::metadata(),
-            });
-        }
         let snapshot = SnapshotId::from_str(&request.snapshot_id)
             .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
         let session = self.lock_session();
@@ -453,35 +447,25 @@ impl HostSession {
             .map(|(word, meta)| reader_card(&self.dictionaries, word, meta, &articles, &banks))
             .collect();
         let mut highlight = found.highlight;
+        let mut token_info = None;
         if let Some((token, map)) = self.tapped_token(request)? {
-            morphology::drop_inflected_cards(&mut cards, &token);
             let span = map_dual_span(&map, token.span, Some(request_id))?;
-            if morphology::covers_token(&cards, &token) {
-                morphology::add_tags(&mut cards, &token);
-            } else {
-                // The analyzer's word has no card of its own in the dictionaries. The cards for its normalized
-                // form or lemma, or failing that its own card, lead; after them come the fragments of the token
-                // that the analyzer also sees as units.
-                let units = self.nested_unit_spans(request, &token)?;
-                morphology::keep_unit_fragments(&mut cards, &units);
-                let mut own = self.cards_for_lemma(request_id, &token, span)?;
-                if own.is_empty() {
-                    let key = TermKey {
-                        term: token.lemma.clone(),
-                        reading: morphology::reading(&token),
-                    };
-                    let meta = self
-                        .term_meta_batch(request_id, std::slice::from_ref(&key))?
-                        .into_iter()
-                        .next()
-                        .unwrap_or_else(|| ContractTermMeta::empty(&key));
-                    own.push(morphology::card(&token, span, meta));
+            if !token.oov {
+                analysis::drop_inflected_cards(&mut cards, &token);
+                if !analysis::covers_token(&cards, &token) {
+                    // No card spans the analyzer's word. The cards for its normalized form or lemma lead; after
+                    // them come the fragments of the token that the analyzer also sees as units.
+                    let units = self.nested_unit_spans(request, &token)?;
+                    analysis::keep_unit_fragments(&mut cards, &units);
+                    let mut own = self.cards_for_lemma(request_id, &token, span)?;
+                    own.append(&mut cards);
+                    cards = own;
                 }
-                morphology::add_tags(&mut own, &token);
-                own.append(&mut cards);
-                cards = own;
+                analysis::add_tags(&mut cards, &token);
+                highlight = cards.first().map(|card| card.word.span);
             }
-            highlight = cards.first().map(|card| card.word.span);
+            highlight = highlight.or(Some(span));
+            token_info = Some(analysis::info(&token, span));
         }
         Ok(ReaderCardsResponse {
             request_id: found.request_id,
@@ -491,11 +475,12 @@ impl HostSession {
             limits_reached: found.limits_reached,
             truncated: found.truncated,
             context: found.context,
+            token: token_info,
         })
     }
 
     /// The analyzer's token under the tap, with the coordinate map of the text; `None` without an analyzer, when the
-    /// tap is outside every token, on an unknown word or on a symbol.
+    /// tap is outside every token or on a symbol.
     fn tapped_token(
         &self,
         request: &ReaderLookupRequest,
@@ -523,7 +508,7 @@ impl HostSession {
             token.span.start().get() <= tap.get() && tap.get() < token.span.end().get()
         });
         Ok(token
-            .filter(|token| !token.oov && morphology::has_word(token))
+            .filter(|token| analysis::has_word(token))
             .map(|token| (token.clone(), map)))
     }
 
@@ -553,7 +538,7 @@ impl HostSession {
         token: &AnalyzedToken,
         span: DualSpan,
     ) -> Result<Vec<ContractReaderCard>, ContractError> {
-        let reading = morphology::reading(token);
+        let reading = analysis::form_reading(token);
         let mut terms = Vec::new();
         for term in [&token.normalized, &token.lemma] {
             if !term.is_empty() && *term != token.surface && !terms.contains(&term) {
@@ -692,13 +677,6 @@ impl HostSession {
             .token
             .check()
             .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
-        if morphology::is_synthetic(&request.entry.snapshot_id) {
-            return Err(ContractError::new(
-                ContractErrorCode::EntryNotFound,
-                "morphology articles are generated dynamically",
-                Some(request.request_id),
-            ));
-        }
         let entry_ref = request.entry.to_engine(Some(request.request_id))?;
         let mut session = self.lock_session();
         registration
@@ -725,14 +703,6 @@ impl HostSession {
             .token
             .check()
             .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
-        if morphology::is_synthetic(&request.snapshot_id) {
-            return Ok(ResourceResponse {
-                request_id: request.request_id,
-                snapshot_id: request.snapshot_id.clone(),
-                path: request.path.clone(),
-                bytes: None,
-            });
-        }
         let snapshot = SnapshotId::from_str(&request.snapshot_id)
             .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
         let mut session = self.lock_session();
@@ -783,9 +753,6 @@ impl HostSession {
         let registration = self.cancellations.register(request_id);
         let failed = |error| ContractError::from_engine(Some(request_id), error);
         registration.token.check().map_err(failed)?;
-        if morphology::is_synthetic(snapshot_id) {
-            return Ok(Vec::new());
-        }
         let snapshot = SnapshotId::from_str(snapshot_id).map_err(failed)?;
         let session = self.lock_session();
         Ok(session
