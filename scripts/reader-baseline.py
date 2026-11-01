@@ -37,6 +37,8 @@ def main():
     parser.add_argument("--transformation-costs", action="store_true")
     parser.add_argument("--boundary-ranking", action="store_true")
     parser.add_argument("--nested-context", action="store_true")
+    parser.add_argument("--rendaku", action="store_true")
+    parser.add_argument("--baseline", action="store_true")
     parser.add_argument("--output", type=Path, required=True, help="new directory; existing runs are preserved")
     args = parser.parse_args()
     if (args.filter_katakana_names or args.nested_context) and args.context is None:
@@ -87,6 +89,10 @@ def main():
         invocation.append("--boundary-ranking")
     if args.nested_context:
         invocation.append("--nested-context")
+    if args.rendaku:
+        invocation.append("--rendaku")
+    if args.baseline:
+        invocation.append("--baseline")
     start = time.perf_counter()
     peak_rss = None
     with (args.output / "run.log").open("w") as log:
