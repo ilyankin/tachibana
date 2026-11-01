@@ -728,6 +728,172 @@ fn session_caches_context_analysis_for_repeated_taps_in_the_same_text() {
     assert_eq!(count.load(Ordering::SeqCst), 2);
 }
 
+#[test]
+fn a_pronoun_token_keeps_the_conjugated_homophone_below_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = install_rows(
+        dir.path(),
+        json!([
+            ["これ", "これ", null, "", 0, ["this"], 1, ""],
+            ["凝る", "こる", null, "v5", 0, ["stiff"], 2, ""],
+        ]),
+    );
+
+    #[derive(Debug)]
+    struct PronounAnalyzer;
+    impl ContextAnalyzer for PronounAnalyzer {
+        fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+            Ok(vec![
+                AnalyzedToken {
+                    surface: "これ".into(),
+                    lemma: "これ".into(),
+                    normalized: "これ".into(),
+                    reading: "コレ".into(),
+                    pos: vec![
+                        "代名詞".into(),
+                        "*".into(),
+                        "*".into(),
+                        "*".into(),
+                        "*".into(),
+                        "*".into(),
+                    ],
+                    span: Utf8Span::new(text, 0..6)?,
+                    oov: false,
+                },
+                AnalyzedToken {
+                    surface: "は".into(),
+                    lemma: "は".into(),
+                    normalized: "は".into(),
+                    reading: "ワ".into(),
+                    pos: vec![
+                        "助詞".into(),
+                        "係助詞".into(),
+                        "*".into(),
+                        "*".into(),
+                        "*".into(),
+                        "*".into(),
+                    ],
+                    span: Utf8Span::new(text, 6..9)?,
+                    oov: false,
+                },
+            ])
+        }
+    }
+
+    let mut session = Engine::open(&root)
+        .unwrap()
+        .with_context_analyzer(Arc::new(PronounAnalyzer))
+        .session()
+        .unwrap();
+
+    let text = "これは";
+    let pos = Utf8Offset::new(text, 0).unwrap();
+    let results = session
+        .lookup_japanese_at(text, pos, &context_options())
+        .unwrap();
+    assert!(!results.hits.is_empty());
+    assert_eq!(results.hits[0].hit.term, "これ");
+    assert_eq!(results.hits[0].hit.reading, "これ");
+}
+
+#[test]
+fn analyzer_reading_disambiguates_readings() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = install_rows(
+        dir.path(),
+        json!([
+            ["角", "つの", null, "", 10, ["horn"], 1, ""],
+            ["角", "かど", null, "", 5, ["corner"], 2, ""],
+        ]),
+    );
+
+    #[derive(Debug)]
+    struct CornerAnalyzer;
+    impl ContextAnalyzer for CornerAnalyzer {
+        fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+            Ok(vec![AnalyzedToken {
+                surface: "角".into(),
+                lemma: "角".into(),
+                normalized: "角".into(),
+                reading: "カド".into(),
+                pos: vec![
+                    "名詞".into(),
+                    "普通名詞".into(),
+                    "一般".into(),
+                    "*".into(),
+                    "*".into(),
+                    "*".into(),
+                ],
+                span: Utf8Span::new(text, 0..3)?,
+                oov: false,
+            }])
+        }
+    }
+
+    let mut session = Engine::open(&root)
+        .unwrap()
+        .with_context_analyzer(Arc::new(CornerAnalyzer))
+        .session()
+        .unwrap();
+
+    let text = "角";
+    let pos = Utf8Offset::new(text, 0).unwrap();
+    let results = session
+        .lookup_japanese_at(text, pos, &context_options())
+        .unwrap();
+    assert!(!results.hits.is_empty());
+    // Even though "つの" has higher score (10 vs 5), analyzer reading "カド" promotes "かど":
+    assert_eq!(results.hits[0].hit.reading, "かど");
+}
+
+#[test]
+fn the_reading_of_a_conjugated_token_does_not_pick_an_entry_of_its_lemma() {
+    let dir = tempfile::tempdir().unwrap();
+    // Two entries of the lemma 読む; the second has the reading of the inflected form itself.
+    let root = install_rows(
+        dir.path(),
+        json!([
+            ["読む", "よむ", null, "v5", 5, ["read"], 1, ""],
+            ["読む", "よんだ", null, "", 1, ["odd reading"], 2, ""],
+        ]),
+    );
+
+    // よんだ is the past of 読む. The analyzer reads the form (ヨンダ), which says nothing about the entry's reading.
+    #[derive(Debug)]
+    struct PastAnalyzer(&'static str);
+    impl ContextAnalyzer for PastAnalyzer {
+        fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+            Ok(vec![AnalyzedToken {
+                surface: "よんだ".into(),
+                lemma: "読む".into(),
+                normalized: "読む".into(),
+                reading: self.0.into(),
+                pos: ["動詞", "一般", "*", "*", "五段-マ行", "連用形-撥音便"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                span: Utf8Span::new(text, 0..9)?,
+                oov: false,
+            }])
+        }
+    }
+
+    let first_reading = |reading: &'static str| {
+        let mut session = Engine::open(&root)
+            .unwrap()
+            .with_context_analyzer(Arc::new(PastAnalyzer(reading)))
+            .session()
+            .unwrap();
+        let text = "よんだ";
+        let pos = Utf8Offset::new(text, 0).unwrap();
+        let results = session
+            .lookup_japanese_at(text, pos, &context_options())
+            .unwrap();
+        results.hits[0].hit.reading.clone()
+    };
+    assert_eq!(first_reading(""), "よむ");
+    assert_eq!(first_reading("ヨンダ"), "よむ");
+}
+
 #[cfg(feature = "sudachi")]
 #[test]
 fn morphological_fallback_card_for_unknown_words_with_sudachi() {

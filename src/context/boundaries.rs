@@ -220,6 +220,31 @@ pub(super) fn starts_at_boundary(candidate: &Candidate, context: &Context) -> bo
     context.start == Some(candidate.span.start) && context.ends.contains(&candidate.span.end)
 }
 
+/// The token is in a conjugated form: its reading is then the reading of that form, not of the dictionary entry.
+fn inflected(token: &AnalyzedToken) -> bool {
+    token.pos.get(5).is_some_and(|form| {
+        !matches!(form.as_str(), "" | "*")
+            && !form.starts_with("終止形")
+            && !form.starts_with("連体形")
+    })
+}
+
+/// The hit's entry has the analyzer token's reading. A conjugated token says nothing about the readings of entries
+/// (なれ of なる is not the noun 慣れ, かさん of かさむ is not 加算; decision 0013), so only the other tokens count.
+fn matches_reading(candidate: &Candidate, context: &Context) -> bool {
+    let Some(target) = context.target() else {
+        return false;
+    };
+    if target.reading.is_empty() || inflected(target) {
+        return false;
+    }
+    let target_hira = hiragana(&target.reading);
+    candidate
+        .entries
+        .iter()
+        .any(|&(_, reading)| !reading.is_empty() && hiragana(reading) == target_hira)
+}
+
 /// The hit's entry or a FormOf target is the analyzer's lemma, by headword or, for a kana lemma, by reading.
 fn matches_lemma(candidate: &Candidate, context: &Context) -> bool {
     context.lemmas.iter().any(|word| {
@@ -232,13 +257,19 @@ fn matches_lemma(candidate: &Candidate, context: &Context) -> bool {
     })
 }
 
-/// Boundary tier, lemma tier, then the original rank.
+/// Boundary tier, lemma tier, reading tier, then the original rank.
 pub(super) fn proposal(candidates: &[Candidate], context: &Context) -> Vec<usize> {
-    let tiers: Vec<_> = candidates
+    let tiers: Vec<[bool; 3]> = candidates
         .iter()
-        .map(|c| (starts_at_boundary(c, context), matches_lemma(c, context)))
+        .map(|c| {
+            [
+                starts_at_boundary(c, context),
+                matches_lemma(c, context),
+                matches_reading(c, context),
+            ]
+        })
         .collect();
     let mut order: Vec<usize> = (0..candidates.len()).collect();
-    order.sort_by_key(|&i| (Reverse(tiers[i].0), Reverse(tiers[i].1)));
+    order.sort_by_key(|&i| tiers[i].map(Reverse));
     order
 }
