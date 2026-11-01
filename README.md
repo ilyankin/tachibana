@@ -165,6 +165,19 @@ fn main() -> Result<(), jp_dictionary::Error> {
 и recall основного списка отдельно от диагностического поиска. Воспроизводимый запуск с хешами
 данных и замером native RSS описан в [baseline Горизонта 3](docs/evaluation/horizon-3/README.md).
 
+### Карточки читалки и разбор анализатора
+
+`jpdict reader <store> <offset> <text>` печатает карточки так, как их получит приложение:
+`lookup_reader_cards_with` с профилем (`--profile automatic|extended|contextual|recall`), лимитом
+(`--limit`), добором хитов (`--word-hits`, `0` выключает), ruby книги (`--ruby START..END=READING`),
+частотным словарём (`--frequency`) и анализатором (`--context <system.dic>`; с ним в ответе есть `token`).
+Политики `--filter-katakana-names`, `--nested-context` и `--reading-ranking` принимают `true` или `false`;
+без них действует профиль. С `--format json` выводится ответ контракта без изменений.
+
+`jpdict analyze <system.dic> <text>` показывает токены Sudachi (Mode C): диапазон, поверхность, лемму,
+нормализованную форму, чтение, уровни UniDic, `oov` и признак спряжённой формы; `--units` добавляет вложенные
+A/B-единицы. Словарь SDK не нужен. Обе команды с анализатором требуют сборку с `--features sudachi`.
+
 ### Справка CLI
 
 Парсер и справка генерируются [clap](https://docs.rs/clap/). `-h` показывает краткую справку,
@@ -752,18 +765,20 @@ FormOf и новое ранжирование. `variant_c()` выбирает `S
 
 Политики Горизонта 3 прошли приёмку на автоматических и модельных метках и входят в читательские профили
 ([решение 0039](docs/decisions/0039-promote-policies-into-reader-profiles.md),
-[отчёт](docs/evaluation/horizon-3/promotion.md)): `contextual` включает фильтр личных имён (`filter_katakana_names`)
-и вложенные A/B/C-единицы (`nested_context`), а оба профиля `reader()` включают `transformation_ranking: WeightedTieBreak`.
-В `ReaderLookupConfig` эти три поля имеют тип `Option`: `None` следует профилю, `Some(false)` или `Some(PathLength)`
-выключает политику. Профиль до решения возвращает `ContractJapaneseLookupOptions::reader_baseline`.
+[отчёт](docs/evaluation/horizon-3/promotion.md)): `contextual` включает фильтр личных имён (`filter_katakana_names`),
+вложенные A/B/C-единицы (`nested_context`) и тир чтения (`reading_ranking`, [решение 0041](docs/decisions/0041-reading-tier-for-uninflected-tokens.md)),
+а оба профиля `reader()` включают `transformation_ranking: WeightedTieBreak`. В ядре (`JapaneseLookupOptions`) все эти
+политики выключены по умолчанию.
+В `ReaderLookupConfig` эти четыре поля имеют тип `Option`: `None` следует профилю, `Some(false)` или `Some(PathLength)`
+выключает политику. Профиль до решений возвращает `ContractJapaneseLookupOptions::reader_baseline`.
 Остальные эксперименты Горизонта 3 доступны отдельно от профилей: `boundary_ranking` и `rendaku`
 в native/contract options и `ReaderLookupConfig`. Они выключены по умолчанию;
 `Recall` сохраняет прежние настройки. `search-at --weighted-costs` выбирает `WeightedTieBreak`,
 `--boundary-ranking` включает предпочтения границ, `--nested-context --context <system.dic>` —
 вложенные A/B/C-единицы. Для независимых ablation-вариантов evaluator принимает
-`--reader-profiles --baseline --transformation-costs --boundary-ranking --nested-context --rendaku --context <system.dic>`;
-`reader_extended` и `reader_contextual` в отчётах — профили, `reader_*_baseline` — профили до решения 0039, остальные
-варианты — базовый профиль плюс одна политика.
+`--reader-profiles --baseline --transformation-costs --boundary-ranking --nested-context --reading-ranking --rendaku --context <system.dic>`;
+`reader_extended` и `reader_contextual` в отчётах — профили, `reader_*_baseline` — профили до решений 0039 и 0041,
+остальные варианты — базовый профиль плюс одна политика (`reader_contextual_reading` — только тир чтения).
 `rendaku` (CLI `--rendaku`, опция `rendaku` в native/contract options и `ReaderLookupConfig`) сводит озвонченное начало
 второго элемента составного слова к глухому (`ガニ` → `カニ` → `蟹`); выключен по умолчанию
 ([решение 0038](docs/decisions/0038-add-rendaku-experiment.md), [отчёт](docs/evaluation/horizon-3/rendaku.md)).

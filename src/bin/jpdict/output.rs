@@ -1,7 +1,7 @@
 use super::{
     CliError,
     args::Format,
-    commands::{CommandOutput, JapaneseResult},
+    commands::{self, AnalysisResult, CommandOutput, JapaneseResult, ReaderResult},
 };
 use jp_dictionary::{content, contract::*, eval, model::TermEntry};
 use serde::Serialize;
@@ -133,8 +133,178 @@ pub fn write(
                 }
             }
         }
+        CommandOutput::Analyze(result) => analysis(output, result)?,
+        CommandOutput::Reader(result) => reader(output, result)?,
         CommandOutput::Eval(report) => write_eval_summary(output, report)?,
     }
+    Ok(())
+}
+
+fn reader(output: &mut impl Write, result: &ReaderResult) -> Result<(), CliError> {
+    let text = &result.text;
+    let response = &result.response;
+    writeln!(output, "\n{text}")?;
+    let shown = |span: DualSpan| {
+        format!(
+            "{}..{} «{}»",
+            span.utf8.start,
+            span.utf8.end,
+            &text[span.utf8.start as usize..span.utf8.end as usize]
+        )
+    };
+    match response.highlight {
+        Some(span) => writeln!(output, "подсветка: {}", shown(span))?,
+        None => writeln!(output, "  Ничего не найдено")?,
+    }
+    for (index, card) in response.cards.iter().enumerate() {
+        let tags: Vec<String> = card
+            .term_tags
+            .iter()
+            .map(|tag| {
+                if tag.category.is_empty() {
+                    tag.name.clone()
+                } else {
+                    format!("{}[{}]", tag.name, tag.category)
+                }
+            })
+            .collect();
+        writeln!(
+            output,
+            "\n#{} {} [{}] {}{}",
+            index + 1,
+            card.word.term,
+            card.word.reading,
+            shown(card.word.span),
+            if tags.is_empty() {
+                String::new()
+            } else {
+                format!("  теги: {}", tags.join(" "))
+            }
+        )?;
+        if let Some(first) = card.word.hits.first() {
+            for step in &first.normalizations {
+                writeln!(
+                    output,
+                    "    {} → {} ({})",
+                    step.from,
+                    step.to,
+                    step.rule.as_str()
+                )?;
+            }
+            for step in &first.transformations {
+                writeln!(
+                    output,
+                    "    {} → {} ({}, {})",
+                    step.from,
+                    step.to,
+                    step.inflection.as_str(),
+                    step.required_class.dictionary_rule()
+                )?;
+            }
+        }
+        if !card.meta.frequencies.is_empty() {
+            let frequencies: Vec<String> = card
+                .meta
+                .frequencies
+                .iter()
+                .map(|frequency| format!("{}: {}", frequency.dictionary_title, frequency.display))
+                .collect();
+            writeln!(output, "    частота: {}", frequencies.join("; "))?;
+        }
+        for section in &card.sections {
+            writeln!(
+                output,
+                "  {} ({} ст.)",
+                section.title,
+                section.articles.len()
+            )?;
+            for article in &section.articles {
+                article_text(output, &article.article, "    ")?;
+            }
+        }
+    }
+    if let Some(token) = &response.token {
+        let tags: Vec<String> = token
+            .tags
+            .iter()
+            .map(|tag| format!("{}[{}]", tag.name, tag.category))
+            .collect();
+        writeln!(
+            output,
+            "\nслово анализатора: {} | лемма {} | теги: {}{}",
+            shown(token.span),
+            token.lemma,
+            tags.join(" "),
+            if token.oov { " | oov" } else { "" }
+        )?;
+    }
+    if let Some(context) = &response.context {
+        writeln!(
+            output,
+            "контекст: переставлено={}; откаты: {}; продвижения: {}",
+            context.reordered,
+            codes(context.fallbacks.iter().map(|code| code.as_str())),
+            codes(context.promotions.iter().map(|code| code.as_str()))
+        )?;
+    }
+    if response.truncated {
+        writeln!(
+            output,
+            "Поиск ограничен: {}",
+            codes(response.limits_reached.iter().map(|code| code.as_str()))
+        )?;
+    }
+    Ok(())
+}
+
+fn analysis(output: &mut impl Write, result: &AnalysisResult) -> Result<(), CliError> {
+    writeln!(output, "{}", result.text)?;
+    if result.tokens.is_empty() {
+        writeln!(output, "  Токенов нет")?;
+    }
+    for token in &result.tokens {
+        token_line(output, "  ", token)?;
+        for unit in result.units.iter().filter(|unit| unit.parent == token.span) {
+            for part in &unit.tokens {
+                token_line(output, &format!("      {} ", unit.mode), part)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn token_line(
+    output: &mut impl Write,
+    indent: &str,
+    token: &commands::TokenView,
+) -> Result<(), CliError> {
+    let mut notes = Vec::new();
+    if token.oov {
+        notes.push("oov");
+    }
+    if token.inflected {
+        notes.push("спряжённая форма");
+    }
+    writeln!(
+        output,
+        "{indent}{}..{} {} | лемма {} | норм. {} | чтение {} | {}{}",
+        token.span.utf8.start,
+        token.span.utf8.end,
+        token.surface,
+        token.lemma,
+        token.normalized,
+        if token.reading.is_empty() {
+            "—"
+        } else {
+            &token.reading
+        },
+        token.pos.join(","),
+        if notes.is_empty() {
+            String::new()
+        } else {
+            format!(" | {}", notes.join(", "))
+        }
+    )?;
     Ok(())
 }
 

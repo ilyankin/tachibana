@@ -155,7 +155,7 @@ impl AnalyzedToken {
     /// The token is in a conjugated form that differs from the dictionary form: the fifth level of UniDic names a form
     /// other than 終止形 and 連体形, which are spelled as the dictionary form. Its reading is then the reading of the
     /// form, not of the dictionary entry.
-    pub(crate) fn is_inflected(&self) -> bool {
+    pub fn is_inflected(&self) -> bool {
         let form = self.level(5);
         !matches!(form, "" | "*") && !form.starts_with("終止形") && !form.starts_with("連体形")
     }

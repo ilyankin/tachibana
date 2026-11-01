@@ -151,6 +151,45 @@ pub enum Command {
         #[arg(long)]
         utf16: bool,
     },
+    /// Показать карточки читалки для тапа так, как их получит приложение.
+    ///
+    /// Профиль, лимит и добор хитов (`word_hits`) выбираются как в `ReaderLookupConfig`; без флагов
+    /// действует профиль автоматического выбора. С --context в ответе есть слово анализатора (`token`).
+    /// JSON — тот же DTO контракта, что получает хост.
+    #[command(
+        after_long_help = "Примеры:\n  jpdict reader data/kolobok 0 '猫です'\n  jpdict reader data/kolobok --context system.dic --frequency frequency.zip 0 'これは猫です'\n  jpdict reader data/kolobok --profile recall --word-hits 0 3 '食べなかった'\n  jpdict reader data/kolobok --ruby '0..3=みん' 0 '皆なの前'\n  jpdict --format json reader data/kolobok 0 '猫'"
+    )]
+    Reader {
+        /// Каталог SQLite-установки.
+        store: String,
+        /// Смещение тапа с нуля: байты UTF-8 либо UTF-16 с --utf16.
+        #[arg(value_name = "OFFSET")]
+        position: u32,
+        /// Исходный текст; строку с пробелами заключайте в кавычки.
+        text: String,
+        #[command(flatten)]
+        options: ReaderOptions,
+    },
+    /// Показать разбор текста анализатором Sudachi.
+    ///
+    /// Печатает токены первичного разбора (Mode C): диапазон, поверхность, лемму, нормализованную
+    /// форму, чтение, части речи UniDic и признаки `oov` и «спряжённая форма». Словарь SDK не
+    /// нужен. Требует сборку с --features sudachi.
+    #[command(
+        after_long_help = "Примеры:\n  jpdict analyze system.dic 'これは猫です'\n  jpdict analyze system.dic --units '国際連合'\n  jpdict --format json analyze system.dic 'なれ'"
+    )]
+    Analyze {
+        /// Системный словарь Sudachi (system_*.dic); edition определяется им.
+        #[arg(value_name = "SYSTEM.DIC")]
+        dictionary: String,
+        /// Исходный текст; строку с пробелами заключайте в кавычки.
+        text: String,
+        /// Показать вложенные A/B-единицы под токенами, которые они делят.
+        ///
+        /// По умолчанию выключено. Те же единицы использует --nested-context.
+        #[arg(long)]
+        units: bool,
+    },
     /// Показать установленные словари и активные snapshot.
     ///
     /// Текст: ID словаря, ID snapshot, название и число статей.
@@ -257,6 +296,83 @@ pub enum Command {
     },
 }
 
+/// Reader profile of the `reader` command.
+#[derive(Clone, Copy, Default, ValueEnum)]
+pub enum ReaderProfile {
+    /// Контекстный профиль с анализатором, расширенный без него.
+    #[default]
+    Automatic,
+    /// Без контекста, даже если подключён анализатор.
+    Extended,
+    /// Требует --context.
+    Contextual,
+    /// Все морфологические кандидаты в порядке источника.
+    Recall,
+}
+
+impl From<ReaderProfile> for jp_dictionary::contract::ReaderLookupProfile {
+    fn from(profile: ReaderProfile) -> Self {
+        match profile {
+            ReaderProfile::Automatic => Self::Automatic,
+            ReaderProfile::Extended => Self::Extended,
+            ReaderProfile::Contextual => Self::Contextual,
+            ReaderProfile::Recall => Self::Recall,
+        }
+    }
+}
+
+#[derive(Args, Default)]
+pub struct ReaderOptions {
+    /// Считать OFFSET в кодовых единицах UTF-16 вместо байтов UTF-8.
+    ///
+    /// По умолчанию выключено. OFFSET и диапазоны --ruby задаются в тех же единицах.
+    #[arg(long)]
+    pub utf16: bool,
+    /// Профиль читалки.
+    #[arg(long, value_enum, default_value = "automatic")]
+    pub profile: ReaderProfile,
+    /// Хитов до объединения в карточки; по умолчанию 16.
+    #[arg(long, value_name = "N")]
+    pub limit: Option<u32>,
+    /// Хитов одного слова при добавлении хитов других словарей; по умолчанию следует профилю.
+    ///
+    /// 0 выключает добор: в ответе остаются только хиты лимита.
+    #[arg(long, value_name = "N")]
+    pub word_hits: Option<u32>,
+    /// Подключить частотный Yomitan ZIP и FrequencyGuarded.
+    #[arg(long, value_name = "FREQUENCY.ZIP")]
+    pub frequency: Option<String>,
+    /// Подключить Sudachi: контекстное ранжирование, теги слова и поле token.
+    ///
+    /// Требует сборку с --features sudachi; edition определяется переданным system.dic.
+    #[arg(long, value_name = "SYSTEM.DIC")]
+    pub context: Option<String>,
+    /// Ruby книги внутри текста: `START..END=READING` в единицах OFFSET; флаг можно повторять.
+    ///
+    /// Ruby подтверждает карточки с таким чтением и ставит их перед противоречащими.
+    #[arg(long = "ruby", value_name = "START..END=READING")]
+    pub ruby: Vec<String>,
+    /// Фильтр личных имён катаканой; без флага следует профилю.
+    #[arg(long, value_name = "BOOL", requires = "context")]
+    pub filter_katakana_names: Option<bool>,
+    /// Вложенные A/B-единицы; без флага следует профилю.
+    #[arg(long, value_name = "BOOL", requires = "context")]
+    pub nested_context: Option<bool>,
+    /// Тир чтения (решение 0041); без флага следует профилю.
+    #[arg(long, value_name = "BOOL", requires = "context")]
+    pub reading_ranking: Option<bool>,
+}
+
+impl ReaderOptions {
+    pub fn unit(&self) -> CoordinateUnit {
+        if self.utf16 {
+            CoordinateUnit::Utf16CodeUnits
+        } else {
+            CoordinateUnit::Utf8Bytes
+        }
+    }
+}
+
 #[derive(Args, Default)]
 pub struct PositionOptions {
     /// Считать OFFSET в кодовых единицах UTF-16 вместо байтов UTF-8.
@@ -338,6 +454,8 @@ impl Command {
             Self::Search { .. } => "search",
             Self::SearchAt { .. } => "search-at",
             Self::Resolve { .. } => "resolve",
+            Self::Analyze { .. } => "analyze",
+            Self::Reader { .. } => "reader",
             Self::At { .. } => "at",
             Self::List { .. } => "list",
             Self::Eval { .. } => "eval",

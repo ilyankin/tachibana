@@ -53,6 +53,8 @@ fn cli_help_covers_every_command_without_opening_a_store() {
         "at",
         "list",
         "eval",
+        "analyze",
+        "reader",
     ] {
         for args in [vec![command, "--help"], vec!["help", command]] {
             let output = run(&args);
@@ -160,6 +162,20 @@ fn cli_clap_checks_flag_dependencies_before_accessing_files() {
                 "--reader-profiles",
                 "--nested-context",
             ],
+            "--context",
+        ),
+        (
+            vec![
+                "eval",
+                missing,
+                "unused.jsonl",
+                "--reader-profiles",
+                "--reading-ranking",
+            ],
+            "--context",
+        ),
+        (
+            vec!["reader", missing, "--reading-ranking", "true", "0", "猫"],
             "--context",
         ),
     ] {
@@ -439,4 +455,106 @@ fn cli_exits_successfully_when_the_output_pipe_is_closed() {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(output.stderr.is_empty());
+}
+
+#[test]
+fn cli_reader_prints_the_cards_of_the_contract_for_a_tap() {
+    let temporary = tempfile::tempdir().unwrap();
+    let (archive, store) = dictionary(temporary.path());
+    assert!(run(&["import", &archive, &store, "-q"]).status.success());
+
+    let output = run(&["--format", "json", "-q", "reader", &store, "0", "猫です"]);
+    let result = json_result(&output, "reader");
+    assert_eq!(result["text"], "猫です");
+    let response = &result["response"];
+    assert_eq!(response["cards"][0]["word"]["term"], "猫");
+    assert_eq!(response["cards"][0]["word"]["reading"], "ねこ");
+    assert_eq!(response["highlight"]["utf8"], json!({"start": 0, "end": 3}));
+    // Without an analyzer there is no token.
+    assert!(response["token"].is_null());
+
+    let text = run(&["-q", "reader", &store, "0", "猫です"]);
+    assert!(text.status.success());
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(text.contains("подсветка: 0..3 «猫»"), "{text}");
+    assert!(text.contains("#1 猫 [ねこ]"), "{text}");
+    assert!(text.contains("cat"), "{text}");
+
+    // Ruby that contradicts the card's reading is accepted; a malformed one is an argument error.
+    let ruby = run(&[
+        "--format",
+        "json",
+        "-q",
+        "reader",
+        &store,
+        "--ruby",
+        "0..3=ねこ",
+        "0",
+        "猫です",
+    ]);
+    json_result(&ruby, "reader");
+    let bad = run(&[
+        "--format",
+        "json",
+        "-q",
+        "reader",
+        &store,
+        "--ruby",
+        "oops",
+        "0",
+        "猫です",
+    ]);
+    assert!(!bad.status.success());
+    let error: Value = serde_json::from_slice(&bad.stderr).unwrap();
+    assert_eq!(error["error"]["code"], "InvalidArguments");
+    assert!(
+        error["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("--ruby"),
+        "{error}"
+    );
+}
+
+#[cfg(not(feature = "sudachi"))]
+#[test]
+fn cli_analyze_needs_a_build_with_the_analyzer() {
+    let output = run(&["--format", "json", "-q", "analyze", "unused.dic", "猫"]);
+    assert!(!output.status.success());
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(error["error"]["code"], "InvalidLookupOptions");
+}
+
+#[cfg(feature = "sudachi")]
+#[test]
+fn cli_analyze_prints_the_tokens_and_the_units() {
+    let dictionary = Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_small/resources/system.dic",
+    );
+    let dictionary = dictionary.to_str().unwrap();
+    let output = run(&[
+        "--format",
+        "json",
+        "-q",
+        "analyze",
+        dictionary,
+        "買わなかった",
+    ]);
+    let result = json_result(&output, "analyze");
+    let tokens = result["tokens"].as_array().unwrap();
+    assert_eq!(tokens[0]["surface"], "買わ");
+    assert_eq!(tokens[0]["lemma"], "買う");
+    assert_eq!(tokens[0]["reading"], "カワ");
+    assert_eq!(tokens[0]["inflected"], true);
+    assert_eq!(tokens[0]["span"]["utf8"], json!({"start": 0, "end": 6}));
+    assert_eq!(tokens[0]["pos"][0], "動詞");
+    // 終止形 is the dictionary form: the last token, た, is not inflected.
+    assert_eq!(tokens.last().unwrap()["inflected"], false);
+    assert!(result["units"].as_array().unwrap().is_empty());
+
+    let text = run(&["-q", "analyze", dictionary, "これは猫です"]);
+    assert!(text.status.success());
+    let text = String::from_utf8(text.stdout).unwrap();
+    assert!(text.contains("0..6 これ | лемма これ"), "{text}");
+    assert!(text.contains("代名詞"), "{text}");
 }

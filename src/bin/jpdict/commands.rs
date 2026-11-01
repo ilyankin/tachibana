@@ -3,8 +3,8 @@ use super::{
     args::{Command, PositionOptions},
 };
 use jp_dictionary::{
-    ContextAnalyzer, Engine, FrequencyDictionary, ImportOptions, Importer, JapaneseRanking,
-    NormalizationOptions, contract::*, eval,
+    AnalyzedToken, ContextAnalyzer, Engine, FrequencyDictionary, ImportOptions, Importer,
+    JapaneseRanking, NormalizationOptions, Utf8Span, contract::*, eval,
 };
 use serde::Serialize;
 use std::{collections::HashSet, fs, io::Write, sync::Arc, time::Instant};
@@ -17,6 +17,8 @@ pub enum CommandOutput {
     Search(Vec<JapaneseResult>),
     SearchAt(JapaneseResult),
     Resolve(Vec<ResolveResult>),
+    Analyze(AnalysisResult),
+    Reader(ReaderResult),
     At(PositionResult),
     List(Vec<ContractDictionaryInfo>),
     Eval(Box<eval::EvalReport>),
@@ -41,6 +43,42 @@ pub struct PositionResult {
     pub text: String,
     pub response: TextPositionLookupResponse,
     pub articles: Vec<ContractArticle>,
+}
+
+#[derive(Serialize)]
+pub struct ReaderResult {
+    pub text: String,
+    pub response: ReaderCardsResponse,
+}
+
+/// The analyzer's tokens of a text, in both coordinate units.
+#[derive(Serialize)]
+pub struct AnalysisResult {
+    pub text: String,
+    pub tokens: Vec<TokenView>,
+    /// Nested units, only with `--units`.
+    pub units: Vec<UnitView>,
+}
+
+#[derive(Serialize)]
+pub struct TokenView {
+    pub span: DualSpan,
+    pub surface: String,
+    pub lemma: String,
+    pub normalized: String,
+    pub reading: String,
+    /// The six UniDic levels.
+    pub pos: Vec<String>,
+    pub oov: bool,
+    /// In a conjugated form other than 終止形 and 連体形 (`AnalyzedToken::is_inflected`).
+    pub inflected: bool,
+}
+
+#[derive(Serialize)]
+pub struct UnitView {
+    pub parent: DualSpan,
+    pub mode: String,
+    pub tokens: Vec<TokenView>,
 }
 
 #[derive(Serialize)]
@@ -253,6 +291,88 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
             }
             CommandOutput::Resolve(results)
         }
+        Command::Reader {
+            store,
+            position,
+            text,
+            options,
+        } => {
+            let start = Instant::now();
+            let session = HostEngine::open_with(
+                &store,
+                &HostEngineConfig {
+                    frequency_dictionary: options.frequency.clone(),
+                    sudachi_dictionary: options.context.clone(),
+                },
+            )?
+            .session()?;
+            writeln!(
+                diagnostics,
+                "open + session: {:.3}ms",
+                start.elapsed().as_secs_f64() * 1000.0
+            )?;
+            let request = ReaderLookupRequest {
+                request_id: 1,
+                text: text.clone(),
+                position,
+                unit: options.unit(),
+                ruby: options
+                    .ruby
+                    .iter()
+                    .map(|spec| parse_ruby(spec))
+                    .collect::<Result<_, _>>()?,
+            };
+            let config = ReaderLookupConfig {
+                profile: options.profile.into(),
+                limit: options.limit.unwrap_or(READER_LOOKUP_LIMIT),
+                word_hits: options.word_hits,
+                filter_katakana_names: options.filter_katakana_names,
+                nested_context: options.nested_context,
+                reading_ranking: options.reading_ranking,
+                ..ReaderLookupConfig::default()
+            };
+            let start = Instant::now();
+            let response = session.lookup_reader_cards_with(&request, &config)?;
+            writeln!(
+                diagnostics,
+                "reader cards: {:.3}ms; cards: {}",
+                start.elapsed().as_secs_f64() * 1000.0,
+                response.cards.len()
+            )?;
+            CommandOutput::Reader(ReaderResult { text, response })
+        }
+        Command::Analyze {
+            dictionary,
+            text,
+            units,
+        } => {
+            let analyzer = context_analyzer(&dictionary)?;
+            let start = Instant::now();
+            let analysis = analyzer.analyze_with_units(&text)?;
+            writeln!(
+                diagnostics,
+                "analyze: {:.3}ms; tokens: {}",
+                start.elapsed().as_secs_f64() * 1000.0,
+                analysis.tokens.len()
+            )?;
+            let view = |token: &AnalyzedToken| token_view(&text, token);
+            let tokens = analysis.tokens.iter().map(view).collect::<Result<_, _>>()?;
+            let mut unit_views = Vec::new();
+            if units {
+                for unit in &analysis.units {
+                    unit_views.push(UnitView {
+                        parent: span_view(&text, unit.parent)?,
+                        mode: format!("{:?}", unit.mode),
+                        tokens: unit.tokens.iter().map(view).collect::<Result<_, _>>()?,
+                    });
+                }
+            }
+            CommandOutput::Analyze(AnalysisResult {
+                text,
+                tokens,
+                units: unit_views,
+            })
+        }
         Command::Eval {
             store,
             dataset,
@@ -360,6 +480,49 @@ fn search_session(
     Ok((session, options))
 }
 
+/// `START..END=READING`, the range in the units of the tap.
+fn parse_ruby(spec: &str) -> Result<ContractRuby, CliError> {
+    let invalid = || {
+        CliError::from(format!(
+            "invalid --ruby {spec:?}: expected START..END=READING"
+        ))
+    };
+    let (range, reading) = spec.split_once('=').ok_or_else(invalid)?;
+    let (start, end) = range.split_once("..").ok_or_else(invalid)?;
+    Ok(ContractRuby {
+        base: ContractSpan::new(
+            start.trim().parse().map_err(|_| invalid())?,
+            end.trim().parse().map_err(|_| invalid())?,
+        ),
+        reading: reading.to_owned(),
+    })
+}
+
+fn span_view(text: &str, span: Utf8Span) -> Result<DualSpan, CliError> {
+    let range = span.range();
+    Ok(convert_span(
+        text,
+        ContractSpan::new(
+            u32::try_from(range.start).map_err(|_| "text is too long")?,
+            u32::try_from(range.end).map_err(|_| "text is too long")?,
+        ),
+        CoordinateUnit::Utf8Bytes,
+    )?)
+}
+
+fn token_view(text: &str, token: &AnalyzedToken) -> Result<TokenView, CliError> {
+    Ok(TokenView {
+        span: span_view(text, token.span)?,
+        surface: token.surface.clone(),
+        lemma: token.lemma.clone(),
+        normalized: token.normalized.clone(),
+        reading: token.reading.clone(),
+        pos: token.pos.clone(),
+        oov: token.oov,
+        inflected: token.is_inflected(),
+    })
+}
+
 #[cfg(feature = "sudachi")]
 fn context_analyzer(path: &str) -> Result<Arc<dyn ContextAnalyzer>, CliError> {
     Ok(Arc::new(jp_dictionary::SudachiAnalyzer::open(path)?))
@@ -369,7 +532,7 @@ fn context_analyzer(path: &str) -> Result<Arc<dyn ContextAnalyzer>, CliError> {
 fn context_analyzer(_: &str) -> Result<Arc<dyn ContextAnalyzer>, CliError> {
     Err(CliError {
         code: "InvalidLookupOptions",
-        message: "--context requires building jpdict with --features sudachi".to_owned(),
+        message: "the Sudachi analyzer requires building jpdict with --features sudachi".to_owned(),
         request_id: None,
     })
 }
