@@ -29,10 +29,13 @@ pub enum ReaderLookupProfile {
 #[serde(default)]
 pub struct ReaderLookupConfig {
     pub profile: ReaderLookupProfile,
-    /// Maximum hits before grouping into cards, rather than the number of cards. Every profile but `Recall` then adds
-    /// the hits of the dictionaries that have none of a chosen word, up to `READER_WORD_HITS` hits per word, so a
-    /// response can hold more hits than `limit`; the first `limit` hits are the same either way.
+    /// Maximum hits before grouping into cards, rather than the number of cards. Unless `word_hits` is 0, every
+    /// profile but `Recall` then adds the hits of the dictionaries that have none of a chosen word, so a response can
+    /// hold more hits than `limit`; the first `limit` hits are the same either way.
     pub limit: u32,
+    /// Hits of one word at most when those are added; `None` follows the profile (`READER_WORD_HITS`, 0 for `Recall`)
+    /// and `Some(0)` adds none.
+    pub word_hits: Option<u32>,
     /// Name-fold filter; `None` follows the profile. Recall always preserves its original candidates.
     pub filter_katakana_names: Option<bool>,
     /// Order of equal candidates; `None` follows the profile.
@@ -49,6 +52,7 @@ impl Default for ReaderLookupConfig {
         Self {
             profile: ReaderLookupProfile::Automatic,
             limit: super::READER_LOOKUP_LIMIT,
+            word_hits: None,
             filter_katakana_names: None,
             transformation_ranking: None,
             nested_context: None,
@@ -82,6 +86,9 @@ impl ReaderLookupConfig {
             }
             if let Some(nested) = self.nested_context {
                 options.nested_context = nested;
+            }
+            if let Some(word_hits) = self.word_hits {
+                options.word_hits = word_hits;
             }
             options.boundary_ranking = self.boundary_ranking;
             options.rendaku = self.rendaku;

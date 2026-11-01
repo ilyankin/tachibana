@@ -416,12 +416,27 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
         .lookup_reader_cards_with(&tap("一日", 0), &config)
         .unwrap();
     // The limit chose the entry of A. B has twenty more, more than the budget of the word; C still gets its entry.
-    let titles: Vec<&str> = response.cards[0]
-        .sections
-        .iter()
-        .map(|section| section.title.as_str())
-        .collect();
-    assert_eq!(titles, ["A", "B", "C"]);
+    let titles = |response: &ReaderCardsResponse| -> Vec<String> {
+        response.cards[0]
+            .sections
+            .iter()
+            .map(|section| section.title.clone())
+            .collect()
+    };
+    assert_eq!(titles(&response), ["A", "B", "C"]);
+    // A host that wants only the hits of the limit turns the extra hits off.
+    let config = ReaderLookupConfig {
+        limit: 1,
+        word_hits: Some(0),
+        ..ReaderLookupConfig::default()
+    };
+    let response = HostEngine::open(&root)
+        .unwrap()
+        .session()
+        .unwrap()
+        .lookup_reader_cards_with(&tap("一日", 0), &config)
+        .unwrap();
+    assert_eq!(titles(&response), ["A"]);
 }
 
 /// 食べる in the attributive form, spelled as its dictionary form (食べる人).
