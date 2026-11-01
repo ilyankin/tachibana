@@ -47,6 +47,10 @@ mod kolobok_storage;
 mod lookup_at;
 #[path = "paradigms.rs"]
 mod paradigms;
+#[path = "promoted_policies.rs"]
+mod promoted_policies;
+#[path = "rendaku.rs"]
+mod rendaku;
 #[path = "session_meta.rs"]
 mod session_meta;
 #[path = "storage_versions.rs"]

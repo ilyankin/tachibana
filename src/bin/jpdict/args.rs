@@ -196,11 +196,10 @@ pub enum Command {
         /// Исходные профили остаются контролем; по умолчанию вариант не запускается.
         #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
         filter_katakana_names: bool,
-        /// [EXPERIMENTAL] Сравнить два порядка взвешенной стоимости пути.
+        /// [EXPERIMENTAL] Добавить вариант со взвешенной стоимостью пути.
         ///
-        /// WeightedTieBreak сравнивает стоимость после score/частоты, WeightedEarly —
-        /// до них. Добавляются варианты для Extended и, с --context, Contextual.
-        /// Требует --reader-profiles. WeightedEarly ухудшил v1 и не принят для профиля.
+        /// WeightedTieBreak сравнивает стоимость после score/частоты. Добавляются
+        /// варианты для Extended и, с --context, Contextual. Требует --reader-profiles.
         /// По умолчанию эти варианты не запускаются.
         #[arg(
             long,
@@ -208,6 +207,12 @@ pub enum Command {
             help_heading = "Experimental options"
         )]
         transformation_costs: bool,
+        /// Добавить варианты reader_extended_baseline и reader_contextual_baseline.
+        ///
+        /// Это читательские профили до решения 0039, без фильтра имён, вложенных единиц и
+        /// WeightedTieBreak. Любой экспериментальный флаг добавляет их сам. Требует --reader-profiles.
+        #[arg(long, requires = "reader_profiles")]
+        baseline: bool,
         /// [EXPERIMENTAL] Добавить вариант с предпочтениями границ.
         ///
         /// Добавляет reader_extended_boundaries с признаками захвата частиц.
@@ -218,6 +223,16 @@ pub enum Command {
             help_heading = "Experimental options"
         )]
         boundary_ranking: bool,
+        /// [EXPERIMENTAL] Добавить варианты с поиском по написанию без рендаку.
+        ///
+        /// Добавляет reader_extended_rendaku и, при наличии --context, reader_contextual_rendaku.
+        /// Требует --reader-profiles. По умолчанию выключено.
+        #[arg(
+            long,
+            requires = "reader_profiles",
+            help_heading = "Experimental options"
+        )]
+        rendaku: bool,
         /// [EXPERIMENTAL] Добавить вариант с вложенными A/B/C-единицами.
         ///
         /// Добавляет reader_contextual_nested с отбором компонентов до лимита хитов.
@@ -270,10 +285,9 @@ pub struct PositionOptions {
     /// [EXPERIMENTAL] Ранжировать по взвешенной стоимости преобразований.
     ///
     /// Выбирает WeightedTieBreak: стоимость внутри диапазона сравнивается после
-    /// score/частоты; бюджеты не увеличиваются. По умолчанию используется Legacy.
+    /// score/частоты; бюджеты не увеличиваются. По умолчанию используется PathLength.
     /// Технические нормализации и обычные флексии стоят 1; знаки повтора/варианты
     /// кандзи — 5; эмфаза, растяжения и SoundChange/NContraction — 15; смена каны — 25.
-    /// Ранний WeightedEarly доступен через --transformation-costs команды eval.
     #[arg(long, help_heading = "Experimental options")]
     pub weighted_costs: bool,
     /// [EXPERIMENTAL] Понижать найденные диапазоны с признаками захвата частиц.
@@ -282,6 +296,13 @@ pub struct PositionOptions {
     /// выражения и глагольные цепочки. Анализатор не требуется. По умолчанию выключено.
     #[arg(long, help_heading = "Experimental options")]
     pub boundary_ranking: bool,
+    /// [EXPERIMENTAL] Искать звонкое начало второго элемента составного слова без озвончения (連濁).
+    ///
+    /// Для слога после кандзи или катаканы: ガニ даёт カニ, затем かに и 蟹. Одиночный знак
+    /// и слог после хираганы не меняются. Такие хиты идут после хитов прямого написания
+    /// того же диапазона. По умолчанию выключено.
+    #[arg(long, help_heading = "Experimental options")]
+    pub rendaku: bool,
     /// [EXPERIMENTAL] Учитывать вложенные A/B-единицы внутри именной C.
     ///
     /// Резервирует хиты компонентов до лимита: в начале — целое, внутри — компонент.

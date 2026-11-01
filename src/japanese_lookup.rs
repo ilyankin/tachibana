@@ -46,7 +46,7 @@ pub struct JapaneseLookupOptions {
     /// Optional request-wide FormOf traversal across matched entries.
     pub form_of: Option<FormOfOptions>,
     pub ranking: JapaneseRanking,
-    /// Experimental additive path costs. SourceOrder requires Legacy.
+    /// Experimental additive path costs. SourceOrder requires PathLength.
     pub transformation_ranking: TransformationRanking,
     /// Select a round-robin pool across source spans, then retain the selected hits' original order.
     /// Keeps the first ranked hit; disabled by default. Requires lexical or frequency ranking.
@@ -80,6 +80,9 @@ pub struct JapaneseLookupOptions {
     pub nested_context: bool,
     /// Experimental particle-capture preferences between found spans; never removes candidates.
     pub boundary_ranking: bool,
+    /// Experimental 連濁: a tapped span that follows another element of the same word and starts with a voiced
+    /// kana also searches its unvoiced spelling (ガニ → カニ). Disabled by default.
+    pub rendaku: bool,
     pub cancellation: CancellationToken,
 }
 
@@ -110,7 +113,7 @@ impl Default for JapaneseLookupOptions {
             normalization: None,
             form_of: None,
             ranking: JapaneseRanking::default(),
-            transformation_ranking: TransformationRanking::Legacy,
+            transformation_ranking: TransformationRanking::PathLength,
             diversify_spans: false,
             extended_morphology: true,
             stem_morphology: true,
@@ -122,6 +125,7 @@ impl Default for JapaneseLookupOptions {
             filter_katakana_names: false,
             nested_context: false,
             boundary_ranking: false,
+            rendaku: false,
             cancellation: CancellationToken::default(),
         }
     }
@@ -234,7 +238,7 @@ pub(crate) fn lookup(
             "span diversification requires lexical or frequency ranking",
         ));
     }
-    if options.transformation_ranking != TransformationRanking::Legacy
+    if options.transformation_ranking != TransformationRanking::PathLength
         && options.ranking == JapaneseRanking::SourceOrder
     {
         return Err(Error::InvalidLookupOptions(
@@ -350,7 +354,8 @@ pub(crate) fn lookup(
             connective: options.connective_morphology,
             auxiliary: options.auxiliary_morphology,
             kansai: options.kansai_morphology,
-            weighted: options.transformation_ranking != TransformationRanking::Legacy,
+            weighted: options.transformation_ranking != TransformationRanking::PathLength,
+            rendaku: options.rendaku,
         },
         options.max_depth,
         options.max_candidates,
@@ -381,7 +386,7 @@ pub(crate) fn lookup(
     }
     // Stable sorting leaves rule/BFS order as the tie-breaker before installation
     // and row order. This is an explicit heuristic, not contextual ranking.
-    if options.transformation_ranking != TransformationRanking::Legacy {
+    if options.transformation_ranking != TransformationRanking::PathLength {
         candidates.sort_by_key(|candidate| {
             (
                 Reverse(candidate.source_chars),
@@ -633,6 +638,54 @@ fn lookup_ranked(
             crate::language::boundary::penalties(text, position, pool.iter().map(|item| &item.0));
         positions.sort_by_key(|span| penalties.contains(span));
     }
+    // Keep the original span slots: lexical preferences must not promote a
+    // different, equally long fragment across a particle or normalization boundary.
+    let mut positions: Vec<_> = pool
+        .iter()
+        .map(|(h, _, _, _)| (h.span.start(), h.span.end()))
+        .collect();
+    if let Some(tap) = position.filter(|_| options.forward_span_chars > 0) {
+        let tap = tap.get();
+        let long_forward = positions.iter().any(|&(start, end)| {
+            start.get() == tap
+                && text[start.get()..end.get()].chars().count() >= options.forward_span_chars
+        });
+        if long_forward {
+            // Stable: the order inside the forward spans and inside the earlier spans does not change.
+            positions.sort_by_key(|&(start, _)| start.get() != tap);
+        }
+    }
+    if !units.is_empty() {
+        positions.sort_by_key(|&(start, end)| {
+            units
+                .iter()
+                .position(|span| span.start() == start && span.end() == end)
+                .unwrap_or(usize::MAX)
+        });
+    }
+    if options.boundary_ranking
+        && let Some(position) = position
+    {
+        let penalties =
+            crate::language::boundary::penalties(text, position, pool.iter().map(|item| &item.0));
+        positions.sort_by_key(|span| penalties.contains(span));
+    }
+    if options.rendaku {
+        // 連濁 supplies a missing word or another reading of a matched span. A span that only 連濁 reaches goes
+        // after every span with a hit as written when one of those has two or more characters: ビラ + に voiced
+        // back is ひらに, which must not take the tap from ビラ. Nothing is removed from the list.
+        let mut as_written: FxHashSet<(Utf8Offset, Utf8Offset)> = FxHashSet::default();
+        let mut longest: FxHashMap<Utf8Offset, usize> = FxHashMap::default();
+        for (hit, ..) in pool.iter().filter(|item| !voiced_back(&item.0)) {
+            as_written.insert((hit.span.start(), hit.span.end()));
+            let chars = text[hit.span.range()].chars().count();
+            let entry = longest.entry(hit.span.start()).or_default();
+            *entry = (*entry).max(chars);
+        }
+        positions.sort_by_key(|span| {
+            !as_written.contains(span) && longest.get(&span.0).is_some_and(|&chars| chars >= 2)
+        });
+    }
     let mut groups: FxHashMap<_, Vec<_>> = FxHashMap::default();
     for item in pool {
         groups
@@ -642,7 +695,7 @@ fn lookup_ranked(
     }
     for group in groups.values_mut() {
         options.cancellation.check()?;
-        if options.transformation_ranking != TransformationRanking::Legacy {
+        if options.transformation_ranking != TransformationRanking::PathLength {
             // Keep all morphological states during generation: their class, inner-rule mask,
             // written flag and ancestor cycle restrictions can differ. Only resolved article
             // paths are equivalent here. Stable sorting retains the first equal-cost trace.
@@ -661,16 +714,10 @@ fn lookup_ranked(
                 dict_a
                     .cmp(dict_b)
                     .then_with(|| reverse_kana(a).cmp(&reverse_kana(b)))
+                    .then_with(|| voiced_back(a).cmp(&voiced_back(b)))
                     .then_with(|| {
                         (a.hit.matched_as == MatchKind::Reading)
                             .cmp(&(b.hit.matched_as == MatchKind::Reading))
-                    })
-                    .then_with(|| {
-                        if options.transformation_ranking == TransformationRanking::WeightedEarly {
-                            a.transformation_cost().cmp(&b.transformation_cost())
-                        } else {
-                            std::cmp::Ordering::Equal
-                        }
                     })
                     .then_with(|| score_b.cmp(score_a))
                     .then_with(|| {
@@ -706,6 +753,9 @@ fn lookup_ranked(
         *count = count.saturating_sub(1);
         keep
     });
+    if options.rendaku {
+        demote_voiced_back(text, &groups, &mut positions);
+    }
     if positions.len() > options.limit {
         result.limits_reached.push(JapaneseLookupLimit::Results);
     }
@@ -765,6 +815,58 @@ fn lookup_ranked(
     Ok(())
 }
 
+/// Ranked hits of one lookup keyed by their source span, with the score, dictionary order and frequency of each.
+type SpanGroups<S, D, F> = FxHashMap<(Utf8Offset, Utf8Offset), Vec<(JapaneseLookupHit, S, D, F)>>;
+
+/// 連濁 supplies a missing word or another reading of a span; it never precedes a word as written. When a hit as
+/// written of two or more characters contains the tap, every hit reached through 連濁 moves to the end of the list:
+/// ビラ + に voiced back is ひらに, ごとに gives ことに, コールドビール gives トビール, but ビラ, 毎 and ビール stay
+/// first. A tap with only one-character hits as written (ガ in ガニ) keeps the order by span length, so ガニ voiced
+/// back leads. `positions` has one slot per hit, and a span's slots hand out its hits in order: those as written first.
+fn demote_voiced_back<S, D, F>(
+    text: &str,
+    groups: &SpanGroups<S, D, F>,
+    positions: &mut Vec<(Utf8Offset, Utf8Offset)>,
+) {
+    let word_as_written = groups
+        .values()
+        .flatten()
+        .filter(|item| !voiced_back(&item.0))
+        .any(|item| text[item.0.span.range()].chars().count() >= 2);
+    if !word_as_written {
+        return;
+    }
+    let voiced: FxHashMap<_, usize> = groups
+        .iter()
+        .map(|(&span, group)| {
+            (
+                span,
+                group.iter().filter(|item| voiced_back(&item.0)).count(),
+            )
+        })
+        .filter(|&(_, count)| count > 0)
+        .collect();
+    if voiced.is_empty() {
+        return;
+    }
+    let mut left: FxHashMap<_, usize> = FxHashMap::default();
+    for span in positions.iter() {
+        *left.entry(*span).or_default() += 1;
+    }
+    let (mut front, mut back) = (Vec::new(), Vec::new());
+    for &span in positions.iter() {
+        let remaining = left.get_mut(&span).expect("counted");
+        *remaining -= 1;
+        if voiced.get(&span).is_some_and(|&count| *remaining < count) {
+            back.push(span);
+        } else {
+            front.push(span);
+        }
+    }
+    front.extend(back);
+    *positions = front;
+}
+
 fn promote_units(units: &[Utf8Span], hits: &mut Vec<JapaneseLookupHit>) -> bool {
     let mut front = Vec::new();
     let mut moved = false;
@@ -777,6 +879,13 @@ fn promote_units(units: &[Utf8Span], hits: &mut Vec<JapaneseLookupHit>) -> bool 
     front.append(hits);
     *hits = front;
     moved
+}
+
+/// A hit reached through 連濁 never outranks a hit of the same span that is spelled as written.
+fn voiced_back(hit: &JapaneseLookupHit) -> bool {
+    hit.normalizations
+        .iter()
+        .any(|s| s.rule == crate::NormalizationRule::Rendaku)
 }
 
 fn reverse_kana(hit: &JapaneseLookupHit) -> bool {

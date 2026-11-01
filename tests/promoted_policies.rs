@@ -1,0 +1,180 @@
+//! Decision 0039: the policies that passed acceptance are part of the reader profiles.
+//! `contextual` includes the katakana-name filter and nested A/B/C units, `reader` includes WeightedTieBreak,
+//! `extended`, `recall` and the baseline keep the previous behaviour, and a client can still turn a policy off.
+
+use crate::common;
+use jp_dictionary::{
+    AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, TransformationRanking,
+    Utf8Span,
+    contract::{
+        ContractJapaneseLookupOptions as Options, HostEngine, HostSession, ReaderLookupConfig,
+        ReaderLookupProfile,
+    },
+};
+use serde_json::json;
+use std::sync::Arc;
+
+#[derive(Debug)]
+struct OneToken;
+
+impl ContextAnalyzer for OneToken {
+    fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        Ok(vec![AnalyzedToken {
+            surface: text.to_owned(),
+            lemma: text.to_owned(),
+            normalized: text.to_owned(),
+            pos: vec!["名詞".to_owned()],
+            span: Utf8Span::new(text, 0..text.len())?,
+            oov: false,
+        }])
+    }
+}
+
+fn session(with_analyzer: bool) -> (tempfile::TempDir, HostSession) {
+    let directory = tempfile::tempdir().unwrap();
+    let archive = directory.path().join("promoted.zip");
+    common::write_zip(
+        &archive,
+        common::index("promoted"),
+        &[(
+            "term_bank_1.json",
+            serde_json::to_vec(&json!([["猫", "ねこ", "", "", 0, ["cat"], 1, ""]])).unwrap(),
+        )],
+    );
+    let root = directory.path().join("store");
+    Importer::new(&root)
+        .unwrap()
+        .import_yomitan(archive, &ImportOptions::default())
+        .unwrap();
+    let mut engine = Engine::open(&root).unwrap();
+    if with_analyzer {
+        engine = engine.with_context_analyzer(Arc::new(OneToken));
+    }
+    (
+        directory,
+        HostEngine::from_engine(engine).session().unwrap(),
+    )
+}
+
+#[test]
+fn the_contextual_profile_includes_the_name_filter_and_nested_units() {
+    let contextual = Options::contextual();
+    assert!(contextual.filter_katakana_names && contextual.nested_context);
+    let extended = Options::extended();
+    assert!(!extended.filter_katakana_names && !extended.nested_context);
+}
+
+#[test]
+fn the_reader_profiles_use_weighted_tie_break_and_the_building_blocks_do_not() {
+    for context in [false, true] {
+        for frequency in [false, true] {
+            assert_eq!(
+                Options::reader(context, frequency).transformation_ranking,
+                TransformationRanking::WeightedTieBreak
+            );
+        }
+    }
+    assert_eq!(
+        Options::extended().transformation_ranking,
+        TransformationRanking::PathLength
+    );
+    assert_eq!(
+        Options::contextual().transformation_ranking,
+        TransformationRanking::PathLength
+    );
+}
+
+#[test]
+fn recall_keeps_the_previous_behaviour() {
+    let recall = Options::recall();
+    assert!(!recall.filter_katakana_names && !recall.nested_context);
+    assert_eq!(
+        recall.transformation_ranking,
+        TransformationRanking::PathLength
+    );
+}
+
+#[test]
+fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
+    for (context, frequency) in [(false, false), (false, true), (true, false), (true, true)] {
+        let baseline = Options::reader_baseline(context, frequency);
+        assert!(!baseline.filter_katakana_names && !baseline.nested_context);
+        assert_eq!(
+            baseline.transformation_ranking,
+            TransformationRanking::PathLength
+        );
+        let mut promoted = Options::reader(context, frequency);
+        promoted.filter_katakana_names = false;
+        promoted.nested_context = false;
+        promoted.transformation_ranking = TransformationRanking::PathLength;
+        assert_eq!(baseline, promoted);
+    }
+}
+
+#[test]
+fn the_default_config_follows_the_profile() {
+    let (_dir, session) = session(true);
+    let options = session.reader_options();
+    assert!(options.filter_katakana_names && options.nested_context);
+    assert_eq!(
+        options.transformation_ranking,
+        TransformationRanking::WeightedTieBreak
+    );
+    let (_dir, plain) = session_without_analyzer();
+    let options = plain.reader_options();
+    assert!(!options.filter_katakana_names && !options.nested_context);
+    assert_eq!(
+        options.transformation_ranking,
+        TransformationRanking::WeightedTieBreak
+    );
+}
+
+fn session_without_analyzer() -> (tempfile::TempDir, HostSession) {
+    session(false)
+}
+
+#[test]
+fn a_client_can_turn_each_promoted_policy_off() {
+    let (_dir, session) = session(true);
+    let config = ReaderLookupConfig {
+        filter_katakana_names: Some(false),
+        nested_context: Some(false),
+        transformation_ranking: Some(TransformationRanking::PathLength),
+        ..ReaderLookupConfig::default()
+    };
+    let options = session.reader_options_with(&config);
+    assert!(!options.filter_katakana_names && !options.nested_context);
+    assert_eq!(
+        options.transformation_ranking,
+        TransformationRanking::PathLength
+    );
+}
+
+#[test]
+fn the_recall_profile_ignores_the_policy_settings() {
+    let (_dir, session) = session(true);
+    let config = ReaderLookupConfig {
+        profile: ReaderLookupProfile::Recall,
+        filter_katakana_names: Some(true),
+        nested_context: Some(true),
+        transformation_ranking: Some(TransformationRanking::WeightedTieBreak),
+        ..ReaderLookupConfig::default()
+    };
+    let options = session.reader_options_with(&config);
+    assert!(!options.filter_katakana_names && !options.nested_context);
+    assert_eq!(
+        options.transformation_ranking,
+        TransformationRanking::PathLength
+    );
+}
+
+#[test]
+fn existing_json_configs_still_parse() {
+    let on: ReaderLookupConfig =
+        serde_json::from_value(json!({"filter_katakana_names": true})).unwrap();
+    assert_eq!(on.filter_katakana_names, Some(true));
+    let empty: ReaderLookupConfig = serde_json::from_value(json!({})).unwrap();
+    assert_eq!(empty.filter_katakana_names, None);
+    assert_eq!(empty.nested_context, None);
+    assert_eq!(empty.transformation_ranking, None);
+}

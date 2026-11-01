@@ -215,7 +215,7 @@ fn a_place_name_interpretation_does_not_remove_a_stylistic_verb() {
 }
 
 #[test]
-fn reader_config_is_opt_in_and_recall_preserves_all_paths() {
+fn reader_config_follows_the_profile_can_turn_the_filter_off_and_recall_preserves_all_paths() {
     let (_directory, engine) = setup(json!([["富む", "とむ", null, "v5", 0, ["rich"], 1, ""]]));
     let session =
         HostEngine::from_engine(engine.with_context_analyzer(Arc::new(Token::name("トム"))))
@@ -230,16 +230,28 @@ fn reader_config_is_opt_in_and_recall_preserves_all_paths() {
     };
     let old_config: ReaderLookupConfig =
         serde_json::from_value(json!({"profile": "Contextual", "limit": 16})).unwrap();
-    assert!(!old_config.filter_katakana_names);
+    // Decision 0039: the contextual profile includes the filter, so a config that says nothing filters the name.
+    assert_eq!(old_config.filter_katakana_names, None);
     assert!(
-        !session
+        session
             .lookup_reader_at_with(&request, &old_config)
             .unwrap()
             .words
             .is_empty()
     );
+    let off = ReaderLookupConfig {
+        filter_katakana_names: Some(false),
+        ..old_config.clone()
+    };
+    assert!(
+        !session
+            .lookup_reader_at_with(&request, &off)
+            .unwrap()
+            .words
+            .is_empty()
+    );
     let config = ReaderLookupConfig {
-        filter_katakana_names: true,
+        filter_katakana_names: Some(true),
         ..old_config
     };
     assert!(

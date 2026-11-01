@@ -60,14 +60,32 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
         Err(Error::InvalidLookupOptions(_))
     ));
     let engine = engine.with_context_analyzer(Arc::new(NameAnalyzer));
-    let baseline = evaluate_reader_profiles(&engine, &dataset).unwrap();
+    let profiles = evaluate_reader_profiles(&engine, &dataset).unwrap();
+    // Decision 0039: the contextual profile filters names, the extended profile has no analyzer to do it.
+    assert_eq!(
+        profiles.variants["reader_extended"]
+            .overall
+            .false_positive_rate
+            .count,
+        1
+    );
+    assert_eq!(
+        profiles.variants["reader_contextual"]
+            .overall
+            .false_positive_rate
+            .count,
+        0
+    );
     let report = evaluate_reader_profiles_with_name_filter(&engine, &dataset).unwrap();
-    assert_eq!(report.variants.len(), 3);
+    // The experiment is measured against the profile before the decision: the baselines are added.
+    assert_eq!(report.variants.len(), 5);
     for name in ["reader_extended", "reader_contextual"] {
         assert_eq!(
-            baseline.variants[name].overall,
+            profiles.variants[name].overall,
             report.variants[name].overall
         );
+    }
+    for name in ["reader_extended_baseline", "reader_contextual_baseline"] {
         assert_eq!(report.variants[name].overall.false_positive_rate.count, 1);
     }
     let filtered = &report.variants["reader_contextual_name_filtered"];
@@ -88,30 +106,51 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
         &engine,
         &dataset,
         &jp_dictionary::eval::ReaderExperiments {
+            baseline: true,
             name_filter: true,
             transformation_costs: true,
             boundary_ranking: true,
             nested_context: true,
+            rendaku: true,
         },
     )
     .unwrap();
-    assert_eq!(experiments.variants.len(), 9);
+    assert_eq!(experiments.variants.len(), 11);
     for (name, variant) in &experiments.variants {
         let options = variant.reader_options.as_ref().unwrap();
+        let contextual = name.starts_with("reader_contextual");
+        let profile = name == "reader_extended" || name == "reader_contextual";
+        // A profile carries the promoted policies; every other variant is the baseline plus one policy.
         assert_eq!(
             options.filter_katakana_names,
-            name.ends_with("name_filtered")
-        );
-        assert_eq!(options.boundary_ranking, name.ends_with("boundaries"));
-        assert_eq!(options.nested_context, name.ends_with("nested"));
-        assert_eq!(
-            options.transformation_ranking != jp_dictionary::TransformationRanking::Legacy,
-            name.contains("weighted")
+            name == "reader_contextual" || name.ends_with("name_filtered"),
+            "{name}"
         );
         assert_eq!(
-            options.context_ranking,
-            name.starts_with("reader_contextual")
+            options.boundary_ranking,
+            name.ends_with("boundaries"),
+            "{name}"
         );
+        assert_eq!(
+            options.nested_context,
+            name == "reader_contextual" || name.ends_with("nested"),
+            "{name}"
+        );
+        assert_eq!(options.rendaku, name.ends_with("rendaku"), "{name}");
+        assert_eq!(
+            options.transformation_ranking != jp_dictionary::TransformationRanking::PathLength,
+            profile || name.contains("weighted"),
+            "{name}"
+        );
+        assert_eq!(options.context_ranking, contextual, "{name}");
+        if name.ends_with("baseline") {
+            assert_eq!(
+                options,
+                &jp_dictionary::contract::ContractJapaneseLookupOptions::reader_baseline(
+                    contextual, false
+                )
+            );
+        }
     }
 }
 

@@ -6,15 +6,19 @@ use super::{
 };
 use serde::{Deserialize, Serialize};
 
+/// How candidates that are equal on dictionary, match kind, score and frequency are ordered by their path.
+///
+/// The enum is `non_exhaustive`: later policies can be added without a major version bump.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[non_exhaustive]
 pub enum TransformationRanking {
+    /// Fewer transformation steps first, then fewer normalization steps. The library default; named
+    /// `Legacy` before decision 0037.
     #[default]
-    Legacy,
+    PathLength,
     /// Replace path-length tie-breakers, after score and frequency.
     WeightedTieBreak,
-    /// Compare cost after dictionary, kana direction and MatchKind, before score.
-    WeightedEarly,
 }
 
 pub(crate) fn normalization_cost(rule: NormalizationRule) -> u32 {
@@ -23,7 +27,9 @@ pub(crate) fn normalization_cost(rule: NormalizationRule) -> u32 {
         | NormalizationRule::CombiningVoicing
         | NormalizationRule::Nfkc => 1,
         NormalizationRule::IterationMarks | NormalizationRule::KanjiVariant => 5,
-        NormalizationRule::EmphaticSequence | NormalizationRule::ProlongedSound => 15,
+        NormalizationRule::EmphaticSequence
+        | NormalizationRule::ProlongedSound
+        | NormalizationRule::Rendaku => 15,
         NormalizationRule::HiraganaToKatakana | NormalizationRule::KatakanaToHiragana => 25,
     }
 }

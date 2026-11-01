@@ -259,9 +259,11 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
             output,
             frequency,
             reader_profiles,
+            baseline,
             filter_katakana_names,
             transformation_costs,
             boundary_ranking,
+            rendaku,
             nested_context,
             context,
         } => {
@@ -281,10 +283,12 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
                     &engine,
                     &dataset,
                     &eval::ReaderExperiments {
+                        baseline,
                         name_filter: filter_katakana_names,
                         transformation_costs,
                         boundary_ranking,
                         nested_context,
+                        rendaku,
                     },
                 )?
             } else {
@@ -339,10 +343,11 @@ fn search_session(
         transformation_ranking: if config.weighted_costs {
             jp_dictionary::TransformationRanking::WeightedTieBreak
         } else {
-            jp_dictionary::TransformationRanking::Legacy
+            jp_dictionary::TransformationRanking::PathLength
         },
         nested_context: config.nested_context,
         boundary_ranking: config.boundary_ranking,
+        rendaku: config.rendaku,
         ..Default::default()
     };
     writeln!(

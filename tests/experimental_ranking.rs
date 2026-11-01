@@ -250,7 +250,7 @@ fn nested_components_and_whole_word_survive_small_hit_limits_and_repeated_taps()
         .session()
         .unwrap();
     let config = jp_dictionary::contract::ReaderLookupConfig {
-        nested_context: true,
+        nested_context: Some(true),
         limit: 2,
         ..Default::default()
     };

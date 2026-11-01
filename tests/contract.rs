@@ -389,6 +389,8 @@ fn reader_options_follow_the_attached_context_analyzer_and_frequency_dictionary(
                 limit: READER_LOOKUP_LIMIT,
                 ranking,
                 diversify_spans,
+                // Decision 0039: equal candidates are ordered by cost in the reader profiles.
+                transformation_ranking: jp_dictionary::TransformationRanking::WeightedTieBreak,
                 ..profile
             },
             "context {context}, frequency {frequency}"

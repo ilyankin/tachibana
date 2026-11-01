@@ -31,11 +31,15 @@ pub struct ReaderLookupConfig {
     pub profile: ReaderLookupProfile,
     /// Maximum hits before grouping into cards, rather than the number of cards.
     pub limit: u32,
-    /// Experimental name-fold filter. Recall always preserves its original candidates.
-    pub filter_katakana_names: bool,
-    pub transformation_ranking: crate::TransformationRanking,
-    pub nested_context: bool,
+    /// Name-fold filter; `None` follows the profile. Recall always preserves its original candidates.
+    pub filter_katakana_names: Option<bool>,
+    /// Order of equal candidates; `None` follows the profile.
+    pub transformation_ranking: Option<crate::TransformationRanking>,
+    /// Nested A/B/C units; `None` follows the profile.
+    pub nested_context: Option<bool>,
     pub boundary_ranking: bool,
+    /// Experimental 連濁 spelling search; see `JapaneseLookupOptions::rendaku`.
+    pub rendaku: bool,
 }
 
 impl Default for ReaderLookupConfig {
@@ -43,10 +47,11 @@ impl Default for ReaderLookupConfig {
         Self {
             profile: ReaderLookupProfile::Automatic,
             limit: super::READER_LOOKUP_LIMIT,
-            filter_katakana_names: false,
-            transformation_ranking: crate::TransformationRanking::Legacy,
-            nested_context: false,
+            filter_katakana_names: None,
+            transformation_ranking: None,
+            nested_context: None,
             boundary_ranking: false,
+            rendaku: false,
         }
     }
 }
@@ -66,12 +71,18 @@ impl ReaderLookupConfig {
             ReaderLookupProfile::Recall => ContractJapaneseLookupOptions::recall(),
         };
         options.limit = self.limit;
-        options.filter_katakana_names =
-            self.filter_katakana_names && self.profile != ReaderLookupProfile::Recall;
         if self.profile != ReaderLookupProfile::Recall {
-            options.transformation_ranking = self.transformation_ranking;
-            options.nested_context = self.nested_context;
+            if let Some(filter) = self.filter_katakana_names {
+                options.filter_katakana_names = filter;
+            }
+            if let Some(ranking) = self.transformation_ranking {
+                options.transformation_ranking = ranking;
+            }
+            if let Some(nested) = self.nested_context {
+                options.nested_context = nested;
+            }
             options.boundary_ranking = self.boundary_ranking;
+            options.rendaku = self.rendaku;
         }
         options
     }

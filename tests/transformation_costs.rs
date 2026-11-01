@@ -29,13 +29,13 @@ fn options(ranking: TransformationRanking) -> JapaneseLookupOptions {
 }
 
 #[test]
-fn early_cost_protects_literal_spelling_while_late_cost_retains_score_priority() {
+fn late_cost_retains_score_priority_over_literal_spelling() {
     let (_dir, mut session) = setup(json!([
         ["すごーい", "すごーい", "", "", 0, ["literal"], 1, ""],
         ["すごい", "すごい", "", "adj-i", 9999, ["normalized"], 2, ""]
     ]));
     for ranking in [
-        TransformationRanking::Legacy,
+        TransformationRanking::PathLength,
         TransformationRanking::WeightedTieBreak,
     ] {
         assert_eq!(
@@ -49,11 +49,16 @@ fn early_cost_protects_literal_spelling_while_late_cost_retains_score_priority()
         );
     }
     let hits = session
-        .lookup_japanese("すごーい", &options(TransformationRanking::WeightedEarly))
+        .lookup_japanese(
+            "すごーい",
+            &options(TransformationRanking::WeightedTieBreak),
+        )
         .unwrap()
         .hits;
-    assert_eq!(hits[0].hit.term, "すごーい");
-    assert_eq!(hits[0].transformation_cost(), 0);
+    assert!(
+        hits.iter()
+            .any(|hit| hit.hit.term == "すごーい" && hit.transformation_cost() == 0)
+    );
     assert!(
         hits.iter()
             .any(|hit| hit.hit.term == "すごい" && hit.transformation_cost() == 15)
@@ -78,44 +83,40 @@ fn weighted_paths_preserve_orthography_inflections_and_original_coordinates() {
         ["泳ぐ", "およぐ", "", "v5", 0, ["swim"], 4, ""],
         ["食べる", "たべる", "", "v1", 0, ["eat"], 5, ""]
     ]));
-    for ranking in [
-        TransformationRanking::WeightedTieBreak,
-        TransformationRanking::WeightedEarly,
+    let ranking = TransformationRanking::WeightedTieBreak;
+    for (source, term, cost) in [
+        ("國", "国", 5),
+        ("㍿", "株式会社", 1),
+        ("Ｔシャツ", "Tシャツ", 1),
+        ("およぎました", "泳ぐ", 2),
+        ("ｵﾖｷﾞﾏｼﾀ", "泳ぐ", 27),
+        ("食べさせられる", "食べる", 2),
     ] {
-        for (source, term, cost) in [
-            ("國", "国", 5),
-            ("㍿", "株式会社", 1),
-            ("Ｔシャツ", "Tシャツ", 1),
-            ("およぎました", "泳ぐ", 2),
-            ("ｵﾖｷﾞﾏｼﾀ", "泳ぐ", 27),
-            ("食べさせられる", "食べる", 2),
-        ] {
-            let found = session.lookup_japanese(source, &options(ranking)).unwrap();
-            let paths: Vec<_> = found
+        let found = session.lookup_japanese(source, &options(ranking)).unwrap();
+        let paths: Vec<_> = found
+            .hits
+            .iter()
+            .filter(|hit| hit.hit.term == term)
+            .collect();
+        assert_eq!(paths.len(), 1, "{source}: {paths:?}");
+        assert_eq!(paths[0].transformation_cost(), cost, "{source}");
+        let text = format!("😀{source}。");
+        let tapped = session
+            .lookup_japanese_at(&text, Utf8Offset::new(&text, 4).unwrap(), &options(ranking))
+            .unwrap();
+        assert!(
+            tapped
                 .hits
                 .iter()
-                .filter(|hit| hit.hit.term == term)
-                .collect();
-            assert_eq!(paths.len(), 1, "{source}: {paths:?}");
-            assert_eq!(paths[0].transformation_cost(), cost, "{source}");
-            let text = format!("😀{source}。");
-            let tapped = session
-                .lookup_japanese_at(&text, Utf8Offset::new(&text, 4).unwrap(), &options(ranking))
-                .unwrap();
-            assert!(
-                tapped
-                    .hits
-                    .iter()
-                    .any(|hit| hit.hit.term == term && hit.span.range() == (4..4 + source.len()))
-            );
-        }
+                .any(|hit| hit.hit.term == term && hit.span.range() == (4..4 + source.len()))
+        );
     }
 }
 
 #[test]
 fn source_order_rejects_experimental_cost_and_budget_limits_remain_visible() {
     let (_dir, mut session) = setup(json!([["食べる", "たべる", "", "v1", 0, ["eat"], 1, ""]]));
-    let mut opts = options(TransformationRanking::WeightedEarly);
+    let mut opts = options(TransformationRanking::WeightedTieBreak);
     opts.ranking = JapaneseRanking::SourceOrder;
     assert!(session.lookup_japanese("食べた", &opts).is_err());
     opts.ranking = JapaneseRanking::Lexical;
@@ -123,4 +124,17 @@ fn source_order_rejects_experimental_cost_and_budget_limits_remain_visible() {
     let found = session.lookup_japanese("食べた", &opts).unwrap();
     assert!(found.truncated());
     assert_eq!(found.candidates_generated, 1);
+}
+
+#[test]
+fn path_length_is_the_default_and_the_legacy_name_is_gone() {
+    assert_eq!(
+        TransformationRanking::default(),
+        TransformationRanking::PathLength
+    );
+    assert_eq!(
+        serde_json::to_string(&TransformationRanking::PathLength).unwrap(),
+        "\"PathLength\""
+    );
+    assert!(serde_json::from_str::<TransformationRanking>("\"Legacy\"").is_err());
 }

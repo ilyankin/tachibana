@@ -464,6 +464,7 @@ pub(crate) struct RuleSet {
     pub auxiliary: bool,
     pub kansai: bool,
     pub weighted: bool,
+    pub rendaku: bool,
 }
 
 pub(crate) fn generate(
@@ -499,7 +500,7 @@ pub(crate) fn generate(
             parent: None,
         });
     }
-    if let Some(norm) = normalization {
+    if normalization.is_some() || rule_set.rendaku {
         'norm_spans: for &span in &spans {
             cancellation.check()?;
             if !normalize::has_valid_cluster_boundaries(text, span) {
@@ -507,7 +508,18 @@ pub(crate) fn generate(
             }
             let source = &text[span.range()];
             let source_chars = source.chars().count();
-            for variant in normalize::expand(source, norm, rule_set.weighted) {
+            let mut variants = normalization
+                .map(|norm| normalize::expand(source, norm, rule_set.weighted))
+                .unwrap_or_default();
+            if rule_set.rendaku {
+                variants.extend(normalize::rendaku_variants(
+                    text,
+                    span,
+                    normalization,
+                    rule_set.weighted,
+                ));
+            }
+            for variant in variants {
                 if nodes.len() == max_candidates {
                     candidate_limited = true;
                     break 'norm_spans;

@@ -144,23 +144,29 @@ pub enum EvalVariant {
     /// Current reader policy without a context analyzer, with the reader's hit limit.
     #[serde(rename = "reader_extended")]
     ReaderExtended,
+    /// The extended reader profile before decision 0039: without the promoted policies.
+    #[serde(rename = "reader_extended_baseline")]
+    ReaderExtendedBaseline,
     /// Current reader policy with an attached context analyzer.
     #[serde(rename = "reader_contextual")]
     ReaderContextual,
+    /// The contextual reader profile before decision 0039: without the promoted policies.
+    #[serde(rename = "reader_contextual_baseline")]
+    ReaderContextualBaseline,
     #[serde(rename = "reader_contextual_name_filtered")]
     ReaderContextualNameFiltered,
     #[serde(rename = "reader_extended_weighted_tie")]
     ReaderExtendedWeightedTie,
-    #[serde(rename = "reader_extended_weighted_early")]
-    ReaderExtendedWeightedEarly,
     #[serde(rename = "reader_contextual_weighted_tie")]
     ReaderContextualWeightedTie,
-    #[serde(rename = "reader_contextual_weighted_early")]
-    ReaderContextualWeightedEarly,
     #[serde(rename = "reader_extended_boundaries")]
     ReaderExtendedBoundaries,
     #[serde(rename = "reader_contextual_nested")]
     ReaderContextualNested,
+    #[serde(rename = "reader_extended_rendaku")]
+    ReaderExtendedRendaku,
+    #[serde(rename = "reader_contextual_rendaku")]
+    ReaderContextualRendaku,
 }
 
 impl EvalVariant {
@@ -188,14 +194,16 @@ impl EvalVariant {
             Self::VariantCFrequencyGuarded => "C_frequency_guarded",
             Self::VariantCMorphologyFrequencyGuarded => "C_morphology_frequency_guarded",
             Self::ReaderExtended => "reader_extended",
+            Self::ReaderExtendedBaseline => "reader_extended_baseline",
             Self::ReaderContextual => "reader_contextual",
+            Self::ReaderContextualBaseline => "reader_contextual_baseline",
             Self::ReaderContextualNameFiltered => "reader_contextual_name_filtered",
             Self::ReaderExtendedWeightedTie => "reader_extended_weighted_tie",
-            Self::ReaderExtendedWeightedEarly => "reader_extended_weighted_early",
             Self::ReaderContextualWeightedTie => "reader_contextual_weighted_tie",
-            Self::ReaderContextualWeightedEarly => "reader_contextual_weighted_early",
             Self::ReaderExtendedBoundaries => "reader_extended_boundaries",
             Self::ReaderContextualNested => "reader_contextual_nested",
+            Self::ReaderExtendedRendaku => "reader_extended_rendaku",
+            Self::ReaderContextualRendaku => "reader_contextual_rendaku",
         }
     }
 
@@ -569,10 +577,13 @@ pub fn evaluate_reader_profiles_with_name_filter(
 /// Independent ablations; requested policies are never silently stacked.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ReaderExperiments {
+    /// Add the profiles as they were before decision 0039; any experiment adds them too.
+    pub baseline: bool,
     pub name_filter: bool,
     pub transformation_costs: bool,
     pub boundary_ranking: bool,
     pub nested_context: bool,
+    pub rendaku: bool,
 }
 
 pub fn evaluate_reader_experiments(
@@ -601,23 +612,30 @@ pub fn evaluate_reader_experiments(
             )));
         }
     }
+    let contextual = session.context_analyzer().is_some();
     let mut variants = vec![EvalVariant::ReaderExtended];
-    if session.context_analyzer().is_some() {
+    if contextual {
         variants.push(EvalVariant::ReaderContextual);
+    }
+    let experimental = experiments.name_filter
+        || experiments.transformation_costs
+        || experiments.boundary_ranking
+        || experiments.nested_context
+        || experiments.rendaku;
+    if experiments.baseline || experimental {
+        // Policies are measured against the profile as it was before the decision, not the one that includes them.
+        variants.push(EvalVariant::ReaderExtendedBaseline);
+        if contextual {
+            variants.push(EvalVariant::ReaderContextualBaseline);
+        }
     }
     if experiments.name_filter {
         variants.push(EvalVariant::ReaderContextualNameFiltered);
     }
     if experiments.transformation_costs {
-        variants.extend([
-            EvalVariant::ReaderExtendedWeightedTie,
-            EvalVariant::ReaderExtendedWeightedEarly,
-        ]);
+        variants.push(EvalVariant::ReaderExtendedWeightedTie);
         if session.context_analyzer().is_some() {
-            variants.extend([
-                EvalVariant::ReaderContextualWeightedTie,
-                EvalVariant::ReaderContextualWeightedEarly,
-            ]);
+            variants.push(EvalVariant::ReaderContextualWeightedTie);
         }
     }
     if experiments.boundary_ranking {
@@ -625,6 +643,12 @@ pub fn evaluate_reader_experiments(
     }
     if experiments.nested_context {
         variants.push(EvalVariant::ReaderContextualNested);
+    }
+    if experiments.rendaku {
+        variants.push(EvalVariant::ReaderExtendedRendaku);
+        if session.context_analyzer().is_some() {
+            variants.push(EvalVariant::ReaderContextualRendaku);
+        }
     }
     drop(session);
     evaluate_engine(engine, dataset, &variants)
@@ -719,32 +743,40 @@ fn evaluate_engine(
         ),
         (EvalVariant::ReaderExtended, EvalVariant::ReaderContextual),
         (
+            EvalVariant::ReaderExtendedBaseline,
             EvalVariant::ReaderExtended,
+        ),
+        (
+            EvalVariant::ReaderContextualBaseline,
+            EvalVariant::ReaderContextual,
+        ),
+        (
+            EvalVariant::ReaderExtendedBaseline,
             EvalVariant::ReaderExtendedBoundaries,
         ),
         (
-            EvalVariant::ReaderContextual,
+            EvalVariant::ReaderContextualBaseline,
             EvalVariant::ReaderContextualNested,
         ),
         (
-            EvalVariant::ReaderExtended,
+            EvalVariant::ReaderExtendedBaseline,
             EvalVariant::ReaderExtendedWeightedTie,
         ),
         (
-            EvalVariant::ReaderExtended,
-            EvalVariant::ReaderExtendedWeightedEarly,
-        ),
-        (
-            EvalVariant::ReaderContextual,
+            EvalVariant::ReaderContextualBaseline,
             EvalVariant::ReaderContextualWeightedTie,
         ),
         (
-            EvalVariant::ReaderContextual,
-            EvalVariant::ReaderContextualWeightedEarly,
+            EvalVariant::ReaderContextualBaseline,
+            EvalVariant::ReaderContextualNameFiltered,
         ),
         (
-            EvalVariant::ReaderContextual,
-            EvalVariant::ReaderContextualNameFiltered,
+            EvalVariant::ReaderExtendedBaseline,
+            EvalVariant::ReaderExtendedRendaku,
+        ),
+        (
+            EvalVariant::ReaderContextualBaseline,
+            EvalVariant::ReaderContextualRendaku,
         ),
     ] {
         if !variant_outcomes.contains_key(&baseline) || !variant_outcomes.contains_key(&candidate) {
@@ -902,44 +934,46 @@ struct RawQueryResult {
 }
 
 fn reader_options(variant: EvalVariant, frequency: bool) -> Option<ContractJapaneseLookupOptions> {
-    match variant {
-        EvalVariant::ReaderExtended
-        | EvalVariant::ReaderContextual
-        | EvalVariant::ReaderContextualNameFiltered
-        | EvalVariant::ReaderExtendedWeightedTie
-        | EvalVariant::ReaderExtendedWeightedEarly
-        | EvalVariant::ReaderContextualWeightedTie
-        | EvalVariant::ReaderContextualWeightedEarly
-        | EvalVariant::ReaderExtendedBoundaries
-        | EvalVariant::ReaderContextualNested => {
-            let mut options = ContractJapaneseLookupOptions::reader(
-                !matches!(
-                    variant,
-                    EvalVariant::ReaderExtended
-                        | EvalVariant::ReaderExtendedWeightedTie
-                        | EvalVariant::ReaderExtendedWeightedEarly
-                        | EvalVariant::ReaderExtendedBoundaries
-                ),
-                frequency,
-            );
-            options.filter_katakana_names = variant == EvalVariant::ReaderContextualNameFiltered;
-            options.boundary_ranking = variant == EvalVariant::ReaderExtendedBoundaries;
-            options.nested_context = variant == EvalVariant::ReaderContextualNested;
-            options.transformation_ranking = match variant {
-                EvalVariant::ReaderExtendedWeightedTie
-                | EvalVariant::ReaderContextualWeightedTie => {
-                    crate::TransformationRanking::WeightedTieBreak
-                }
-                EvalVariant::ReaderExtendedWeightedEarly
-                | EvalVariant::ReaderContextualWeightedEarly => {
-                    crate::TransformationRanking::WeightedEarly
-                }
-                _ => crate::TransformationRanking::Legacy,
-            };
-            Some(options)
+    use EvalVariant::*;
+    let contextual = matches!(
+        variant,
+        ReaderContextual
+            | ReaderContextualBaseline
+            | ReaderContextualNameFiltered
+            | ReaderContextualWeightedTie
+            | ReaderContextualNested
+            | ReaderContextualRendaku
+    );
+    // The two profiles are the real reader policy. Every other variant is the baseline, the profile as it was
+    // before decision 0039, plus the one policy it names.
+    let mut options = match variant {
+        ReaderExtended | ReaderContextual => {
+            return Some(ContractJapaneseLookupOptions::reader(contextual, frequency));
         }
-        _ => None,
+        ReaderExtendedBaseline
+        | ReaderContextualBaseline
+        | ReaderContextualNameFiltered
+        | ReaderExtendedWeightedTie
+        | ReaderContextualWeightedTie
+        | ReaderExtendedBoundaries
+        | ReaderContextualNested
+        | ReaderExtendedRendaku
+        | ReaderContextualRendaku => {
+            ContractJapaneseLookupOptions::reader_baseline(contextual, frequency)
+        }
+        _ => return None,
+    };
+    options.filter_katakana_names = variant == ReaderContextualNameFiltered;
+    options.boundary_ranking = variant == ReaderExtendedBoundaries;
+    options.nested_context = variant == ReaderContextualNested;
+    options.rendaku = matches!(variant, ReaderExtendedRendaku | ReaderContextualRendaku);
+    if matches!(
+        variant,
+        ReaderExtendedWeightedTie | ReaderContextualWeightedTie
+    ) {
+        options.transformation_ranking = crate::TransformationRanking::WeightedTieBreak;
     }
+    Some(options)
 }
 
 fn execute_query(
@@ -994,11 +1028,13 @@ fn execute_query(
         | EvalVariant::ReaderContextual
         | EvalVariant::ReaderContextualNameFiltered
         | EvalVariant::ReaderExtendedWeightedTie
-        | EvalVariant::ReaderExtendedWeightedEarly
         | EvalVariant::ReaderContextualWeightedTie
-        | EvalVariant::ReaderContextualWeightedEarly
         | EvalVariant::ReaderExtendedBoundaries
-        | EvalVariant::ReaderContextualNested => {
+        | EvalVariant::ReaderContextualNested
+        | EvalVariant::ReaderExtendedRendaku
+        | EvalVariant::ReaderContextualRendaku
+        | EvalVariant::ReaderExtendedBaseline
+        | EvalVariant::ReaderContextualBaseline => {
             let mut options = if let Some(options) =
                 reader_options(variant, session.frequency_dictionary().is_some())
             {

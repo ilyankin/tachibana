@@ -84,6 +84,9 @@ pub enum NormalizationRule {
     Nfkc,
     #[serde(rename = "KanjiVariant")]
     KanjiVariant,
+    /// 連濁: a voiced first kana of a compound's later element read back as unvoiced (ガニ → カニ).
+    #[serde(rename = "Rendaku")]
+    Rendaku,
 }
 
 impl NormalizationRule {
@@ -99,6 +102,7 @@ impl NormalizationRule {
             Self::EmphaticSequence => "EmphaticSequence",
             Self::Nfkc => "Nfkc",
             Self::KanjiVariant => "KanjiVariant",
+            Self::Rendaku => "Rendaku",
         }
     }
 }
@@ -134,6 +138,77 @@ fn is_attached_mark(ch: char) -> bool {
         ch,
         '\u{0300}'..='\u{036f}' | '\u{3099}'..='\u{309a}' | '\u{ff9e}'..='\u{ff9f}'
     )
+}
+
+/// 連濁 read back: the unvoiced spelling of `span` when it is the later element of a compound.
+///
+/// The span must have two or more kana, start with a voiced kana, and follow a kanji or katakana in `text`.
+/// A hiragana before it is usually a particle (の before ガニ), and one voiced kana is usually a particle too
+/// (本が), so neither is voiced back. The unvoiced word is also expanded with the other enabled
+/// normalizations, so ガニ reaches かに through カニ.
+pub(crate) fn rendaku_variants(
+    text: &str,
+    span: Utf8Span,
+    options: Option<&NormalizationOptions>,
+    weighted: bool,
+) -> Vec<NormalizedVariant> {
+    let source = &text[span.range()];
+    let mut chars = source.chars();
+    let Some(unvoiced) = chars.next().and_then(unvoice) else {
+        return Vec::new();
+    };
+    if chars.clone().count() == 0 || !source.chars().all(is_kana) {
+        return Vec::new();
+    }
+    if !text[..span.start().get()]
+        .chars()
+        .next_back()
+        .is_some_and(|before| is_kanji(before) || is_katakana(before) || before == 'ー')
+    {
+        return Vec::new();
+    }
+    let word: String = std::iter::once(unvoiced).chain(chars).collect();
+    let step = NormalizationStep {
+        from: source.to_owned(),
+        to: word.clone(),
+        rule: NormalizationRule::Rendaku,
+    };
+    let mut variants = vec![NormalizedVariant {
+        word: word.clone(),
+        steps: vec![step.clone()],
+    }];
+    if let Some(options) = options {
+        for variant in expand(&word, options, weighted) {
+            let mut steps = vec![step.clone()];
+            steps.extend(variant.steps);
+            variants.push(NormalizedVariant {
+                word: variant.word,
+                steps,
+            });
+        }
+    }
+    variants
+}
+
+fn unvoice(ch: char) -> Option<char> {
+    const VOICED: &str = "がぎぐげござじずぜぞだぢづでどばびぶべぼ";
+    const UNVOICED: &str = "かきくけこさしすせそたちつてとはひふへほ";
+    let hiragana = if is_katakana(ch) {
+        char::from_u32(ch as u32 - 0x60)?
+    } else {
+        ch
+    };
+    let index = VOICED.chars().position(|voiced| voiced == hiragana)?;
+    let unvoiced = UNVOICED.chars().nth(index)?;
+    Some(if is_katakana(ch) {
+        char::from_u32(unvoiced as u32 + 0x60)?
+    } else {
+        unvoiced
+    })
+}
+
+fn is_kana(ch: char) -> bool {
+    is_hiragana(ch) || is_katakana(ch) || ch == 'ー'
 }
 
 type Seed = (String, Vec<NormalizationStep>);

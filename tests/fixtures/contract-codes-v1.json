@@ -72,7 +72,8 @@
     "ProlongedSound",
     "EmphaticSequence",
     "Nfkc",
-    "KanjiVariant"
+    "KanjiVariant",
+    "Rendaku"
   ],
   "JapaneseLookupLimit": [
     "WordLength",
