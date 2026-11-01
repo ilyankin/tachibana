@@ -103,7 +103,7 @@ pub enum Command {
     /// Несколько экспериментальных флагов включают политики одновременно;
     /// в eval эксперименты сравниваются по отдельности.
     #[command(
-        after_long_help = "Примеры:\n  jpdict search-at data/kolobok 0 '食べなかった。'\n  jpdict search-at data/kolobok --utf16 2 '🍡猫'\n  jpdict search-at data/kolobok --weighted-costs --boundary-ranking 3 'はやめて'\n  jpdict search-at data/kolobok --context system.dic --filter-katakana-names 0 'トム'\n  jpdict search-at data/kolobok --context system.dic --nested-context 6 '国家公務員'\n\n[EXPERIMENTAL] — политика проходит оценку качества; поведение может измениться.\nСборка с анализатором: cargo build --bin jpdict --features sudachi."
+        after_long_help = "Примеры:\n  jpdict search-at data/kolobok 0 '食べなかった。'\n  jpdict search-at data/kolobok --utf16 2 '🍡猫'\n  jpdict search-at data/kolobok --weighted-costs --boundary-ranking 3 'はやめて'\n  jpdict search-at data/kolobok --context system.dic --filter-katakana-names 0 'トム'\n  jpdict search-at data/kolobok --context system.dic --nested-context 6 '国家公務員'\n\n[EXPERIMENTAL] — флаг включает политику в search-at. Фильтр личных имён, вложенные единицы и взвешенную стоимость решение 0039 перенесло в читательские профили (jpdict reader); остальные политики проходят оценку качества и могут измениться.\nСборка с анализатором: cargo build --bin jpdict --features sudachi."
     )]
     SearchAt {
         /// Каталог SQLite-установки.
