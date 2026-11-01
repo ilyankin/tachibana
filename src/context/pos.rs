@@ -5,7 +5,7 @@ use super::AnalyzedToken;
 
 /// The first level of the UniDic part of speech.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Word {
+pub(crate) enum Word {
     /// 名詞
     Noun,
     /// 代名詞
@@ -66,7 +66,7 @@ impl AnalyzedToken {
         self.pos.get(level).map_or("", String::as_str)
     }
 
-    pub(super) fn word(&self) -> Word {
+    pub(crate) fn word(&self) -> Word {
         match self.level(0) {
             "名詞" => Word::Noun,
             "代名詞" => Word::Pronoun,
@@ -108,6 +108,19 @@ impl AnalyzedToken {
 
     pub(super) fn is_personal_name(&self) -> bool {
         self.word() == Word::Noun && self.level(1) == "固有名詞" && self.level(2) == "人名"
+    }
+
+    /// A word that does not inflect and does not belong to a verb or an adjective: a pronoun, particle, adnominal,
+    /// conjunction or interjection. An inflected form of a predicate cannot be one of these.
+    pub(crate) fn is_closed_class(&self) -> bool {
+        matches!(
+            self.word(),
+            Word::Pronoun
+                | Word::Particle
+                | Word::Adnominal
+                | Word::Conjunction
+                | Word::Interjection
+        )
     }
 
     /// A particle or an auxiliary.

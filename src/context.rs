@@ -18,6 +18,7 @@ mod katakana;
 mod pos;
 
 pub(crate) use katakana::name_spans as katakana_name_spans;
+pub(crate) use pos::Word;
 
 use crate::{Error, JapaneseLookupHit, Utf8Offset, Utf8Span};
 use boundaries::{Context, extend_explained_tail, extend_negative};
@@ -34,6 +35,8 @@ pub struct AnalyzedToken {
     /// Dictionary form.
     pub lemma: String,
     pub normalized: String,
+    /// Syllabary reading (katakana/hiragana) from the analyzer.
+    pub reading: String,
     /// UniDic six-level part of speech, e.g. `["動詞", "一般", "*", "*", "下一段-バ行", "連用形-一般"]`.
     pub pos: Vec<String>,
     /// Original UTF-8 byte span; analyzer-inserted tokens may be empty.
@@ -62,7 +65,8 @@ pub struct ContextAnalysis {
 }
 
 /// Morphological analysis of the whole lookup text, tokens in text order.
-/// The rules were validated with Sudachi split mode C and SudachiDict small.
+/// The rules were validated with Sudachi split mode C and SudachiDict small, and read `AnalyzedToken::pos` as the
+/// UniDic part-of-speech scheme; an analyzer with another scheme maps it to UniDic's names before it returns tokens.
 pub trait ContextAnalyzer: fmt::Debug + Send + Sync {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error>;
 

@@ -48,6 +48,7 @@ fn tokens(text: &str, written: &str) -> Result<Vec<AnalyzedToken>, String> {
             surface: surface.into(),
             lemma: lemma.into(),
             normalized: normalized.into(),
+            reading: String::new(),
             pos: levels,
             span,
             oov,

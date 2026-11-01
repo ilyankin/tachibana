@@ -180,7 +180,7 @@ pub struct ContractReaderCard {
     pub word: ContractReaderWord,
     /// Frequencies (one per dictionary, value and display), pitch accents and IPA of `word.term` and `word.reading`.
     pub meta: ContractTermMeta,
-    /// The term tags of every article, each name once, in the order the articles give them.
+    /// The term tags of every article, each name and category once, sorted by `order` and then by name as Yomitan does.
     pub term_tags: Vec<ContractTag>,
     /// One section per dictionary that has an article for the card, in the session's dictionary order.
     pub sections: Vec<ContractReaderSection>,
@@ -219,7 +219,8 @@ pub struct ReaderCardsResponse {
 }
 
 /// Tag names of an article (`definition_tags`, `term_tags`: separated by whitespace) with the definitions of the tag
-/// bank; a name the bank lacks keeps empty fields.
+/// bank; a name the bank lacks keeps empty fields. The bank alone gives a tag its category, order, notes and score, as
+/// in Yomitan: the tag of a dictionary keeps its name, and the host styles it by category.
 fn tag_chips(names: Option<&str>, bank: &[ContractTag]) -> Vec<ContractTag> {
     names
         .unwrap_or_default()
@@ -237,6 +238,28 @@ fn tag_chips(names: Option<&str>, bank: &[ContractTag]) -> Vec<ContractTag> {
                 })
         })
         .collect()
+}
+
+/// Adds `extra` to `tags` and orders the list the way Yomitan groups the tags of a result: a tag with the name and
+/// category of one already there is merged into it (the lower `order`, the higher `score`), and the list is sorted by
+/// `order`, then by name.
+pub(crate) fn merge_tags(
+    tags: &mut Vec<ContractTag>,
+    extra: impl IntoIterator<Item = ContractTag>,
+) {
+    for tag in extra {
+        match tags
+            .iter_mut()
+            .find(|known| known.name == tag.name && known.category == tag.category)
+        {
+            Some(known) => {
+                known.order = known.order.min(tag.order);
+                known.score = known.score.max(tag.score);
+            }
+            None => tags.push(tag),
+        }
+    }
+    tags.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.name.cmp(&b.name)));
 }
 
 /// Words the ruby confirms come before words it contradicts, each taking the place of one of them in turn; words the
@@ -313,11 +336,10 @@ pub(super) fn reader_card(
     let mut term_tags: Vec<ContractTag> = Vec::new();
     for hit in &word.hits {
         let article = &articles[&hit.hit.entry];
-        for tag in tag_chips(Some(&article.term_tags), bank(&hit.hit.entry.snapshot_id)) {
-            if !term_tags.contains(&tag) {
-                term_tags.push(tag);
-            }
-        }
+        merge_tags(
+            &mut term_tags,
+            tag_chips(Some(&article.term_tags), bank(&hit.hit.entry.snapshot_id)),
+        );
     }
     // Dictionaries in the session's order; a snapshot the session does not list (none today) goes last.
     let mut order: Vec<&str> = dictionaries

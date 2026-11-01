@@ -135,6 +135,7 @@ impl SudachiAnalyzer {
                     surface: m.surface().to_string(),
                     lemma: m.dictionary_form().to_owned(),
                     normalized: m.normalized_form().to_owned(),
+                    reading: m.reading_form().to_owned(),
                     pos: m.part_of_speech().to_vec(),
                     span: Utf8Span::new(text, m.begin()..m.end())?,
                     oov: m.is_oov(),

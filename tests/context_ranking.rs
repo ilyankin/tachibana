@@ -27,6 +27,7 @@ impl ContextAnalyzer for Fixed {
                     surface: surface.to_owned(),
                     lemma: surface.to_owned(),
                     normalized: surface.to_owned(),
+                    reading: String::new(),
                     pos: [pos, "*", "*", "*", "*", "*"].map(str::to_owned).to_vec(),
                     span,
                     oov,
@@ -55,6 +56,7 @@ impl ContextAnalyzer for OutOfText {
             surface: "です".to_owned(),
             lemma: "です".to_owned(),
             normalized: "です".to_owned(),
+            reading: String::new(),
             pos: vec!["助動詞".to_owned()],
             span: Utf8Span::new(longer, 9..15)?,
             oov: false,
@@ -166,6 +168,7 @@ impl ContextAnalyzer for Pos2 {
                     surface: surface.to_owned(),
                     lemma: surface.to_owned(),
                     normalized: surface.to_owned(),
+                    reading: String::new(),
                     pos: [first, second, "*", "*", "*", "*"]
                         .map(str::to_owned)
                         .to_vec(),
@@ -230,6 +233,7 @@ fn expression_tokens(text: &str, rows: &[(&str, &str, &str, &str)]) -> Vec<Analy
                 surface: surface.into(),
                 lemma: lemma.into(),
                 normalized: lemma.into(),
+                reading: String::new(),
                 pos: [first, second, "*", "*", "*", "*"]
                     .map(str::to_owned)
                     .to_vec(),
@@ -699,6 +703,7 @@ fn session_caches_context_analysis_for_repeated_taps_in_the_same_text() {
                 surface: text.to_owned(),
                 lemma: text.to_owned(),
                 normalized: text.to_owned(),
+                reading: String::new(),
                 pos: vec!["名詞".to_owned()],
                 span: Utf8Span::new(text, 0..text.len())?,
                 oov: false,
@@ -721,4 +726,157 @@ fn session_caches_context_analysis_for_repeated_taps_in_the_same_text() {
     let pos = Utf8Offset::new(other, 0).unwrap();
     session.lookup_japanese_at(other, pos, &options).unwrap();
     assert_eq!(count.load(Ordering::SeqCst), 2);
+}
+
+#[cfg(feature = "sudachi")]
+#[test]
+fn morphological_fallback_card_for_unknown_words_with_sudachi() {
+    let dir = tempfile::tempdir().unwrap();
+    // Install a dictionary that has NO entry for これ or こる
+    let root = install_rows(
+        dir.path(),
+        json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""],]),
+    );
+
+    let system_dic = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_small/resources/system.dic");
+
+    let config = jp_dictionary::contract::HostEngineConfig {
+        sudachi_dictionary: Some(system_dic.to_str().unwrap().to_owned()),
+        ..Default::default()
+    };
+
+    let engine = jp_dictionary::contract::HostEngine::open_with(&root, &config).unwrap();
+    let session = engine.session().unwrap();
+
+    let request = jp_dictionary::contract::ReaderLookupRequest {
+        request_id: 1,
+        text: "これは猫です".to_string(),
+        position: 0,
+        unit: jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+        ruby: Vec::new(),
+    };
+
+    let response = session.lookup_reader_cards(&request).unwrap();
+    assert_eq!(response.cards.len(), 1);
+    let card = &response.cards[0];
+    assert_eq!(card.word.term, "これ");
+    assert_eq!(card.word.reading, "これ");
+    assert_eq!(response.highlight.unwrap().utf8.start, 0);
+    assert_eq!(response.highlight.unwrap().utf8.end, 6); // "これ" is 6 bytes in UTF-8
+    assert_eq!(card.term_tags[0].name, "代名詞");
+    assert_eq!(card.sections.len(), 1);
+    assert_eq!(card.sections[0].title, "Морфологический анализ (Sudachi)");
+    assert_eq!(card.sections[0].articles.len(), 1);
+    let gloss = &card.sections[0].articles[0].article.glossary;
+    assert!(gloss.iter().any(|item| match item {
+        jp_dictionary::contract::ContractGlossaryItem::Text { text } =>
+            text.contains("Местоимение (代名詞)"),
+        _ => false,
+    }));
+    assert!(gloss.iter().any(|item| match item {
+        jp_dictionary::contract::ContractGlossaryItem::Text { text } =>
+            text.contains("Статья отсутствует в установленных словарях."),
+        _ => false,
+    }));
+
+    // Resource and tag calls on synthetic snapshot return empty safely:
+    assert!(session.tags(1, "morphology").unwrap().is_empty());
+    let res = session
+        .load_resource(&jp_dictionary::contract::ResourceRequest {
+            request_id: 1,
+            snapshot_id: "morphology".to_string(),
+            path: "styles.css".to_string(),
+        })
+        .unwrap();
+    assert_eq!(res.bytes, None);
+}
+
+#[cfg(feature = "sudachi")]
+#[test]
+fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
+    let dir = tempfile::tempdir().unwrap();
+    // Dictionary contains prefix 'こ' (which should NOT mask 'これ'), and kanji '今日'
+    let root = install_rows(
+        dir.path(),
+        json!([
+            ["子", "こ", null, "", 0, ["child"], 1, ""],
+            ["今日", "きょう", null, "", 0, ["today"], 2, ""],
+            ["猫", "ねこ", null, "", 10, ["cat"], 3, "P ichi news6k"],
+        ]),
+    );
+
+    let system_dic = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_small/resources/system.dic");
+
+    let config = jp_dictionary::contract::HostEngineConfig {
+        sudachi_dictionary: Some(system_dic.to_str().unwrap().to_owned()),
+        ..Default::default()
+    };
+
+    let engine = jp_dictionary::contract::HostEngine::open_with(&root, &config).unwrap();
+    let session = engine.session().unwrap();
+
+    // 1. Tapping 'これ' in 'これは猫です' must NOT return 'こ' (child)
+    let req1 = jp_dictionary::contract::ReaderLookupRequest {
+        request_id: 1,
+        text: "これは猫です".to_string(),
+        position: 0,
+        unit: jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+        ruby: Vec::new(),
+    };
+    let res1 = session.lookup_reader_cards(&req1).unwrap();
+    assert_eq!(res1.cards.len(), 1);
+    assert_eq!(res1.cards[0].word.term, "これ");
+    assert_eq!(res1.highlight.unwrap().utf8.start, 0);
+    assert_eq!(res1.highlight.unwrap().utf8.end, 6);
+    assert_eq!(
+        res1.cards[0].sections[0].title,
+        "Морфологический анализ (Sudachi)"
+    );
+
+    // 2. Tapping kana 'きょう' in 'きょうは猫です' retrieves kanji '今日' from dictionary
+    let req2 = jp_dictionary::contract::ReaderLookupRequest {
+        request_id: 2,
+        text: "きょうは猫です".to_string(),
+        position: 0,
+        unit: jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+        ruby: Vec::new(),
+    };
+    let res2 = session.lookup_reader_cards(&req2).unwrap();
+    assert_eq!(res2.cards.len(), 1);
+    assert_eq!(res2.cards[0].word.term, "今日");
+    assert_eq!(res2.highlight.unwrap().utf8.start, 0);
+    assert_eq!(res2.highlight.unwrap().utf8.end, 9); // covers "きょう" in the source text
+    assert_ne!(
+        res2.cards[0].sections[0].title,
+        "Морфологический анализ (Sudachi)"
+    );
+    assert_eq!(res2.cards[0].term_tags[0].name, "名詞");
+    assert_eq!(res2.cards[0].term_tags[0].category, "partOfSpeech");
+
+    // 3. Tapping '猫' in 'きょうは猫です' has the tags of the article under their own names (this dictionary has no tag
+    //    bank, so no category), plus Sudachi POS tag '名詞'
+    let req3 = jp_dictionary::contract::ReaderLookupRequest {
+        request_id: 3,
+        text: "きょうは猫です".to_string(),
+        position: 12, // byte offset of "猫"
+        unit: jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+        ruby: Vec::new(),
+    };
+    let res3 = session.lookup_reader_cards(&req3).unwrap();
+    assert_eq!(res3.cards.len(), 1);
+    assert_eq!(res3.cards[0].word.term, "猫");
+    let tag_names: Vec<&str> = res3.cards[0]
+        .term_tags
+        .iter()
+        .map(|t| t.name.as_str())
+        .collect();
+    assert_eq!(tag_names, vec!["P", "ichi", "news6k", "名詞"]);
+    let categories: Vec<&str> = res3.cards[0]
+        .term_tags
+        .iter()
+        .map(|t| t.category.as_str())
+        .collect();
+    assert_eq!(categories, vec!["", "", "", "partOfSpeech"]);
 }

@@ -49,6 +49,8 @@ mod lookup_at;
 mod paradigms;
 #[path = "promoted_policies.rs"]
 mod promoted_policies;
+#[path = "reader_cards.rs"]
+mod reader_cards;
 #[path = "rendaku.rs"]
 mod rendaku;
 #[path = "session_meta.rs"]

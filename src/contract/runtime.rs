@@ -2,13 +2,14 @@
 
 use super::{
     ArticleRequest, ArticleResponse, ContractArticle, ContractDictionaryInfo, ContractEntryRef,
-    ContractError, ContractFormOfPath, ContractJapaneseLookupHit, ContractJapaneseLookupOptions,
-    ContractLookupHit, ContractMetadata, ContractTag, ContractTermMeta, ContractTextLookupHit,
-    DualOffset, ExactLookupRequest, ExactLookupResponse, FormOfRequest, FormOfResponse,
-    JapaneseLookupResponse, JapanesePositionLookupRequest, JapaneseQueryLookupRequest,
-    MetadataRequest, MetadataResponse, ReaderCardsResponse, ReaderLookupConfig,
-    ReaderLookupRequest, ReaderLookupResponse, ResourceRequest, ResourceResponse, TermKey,
-    TextPositionLookupRequest, TextPositionLookupResponse, convert_span,
+    ContractError, ContractErrorCode, ContractFormOfPath, ContractJapaneseLookupHit,
+    ContractJapaneseLookupOptions, ContractLookupHit, ContractMetadata, ContractReaderCard,
+    ContractReaderWord, ContractTag, ContractTermMeta, ContractTextLookupHit, DualOffset, DualSpan,
+    ExactLookupRequest, ExactLookupResponse, FormOfRequest, FormOfResponse, JapaneseLookupResponse,
+    JapanesePositionLookupRequest, JapaneseQueryLookupRequest, MetadataRequest, MetadataResponse,
+    ReaderCardsResponse, ReaderLookupConfig, ReaderLookupRequest, ReaderLookupResponse,
+    ResourceRequest, ResourceResponse, TermKey, TextPositionLookupRequest,
+    TextPositionLookupResponse, convert_span, morphology,
 };
 use super::{
     cancellation::CancellationRegistry,
@@ -16,8 +17,8 @@ use super::{
     reader::reader_card,
 };
 use crate::{
-    ContextAnalyzer, Engine, Error, FormOfOptions, FrequencyDictionary, JapaneseLookupHit,
-    LookupAtOptions, LookupSession, SnapshotId, TextCoordinateMap,
+    AnalyzedToken, ContextAnalyzer, Engine, Error, FormOfOptions, FrequencyDictionary,
+    JapaneseLookupHit, LookupAtOptions, LookupSession, SnapshotId, TextCoordinateMap, Utf8Span,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -27,6 +28,9 @@ use std::{
     str::FromStr,
     sync::{Arc, Mutex},
 };
+
+/// Entries fetched for the lemma or the normalized form of a token the dictionaries have no card for.
+const LEMMA_LOOKUP_HITS: u32 = 64;
 
 /// Optional components a host attaches when it opens an installation by path.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -205,6 +209,12 @@ impl HostSession {
             .token
             .check()
             .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        if morphology::is_synthetic(&request.snapshot_id) {
+            return Ok(MetadataResponse {
+                request_id: request.request_id,
+                metadata: morphology::metadata(),
+            });
+        }
         let snapshot = SnapshotId::from_str(&request.snapshot_id)
             .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
         let session = self.lock_session();
@@ -436,21 +446,202 @@ impl HostSession {
                 banks.insert(reference.snapshot_id.clone(), bank);
             }
         }
-        let cards = found
+        let mut cards: Vec<ContractReaderCard> = found
             .words
             .into_iter()
             .zip(meta)
             .map(|(word, meta)| reader_card(&self.dictionaries, word, meta, &articles, &banks))
             .collect();
+        let mut highlight = found.highlight;
+        if let Some((token, map)) = self.tapped_token(request)? {
+            morphology::drop_inflected_cards(&mut cards, &token);
+            let span = map_dual_span(&map, token.span, Some(request_id))?;
+            if morphology::covers_token(&cards, &token) {
+                morphology::add_tags(&mut cards, &token);
+            } else {
+                // The analyzer's word has no card of its own in the dictionaries. The cards for its normalized
+                // form or lemma, or failing that its own card, lead; after them come the fragments of the token
+                // that the analyzer also sees as units.
+                let units = self.nested_unit_spans(request, &token)?;
+                morphology::keep_unit_fragments(&mut cards, &units);
+                let mut own = self.cards_for_lemma(request_id, &token, span)?;
+                if own.is_empty() {
+                    let key = TermKey {
+                        term: token.lemma.clone(),
+                        reading: morphology::reading(&token),
+                    };
+                    let meta = self
+                        .term_meta_batch(request_id, std::slice::from_ref(&key))?
+                        .into_iter()
+                        .next()
+                        .unwrap_or_else(|| ContractTermMeta::empty(&key));
+                    own.push(morphology::card(&token, span, meta));
+                }
+                morphology::add_tags(&mut own, &token);
+                own.append(&mut cards);
+                cards = own;
+            }
+            highlight = cards.first().map(|card| card.word.span);
+        }
         Ok(ReaderCardsResponse {
             request_id: found.request_id,
             resolved_position: found.resolved_position,
-            highlight: found.highlight,
+            highlight,
             cards,
             limits_reached: found.limits_reached,
             truncated: found.truncated,
             context: found.context,
         })
+    }
+
+    /// The analyzer's token under the tap, with the coordinate map of the text; `None` without an analyzer, when the
+    /// tap is outside every token, on an unknown word or on a symbol.
+    fn tapped_token(
+        &self,
+        request: &ReaderLookupRequest,
+    ) -> Result<Option<(AnalyzedToken, TextCoordinateMap)>, ContractError> {
+        let analysis = {
+            let session = self.lock_session();
+            if session.context_analyzer().is_none() {
+                return Ok(None);
+            }
+            session
+                .analyze_text(&request.text, false)
+                .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?
+        };
+        let Some(analysis) = analysis else {
+            return Ok(None);
+        };
+        let map = TextCoordinateMap::new(&request.text);
+        let (tap, _) = resolve_tap_position(
+            &map,
+            request.position,
+            request.unit,
+            Some(request.request_id),
+        )?;
+        let token = analysis.tokens.iter().find(|token| {
+            token.span.start().get() <= tap.get() && tap.get() < token.span.end().get()
+        });
+        Ok(token
+            .filter(|token| !token.oov && morphology::has_word(token))
+            .map(|token| (token.clone(), map)))
+    }
+
+    /// The spans of the analyzer's nested A and B units inside `token`; empty for an analyzer without units.
+    fn nested_unit_spans(
+        &self,
+        request: &ReaderLookupRequest,
+        token: &AnalyzedToken,
+    ) -> Result<Vec<Utf8Span>, ContractError> {
+        let analysis = self
+            .lock_session()
+            .analyze_text(&request.text, true)
+            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        Ok(analysis
+            .iter()
+            .flat_map(|analysis| &analysis.units)
+            .filter(|unit| unit.parent == token.span)
+            .flat_map(|unit| unit.tokens.iter().map(|part| part.span))
+            .collect())
+    }
+
+    /// The cards of the dictionaries for the analyzer's normalized form or lemma of the token, whichever of them
+    /// differs from the surface and has an entry; the highlight is the token.
+    fn cards_for_lemma(
+        &self,
+        request_id: u64,
+        token: &AnalyzedToken,
+        span: DualSpan,
+    ) -> Result<Vec<ContractReaderCard>, ContractError> {
+        let reading = morphology::reading(token);
+        let mut terms = Vec::new();
+        for term in [&token.normalized, &token.lemma] {
+            if !term.is_empty() && *term != token.surface && !terms.contains(&term) {
+                terms.push(term);
+            }
+        }
+        for term in terms {
+            let cards = self.cards_for_exact_term(request_id, term, &reading, span)?;
+            if !cards.is_empty() {
+                return Ok(cards);
+            }
+        }
+        Ok(Vec::new())
+    }
+
+    /// One card per reading of the entries whose headword is exactly `term`, the reading `preferred_reading` first.
+    fn cards_for_exact_term(
+        &self,
+        request_id: u64,
+        term: &str,
+        preferred_reading: &str,
+        span: DualSpan,
+    ) -> Result<Vec<ContractReaderCard>, ContractError> {
+        let exact = self.lookup_exact(&ExactLookupRequest {
+            request_id,
+            query: term.to_owned(),
+            limit: LEMMA_LOOKUP_HITS,
+        })?;
+        let hits: Vec<ContractLookupHit> = exact
+            .hits
+            .into_iter()
+            .filter(|hit| hit.term == term)
+            .collect();
+        let mut readings: Vec<&str> = Vec::new();
+        for hit in &hits {
+            if !readings.contains(&hit.reading.as_str()) {
+                readings.push(&hit.reading);
+            }
+        }
+        // Stable: the readings keep the order of the hits, the preferred one moves to the front.
+        readings.sort_by_key(|reading| *reading != preferred_reading);
+        if readings.is_empty() {
+            return Ok(Vec::new());
+        }
+        let references: Vec<ContractEntryRef> = hits.iter().map(|hit| hit.entry.clone()).collect();
+        let mut articles: HashMap<ContractEntryRef, ContractArticle> = HashMap::new();
+        for article in self.articles(request_id, &references)? {
+            articles.insert(article.entry.clone(), article);
+        }
+        let mut banks: HashMap<String, Vec<ContractTag>> = HashMap::new();
+        for reference in &references {
+            if !banks.contains_key(&reference.snapshot_id) {
+                let bank = self.tags(request_id, &reference.snapshot_id)?;
+                banks.insert(reference.snapshot_id.clone(), bank);
+            }
+        }
+        let keys: Vec<TermKey> = readings
+            .iter()
+            .map(|reading| TermKey {
+                term: term.to_owned(),
+                reading: (*reading).to_owned(),
+            })
+            .collect();
+        let meta = self.term_meta_batch(request_id, &keys)?;
+        Ok(keys
+            .into_iter()
+            .zip(meta)
+            .map(|(key, meta)| {
+                let word_hits = hits
+                    .iter()
+                    .filter(|hit| hit.reading == key.reading)
+                    .map(|hit| ContractJapaneseLookupHit {
+                        hit: hit.clone(),
+                        span,
+                        normalizations: Vec::new(),
+                        transformations: Vec::new(),
+                        form_of: Vec::new(),
+                    })
+                    .collect();
+                let word = ContractReaderWord {
+                    term: key.term,
+                    reading: key.reading,
+                    span,
+                    hits: word_hits,
+                };
+                reader_card(&self.dictionaries, word, meta, &articles, &banks)
+            })
+            .collect())
     }
 
     pub fn resolve_form_of(
@@ -501,6 +692,13 @@ impl HostSession {
             .token
             .check()
             .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        if morphology::is_synthetic(&request.entry.snapshot_id) {
+            return Err(ContractError::new(
+                ContractErrorCode::EntryNotFound,
+                "morphology articles are generated dynamically",
+                Some(request.request_id),
+            ));
+        }
         let entry_ref = request.entry.to_engine(Some(request.request_id))?;
         let mut session = self.lock_session();
         registration
@@ -527,6 +725,14 @@ impl HostSession {
             .token
             .check()
             .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        if morphology::is_synthetic(&request.snapshot_id) {
+            return Ok(ResourceResponse {
+                request_id: request.request_id,
+                snapshot_id: request.snapshot_id.clone(),
+                path: request.path.clone(),
+                bytes: None,
+            });
+        }
         let snapshot = SnapshotId::from_str(&request.snapshot_id)
             .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
         let mut session = self.lock_session();
@@ -577,6 +783,9 @@ impl HostSession {
         let registration = self.cancellations.register(request_id);
         let failed = |error| ContractError::from_engine(Some(request_id), error);
         registration.token.check().map_err(failed)?;
+        if morphology::is_synthetic(snapshot_id) {
+            return Ok(Vec::new());
+        }
         let snapshot = SnapshotId::from_str(snapshot_id).map_err(failed)?;
         let session = self.lock_session();
         Ok(session

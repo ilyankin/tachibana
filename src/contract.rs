@@ -18,6 +18,7 @@ mod coordinates;
 mod error;
 mod installer;
 mod model;
+mod morphology;
 mod reader;
 mod requests;
 mod ruby;

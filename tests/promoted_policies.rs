@@ -23,6 +23,7 @@ impl ContextAnalyzer for OneToken {
             surface: text.to_owned(),
             lemma: text.to_owned(),
             normalized: text.to_owned(),
+            reading: String::new(),
             pos: vec!["名詞".to_owned()],
             span: Utf8Span::new(text, 0..text.len())?,
             oov: false,
