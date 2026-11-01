@@ -1097,3 +1097,18 @@ fn a_form_at_a_tap_after_an_emoji_keeps_its_span() {
     let hit = found.hits.iter().find(|h| h.hit.term == "食べる").unwrap();
     assert_eq!(&text[hit.span.range()], "食べたがった");
 }
+
+#[test]
+fn every_class_is_found_again_by_its_dictionary_rule() {
+    use jp_dictionary::InflectionClass;
+    for class in InflectionClass::ALL {
+        assert_eq!(
+            InflectionClass::from_dictionary_rule(class.dictionary_rule()),
+            Some(class)
+        );
+    }
+    // JMdict tags the deinflection does not use name no class.
+    for tag in ["", "v5r", "vs-i", "n", "adj-na"] {
+        assert_eq!(InflectionClass::from_dictionary_rule(tag), None);
+    }
+}

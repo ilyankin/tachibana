@@ -2,9 +2,18 @@
 use crate::model::{GlossaryKind, TermEntry};
 use serde_json::Value;
 
-/// Translations according to Kolobok/Jitendex semantic markers.
-/// Images, unknown values and FormOf remain in the model, without rendering here.
-pub fn kolobok_meanings(record: &TermEntry) -> serde_json::Result<Vec<String>> {
+/// `data.content` of the structured-content node that holds the translations of one sense (Jitendex).
+const GLOSSARY_MARKER: &str = "glossary";
+/// `data.content` of the node that holds a note on a sense, which also reads as a translation (Jitendex).
+const NOTE_MARKER: &str = "info-gloss-content";
+
+/// Translations of the glossary items that carry semantic markers: plain text items, and the nodes of structured
+/// content marked by `data.content` as [`GLOSSARY_MARKER`] or [`NOTE_MARKER`]. These markers are the convention of
+/// Jitendex and of the dictionaries built on it (Колобок); the Yomitan format does not define them. A dictionary
+/// whose structured content has no such markers gives an empty list for it: [`glossary_summary`] and
+/// [`glossary_text`] read any dictionary. Images, unknown values and FormOf remain in the model, without rendering
+/// here.
+pub fn marked_meanings(record: &TermEntry) -> serde_json::Result<Vec<String>> {
     let mut meanings = Vec::new();
     for gloss in &record.glossary {
         match gloss.kind() {
@@ -32,7 +41,7 @@ fn extract_marked_meanings(node: &Value, meanings: &mut Vec<String>) {
             let kind = node.pointer("/data/content").and_then(Value::as_str);
             if let Some(content) = object.get("content") {
                 match kind {
-                    Some("glossary") => {
+                    Some(GLOSSARY_MARKER) => {
                         if let Value::Array(items) = content {
                             for item in items {
                                 push_text(meanings, &plain_text(item));
@@ -41,7 +50,7 @@ fn extract_marked_meanings(node: &Value, meanings: &mut Vec<String>) {
                             push_text(meanings, &plain_text(content));
                         }
                     }
-                    Some("info-gloss-content") => push_text(meanings, &plain_text(content)),
+                    Some(NOTE_MARKER) => push_text(meanings, &plain_text(content)),
                     _ => extract_marked_meanings(content, meanings),
                 }
             }

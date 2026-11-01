@@ -302,10 +302,10 @@ impl Entry {
     pub fn sequence(&self) -> i64 {
         self.record.sequence
     }
-    /// Translations of the Kolobok and Jitendex markup ([`crate::content::kolobok_meanings`]), read from the record on
+    /// Translations of the Kolobok and Jitendex markup ([`crate::content::marked_meanings`]), read from the record on
     /// each call. Loading an article does not read them: the readers render the glossary itself.
     pub fn meanings(&self) -> serde_json::Result<Vec<String>> {
-        crate::content::kolobok_meanings(&self.record)
+        crate::content::marked_meanings(&self.record)
     }
 
     /// Plain text of the glossary, including structured content without dictionary-specific markers.

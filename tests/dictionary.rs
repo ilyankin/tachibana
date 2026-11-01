@@ -143,7 +143,7 @@ fn a_summary_keeps_unmarked_content_next_to_semantic_and_plain_definitions() {
         ["plain", "unmarked", "meaning"]
     );
     assert_eq!(
-        jp_dictionary::content::kolobok_meanings(&record).unwrap(),
+        jp_dictionary::content::marked_meanings(&record).unwrap(),
         ["plain", "meaning"]
     );
 }
@@ -412,4 +412,27 @@ fn rejects_malformed_known_glossaries_with_bank_and_row_context() {
             matches!(error, Error::InvalidEntry { location, .. } if location.bank == 10 && location.row == 2)
         );
     }
+}
+
+#[test]
+fn a_dictionary_without_the_jitendex_markers_has_no_marked_meanings_but_a_summary() {
+    let record: jp_dictionary::model::TermEntry = serde_json::from_value(row(
+        "猫",
+        "ねこ",
+        json!([{"type": "structured-content", "content": [
+            {"tag": "div", "data": {"content": "definition"}, "content": "cat"},
+            {"tag": "div", "content": "domestic animal"}
+        ]}]),
+        1,
+    ))
+    .unwrap();
+    assert!(
+        jp_dictionary::content::marked_meanings(&record)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        jp_dictionary::content::glossary_summary(&record).unwrap(),
+        ["cat\ndomestic animal"]
+    );
 }

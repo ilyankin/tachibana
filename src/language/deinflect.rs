@@ -43,6 +43,16 @@ impl InflectionClass {
 }
 
 impl InflectionClass {
+    /// Every class, in the order of its [`rule_bit`](Self::rule_bit).
+    pub const ALL: [Self; 5] = [
+        Self::Ichidan,
+        Self::Godan,
+        Self::Suru,
+        Self::Kuru,
+        Self::IAdjective,
+    ];
+
+    /// The tag of the class in the `rules` field of a Yomitan term row (the vocabulary of JMdict word classes).
     pub fn dictionary_rule(self) -> &'static str {
         match self {
             Self::Ichidan => "v1",
@@ -51,6 +61,13 @@ impl InflectionClass {
             Self::Kuru => "vk",
             Self::IAdjective => "adj-i",
         }
+    }
+
+    /// The class a tag of the `rules` field names; `None` for the tags the deinflection does not use.
+    pub fn from_dictionary_rule(tag: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|class| class.dictionary_rule() == tag)
     }
 
     pub(crate) const fn rule_bit(self) -> i64 {

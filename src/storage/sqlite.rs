@@ -89,15 +89,8 @@ const HAS_FORM_OF_BIT: i64 = 1 << 5;
 
 fn compute_rules_mask(rules: &str, has_form_of: bool) -> i64 {
     let mut mask = if has_form_of { HAS_FORM_OF_BIT } else { 0 };
-    for token in rules.split(|c: char| matches!(c, ' ' | '\t'..='\r')) {
-        mask |= match token {
-            "v1" => InflectionClass::Ichidan.rule_bit(),
-            "v5" => InflectionClass::Godan.rule_bit(),
-            "vs" => InflectionClass::Suru.rule_bit(),
-            "vk" => InflectionClass::Kuru.rule_bit(),
-            "adj-i" => InflectionClass::IAdjective.rule_bit(),
-            _ => 0,
-        };
+    for tag in rules.split(|c: char| matches!(c, ' ' | '\t'..='\r')) {
+        mask |= InflectionClass::from_dictionary_rule(tag).map_or(0, InflectionClass::rule_bit);
     }
     mask
 }
