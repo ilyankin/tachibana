@@ -42,6 +42,8 @@ pub struct ReaderLookupConfig {
     pub transformation_ranking: Option<crate::TransformationRanking>,
     /// Nested A/B/C units; `None` follows the profile.
     pub nested_context: Option<bool>,
+    /// Entry with the analyzer token's reading first among the lemma's hits; `None` follows the profile.
+    pub reading_ranking: Option<bool>,
     pub boundary_ranking: bool,
     /// Experimental 連濁 spelling search; see `JapaneseLookupOptions::rendaku`.
     pub rendaku: bool,
@@ -56,6 +58,7 @@ impl Default for ReaderLookupConfig {
             filter_katakana_names: None,
             transformation_ranking: None,
             nested_context: None,
+            reading_ranking: None,
             boundary_ranking: false,
             rendaku: false,
         }
@@ -86,6 +89,9 @@ impl ReaderLookupConfig {
             }
             if let Some(nested) = self.nested_context {
                 options.nested_context = nested;
+            }
+            if let Some(reading) = self.reading_ranking {
+                options.reading_ranking = reading;
             }
             if let Some(word_hits) = self.word_hits {
                 options.word_hits = word_hits;

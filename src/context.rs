@@ -280,6 +280,7 @@ pub(crate) fn rerank(
     position: Utf8Offset,
     tokens: &[AnalyzedToken],
     hits: &mut Vec<JapaneseLookupHit>,
+    reading_ranking: bool,
 ) -> Result<ContextRanking, Error> {
     validate_tokens(text, tokens)?;
     let candidates: Vec<_> = hits
@@ -288,7 +289,7 @@ pub(crate) fn rerank(
         .collect();
     let context = extend_explained_tail(
         &candidates,
-        &extend_negative(&Context::new(position, tokens)),
+        &extend_negative(&Context::new(position, tokens, reading_ranking)),
     );
     let mut fallbacks = Vec::new();
     let mut order = confidence_guarded(text, &candidates, &context, &mut fallbacks);

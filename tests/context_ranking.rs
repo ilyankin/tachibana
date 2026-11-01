@@ -111,6 +111,13 @@ fn context_options() -> JapaneseLookupOptions {
     options
 }
 
+/// Context ranking with the reading tier (decision 0041).
+fn reading_options() -> JapaneseLookupOptions {
+    let mut options = context_options();
+    options.reading_ranking = true;
+    options
+}
+
 fn terms(session: &mut LookupSession, options: &JapaneseLookupOptions) -> Vec<String> {
     let position = Utf8Offset::new(TEXT, TAP).unwrap();
     session
@@ -836,11 +843,16 @@ fn analyzer_reading_disambiguates_readings() {
     let text = "角";
     let pos = Utf8Offset::new(text, 0).unwrap();
     let results = session
-        .lookup_japanese_at(text, pos, &context_options())
+        .lookup_japanese_at(text, pos, &reading_options())
         .unwrap();
     assert!(!results.hits.is_empty());
     // Even though "つの" has higher score (10 vs 5), analyzer reading "カド" promotes "かど":
     assert_eq!(results.hits[0].hit.reading, "かど");
+    // The tier is a policy: context ranking alone leaves the order of the dictionary.
+    let plain = session
+        .lookup_japanese_at(text, pos, &context_options())
+        .unwrap();
+    assert_eq!(plain.hits[0].hit.reading, "つの");
 }
 
 #[test]
@@ -885,7 +897,7 @@ fn the_reading_of_a_conjugated_token_does_not_pick_an_entry_of_its_lemma() {
         let text = "よんだ";
         let pos = Utf8Offset::new(text, 0).unwrap();
         let results = session
-            .lookup_japanese_at(text, pos, &context_options())
+            .lookup_japanese_at(text, pos, &reading_options())
             .unwrap();
         results.hits[0].hit.reading.clone()
     };

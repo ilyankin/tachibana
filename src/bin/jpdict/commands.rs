@@ -265,6 +265,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
             boundary_ranking,
             rendaku,
             nested_context,
+            reading_ranking,
             context,
         } => {
             let dataset = eval::load_dataset_jsonl(dataset)?;
@@ -288,6 +289,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
                         transformation_costs,
                         boundary_ranking,
                         nested_context,
+                        reading_ranking,
                         rendaku,
                     },
                 )?

@@ -111,11 +111,12 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
             transformation_costs: true,
             boundary_ranking: true,
             nested_context: true,
+            reading_ranking: true,
             rendaku: true,
         },
     )
     .unwrap();
-    assert_eq!(experiments.variants.len(), 11);
+    assert_eq!(experiments.variants.len(), 12);
     for (name, variant) in &experiments.variants {
         let options = variant.reader_options.as_ref().unwrap();
         let contextual = name.starts_with("reader_contextual");
@@ -134,6 +135,11 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
         assert_eq!(
             options.nested_context,
             name == "reader_contextual" || name.ends_with("nested"),
+            "{name}"
+        );
+        assert_eq!(
+            options.reading_ranking,
+            name == "reader_contextual" || name.ends_with("reading"),
             "{name}"
         );
         assert_eq!(options.rendaku, name.ends_with("rendaku"), "{name}");

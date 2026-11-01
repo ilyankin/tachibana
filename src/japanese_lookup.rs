@@ -78,6 +78,9 @@ pub struct JapaneseLookupOptions {
     pub filter_katakana_names: bool,
     /// Prefer primary C nouns and nested A/B components; requires contextual tapped lookup.
     pub nested_context: bool,
+    /// Among the hits of the analyzer's lemma, put first the entry that has the reading of the tapped token, unless
+    /// the token is in a conjugated form (decision 0041). Applies with `context_ranking`. Disabled by default.
+    pub reading_ranking: bool,
     /// Experimental particle-capture preferences between found spans; never removes candidates.
     pub boundary_ranking: bool,
     /// Experimental 連濁: a tapped span that follows another element of the same word and starts with a voiced
@@ -130,6 +133,7 @@ impl Default for JapaneseLookupOptions {
             context_ranking: false,
             filter_katakana_names: false,
             nested_context: false,
+            reading_ranking: false,
             boundary_ranking: false,
             rendaku: false,
             word_hits: 0,
@@ -527,7 +531,13 @@ pub(crate) fn lookup(
                 .iter()
                 .map(|hit| (hit.hit.entry.clone(), hit.span))
                 .collect();
-            let mut ranking = context::rerank(text, position, &analysis.tokens, &mut result.hits)?;
+            let mut ranking = context::rerank(
+                text,
+                position,
+                &analysis.tokens,
+                &mut result.hits,
+                options.reading_ranking,
+            )?;
             if !units.is_empty() {
                 if promote_units(&units, Some(position), &mut result.hits) {
                     ranking

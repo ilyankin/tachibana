@@ -241,6 +241,13 @@ pub enum Command {
         /// и доступных разбиений. По умолчанию выключено.
         #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
         nested_context: bool,
+        /// [EXPERIMENTAL] Добавить вариант с тиром чтения.
+        ///
+        /// Добавляет reader_contextual_reading: базовый профиль плюс тир, который ставит первой запись
+        /// с чтением токена анализатора среди хитов его леммы (решение 0041). Тир уже входит в
+        /// Contextual; вариант нужен, чтобы замерить его отдельно. Требует --reader-profiles и --context.
+        #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
+        reading_ranking: bool,
         /// Подключить Sudachi и добавить читательский Contextual.
         ///
         /// Требует --reader-profiles и сборку с --features sudachi.

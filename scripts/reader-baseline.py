@@ -37,11 +37,12 @@ def main():
     parser.add_argument("--transformation-costs", action="store_true")
     parser.add_argument("--boundary-ranking", action="store_true")
     parser.add_argument("--nested-context", action="store_true")
+    parser.add_argument("--reading-ranking", action="store_true")
     parser.add_argument("--rendaku", action="store_true")
     parser.add_argument("--baseline", action="store_true")
     parser.add_argument("--output", type=Path, required=True, help="new directory; existing runs are preserved")
     args = parser.parse_args()
-    if (args.filter_katakana_names or args.nested_context) and args.context is None:
+    if (args.filter_katakana_names or args.nested_context or args.reading_ranking) and args.context is None:
         parser.error("--filter-katakana-names requires --context")
     binary = args.binary.resolve()
     inputs = {name: getattr(args, name).resolve() for name in ("dataset", "frequency", "context")
@@ -89,6 +90,8 @@ def main():
         invocation.append("--boundary-ranking")
     if args.nested_context:
         invocation.append("--nested-context")
+    if args.reading_ranking:
+        invocation.append("--reading-ranking")
     if args.rendaku:
         invocation.append("--rendaku")
     if args.baseline:

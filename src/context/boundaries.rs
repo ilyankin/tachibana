@@ -13,10 +13,12 @@ pub(super) struct Context<'t> {
     pub start: Option<usize>,
     pub ends: Vec<usize>,
     pub lemmas: Vec<&'t str>,
+    /// Rank the entry that has the token's reading after the boundary and lemma tiers (decision 0041).
+    pub reading_ranking: bool,
 }
 
 impl<'t> Context<'t> {
-    pub fn new(position: Utf8Offset, tokens: &'t [AnalyzedToken]) -> Self {
+    pub fn new(position: Utf8Offset, tokens: &'t [AnalyzedToken], reading_ranking: bool) -> Self {
         let tap = position.get();
         let Some(target) = tokens
             .iter()
@@ -27,6 +29,7 @@ impl<'t> Context<'t> {
                 start: None,
                 ends: Vec::new(),
                 lemmas: Vec::new(),
+                reading_ranking,
             };
         };
         let token = &tokens[target];
@@ -46,6 +49,7 @@ impl<'t> Context<'t> {
             start: Some(token.begin()),
             ends,
             lemmas,
+            reading_ranking,
         }
     }
 
@@ -226,7 +230,7 @@ fn matches_reading(candidate: &Candidate, context: &Context) -> bool {
     let Some(target) = context.target() else {
         return false;
     };
-    if target.reading.is_empty() || target.is_inflected() {
+    if !context.reading_ranking || target.reading.is_empty() || target.is_inflected() {
         return false;
     }
     let target_hira = hiragana(&target.reading);

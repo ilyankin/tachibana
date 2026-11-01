@@ -99,6 +99,7 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
     for (context, frequency) in [(false, false), (false, true), (true, false), (true, true)] {
         let baseline = Options::reader_baseline(context, frequency);
         assert!(!baseline.filter_katakana_names && !baseline.nested_context);
+        assert!(!baseline.reading_ranking);
         assert_eq!(
             baseline.transformation_ranking,
             TransformationRanking::PathLength
@@ -106,6 +107,7 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
         let mut promoted = Options::reader(context, frequency);
         promoted.filter_katakana_names = false;
         promoted.nested_context = false;
+        promoted.reading_ranking = false;
         promoted.transformation_ranking = TransformationRanking::PathLength;
         assert_eq!(baseline, promoted);
     }
@@ -115,14 +117,14 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
 fn the_default_config_follows_the_profile() {
     let (_dir, session) = session(true);
     let options = session.reader_options();
-    assert!(options.filter_katakana_names && options.nested_context);
+    assert!(options.filter_katakana_names && options.nested_context && options.reading_ranking);
     assert_eq!(
         options.transformation_ranking,
         TransformationRanking::WeightedTieBreak
     );
     let (_dir, plain) = session_without_analyzer();
     let options = plain.reader_options();
-    assert!(!options.filter_katakana_names && !options.nested_context);
+    assert!(!options.filter_katakana_names && !options.nested_context && !options.reading_ranking);
     assert_eq!(
         options.transformation_ranking,
         TransformationRanking::WeightedTieBreak
@@ -139,11 +141,12 @@ fn a_client_can_turn_each_promoted_policy_off() {
     let config = ReaderLookupConfig {
         filter_katakana_names: Some(false),
         nested_context: Some(false),
+        reading_ranking: Some(false),
         transformation_ranking: Some(TransformationRanking::PathLength),
         ..ReaderLookupConfig::default()
     };
     let options = session.reader_options_with(&config);
-    assert!(!options.filter_katakana_names && !options.nested_context);
+    assert!(!options.filter_katakana_names && !options.nested_context && !options.reading_ranking);
     assert_eq!(
         options.transformation_ranking,
         TransformationRanking::PathLength
@@ -157,11 +160,12 @@ fn the_recall_profile_ignores_the_policy_settings() {
         profile: ReaderLookupProfile::Recall,
         filter_katakana_names: Some(true),
         nested_context: Some(true),
+        reading_ranking: Some(true),
         transformation_ranking: Some(TransformationRanking::WeightedTieBreak),
         ..ReaderLookupConfig::default()
     };
     let options = session.reader_options_with(&config);
-    assert!(!options.filter_katakana_names && !options.nested_context);
+    assert!(!options.filter_katakana_names && !options.nested_context && !options.reading_ranking);
     assert_eq!(
         options.transformation_ranking,
         TransformationRanking::PathLength
@@ -176,5 +180,6 @@ fn existing_json_configs_still_parse() {
     let empty: ReaderLookupConfig = serde_json::from_value(json!({})).unwrap();
     assert_eq!(empty.filter_katakana_names, None);
     assert_eq!(empty.nested_context, None);
+    assert_eq!(empty.reading_ranking, None);
     assert_eq!(empty.transformation_ranking, None);
 }

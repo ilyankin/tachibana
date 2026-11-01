@@ -144,13 +144,13 @@ pub enum EvalVariant {
     /// Current reader policy without a context analyzer, with the reader's hit limit.
     #[serde(rename = "reader_extended")]
     ReaderExtended,
-    /// The extended reader profile before decision 0039: without the promoted policies.
+    /// The extended reader profile before decisions 0039 and 0041: without the promoted policies.
     #[serde(rename = "reader_extended_baseline")]
     ReaderExtendedBaseline,
     /// Current reader policy with an attached context analyzer.
     #[serde(rename = "reader_contextual")]
     ReaderContextual,
-    /// The contextual reader profile before decision 0039: without the promoted policies.
+    /// The contextual reader profile before decisions 0039 and 0041: without the promoted policies.
     #[serde(rename = "reader_contextual_baseline")]
     ReaderContextualBaseline,
     #[serde(rename = "reader_contextual_name_filtered")]
@@ -163,6 +163,9 @@ pub enum EvalVariant {
     ReaderExtendedBoundaries,
     #[serde(rename = "reader_contextual_nested")]
     ReaderContextualNested,
+    /// The baseline with the reading tier alone (decision 0041).
+    #[serde(rename = "reader_contextual_reading")]
+    ReaderContextualReading,
     #[serde(rename = "reader_extended_rendaku")]
     ReaderExtendedRendaku,
     #[serde(rename = "reader_contextual_rendaku")]
@@ -202,6 +205,7 @@ impl EvalVariant {
             Self::ReaderContextualWeightedTie => "reader_contextual_weighted_tie",
             Self::ReaderExtendedBoundaries => "reader_extended_boundaries",
             Self::ReaderContextualNested => "reader_contextual_nested",
+            Self::ReaderContextualReading => "reader_contextual_reading",
             Self::ReaderExtendedRendaku => "reader_extended_rendaku",
             Self::ReaderContextualRendaku => "reader_contextual_rendaku",
         }
@@ -577,12 +581,13 @@ pub fn evaluate_reader_profiles_with_name_filter(
 /// Independent ablations; requested policies are never silently stacked.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ReaderExperiments {
-    /// Add the profiles as they were before decision 0039; any experiment adds them too.
+    /// Add the profiles as they were before decisions 0039 and 0041; any experiment adds them too.
     pub baseline: bool,
     pub name_filter: bool,
     pub transformation_costs: bool,
     pub boundary_ranking: bool,
     pub nested_context: bool,
+    pub reading_ranking: bool,
     pub rendaku: bool,
 }
 
@@ -592,7 +597,7 @@ pub fn evaluate_reader_experiments(
     experiments: &ReaderExperiments,
 ) -> Result<EvalReport, Error> {
     let session = engine.session()?;
-    if (experiments.name_filter || experiments.nested_context)
+    if (experiments.name_filter || experiments.nested_context || experiments.reading_ranking)
         && session.context_analyzer().is_none()
     {
         return Err(Error::InvalidLookupOptions(
@@ -621,6 +626,7 @@ pub fn evaluate_reader_experiments(
         || experiments.transformation_costs
         || experiments.boundary_ranking
         || experiments.nested_context
+        || experiments.reading_ranking
         || experiments.rendaku;
     if experiments.baseline || experimental {
         // Policies are measured against the profile as it was before the decision, not the one that includes them.
@@ -643,6 +649,9 @@ pub fn evaluate_reader_experiments(
     }
     if experiments.nested_context {
         variants.push(EvalVariant::ReaderContextualNested);
+    }
+    if experiments.reading_ranking {
+        variants.push(EvalVariant::ReaderContextualReading);
     }
     if experiments.rendaku {
         variants.push(EvalVariant::ReaderExtendedRendaku);
@@ -757,6 +766,10 @@ fn evaluate_engine(
         (
             EvalVariant::ReaderContextualBaseline,
             EvalVariant::ReaderContextualNested,
+        ),
+        (
+            EvalVariant::ReaderContextualBaseline,
+            EvalVariant::ReaderContextualReading,
         ),
         (
             EvalVariant::ReaderExtendedBaseline,
@@ -942,6 +955,7 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<ContractJapan
             | ReaderContextualNameFiltered
             | ReaderContextualWeightedTie
             | ReaderContextualNested
+            | ReaderContextualReading
             | ReaderContextualRendaku
     );
     // The two profiles are the real reader policy. Every other variant is the baseline, the profile as it was
@@ -957,6 +971,7 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<ContractJapan
         | ReaderContextualWeightedTie
         | ReaderExtendedBoundaries
         | ReaderContextualNested
+        | ReaderContextualReading
         | ReaderExtendedRendaku
         | ReaderContextualRendaku => {
             ContractJapaneseLookupOptions::reader_baseline(contextual, frequency)
@@ -966,6 +981,7 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<ContractJapan
     options.filter_katakana_names = variant == ReaderContextualNameFiltered;
     options.boundary_ranking = variant == ReaderExtendedBoundaries;
     options.nested_context = variant == ReaderContextualNested;
+    options.reading_ranking = variant == ReaderContextualReading;
     options.rendaku = matches!(variant, ReaderExtendedRendaku | ReaderContextualRendaku);
     if matches!(
         variant,
@@ -1031,6 +1047,7 @@ fn execute_query(
         | EvalVariant::ReaderContextualWeightedTie
         | EvalVariant::ReaderExtendedBoundaries
         | EvalVariant::ReaderContextualNested
+        | EvalVariant::ReaderContextualReading
         | EvalVariant::ReaderExtendedRendaku
         | EvalVariant::ReaderContextualRendaku
         | EvalVariant::ReaderExtendedBaseline
