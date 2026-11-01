@@ -1,0 +1,53 @@
+{
+  "kolobok": {
+    "cases": 60,
+    "with_dictionary_entry": 59,
+    "without_entry": [
+      "asdc:009:7"
+    ],
+    "sha256": "06970cb504cfd7ed3610c08b4064cba88a7d1ca76fd5c58aaf894c9c8e1765cb"
+  },
+  "nyars": {
+    "cases": 60,
+    "with_dictionary_entry": 24,
+    "without_entry": [
+      "asdc:117:13",
+      "asdc:180:11",
+      "asdc:155:4",
+      "asdc:146:14",
+      "asdc:123:24",
+      "asdc:003:10",
+      "asdc:089:17",
+      "asdc:040:17",
+      "asdc:020:11",
+      "asdc:007:10",
+      "asdc:029:2",
+      "asdc:072:18",
+      "asdc:030:14",
+      "asdc:087:13",
+      "asdc:105:8",
+      "asdc:086:14",
+      "asdc:027:9",
+      "asdc:012:18",
+      "asdc:041:22",
+      "asdc:175:2",
+      "asdc:002:14",
+      "asdc:013:9",
+      "asdc:116:8",
+      "asdc:004:2",
+      "asdc:189:4",
+      "asdc:203:4",
+      "asdc:022:15",
+      "asdc:103:27",
+      "asdc:201:12",
+      "asdc:132:16",
+      "asdc:097:12",
+      "asdc:174:2",
+      "asdc:208:15",
+      "asdc:178:3",
+      "asdc:006:3",
+      "asdc:157:13"
+    ],
+    "sha256": "1d08d48d2f2572890d0c74e6405c7b12900a2ebd058e7039c10fab1cb0b7793e"
+  }
+}

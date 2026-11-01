@@ -1,0 +1,5688 @@
+{
+  "metadata": {
+    "sdk_version": "0.1.0",
+    "build_profile": "release",
+    "os": "macos",
+    "arch": "aarch64",
+    "dataset_sha256": "09c09ebdc7bbf4881f293f053ceb37266d326f25a41ef5e20b5e0cf764672381",
+    "total_cases": 12,
+    "total_documents": 12,
+    "bootstrap_iterations": 2000,
+    "bootstrap_seed": 104372539625505,
+    "result_limit": 16,
+    "max_word_chars": 32,
+    "max_source_candidates": 1024,
+    "max_candidates": 4096,
+    "max_depth": 6,
+    "recall_probe_limit": 1000,
+    "dictionaries": [
+      {
+        "title": "Колобок 400k",
+        "revision": "2026.08.21.0-jp-ru-kolobok-400k-v1.0.1-tags-ru-v1",
+        "source_sha256": "f0e8a6d8823398401994d0c7738aee4dca83b225bf276f9b08282cafbbac68b7",
+        "entry_count": 433885,
+        "form_of_count": 136668
+      }
+    ],
+    "frequency": {
+      "title": "Jiten",
+      "revision": "Jiten 26-10-18",
+      "source_sha256": "579e07a99d71eb20a7350515b9187b3687ce7b3014fcc72f13427cc7b80ea226",
+      "mode": "rank-based",
+      "entries": 465810,
+      "rows": 585389,
+      "index": {
+        "author": "Jiten",
+        "description": "Dictionary based on frequency data of all media from jiten.moe",
+        "downloadUrl": "https://api.jiten.moe/api/frequency-list/download",
+        "format": 3,
+        "frequencyMode": "rank-based",
+        "indexUrl": "https://api.jiten.moe/api/frequency-list/index",
+        "isUpdatable": true,
+        "revision": "Jiten 26-10-18",
+        "sequenced": false,
+        "title": "Jiten",
+        "url": "https://jiten.moe"
+      }
+    },
+    "has_context_analyzer": true,
+    "build_features": [
+      "zstd-c",
+      "sudachi"
+    ]
+  },
+  "variants": {
+    "reader_contextual": {
+      "variant": "reader_contextual",
+      "reader_options": {
+        "limit": 16,
+        "max_word_chars": 32,
+        "max_source_candidates": 1024,
+        "max_candidates": 4096,
+        "max_depth": 6,
+        "normalization": {
+          "halfwidth_katakana": true,
+          "combining_voicing": true,
+          "katakana_to_hiragana": true,
+          "hiragana_to_katakana": true,
+          "iteration_marks": true,
+          "prolonged_sound": true,
+          "kana_script_boundary": true,
+          "emphatic_sequences": true,
+          "nfkc": true,
+          "kanji_variants": true
+        },
+        "form_of": {
+          "max_depth": 8,
+          "max_links": 64,
+          "max_targets": 128
+        },
+        "ranking": "FrequencyGuarded",
+        "transformation_ranking": "PathLength",
+        "diversify_spans": true,
+        "extended_morphology": true,
+        "stem_morphology": true,
+        "connective_morphology": true,
+        "auxiliary_morphology": true,
+        "kansai_morphology": false,
+        "forward_span_chars": 0,
+        "context_ranking": true,
+        "filter_katakana_names": false,
+        "nested_context": false,
+        "boundary_ranking": false
+      },
+      "session_open_ms": 0.7045410000000001,
+      "latency": {
+        "cold_first_query_ms": 1.0772080000000002,
+        "warm_p50_ms": 0.4552085,
+        "warm_p95_ms": 0.5964565499999999,
+        "warm_mean_ms": 0.3930695,
+        "warm_max_ms": 0.6049589999999999
+      },
+      "overall": {
+        "total_cases": 12,
+        "positive_cases": 12,
+        "in_dictionary_positive_cases": 12,
+        "negative_cases": 0,
+        "top_1_all": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "top_1_in_dict": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "top_3_all": {
+          "count": 10,
+          "total": 12,
+          "rate": 0.8333333333333334
+        },
+        "top_3_in_dict": {
+          "count": 10,
+          "total": 12,
+          "rate": 0.8333333333333334
+        },
+        "hit_at_5_all": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "hit_at_5_in_dict": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "candidate_recall_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "candidate_recall_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "span_exact_match_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "span_exact_match_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "lemma_reading_top_1_all": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "lemma_reading_hit_at_5_all": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "false_positive_rate": {
+          "count": 0,
+          "total": 0,
+          "rate": 0.0
+        },
+        "failure_buckets": {
+          "missing_entry": 0,
+          "wrong_span": 0,
+          "missing_candidate": 0,
+          "ranking_error": 4
+        }
+      },
+      "by_split": {
+        "held_out": {
+          "total_cases": 12,
+          "positive_cases": 12,
+          "in_dictionary_positive_cases": 12,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_1_in_dict": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_3_all": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "top_3_in_dict": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "hit_at_5_in_dict": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 4
+          }
+        },
+        "tuning": {
+          "total_cases": 0,
+          "positive_cases": 0,
+          "in_dictionary_positive_cases": 0,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 0
+          }
+        }
+      },
+      "by_domain": {
+        "wsd_pilot": {
+          "total_cases": 12,
+          "positive_cases": 12,
+          "in_dictionary_positive_cases": 12,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_1_in_dict": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_3_all": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "top_3_in_dict": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "hit_at_5_in_dict": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 4
+          }
+        }
+      }
+    },
+    "reader_contextual_name_filtered": {
+      "variant": "reader_contextual_name_filtered",
+      "reader_options": {
+        "limit": 16,
+        "max_word_chars": 32,
+        "max_source_candidates": 1024,
+        "max_candidates": 4096,
+        "max_depth": 6,
+        "normalization": {
+          "halfwidth_katakana": true,
+          "combining_voicing": true,
+          "katakana_to_hiragana": true,
+          "hiragana_to_katakana": true,
+          "iteration_marks": true,
+          "prolonged_sound": true,
+          "kana_script_boundary": true,
+          "emphatic_sequences": true,
+          "nfkc": true,
+          "kanji_variants": true
+        },
+        "form_of": {
+          "max_depth": 8,
+          "max_links": 64,
+          "max_targets": 128
+        },
+        "ranking": "FrequencyGuarded",
+        "transformation_ranking": "PathLength",
+        "diversify_spans": true,
+        "extended_morphology": true,
+        "stem_morphology": true,
+        "connective_morphology": true,
+        "auxiliary_morphology": true,
+        "kansai_morphology": false,
+        "forward_span_chars": 0,
+        "context_ranking": true,
+        "filter_katakana_names": true,
+        "nested_context": false,
+        "boundary_ranking": false
+      },
+      "session_open_ms": 0.639041,
+      "latency": {
+        "cold_first_query_ms": 0.9895839999999999,
+        "warm_p50_ms": 0.412917,
+        "warm_p95_ms": 0.6111936,
+        "warm_mean_ms": 0.38016325,
+        "warm_max_ms": 0.632208
+      },
+      "overall": {
+        "total_cases": 12,
+        "positive_cases": 12,
+        "in_dictionary_positive_cases": 12,
+        "negative_cases": 0,
+        "top_1_all": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "top_1_in_dict": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "top_3_all": {
+          "count": 10,
+          "total": 12,
+          "rate": 0.8333333333333334
+        },
+        "top_3_in_dict": {
+          "count": 10,
+          "total": 12,
+          "rate": 0.8333333333333334
+        },
+        "hit_at_5_all": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "hit_at_5_in_dict": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "candidate_recall_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "candidate_recall_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "span_exact_match_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "span_exact_match_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "lemma_reading_top_1_all": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "lemma_reading_hit_at_5_all": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "false_positive_rate": {
+          "count": 0,
+          "total": 0,
+          "rate": 0.0
+        },
+        "failure_buckets": {
+          "missing_entry": 0,
+          "wrong_span": 0,
+          "missing_candidate": 0,
+          "ranking_error": 4
+        }
+      },
+      "by_split": {
+        "held_out": {
+          "total_cases": 12,
+          "positive_cases": 12,
+          "in_dictionary_positive_cases": 12,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_1_in_dict": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_3_all": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "top_3_in_dict": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "hit_at_5_in_dict": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 4
+          }
+        },
+        "tuning": {
+          "total_cases": 0,
+          "positive_cases": 0,
+          "in_dictionary_positive_cases": 0,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 0
+          }
+        }
+      },
+      "by_domain": {
+        "wsd_pilot": {
+          "total_cases": 12,
+          "positive_cases": 12,
+          "in_dictionary_positive_cases": 12,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_1_in_dict": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_3_all": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "top_3_in_dict": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "hit_at_5_in_dict": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 4
+          }
+        }
+      }
+    },
+    "reader_contextual_nested": {
+      "variant": "reader_contextual_nested",
+      "reader_options": {
+        "limit": 16,
+        "max_word_chars": 32,
+        "max_source_candidates": 1024,
+        "max_candidates": 4096,
+        "max_depth": 6,
+        "normalization": {
+          "halfwidth_katakana": true,
+          "combining_voicing": true,
+          "katakana_to_hiragana": true,
+          "hiragana_to_katakana": true,
+          "iteration_marks": true,
+          "prolonged_sound": true,
+          "kana_script_boundary": true,
+          "emphatic_sequences": true,
+          "nfkc": true,
+          "kanji_variants": true
+        },
+        "form_of": {
+          "max_depth": 8,
+          "max_links": 64,
+          "max_targets": 128
+        },
+        "ranking": "FrequencyGuarded",
+        "transformation_ranking": "PathLength",
+        "diversify_spans": true,
+        "extended_morphology": true,
+        "stem_morphology": true,
+        "connective_morphology": true,
+        "auxiliary_morphology": true,
+        "kansai_morphology": false,
+        "forward_span_chars": 0,
+        "context_ranking": true,
+        "filter_katakana_names": false,
+        "nested_context": true,
+        "boundary_ranking": false
+      },
+      "session_open_ms": 0.5275839999999999,
+      "latency": {
+        "cold_first_query_ms": 0.8185830000000001,
+        "warm_p50_ms": 0.418896,
+        "warm_p95_ms": 0.75335245,
+        "warm_mean_ms": 0.4042430833333333,
+        "warm_max_ms": 0.76025
+      },
+      "overall": {
+        "total_cases": 12,
+        "positive_cases": 12,
+        "in_dictionary_positive_cases": 12,
+        "negative_cases": 0,
+        "top_1_all": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "top_1_in_dict": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "top_3_all": {
+          "count": 10,
+          "total": 12,
+          "rate": 0.8333333333333334
+        },
+        "top_3_in_dict": {
+          "count": 10,
+          "total": 12,
+          "rate": 0.8333333333333334
+        },
+        "hit_at_5_all": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "hit_at_5_in_dict": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "candidate_recall_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "candidate_recall_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "span_exact_match_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "span_exact_match_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "lemma_reading_top_1_all": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "lemma_reading_hit_at_5_all": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "false_positive_rate": {
+          "count": 0,
+          "total": 0,
+          "rate": 0.0
+        },
+        "failure_buckets": {
+          "missing_entry": 0,
+          "wrong_span": 0,
+          "missing_candidate": 0,
+          "ranking_error": 4
+        }
+      },
+      "by_split": {
+        "held_out": {
+          "total_cases": 12,
+          "positive_cases": 12,
+          "in_dictionary_positive_cases": 12,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_1_in_dict": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_3_all": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "top_3_in_dict": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "hit_at_5_in_dict": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 4
+          }
+        },
+        "tuning": {
+          "total_cases": 0,
+          "positive_cases": 0,
+          "in_dictionary_positive_cases": 0,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 0
+          }
+        }
+      },
+      "by_domain": {
+        "wsd_pilot": {
+          "total_cases": 12,
+          "positive_cases": 12,
+          "in_dictionary_positive_cases": 12,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_1_in_dict": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_3_all": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "top_3_in_dict": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "hit_at_5_in_dict": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 4
+          }
+        }
+      }
+    },
+    "reader_contextual_weighted_tie": {
+      "variant": "reader_contextual_weighted_tie",
+      "reader_options": {
+        "limit": 16,
+        "max_word_chars": 32,
+        "max_source_candidates": 1024,
+        "max_candidates": 4096,
+        "max_depth": 6,
+        "normalization": {
+          "halfwidth_katakana": true,
+          "combining_voicing": true,
+          "katakana_to_hiragana": true,
+          "hiragana_to_katakana": true,
+          "iteration_marks": true,
+          "prolonged_sound": true,
+          "kana_script_boundary": true,
+          "emphatic_sequences": true,
+          "nfkc": true,
+          "kanji_variants": true
+        },
+        "form_of": {
+          "max_depth": 8,
+          "max_links": 64,
+          "max_targets": 128
+        },
+        "ranking": "FrequencyGuarded",
+        "transformation_ranking": "WeightedTieBreak",
+        "diversify_spans": true,
+        "extended_morphology": true,
+        "stem_morphology": true,
+        "connective_morphology": true,
+        "auxiliary_morphology": true,
+        "kansai_morphology": false,
+        "forward_span_chars": 0,
+        "context_ranking": true,
+        "filter_katakana_names": false,
+        "nested_context": false,
+        "boundary_ranking": false
+      },
+      "session_open_ms": 0.579959,
+      "latency": {
+        "cold_first_query_ms": 0.8432080000000001,
+        "warm_p50_ms": 0.42400000000000004,
+        "warm_p95_ms": 0.6003641,
+        "warm_mean_ms": 0.3857569166666667,
+        "warm_max_ms": 0.621791
+      },
+      "overall": {
+        "total_cases": 12,
+        "positive_cases": 12,
+        "in_dictionary_positive_cases": 12,
+        "negative_cases": 0,
+        "top_1_all": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "top_1_in_dict": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "top_3_all": {
+          "count": 10,
+          "total": 12,
+          "rate": 0.8333333333333334
+        },
+        "top_3_in_dict": {
+          "count": 10,
+          "total": 12,
+          "rate": 0.8333333333333334
+        },
+        "hit_at_5_all": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "hit_at_5_in_dict": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "candidate_recall_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "candidate_recall_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "span_exact_match_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "span_exact_match_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "lemma_reading_top_1_all": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "lemma_reading_hit_at_5_all": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "false_positive_rate": {
+          "count": 0,
+          "total": 0,
+          "rate": 0.0
+        },
+        "failure_buckets": {
+          "missing_entry": 0,
+          "wrong_span": 0,
+          "missing_candidate": 0,
+          "ranking_error": 4
+        }
+      },
+      "by_split": {
+        "held_out": {
+          "total_cases": 12,
+          "positive_cases": 12,
+          "in_dictionary_positive_cases": 12,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_1_in_dict": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_3_all": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "top_3_in_dict": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "hit_at_5_in_dict": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 4
+          }
+        },
+        "tuning": {
+          "total_cases": 0,
+          "positive_cases": 0,
+          "in_dictionary_positive_cases": 0,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 0
+          }
+        }
+      },
+      "by_domain": {
+        "wsd_pilot": {
+          "total_cases": 12,
+          "positive_cases": 12,
+          "in_dictionary_positive_cases": 12,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_1_in_dict": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_3_all": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "top_3_in_dict": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "hit_at_5_in_dict": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 4
+          }
+        }
+      }
+    },
+    "reader_extended": {
+      "variant": "reader_extended",
+      "reader_options": {
+        "limit": 16,
+        "max_word_chars": 32,
+        "max_source_candidates": 1024,
+        "max_candidates": 4096,
+        "max_depth": 6,
+        "normalization": {
+          "halfwidth_katakana": true,
+          "combining_voicing": true,
+          "katakana_to_hiragana": true,
+          "hiragana_to_katakana": true,
+          "iteration_marks": true,
+          "prolonged_sound": true,
+          "kana_script_boundary": true,
+          "emphatic_sequences": true,
+          "nfkc": true,
+          "kanji_variants": true
+        },
+        "form_of": {
+          "max_depth": 8,
+          "max_links": 64,
+          "max_targets": 128
+        },
+        "ranking": "FrequencyGuarded",
+        "transformation_ranking": "PathLength",
+        "diversify_spans": true,
+        "extended_morphology": true,
+        "stem_morphology": true,
+        "connective_morphology": true,
+        "auxiliary_morphology": true,
+        "kansai_morphology": false,
+        "forward_span_chars": 2,
+        "context_ranking": false,
+        "filter_katakana_names": false,
+        "nested_context": false,
+        "boundary_ranking": false
+      },
+      "session_open_ms": 0.485166,
+      "latency": {
+        "cold_first_query_ms": 16.323166,
+        "warm_p50_ms": 1.216646,
+        "warm_p95_ms": 5.359160199999998,
+        "warm_mean_ms": 2.02248275,
+        "warm_max_ms": 7.128167
+      },
+      "overall": {
+        "total_cases": 12,
+        "positive_cases": 12,
+        "in_dictionary_positive_cases": 12,
+        "negative_cases": 0,
+        "top_1_all": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "top_1_in_dict": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "top_3_all": {
+          "count": 10,
+          "total": 12,
+          "rate": 0.8333333333333334
+        },
+        "top_3_in_dict": {
+          "count": 10,
+          "total": 12,
+          "rate": 0.8333333333333334
+        },
+        "hit_at_5_all": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "hit_at_5_in_dict": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "candidate_recall_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "candidate_recall_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "span_exact_match_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "span_exact_match_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "lemma_reading_top_1_all": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "lemma_reading_hit_at_5_all": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "false_positive_rate": {
+          "count": 0,
+          "total": 0,
+          "rate": 0.0
+        },
+        "failure_buckets": {
+          "missing_entry": 0,
+          "wrong_span": 0,
+          "missing_candidate": 0,
+          "ranking_error": 4
+        }
+      },
+      "by_split": {
+        "held_out": {
+          "total_cases": 12,
+          "positive_cases": 12,
+          "in_dictionary_positive_cases": 12,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_1_in_dict": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_3_all": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "top_3_in_dict": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "hit_at_5_in_dict": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 4
+          }
+        },
+        "tuning": {
+          "total_cases": 0,
+          "positive_cases": 0,
+          "in_dictionary_positive_cases": 0,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 0
+          }
+        }
+      },
+      "by_domain": {
+        "wsd_pilot": {
+          "total_cases": 12,
+          "positive_cases": 12,
+          "in_dictionary_positive_cases": 12,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_1_in_dict": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_3_all": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "top_3_in_dict": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "hit_at_5_in_dict": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 4
+          }
+        }
+      }
+    },
+    "reader_extended_boundaries": {
+      "variant": "reader_extended_boundaries",
+      "reader_options": {
+        "limit": 16,
+        "max_word_chars": 32,
+        "max_source_candidates": 1024,
+        "max_candidates": 4096,
+        "max_depth": 6,
+        "normalization": {
+          "halfwidth_katakana": true,
+          "combining_voicing": true,
+          "katakana_to_hiragana": true,
+          "hiragana_to_katakana": true,
+          "iteration_marks": true,
+          "prolonged_sound": true,
+          "kana_script_boundary": true,
+          "emphatic_sequences": true,
+          "nfkc": true,
+          "kanji_variants": true
+        },
+        "form_of": {
+          "max_depth": 8,
+          "max_links": 64,
+          "max_targets": 128
+        },
+        "ranking": "FrequencyGuarded",
+        "transformation_ranking": "PathLength",
+        "diversify_spans": true,
+        "extended_morphology": true,
+        "stem_morphology": true,
+        "connective_morphology": true,
+        "auxiliary_morphology": true,
+        "kansai_morphology": false,
+        "forward_span_chars": 2,
+        "context_ranking": false,
+        "filter_katakana_names": false,
+        "nested_context": false,
+        "boundary_ranking": true
+      },
+      "session_open_ms": 0.601125,
+      "latency": {
+        "cold_first_query_ms": 0.8185,
+        "warm_p50_ms": 0.39979200000000004,
+        "warm_p95_ms": 0.56115,
+        "warm_mean_ms": 0.35490274999999993,
+        "warm_max_ms": 0.5705
+      },
+      "overall": {
+        "total_cases": 12,
+        "positive_cases": 12,
+        "in_dictionary_positive_cases": 12,
+        "negative_cases": 0,
+        "top_1_all": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "top_1_in_dict": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "top_3_all": {
+          "count": 10,
+          "total": 12,
+          "rate": 0.8333333333333334
+        },
+        "top_3_in_dict": {
+          "count": 10,
+          "total": 12,
+          "rate": 0.8333333333333334
+        },
+        "hit_at_5_all": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "hit_at_5_in_dict": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "candidate_recall_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "candidate_recall_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "span_exact_match_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "span_exact_match_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "lemma_reading_top_1_all": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "lemma_reading_hit_at_5_all": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "false_positive_rate": {
+          "count": 0,
+          "total": 0,
+          "rate": 0.0
+        },
+        "failure_buckets": {
+          "missing_entry": 0,
+          "wrong_span": 0,
+          "missing_candidate": 0,
+          "ranking_error": 4
+        }
+      },
+      "by_split": {
+        "held_out": {
+          "total_cases": 12,
+          "positive_cases": 12,
+          "in_dictionary_positive_cases": 12,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_1_in_dict": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_3_all": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "top_3_in_dict": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "hit_at_5_in_dict": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 4
+          }
+        },
+        "tuning": {
+          "total_cases": 0,
+          "positive_cases": 0,
+          "in_dictionary_positive_cases": 0,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 0
+          }
+        }
+      },
+      "by_domain": {
+        "wsd_pilot": {
+          "total_cases": 12,
+          "positive_cases": 12,
+          "in_dictionary_positive_cases": 12,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_1_in_dict": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_3_all": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "top_3_in_dict": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "hit_at_5_in_dict": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 4
+          }
+        }
+      }
+    },
+    "reader_extended_weighted_tie": {
+      "variant": "reader_extended_weighted_tie",
+      "reader_options": {
+        "limit": 16,
+        "max_word_chars": 32,
+        "max_source_candidates": 1024,
+        "max_candidates": 4096,
+        "max_depth": 6,
+        "normalization": {
+          "halfwidth_katakana": true,
+          "combining_voicing": true,
+          "katakana_to_hiragana": true,
+          "hiragana_to_katakana": true,
+          "iteration_marks": true,
+          "prolonged_sound": true,
+          "kana_script_boundary": true,
+          "emphatic_sequences": true,
+          "nfkc": true,
+          "kanji_variants": true
+        },
+        "form_of": {
+          "max_depth": 8,
+          "max_links": 64,
+          "max_targets": 128
+        },
+        "ranking": "FrequencyGuarded",
+        "transformation_ranking": "WeightedTieBreak",
+        "diversify_spans": true,
+        "extended_morphology": true,
+        "stem_morphology": true,
+        "connective_morphology": true,
+        "auxiliary_morphology": true,
+        "kansai_morphology": false,
+        "forward_span_chars": 2,
+        "context_ranking": false,
+        "filter_katakana_names": false,
+        "nested_context": false,
+        "boundary_ranking": false
+      },
+      "session_open_ms": 0.5730419999999999,
+      "latency": {
+        "cold_first_query_ms": 0.835459,
+        "warm_p50_ms": 0.40002099999999996,
+        "warm_p95_ms": 0.6204814,
+        "warm_mean_ms": 0.37484024999999993,
+        "warm_max_ms": 0.656667
+      },
+      "overall": {
+        "total_cases": 12,
+        "positive_cases": 12,
+        "in_dictionary_positive_cases": 12,
+        "negative_cases": 0,
+        "top_1_all": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "top_1_in_dict": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "top_3_all": {
+          "count": 10,
+          "total": 12,
+          "rate": 0.8333333333333334
+        },
+        "top_3_in_dict": {
+          "count": 10,
+          "total": 12,
+          "rate": 0.8333333333333334
+        },
+        "hit_at_5_all": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "hit_at_5_in_dict": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "candidate_recall_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "candidate_recall_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "span_exact_match_all": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "span_exact_match_in_dict": {
+          "count": 12,
+          "total": 12,
+          "rate": 1.0
+        },
+        "lemma_reading_top_1_all": {
+          "count": 8,
+          "total": 12,
+          "rate": 0.6666666666666666
+        },
+        "lemma_reading_hit_at_5_all": {
+          "count": 11,
+          "total": 12,
+          "rate": 0.9166666666666666
+        },
+        "false_positive_rate": {
+          "count": 0,
+          "total": 0,
+          "rate": 0.0
+        },
+        "failure_buckets": {
+          "missing_entry": 0,
+          "wrong_span": 0,
+          "missing_candidate": 0,
+          "ranking_error": 4
+        }
+      },
+      "by_split": {
+        "held_out": {
+          "total_cases": 12,
+          "positive_cases": 12,
+          "in_dictionary_positive_cases": 12,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_1_in_dict": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_3_all": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "top_3_in_dict": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "hit_at_5_in_dict": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 4
+          }
+        },
+        "tuning": {
+          "total_cases": 0,
+          "positive_cases": 0,
+          "in_dictionary_positive_cases": 0,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 0
+          }
+        }
+      },
+      "by_domain": {
+        "wsd_pilot": {
+          "total_cases": 12,
+          "positive_cases": 12,
+          "in_dictionary_positive_cases": 12,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_1_in_dict": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "top_3_all": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "top_3_in_dict": {
+            "count": 10,
+            "total": 12,
+            "rate": 0.8333333333333334
+          },
+          "hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "hit_at_5_in_dict": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 12,
+            "total": 12,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 8,
+            "total": 12,
+            "rate": 0.6666666666666666
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 11,
+            "total": 12,
+            "rate": 0.9166666666666666
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 4
+          }
+        }
+      }
+    }
+  },
+  "paired_comparisons": [
+    {
+      "baseline": "reader_extended",
+      "candidate": "reader_contextual",
+      "scope": "all",
+      "document_clusters": 12,
+      "top_1_in_dict": {
+        "baseline_rate": 0.6666666666666666,
+        "candidate_rate": 0.6666666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.9166666666666666,
+        "candidate_rate": 0.9166666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 1.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "baseline": "reader_extended",
+      "candidate": "reader_contextual",
+      "scope": "held_out",
+      "document_clusters": 12,
+      "top_1_in_dict": {
+        "baseline_rate": 0.6666666666666666,
+        "candidate_rate": 0.6666666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.9166666666666666,
+        "candidate_rate": 0.9166666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 1.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "baseline": "reader_extended",
+      "candidate": "reader_extended_boundaries",
+      "scope": "all",
+      "document_clusters": 12,
+      "top_1_in_dict": {
+        "baseline_rate": 0.6666666666666666,
+        "candidate_rate": 0.6666666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.9166666666666666,
+        "candidate_rate": 0.9166666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 1.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "baseline": "reader_extended",
+      "candidate": "reader_extended_boundaries",
+      "scope": "held_out",
+      "document_clusters": 12,
+      "top_1_in_dict": {
+        "baseline_rate": 0.6666666666666666,
+        "candidate_rate": 0.6666666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.9166666666666666,
+        "candidate_rate": 0.9166666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 1.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "baseline": "reader_contextual",
+      "candidate": "reader_contextual_nested",
+      "scope": "all",
+      "document_clusters": 12,
+      "top_1_in_dict": {
+        "baseline_rate": 0.6666666666666666,
+        "candidate_rate": 0.6666666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.9166666666666666,
+        "candidate_rate": 0.9166666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 1.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "baseline": "reader_contextual",
+      "candidate": "reader_contextual_nested",
+      "scope": "held_out",
+      "document_clusters": 12,
+      "top_1_in_dict": {
+        "baseline_rate": 0.6666666666666666,
+        "candidate_rate": 0.6666666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.9166666666666666,
+        "candidate_rate": 0.9166666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 1.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "baseline": "reader_extended",
+      "candidate": "reader_extended_weighted_tie",
+      "scope": "all",
+      "document_clusters": 12,
+      "top_1_in_dict": {
+        "baseline_rate": 0.6666666666666666,
+        "candidate_rate": 0.6666666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.9166666666666666,
+        "candidate_rate": 0.9166666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 1.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "baseline": "reader_extended",
+      "candidate": "reader_extended_weighted_tie",
+      "scope": "held_out",
+      "document_clusters": 12,
+      "top_1_in_dict": {
+        "baseline_rate": 0.6666666666666666,
+        "candidate_rate": 0.6666666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.9166666666666666,
+        "candidate_rate": 0.9166666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 1.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "baseline": "reader_contextual",
+      "candidate": "reader_contextual_weighted_tie",
+      "scope": "all",
+      "document_clusters": 12,
+      "top_1_in_dict": {
+        "baseline_rate": 0.6666666666666666,
+        "candidate_rate": 0.6666666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.9166666666666666,
+        "candidate_rate": 0.9166666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 1.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "baseline": "reader_contextual",
+      "candidate": "reader_contextual_weighted_tie",
+      "scope": "held_out",
+      "document_clusters": 12,
+      "top_1_in_dict": {
+        "baseline_rate": 0.6666666666666666,
+        "candidate_rate": 0.6666666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.9166666666666666,
+        "candidate_rate": 0.9166666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 1.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "baseline": "reader_contextual",
+      "candidate": "reader_contextual_name_filtered",
+      "scope": "all",
+      "document_clusters": 12,
+      "top_1_in_dict": {
+        "baseline_rate": 0.6666666666666666,
+        "candidate_rate": 0.6666666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.9166666666666666,
+        "candidate_rate": 0.9166666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 1.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "baseline": "reader_contextual",
+      "candidate": "reader_contextual_name_filtered",
+      "scope": "held_out",
+      "document_clusters": 12,
+      "top_1_in_dict": {
+        "baseline_rate": 0.6666666666666666,
+        "candidate_rate": 0.6666666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.9166666666666666,
+        "candidate_rate": 0.9166666666666666,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 1.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 12,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    }
+  ],
+  "cases": [
+    {
+      "id": "wsd-kaku-letter",
+      "document_id": "wsd-kaku-letter",
+      "domain": "wsd_pilot",
+      "split": "held_out",
+      "in_dictionary": true,
+      "outcomes": {
+        "reader_contextual": {
+          "latency_ms": 0.582167,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_name_filtered": {
+          "latency_ms": 0.632208,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_nested": {
+          "latency_ms": 0.7477090000000001,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_weighted_tie": {
+          "latency_ms": 0.575834,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended": {
+          "latency_ms": 0.717959,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended_boundaries": {
+          "latency_ms": 0.5705,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended_weighted_tie": {
+          "latency_ms": 0.590875,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        }
+      }
+    },
+    {
+      "id": "wsd-kaku-manners",
+      "document_id": "wsd-kaku-manners",
+      "domain": "wsd_pilot",
+      "split": "held_out",
+      "in_dictionary": true,
+      "outcomes": {
+        "reader_contextual": {
+          "latency_ms": 0.5884590000000001,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": false,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": false,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_contextual_name_filtered": {
+          "latency_ms": 0.594,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": false,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": false,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_contextual_nested": {
+          "latency_ms": 0.76025,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": false,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": false,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_contextual_weighted_tie": {
+          "latency_ms": 0.582833,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": false,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": false,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_extended": {
+          "latency_ms": 1.2368329999999998,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": false,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": false,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_extended_boundaries": {
+          "latency_ms": 0.5535,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": false,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": false,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_extended_weighted_tie": {
+          "latency_ms": 0.575792,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": false,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": false,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        }
+      }
+    },
+    {
+      "id": "wsd-tatsu-time",
+      "document_id": "wsd-tatsu-time",
+      "domain": "wsd_pilot",
+      "split": "held_out",
+      "in_dictionary": true,
+      "outcomes": {
+        "reader_contextual": {
+          "latency_ms": 0.6049589999999999,
+          "candidates_searched": 15,
+          "candidates_generated": 15,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_contextual_name_filtered": {
+          "latency_ms": 0.556958,
+          "candidates_searched": 15,
+          "candidates_generated": 15,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_contextual_nested": {
+          "latency_ms": 0.571917,
+          "candidates_searched": 15,
+          "candidates_generated": 15,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_contextual_weighted_tie": {
+          "latency_ms": 0.5230840000000001,
+          "candidates_searched": 15,
+          "candidates_generated": 15,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_extended": {
+          "latency_ms": 7.128167,
+          "candidates_searched": 15,
+          "candidates_generated": 15,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_extended_boundaries": {
+          "latency_ms": 0.5037079999999999,
+          "candidates_searched": 15,
+          "candidates_generated": 15,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_extended_weighted_tie": {
+          "latency_ms": 0.656667,
+          "candidates_searched": 15,
+          "candidates_generated": 15,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        }
+      }
+    },
+    {
+      "id": "wsd-tatsu-seat",
+      "document_id": "wsd-tatsu-seat",
+      "domain": "wsd_pilot",
+      "split": "held_out",
+      "in_dictionary": true,
+      "outcomes": {
+        "reader_contextual": {
+          "latency_ms": 0.46087500000000003,
+          "candidates_searched": 17,
+          "candidates_generated": 17,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_name_filtered": {
+          "latency_ms": 0.451083,
+          "candidates_searched": 17,
+          "candidates_generated": 17,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_nested": {
+          "latency_ms": 0.455291,
+          "candidates_searched": 17,
+          "candidates_generated": 17,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_weighted_tie": {
+          "latency_ms": 0.444167,
+          "candidates_searched": 17,
+          "candidates_generated": 17,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended": {
+          "latency_ms": 2.241667,
+          "candidates_searched": 17,
+          "candidates_generated": 17,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended_boundaries": {
+          "latency_ms": 0.423292,
+          "candidates_searched": 17,
+          "candidates_generated": 17,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended_weighted_tie": {
+          "latency_ms": 0.44541600000000003,
+          "candidates_searched": 17,
+          "candidates_generated": 17,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        }
+      }
+    },
+    {
+      "id": "wsd-au-friend",
+      "document_id": "wsd-au-friend",
+      "domain": "wsd_pilot",
+      "split": "held_out",
+      "in_dictionary": true,
+      "outcomes": {
+        "reader_contextual": {
+          "latency_ms": 0.4645,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_name_filtered": {
+          "latency_ms": 0.42412500000000003,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_nested": {
+          "latency_ms": 0.43366699999999997,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_weighted_tie": {
+          "latency_ms": 0.43625,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended": {
+          "latency_ms": 3.9117910000000005,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended_boundaries": {
+          "latency_ms": 0.410375,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended_weighted_tie": {
+          "latency_ms": 0.399459,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        }
+      }
+    },
+    {
+      "id": "wsd-au-accident",
+      "document_id": "wsd-au-accident",
+      "domain": "wsd_pilot",
+      "split": "held_out",
+      "in_dictionary": true,
+      "outcomes": {
+        "reader_contextual": {
+          "latency_ms": 0.449542,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_contextual_name_filtered": {
+          "latency_ms": 0.401709,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_contextual_nested": {
+          "latency_ms": 0.404125,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_contextual_weighted_tie": {
+          "latency_ms": 0.41175,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_extended": {
+          "latency_ms": 1.196459,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_extended_boundaries": {
+          "latency_ms": 0.389209,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_extended_weighted_tie": {
+          "latency_ms": 0.40058299999999997,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        }
+      }
+    },
+    {
+      "id": "wsd-au-size",
+      "document_id": "wsd-au-size",
+      "domain": "wsd_pilot",
+      "split": "held_out",
+      "in_dictionary": true,
+      "outcomes": {
+        "reader_contextual": {
+          "latency_ms": 0.5894999999999999,
+          "candidates_searched": 20,
+          "candidates_generated": 20,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            12,
+            18
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_contextual_name_filtered": {
+          "latency_ms": 0.580792,
+          "candidates_searched": 20,
+          "candidates_generated": 20,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            12,
+            18
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_contextual_nested": {
+          "latency_ms": 0.555917,
+          "candidates_searched": 20,
+          "candidates_generated": 20,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            12,
+            18
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_contextual_weighted_tie": {
+          "latency_ms": 0.621791,
+          "candidates_searched": 20,
+          "candidates_generated": 20,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            12,
+            18
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_extended": {
+          "latency_ms": 3.5349169999999996,
+          "candidates_searched": 20,
+          "candidates_generated": 20,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            12,
+            18
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_extended_boundaries": {
+          "latency_ms": 0.5417500000000001,
+          "candidates_searched": 20,
+          "candidates_generated": 20,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            12,
+            18
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_extended_weighted_tie": {
+          "latency_ms": 0.553083,
+          "candidates_searched": 20,
+          "candidates_generated": 20,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            12,
+            18
+          ],
+          "top_hit_term": "会う",
+          "top_hit_reading": "あう",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        }
+      }
+    },
+    {
+      "id": "wsd-literal-write",
+      "document_id": "wsd-literal-write",
+      "domain": "wsd_pilot",
+      "split": "held_out",
+      "in_dictionary": true,
+      "outcomes": {
+        "reader_contextual": {
+          "latency_ms": 0.20258299999999999,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_name_filtered": {
+          "latency_ms": 0.197417,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_nested": {
+          "latency_ms": 0.180125,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_weighted_tie": {
+          "latency_ms": 0.190708,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended": {
+          "latency_ms": 1.0725419999999999,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended_boundaries": {
+          "latency_ms": 0.17283300000000001,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended_weighted_tie": {
+          "latency_ms": 0.179542,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "書く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        }
+      }
+    },
+    {
+      "id": "wsd-literal-lack",
+      "document_id": "wsd-literal-lack",
+      "domain": "wsd_pilot",
+      "split": "held_out",
+      "in_dictionary": true,
+      "outcomes": {
+        "reader_contextual": {
+          "latency_ms": 0.183833,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "欠く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_name_filtered": {
+          "latency_ms": 0.17133299999999999,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "欠く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_nested": {
+          "latency_ms": 0.170875,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "欠く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_weighted_tie": {
+          "latency_ms": 0.176916,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "欠く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended": {
+          "latency_ms": 0.6575409999999999,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "欠く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended_boundaries": {
+          "latency_ms": 0.165458,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "欠く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended_weighted_tie": {
+          "latency_ms": 0.17,
+          "candidates_searched": 16,
+          "candidates_generated": 16,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "欠く",
+          "top_hit_reading": "かく",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        }
+      }
+    },
+    {
+      "id": "wsd-literal-elapse",
+      "document_id": "wsd-literal-elapse",
+      "domain": "wsd_pilot",
+      "split": "held_out",
+      "in_dictionary": true,
+      "outcomes": {
+        "reader_contextual": {
+          "latency_ms": 0.29270799999999997,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "経つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_name_filtered": {
+          "latency_ms": 0.272667,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "経つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_nested": {
+          "latency_ms": 0.281541,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "経つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_weighted_tie": {
+          "latency_ms": 0.32025,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "経つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended": {
+          "latency_ms": 1.647709,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "経つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended_boundaries": {
+          "latency_ms": 0.26337499999999997,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "経つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended_weighted_tie": {
+          "latency_ms": 0.272458,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "経つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        }
+      }
+    },
+    {
+      "id": "wsd-literal-stand",
+      "document_id": "wsd-literal-stand",
+      "domain": "wsd_pilot",
+      "split": "held_out",
+      "in_dictionary": true,
+      "outcomes": {
+        "reader_contextual": {
+          "latency_ms": 0.14400000000000002,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_name_filtered": {
+          "latency_ms": 0.131917,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_nested": {
+          "latency_ms": 0.138417,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_weighted_tie": {
+          "latency_ms": 0.175375,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended": {
+          "latency_ms": 0.480875,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended_boundaries": {
+          "latency_ms": 0.12141700000000001,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended_weighted_tie": {
+          "latency_ms": 0.119292,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "立つ",
+          "top_hit_reading": "たつ",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        }
+      }
+    },
+    {
+      "id": "wsd-literal-encounter",
+      "document_id": "wsd-literal-encounter",
+      "domain": "wsd_pilot",
+      "split": "held_out",
+      "in_dictionary": true,
+      "outcomes": {
+        "reader_contextual": {
+          "latency_ms": 0.153708,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "遭う",
+          "top_hit_reading": "あう",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_name_filtered": {
+          "latency_ms": 0.14775000000000002,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "遭う",
+          "top_hit_reading": "あう",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_nested": {
+          "latency_ms": 0.151083,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "遭う",
+          "top_hit_reading": "あう",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_contextual_weighted_tie": {
+          "latency_ms": 0.170125,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "遭う",
+          "top_hit_reading": "あう",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended": {
+          "latency_ms": 0.44333300000000003,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "遭う",
+          "top_hit_reading": "あう",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended_boundaries": {
+          "latency_ms": 0.143416,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "遭う",
+          "top_hit_reading": "あう",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        },
+        "reader_extended_weighted_tie": {
+          "latency_ms": 0.134916,
+          "candidates_searched": 12,
+          "candidates_generated": 12,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            9,
+            15
+          ],
+          "top_hit_term": "遭う",
+          "top_hit_reading": "あう",
+          "top_1": true,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": true,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": null
+        }
+      }
+    }
+  ]
+}

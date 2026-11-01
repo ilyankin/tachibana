@@ -44,7 +44,7 @@ Jiten global `2026-10-21`, те же v1-данные, что в исходном
 
 | Режим | Приоритеты |
 |---|---|
-| Legacy | словарь → обратная кана → MatchKind → score → auxiliary_depth → частота → длины путей |
+| PathLength (до 2026-11-01 `Legacy`, [решение 0037](../../decisions/0037-rename-legacy-to-path-length.md)) | словарь → обратная кана → MatchKind → score → auxiliary_depth → частота → длины путей |
 | WeightedTieBreak | тот же порядок, стоимость перед длинами путей |
 | WeightedEarly | словарь → обратная кана → MatchKind → стоимость → score → auxiliary_depth → частота → длины путей |
 
@@ -81,10 +81,11 @@ WeightedEarly теряет, в частности, `グレた`, `ツカレタ` �
 Это ожидаемое действие политики, но неприемлемый результат для default.
 FP от стоимости не изменился: Колобок `4/40`, НЯРС `1/40`.
 
-API: `transformation_ranking: TransformationRanking::WeightedTieBreak` или `WeightedEarly`.
+API: `transformation_ranking: TransformationRanking::WeightedTieBreak`. `WeightedEarly` удалён после этого замера
+([решение 0036](../../decisions/0036-remove-weighted-early.md)); строки о нём сохранены как результат эксперимента.
 Метод `JapaneseLookupHit::transformation_cost()` возвращает стоимость показанной цепочки.
 CLI `search-at --weighted-costs` выбирает WeightedTieBreak.
-SourceOrder требует Legacy; Reader Recall сохраняет прежний порядок и кандидатов.
+SourceOrder требует PathLength; Reader Recall сохраняет прежний порядок и кандидатов.
 
 ## 3.3. Предпочтения границ без анализатора
 

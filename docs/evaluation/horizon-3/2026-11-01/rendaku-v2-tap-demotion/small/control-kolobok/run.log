@@ -1,0 +1,30 @@
+SDK 0.1.0 (release, macos/aarch64) | cases: 43 (docs: 43) | dataset_sha256: 1b315a7aecea1f5cfde983c9c88dc4e2146ec64ab73444de9191f37805190dd1
+
+Variant reader_contextual: cold=0.920ms warm_p50=1.203ms warm_p95=4.166ms mean=1.494ms
+  All      (pos=43, in_dict=39, neg=0): Top-1=25/39 (64.1% in-dict, 58.1% e2e) | Top-3=36/39 (92.3%) | Hit@5=36/39 (92.3%) | Recall=36/39 (92.3%) | Span=29/39 (74.4%) | FP=0/0 (0.0%)
+  Held-out (pos=43, in_dict=39, neg=0): Top-1=25/39 (64.1% in-dict, 58.1% e2e) | Hit@5=36/39 (92.3%) | Recall=36/39 (92.3%) | Span=29/39 (74.4%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=4 wrong_span=10 missing_candidate=1 ranking_error=3
+
+Variant reader_contextual_rendaku: cold=0.888ms warm_p50=1.400ms warm_p95=3.793ms mean=1.664ms
+  All      (pos=43, in_dict=39, neg=0): Top-1=25/39 (64.1% in-dict, 58.1% e2e) | Top-3=36/39 (92.3%) | Hit@5=36/39 (92.3%) | Recall=36/39 (92.3%) | Span=29/39 (74.4%) | FP=0/0 (0.0%)
+  Held-out (pos=43, in_dict=39, neg=0): Top-1=25/39 (64.1% in-dict, 58.1% e2e) | Hit@5=36/39 (92.3%) | Recall=36/39 (92.3%) | Span=29/39 (74.4%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=4 wrong_span=10 missing_candidate=1 ranking_error=3
+
+Variant reader_extended: cold=1.338ms warm_p50=1.532ms warm_p95=3.659ms mean=1.764ms
+  All      (pos=43, in_dict=39, neg=0): Top-1=28/39 (71.8% in-dict, 65.1% e2e) | Top-3=34/39 (87.2%) | Hit@5=35/39 (89.7%) | Recall=36/39 (92.3%) | Span=30/39 (76.9%) | FP=0/0 (0.0%)
+  Held-out (pos=43, in_dict=39, neg=0): Top-1=28/39 (71.8% in-dict, 65.1% e2e) | Hit@5=35/39 (89.7%) | Recall=36/39 (92.3%) | Span=30/39 (76.9%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=4 wrong_span=9 missing_candidate=1 ranking_error=1
+
+Variant reader_extended_rendaku: cold=1.960ms warm_p50=1.544ms warm_p95=3.826ms mean=1.807ms
+  All      (pos=43, in_dict=39, neg=0): Top-1=28/39 (71.8% in-dict, 65.1% e2e) | Top-3=34/39 (87.2%) | Hit@5=35/39 (89.7%) | Recall=36/39 (92.3%) | Span=30/39 (76.9%) | FP=0/0 (0.0%)
+  Held-out (pos=43, in_dict=39, neg=0): Top-1=28/39 (71.8% in-dict, 65.1% e2e) | Hit@5=35/39 (89.7%) | Recall=36/39 (92.3%) | Span=30/39 (76.9%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=4 wrong_span=9 missing_candidate=1 ranking_error=1
+
+Paired comparisons:
+  reader_extended -> reader_contextual (all, docs=43): ΔTop-1=-7.7% [-17.9%, +0.0%] (+0/-3) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_extended -> reader_contextual (held_out, docs=43): ΔTop-1=-7.7% [-17.9%, +0.0%] (+0/-3) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_extended -> reader_extended_rendaku (all, docs=43): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_extended -> reader_extended_rendaku (held_out, docs=43): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_contextual -> reader_contextual_rendaku (all, docs=43): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_contextual -> reader_contextual_rendaku (held_out, docs=43): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+saved report: /Users/izenkyt/Space/Personal/Data/RustLanguageSDK/jp-dictionary/docs/evaluation/horizon-3/2026-11-01/rendaku-v2-tap-demotion/small/control-kolobok/report.json

@@ -1,0 +1,64 @@
+{
+  "status": "frozen before the first evaluation of the rendaku policy on this set; labels are an automatic UD/UniDic conversion, not a manual review",
+  "selection": "SHA-256 of 'horizon3-rendaku-v2:<category>:<document>:<token>', ascending; one case per document and per lemma; lookup outputs unused",
+  "limits": {
+    "positive": 150,
+    "control": 150
+  },
+  "pool": {
+    "control": 147,
+    "positive": 2
+  },
+  "selected": {
+    "positive": 2,
+    "control": 43
+  },
+  "positive_lemmas": [
+    "くらい",
+    "所"
+  ],
+  "skipped": {
+    "seen_in_earlier_dataset": 203,
+    "hiragana_or_other_before": 251
+  },
+  "sources": {
+    "gsd-dev": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/docs/datasets/UD_Japanese-GSD/ja_gsd-ud-dev.conllu",
+      "sha256": "18d266e29336ef619787a928d89d20f2e64188be70d5b37829e3aadc5bb6b841"
+    },
+    "gsd-test": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/docs/datasets/UD_Japanese-GSD/ja_gsd-ud-test.conllu",
+      "sha256": "5f50ee6ed45c7ebda3787e593eaf5e9a225f25e53f6b4b32df778031862c843f"
+    },
+    "kolobok": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/jp-ru-kolobok-400k-v1.0.1-yomitan.zip",
+      "sha256": "f0e8a6d8823398401994d0c7738aee4dca83b225bf276f9b08282cafbbac68b7"
+    },
+    "nyars": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/nyars_yomitan_20261021.zip",
+      "sha256": "38e10dbe9d3d74462f9ed9157b3076575702af3207f7f259037c39c21fd8df89"
+    }
+  },
+  "files": {
+    "positive-kolobok.jsonl": {
+      "sha256": "1c685ca07d4de4aed2f30a65aab0329d4d1a30b9432556f29c95953dcae618c8",
+      "cases": 2,
+      "with_dictionary_entry": 2
+    },
+    "control-kolobok.jsonl": {
+      "sha256": "1b315a7aecea1f5cfde983c9c88dc4e2146ec64ab73444de9191f37805190dd1",
+      "cases": 43,
+      "with_dictionary_entry": 39
+    },
+    "positive-nyars.jsonl": {
+      "sha256": "3c02f7d80ee4c443ec397a5e472abc7bbf777cf2027a13e960f07b4b18300f91",
+      "cases": 2,
+      "with_dictionary_entry": 0
+    },
+    "control-nyars.jsonl": {
+      "sha256": "6c039590e07009efbecf901d7f03bb09e603ccf29d09c71bcfe9bc7eae82145f",
+      "cases": 43,
+      "with_dictionary_entry": 18
+    }
+  }
+}

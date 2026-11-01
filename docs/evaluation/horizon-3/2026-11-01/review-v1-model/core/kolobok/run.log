@@ -1,0 +1,51 @@
+SDK 0.1.0 (release, macos/aarch64) | cases: 60 (docs: 60) | dataset_sha256: 06970cb504cfd7ed3610c08b4064cba88a7d1ca76fd5c58aaf894c9c8e1765cb
+
+Variant reader_contextual: cold=2.203ms warm_p50=0.846ms warm_p95=2.221ms mean=0.944ms
+  All      (pos=60, in_dict=59, neg=0): Top-1=57/59 (96.6% in-dict, 95.0% e2e) | Top-3=57/59 (96.6%) | Hit@5=57/59 (96.6%) | Recall=58/59 (98.3%) | Span=57/59 (96.6%) | FP=0/0 (0.0%)
+  Held-out (pos=60, in_dict=59, neg=0): Top-1=57/59 (96.6% in-dict, 95.0% e2e) | Hit@5=57/59 (96.6%) | Recall=58/59 (98.3%) | Span=57/59 (96.6%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=1 wrong_span=1 missing_candidate=1 ranking_error=0
+
+Variant reader_contextual_name_filtered: cold=1.747ms warm_p50=0.831ms warm_p95=2.238ms mean=0.916ms
+  All      (pos=60, in_dict=59, neg=0): Top-1=57/59 (96.6% in-dict, 95.0% e2e) | Top-3=57/59 (96.6%) | Hit@5=57/59 (96.6%) | Recall=58/59 (98.3%) | Span=57/59 (96.6%) | FP=0/0 (0.0%)
+  Held-out (pos=60, in_dict=59, neg=0): Top-1=57/59 (96.6% in-dict, 95.0% e2e) | Hit@5=57/59 (96.6%) | Recall=58/59 (98.3%) | Span=57/59 (96.6%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=1 wrong_span=1 missing_candidate=1 ranking_error=0
+
+Variant reader_contextual_nested: cold=1.810ms warm_p50=0.822ms warm_p95=2.193ms mean=0.915ms
+  All      (pos=60, in_dict=59, neg=0): Top-1=57/59 (96.6% in-dict, 95.0% e2e) | Top-3=57/59 (96.6%) | Hit@5=57/59 (96.6%) | Recall=58/59 (98.3%) | Span=57/59 (96.6%) | FP=0/0 (0.0%)
+  Held-out (pos=60, in_dict=59, neg=0): Top-1=57/59 (96.6% in-dict, 95.0% e2e) | Hit@5=57/59 (96.6%) | Recall=58/59 (98.3%) | Span=57/59 (96.6%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=1 wrong_span=1 missing_candidate=1 ranking_error=0
+
+Variant reader_contextual_weighted_tie: cold=1.804ms warm_p50=0.876ms warm_p95=2.480ms mean=1.010ms
+  All      (pos=60, in_dict=59, neg=0): Top-1=57/59 (96.6% in-dict, 95.0% e2e) | Top-3=57/59 (96.6%) | Hit@5=57/59 (96.6%) | Recall=58/59 (98.3%) | Span=57/59 (96.6%) | FP=0/0 (0.0%)
+  Held-out (pos=60, in_dict=59, neg=0): Top-1=57/59 (96.6% in-dict, 95.0% e2e) | Hit@5=57/59 (96.6%) | Recall=58/59 (98.3%) | Span=57/59 (96.6%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=1 wrong_span=1 missing_candidate=1 ranking_error=0
+
+Variant reader_extended: cold=2.136ms warm_p50=0.771ms warm_p95=2.237ms mean=0.877ms
+  All      (pos=60, in_dict=59, neg=0): Top-1=57/59 (96.6% in-dict, 95.0% e2e) | Top-3=58/59 (98.3%) | Hit@5=58/59 (98.3%) | Recall=58/59 (98.3%) | Span=58/59 (98.3%) | FP=0/0 (0.0%)
+  Held-out (pos=60, in_dict=59, neg=0): Top-1=57/59 (96.6% in-dict, 95.0% e2e) | Hit@5=58/59 (98.3%) | Recall=58/59 (98.3%) | Span=58/59 (98.3%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=1 wrong_span=0 missing_candidate=1 ranking_error=1
+
+Variant reader_extended_boundaries: cold=1.732ms warm_p50=0.761ms warm_p95=2.042ms mean=0.844ms
+  All      (pos=60, in_dict=59, neg=0): Top-1=57/59 (96.6% in-dict, 95.0% e2e) | Top-3=58/59 (98.3%) | Hit@5=58/59 (98.3%) | Recall=58/59 (98.3%) | Span=58/59 (98.3%) | FP=0/0 (0.0%)
+  Held-out (pos=60, in_dict=59, neg=0): Top-1=57/59 (96.6% in-dict, 95.0% e2e) | Hit@5=58/59 (98.3%) | Recall=58/59 (98.3%) | Span=58/59 (98.3%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=1 wrong_span=0 missing_candidate=1 ranking_error=1
+
+Variant reader_extended_weighted_tie: cold=1.847ms warm_p50=0.747ms warm_p95=2.047ms mean=0.846ms
+  All      (pos=60, in_dict=59, neg=0): Top-1=57/59 (96.6% in-dict, 95.0% e2e) | Top-3=58/59 (98.3%) | Hit@5=58/59 (98.3%) | Recall=58/59 (98.3%) | Span=58/59 (98.3%) | FP=0/0 (0.0%)
+  Held-out (pos=60, in_dict=59, neg=0): Top-1=57/59 (96.6% in-dict, 95.0% e2e) | Hit@5=58/59 (98.3%) | Recall=58/59 (98.3%) | Span=58/59 (98.3%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=1 wrong_span=0 missing_candidate=1 ranking_error=1
+
+Paired comparisons:
+  reader_extended -> reader_contextual (all, docs=60): ΔTop-1=+0.0% [-5.1%, +5.1%] (+1/-1) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_extended -> reader_contextual (held_out, docs=60): ΔTop-1=+0.0% [-5.1%, +5.1%] (+1/-1) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_extended -> reader_extended_boundaries (all, docs=60): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_extended -> reader_extended_boundaries (held_out, docs=60): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_contextual -> reader_contextual_nested (all, docs=60): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_contextual -> reader_contextual_nested (held_out, docs=60): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_extended -> reader_extended_weighted_tie (all, docs=60): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_extended -> reader_extended_weighted_tie (held_out, docs=60): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_contextual -> reader_contextual_weighted_tie (all, docs=60): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_contextual -> reader_contextual_weighted_tie (held_out, docs=60): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_contextual -> reader_contextual_name_filtered (all, docs=60): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_contextual -> reader_contextual_name_filtered (held_out, docs=60): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+saved report: /Users/izenkyt/Space/Personal/Data/RustLanguageSDK/jp-dictionary/docs/evaluation/horizon-3/2026-11-01/review-v1-model/core/kolobok/report.json

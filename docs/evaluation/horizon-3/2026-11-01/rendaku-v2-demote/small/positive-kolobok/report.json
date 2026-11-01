@@ -1,0 +1,2210 @@
+{
+  "metadata": {
+    "sdk_version": "0.1.0",
+    "build_profile": "release",
+    "os": "macos",
+    "arch": "aarch64",
+    "dataset_sha256": "1c685ca07d4de4aed2f30a65aab0329d4d1a30b9432556f29c95953dcae618c8",
+    "total_cases": 2,
+    "total_documents": 2,
+    "bootstrap_iterations": 2000,
+    "bootstrap_seed": 104372539625505,
+    "result_limit": 16,
+    "max_word_chars": 32,
+    "max_source_candidates": 1024,
+    "max_candidates": 4096,
+    "max_depth": 6,
+    "recall_probe_limit": 1000,
+    "dictionaries": [
+      {
+        "title": "Колобок 400k",
+        "revision": "2026.08.21.0-jp-ru-kolobok-400k-v1.0.1-tags-ru-v1",
+        "source_sha256": "f0e8a6d8823398401994d0c7738aee4dca83b225bf276f9b08282cafbbac68b7",
+        "entry_count": 433885,
+        "form_of_count": 136668
+      }
+    ],
+    "frequency": {
+      "title": "Jiten",
+      "revision": "Jiten 26-10-18",
+      "source_sha256": "579e07a99d71eb20a7350515b9187b3687ce7b3014fcc72f13427cc7b80ea226",
+      "mode": "rank-based",
+      "entries": 465810,
+      "rows": 585389,
+      "index": {
+        "author": "Jiten",
+        "description": "Dictionary based on frequency data of all media from jiten.moe",
+        "downloadUrl": "https://api.jiten.moe/api/frequency-list/download",
+        "format": 3,
+        "frequencyMode": "rank-based",
+        "indexUrl": "https://api.jiten.moe/api/frequency-list/index",
+        "isUpdatable": true,
+        "revision": "Jiten 26-10-18",
+        "sequenced": false,
+        "title": "Jiten",
+        "url": "https://jiten.moe"
+      }
+    },
+    "has_context_analyzer": true,
+    "build_features": [
+      "zstd-c",
+      "sudachi"
+    ]
+  },
+  "variants": {
+    "reader_contextual": {
+      "variant": "reader_contextual",
+      "reader_options": {
+        "limit": 16,
+        "max_word_chars": 32,
+        "max_source_candidates": 1024,
+        "max_candidates": 4096,
+        "max_depth": 6,
+        "normalization": {
+          "halfwidth_katakana": true,
+          "combining_voicing": true,
+          "katakana_to_hiragana": true,
+          "hiragana_to_katakana": true,
+          "iteration_marks": true,
+          "prolonged_sound": true,
+          "kana_script_boundary": true,
+          "emphatic_sequences": true,
+          "nfkc": true,
+          "kanji_variants": true
+        },
+        "form_of": {
+          "max_depth": 8,
+          "max_links": 64,
+          "max_targets": 128
+        },
+        "ranking": "FrequencyGuarded",
+        "transformation_ranking": "PathLength",
+        "diversify_spans": true,
+        "extended_morphology": true,
+        "stem_morphology": true,
+        "connective_morphology": true,
+        "auxiliary_morphology": true,
+        "kansai_morphology": false,
+        "forward_span_chars": 0,
+        "context_ranking": true,
+        "filter_katakana_names": false,
+        "nested_context": false,
+        "boundary_ranking": false,
+        "rendaku": false
+      },
+      "session_open_ms": 0.5410830000000001,
+      "latency": {
+        "cold_first_query_ms": 0.724375,
+        "warm_p50_ms": 0.793771,
+        "warm_p95_ms": 1.1235273999999997,
+        "warm_mean_ms": 0.793771,
+        "warm_max_ms": 1.160167
+      },
+      "overall": {
+        "total_cases": 2,
+        "positive_cases": 2,
+        "in_dictionary_positive_cases": 2,
+        "negative_cases": 0,
+        "top_1_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "top_1_in_dict": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "top_3_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "top_3_in_dict": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "hit_at_5_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "hit_at_5_in_dict": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "candidate_recall_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "candidate_recall_in_dict": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "returned_candidate_recall_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "returned_candidate_recall_in_dict": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "span_exact_match_all": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "span_exact_match_in_dict": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "lemma_reading_top_1_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "lemma_reading_hit_at_5_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "false_positive_rate": {
+          "count": 0,
+          "total": 0,
+          "rate": 0.0
+        },
+        "failure_buckets": {
+          "missing_entry": 0,
+          "wrong_span": 0,
+          "missing_candidate": 2,
+          "ranking_error": 0
+        }
+      },
+      "by_split": {
+        "held_out": {
+          "total_cases": 2,
+          "positive_cases": 2,
+          "in_dictionary_positive_cases": 2,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_3_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "hit_at_5_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "candidate_recall_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "span_exact_match_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 2,
+            "ranking_error": 0
+          }
+        },
+        "tuning": {
+          "total_cases": 0,
+          "positive_cases": 0,
+          "in_dictionary_positive_cases": 0,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 0
+          }
+        }
+      },
+      "by_domain": {
+        "prose": {
+          "total_cases": 2,
+          "positive_cases": 2,
+          "in_dictionary_positive_cases": 2,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_3_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "hit_at_5_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "candidate_recall_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "span_exact_match_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 2,
+            "ranking_error": 0
+          }
+        }
+      }
+    },
+    "reader_contextual_rendaku": {
+      "variant": "reader_contextual_rendaku",
+      "reader_options": {
+        "limit": 16,
+        "max_word_chars": 32,
+        "max_source_candidates": 1024,
+        "max_candidates": 4096,
+        "max_depth": 6,
+        "normalization": {
+          "halfwidth_katakana": true,
+          "combining_voicing": true,
+          "katakana_to_hiragana": true,
+          "hiragana_to_katakana": true,
+          "iteration_marks": true,
+          "prolonged_sound": true,
+          "kana_script_boundary": true,
+          "emphatic_sequences": true,
+          "nfkc": true,
+          "kanji_variants": true
+        },
+        "form_of": {
+          "max_depth": 8,
+          "max_links": 64,
+          "max_targets": 128
+        },
+        "ranking": "FrequencyGuarded",
+        "transformation_ranking": "PathLength",
+        "diversify_spans": true,
+        "extended_morphology": true,
+        "stem_morphology": true,
+        "connective_morphology": true,
+        "auxiliary_morphology": true,
+        "kansai_morphology": false,
+        "forward_span_chars": 0,
+        "context_ranking": true,
+        "filter_katakana_names": false,
+        "nested_context": false,
+        "boundary_ranking": false,
+        "rendaku": true
+      },
+      "session_open_ms": 0.5475,
+      "latency": {
+        "cold_first_query_ms": 0.875291,
+        "warm_p50_ms": 0.8632085,
+        "warm_p95_ms": 1.03705835,
+        "warm_mean_ms": 0.8632085,
+        "warm_max_ms": 1.056375
+      },
+      "overall": {
+        "total_cases": 2,
+        "positive_cases": 2,
+        "in_dictionary_positive_cases": 2,
+        "negative_cases": 0,
+        "top_1_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "top_1_in_dict": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "top_3_all": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "top_3_in_dict": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "hit_at_5_all": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "hit_at_5_in_dict": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "candidate_recall_all": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "candidate_recall_in_dict": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_all": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_in_dict": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "span_exact_match_all": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "span_exact_match_in_dict": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "lemma_reading_top_1_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "lemma_reading_hit_at_5_all": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "false_positive_rate": {
+          "count": 0,
+          "total": 0,
+          "rate": 0.0
+        },
+        "failure_buckets": {
+          "missing_entry": 0,
+          "wrong_span": 0,
+          "missing_candidate": 0,
+          "ranking_error": 2
+        }
+      },
+      "by_split": {
+        "held_out": {
+          "total_cases": 2,
+          "positive_cases": 2,
+          "in_dictionary_positive_cases": 2,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "top_3_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "hit_at_5_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "candidate_recall_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 2
+          }
+        },
+        "tuning": {
+          "total_cases": 0,
+          "positive_cases": 0,
+          "in_dictionary_positive_cases": 0,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 0
+          }
+        }
+      },
+      "by_domain": {
+        "prose": {
+          "total_cases": 2,
+          "positive_cases": 2,
+          "in_dictionary_positive_cases": 2,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "top_3_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "hit_at_5_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "candidate_recall_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 2
+          }
+        }
+      }
+    },
+    "reader_extended": {
+      "variant": "reader_extended",
+      "reader_options": {
+        "limit": 16,
+        "max_word_chars": 32,
+        "max_source_candidates": 1024,
+        "max_candidates": 4096,
+        "max_depth": 6,
+        "normalization": {
+          "halfwidth_katakana": true,
+          "combining_voicing": true,
+          "katakana_to_hiragana": true,
+          "hiragana_to_katakana": true,
+          "iteration_marks": true,
+          "prolonged_sound": true,
+          "kana_script_boundary": true,
+          "emphatic_sequences": true,
+          "nfkc": true,
+          "kanji_variants": true
+        },
+        "form_of": {
+          "max_depth": 8,
+          "max_links": 64,
+          "max_targets": 128
+        },
+        "ranking": "FrequencyGuarded",
+        "transformation_ranking": "PathLength",
+        "diversify_spans": true,
+        "extended_morphology": true,
+        "stem_morphology": true,
+        "connective_morphology": true,
+        "auxiliary_morphology": true,
+        "kansai_morphology": false,
+        "forward_span_chars": 2,
+        "context_ranking": false,
+        "filter_katakana_names": false,
+        "nested_context": false,
+        "boundary_ranking": false,
+        "rendaku": false
+      },
+      "session_open_ms": 0.458125,
+      "latency": {
+        "cold_first_query_ms": 0.997041,
+        "warm_p50_ms": 1.2237495,
+        "warm_p95_ms": 1.8820243499999998,
+        "warm_mean_ms": 1.2237495,
+        "warm_max_ms": 1.955166
+      },
+      "overall": {
+        "total_cases": 2,
+        "positive_cases": 2,
+        "in_dictionary_positive_cases": 2,
+        "negative_cases": 0,
+        "top_1_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "top_1_in_dict": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "top_3_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "top_3_in_dict": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "hit_at_5_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "hit_at_5_in_dict": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "candidate_recall_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "candidate_recall_in_dict": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "returned_candidate_recall_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "returned_candidate_recall_in_dict": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "span_exact_match_all": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "span_exact_match_in_dict": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "lemma_reading_top_1_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "lemma_reading_hit_at_5_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "false_positive_rate": {
+          "count": 0,
+          "total": 0,
+          "rate": 0.0
+        },
+        "failure_buckets": {
+          "missing_entry": 0,
+          "wrong_span": 0,
+          "missing_candidate": 2,
+          "ranking_error": 0
+        }
+      },
+      "by_split": {
+        "held_out": {
+          "total_cases": 2,
+          "positive_cases": 2,
+          "in_dictionary_positive_cases": 2,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_3_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "hit_at_5_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "candidate_recall_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "span_exact_match_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 2,
+            "ranking_error": 0
+          }
+        },
+        "tuning": {
+          "total_cases": 0,
+          "positive_cases": 0,
+          "in_dictionary_positive_cases": 0,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 0
+          }
+        }
+      },
+      "by_domain": {
+        "prose": {
+          "total_cases": 2,
+          "positive_cases": 2,
+          "in_dictionary_positive_cases": 2,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_3_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "hit_at_5_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "candidate_recall_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "span_exact_match_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 2,
+            "ranking_error": 0
+          }
+        }
+      }
+    },
+    "reader_extended_rendaku": {
+      "variant": "reader_extended_rendaku",
+      "reader_options": {
+        "limit": 16,
+        "max_word_chars": 32,
+        "max_source_candidates": 1024,
+        "max_candidates": 4096,
+        "max_depth": 6,
+        "normalization": {
+          "halfwidth_katakana": true,
+          "combining_voicing": true,
+          "katakana_to_hiragana": true,
+          "hiragana_to_katakana": true,
+          "iteration_marks": true,
+          "prolonged_sound": true,
+          "kana_script_boundary": true,
+          "emphatic_sequences": true,
+          "nfkc": true,
+          "kanji_variants": true
+        },
+        "form_of": {
+          "max_depth": 8,
+          "max_links": 64,
+          "max_targets": 128
+        },
+        "ranking": "FrequencyGuarded",
+        "transformation_ranking": "PathLength",
+        "diversify_spans": true,
+        "extended_morphology": true,
+        "stem_morphology": true,
+        "connective_morphology": true,
+        "auxiliary_morphology": true,
+        "kansai_morphology": false,
+        "forward_span_chars": 2,
+        "context_ranking": false,
+        "filter_katakana_names": false,
+        "nested_context": false,
+        "boundary_ranking": false,
+        "rendaku": true
+      },
+      "session_open_ms": 0.563458,
+      "latency": {
+        "cold_first_query_ms": 0.970166,
+        "warm_p50_ms": 0.8660415,
+        "warm_p95_ms": 1.0367035500000001,
+        "warm_mean_ms": 0.8660415,
+        "warm_max_ms": 1.055666
+      },
+      "overall": {
+        "total_cases": 2,
+        "positive_cases": 2,
+        "in_dictionary_positive_cases": 2,
+        "negative_cases": 0,
+        "top_1_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "top_1_in_dict": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "top_3_all": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "top_3_in_dict": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "hit_at_5_all": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "hit_at_5_in_dict": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "candidate_recall_all": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "candidate_recall_in_dict": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_all": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "returned_candidate_recall_in_dict": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "span_exact_match_all": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "span_exact_match_in_dict": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "lemma_reading_top_1_all": {
+          "count": 0,
+          "total": 2,
+          "rate": 0.0
+        },
+        "lemma_reading_hit_at_5_all": {
+          "count": 2,
+          "total": 2,
+          "rate": 1.0
+        },
+        "false_positive_rate": {
+          "count": 0,
+          "total": 0,
+          "rate": 0.0
+        },
+        "failure_buckets": {
+          "missing_entry": 0,
+          "wrong_span": 0,
+          "missing_candidate": 0,
+          "ranking_error": 2
+        }
+      },
+      "by_split": {
+        "held_out": {
+          "total_cases": 2,
+          "positive_cases": 2,
+          "in_dictionary_positive_cases": 2,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "top_3_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "hit_at_5_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "candidate_recall_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 2
+          }
+        },
+        "tuning": {
+          "total_cases": 0,
+          "positive_cases": 0,
+          "in_dictionary_positive_cases": 0,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "top_3_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 0
+          }
+        }
+      },
+      "by_domain": {
+        "prose": {
+          "total_cases": 2,
+          "positive_cases": 2,
+          "in_dictionary_positive_cases": 2,
+          "negative_cases": 0,
+          "top_1_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_1_in_dict": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "top_3_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "top_3_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "hit_at_5_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "hit_at_5_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "candidate_recall_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "candidate_recall_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "returned_candidate_recall_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "span_exact_match_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "span_exact_match_in_dict": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "lemma_reading_top_1_all": {
+            "count": 0,
+            "total": 2,
+            "rate": 0.0
+          },
+          "lemma_reading_hit_at_5_all": {
+            "count": 2,
+            "total": 2,
+            "rate": 1.0
+          },
+          "false_positive_rate": {
+            "count": 0,
+            "total": 0,
+            "rate": 0.0
+          },
+          "failure_buckets": {
+            "missing_entry": 0,
+            "wrong_span": 0,
+            "missing_candidate": 0,
+            "ranking_error": 2
+          }
+        }
+      }
+    }
+  },
+  "paired_comparisons": [
+    {
+      "baseline": "reader_extended",
+      "candidate": "reader_contextual",
+      "scope": "all",
+      "document_clusters": 2,
+      "top_1_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "baseline": "reader_extended",
+      "candidate": "reader_contextual",
+      "scope": "held_out",
+      "document_clusters": 2,
+      "top_1_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "baseline": "reader_extended",
+      "candidate": "reader_extended_rendaku",
+      "scope": "all",
+      "document_clusters": 2,
+      "top_1_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 1.0,
+        "improved_cases": 2,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 1.0,
+        "improved_cases": 2,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "baseline": "reader_extended",
+      "candidate": "reader_extended_rendaku",
+      "scope": "held_out",
+      "document_clusters": 2,
+      "top_1_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 1.0,
+        "improved_cases": 2,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 1.0,
+        "improved_cases": 2,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "baseline": "reader_contextual",
+      "candidate": "reader_contextual_rendaku",
+      "scope": "all",
+      "document_clusters": 2,
+      "top_1_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 1.0,
+        "improved_cases": 2,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 1.0,
+        "improved_cases": 2,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "baseline": "reader_contextual",
+      "candidate": "reader_contextual_rendaku",
+      "scope": "held_out",
+      "document_clusters": 2,
+      "top_1_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      },
+      "hit_at_5_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 1.0,
+        "improved_cases": 2,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "candidate_recall_in_dict": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 1.0,
+        "delta_rate": 1.0,
+        "improved_cases": 2,
+        "regressed_cases": 0,
+        "total_cases": 2,
+        "bootstrap_ci_95": [
+          1.0,
+          1.0
+        ]
+      },
+      "false_positive_rate": {
+        "baseline_rate": 0.0,
+        "candidate_rate": 0.0,
+        "delta_rate": 0.0,
+        "improved_cases": 0,
+        "regressed_cases": 0,
+        "total_cases": 0,
+        "bootstrap_ci_95": [
+          0.0,
+          0.0
+        ]
+      }
+    }
+  ],
+  "cases": [
+    {
+      "id": "h3dv2-positive-0001",
+      "document_id": "ud-gsd-test:test-s227",
+      "domain": "prose",
+      "split": "held_out",
+      "in_dictionary": true,
+      "outcomes": {
+        "reader_contextual": {
+          "latency_ms": 0.427375,
+          "candidates_searched": 108,
+          "candidates_generated": 108,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": false,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            18,
+            27
+          ],
+          "top_hit_term": "ぐらい",
+          "top_hit_reading": "ぐらい",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": false,
+          "candidate_recall": false,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": false,
+          "false_positive": false,
+          "failure_bucket": "missing_candidate"
+        },
+        "reader_contextual_rendaku": {
+          "latency_ms": 0.670042,
+          "candidates_searched": 114,
+          "candidates_generated": 114,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            18,
+            27
+          ],
+          "top_hit_term": "ぐらい",
+          "top_hit_reading": "ぐらい",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_extended": {
+          "latency_ms": 0.49233299999999997,
+          "candidates_searched": 108,
+          "candidates_generated": 108,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [],
+          "returned_candidate_recall": false,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            18,
+            27
+          ],
+          "top_hit_term": "ぐらい",
+          "top_hit_reading": "ぐらい",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": false,
+          "candidate_recall": false,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": false,
+          "false_positive": false,
+          "failure_bucket": "missing_candidate"
+        },
+        "reader_extended_rendaku": {
+          "latency_ms": 0.676417,
+          "candidates_searched": 114,
+          "candidates_generated": 114,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            18,
+            27
+          ],
+          "top_hit_term": "ぐらい",
+          "top_hit_reading": "ぐらい",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        }
+      }
+    },
+    {
+      "id": "h3dv2-positive-0002",
+      "document_id": "ud-gsd-test:test-s18",
+      "domain": "prose",
+      "split": "held_out",
+      "in_dictionary": true,
+      "outcomes": {
+        "reader_contextual": {
+          "latency_ms": 1.160167,
+          "candidates_searched": 173,
+          "candidates_generated": 173,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": false,
+          "recall_probe_used": true,
+          "top_hit_span": [
+            24,
+            33
+          ],
+          "top_hit_term": "どころ",
+          "top_hit_reading": "どころ",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": false,
+          "candidate_recall": false,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": false,
+          "false_positive": false,
+          "failure_bucket": "missing_candidate"
+        },
+        "reader_contextual_rendaku": {
+          "latency_ms": 1.056375,
+          "candidates_searched": 180,
+          "candidates_generated": 180,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            24,
+            33
+          ],
+          "top_hit_term": "どころ",
+          "top_hit_reading": "どころ",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        },
+        "reader_extended": {
+          "latency_ms": 1.955166,
+          "candidates_searched": 173,
+          "candidates_generated": 173,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": false,
+          "recall_probe_used": true,
+          "top_hit_span": [
+            24,
+            33
+          ],
+          "top_hit_term": "どころ",
+          "top_hit_reading": "どころ",
+          "top_1": false,
+          "top_3": false,
+          "hit_at_5": false,
+          "candidate_recall": false,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": false,
+          "false_positive": false,
+          "failure_bucket": "missing_candidate"
+        },
+        "reader_extended_rendaku": {
+          "latency_ms": 1.055666,
+          "candidates_searched": 180,
+          "candidates_generated": 180,
+          "katakana_name_candidates_filtered": 0,
+          "limits_reached": [
+            "Results"
+          ],
+          "returned_candidate_recall": true,
+          "recall_probe_used": false,
+          "top_hit_span": [
+            24,
+            33
+          ],
+          "top_hit_term": "どころ",
+          "top_hit_reading": "どころ",
+          "top_1": false,
+          "top_3": true,
+          "hit_at_5": true,
+          "candidate_recall": true,
+          "span_exact_match": true,
+          "lemma_reading_top_1": false,
+          "lemma_reading_hit_at_5": true,
+          "false_positive": false,
+          "failure_bucket": "ranking_error"
+        }
+      }
+    }
+  ]
+}

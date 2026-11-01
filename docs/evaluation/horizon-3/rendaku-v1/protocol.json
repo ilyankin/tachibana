@@ -1,0 +1,72 @@
+{
+  "status": "frozen before the first evaluation of the rendaku policy on this set; labels are an automatic UD/UniDic conversion, not a manual review",
+  "selection": "SHA-256 of 'horizon3-rendaku-v1:<category>:<document>:<token>', ascending; one case per document and per lemma; lookup outputs unused",
+  "limits": {
+    "positive": 150,
+    "control": 150
+  },
+  "pool": {
+    "control": 1116,
+    "positive": 21
+  },
+  "selected": {
+    "positive": 10,
+    "control": 150
+  },
+  "positive_lemmas": [
+    "牡蠣",
+    "くらい",
+    "便り",
+    "頃",
+    "付け",
+    "通り",
+    "作り",
+    "竹",
+    "付ける",
+    "蛸"
+  ],
+  "skipped": {
+    "hiragana_or_other_before": 2159,
+    "seen_in_earlier_dataset": 649
+  },
+  "sources": {
+    "gsd": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/docs/datasets/UD_Japanese-GSD/ja_gsd-ud-train.conllu",
+      "sha256": "99f67fd88257e7cfe81d81c4b8ee98aff85fc22bb525d907475a2856c8cfa9f3"
+    },
+    "pud": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/docs/datasets/context-holdout-sources/raw/pud/ja_pud-ud-test.conllu",
+      "sha256": "7ac51383189bdf5513102f9f8ac7ee1b967d5449f8c2dc1a9108fa21a8f1a688"
+    },
+    "kolobok": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/jp-ru-kolobok-400k-v1.0.1-yomitan.zip",
+      "sha256": "f0e8a6d8823398401994d0c7738aee4dca83b225bf276f9b08282cafbbac68b7"
+    },
+    "nyars": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/nyars_yomitan_20261021.zip",
+      "sha256": "38e10dbe9d3d74462f9ed9157b3076575702af3207f7f259037c39c21fd8df89"
+    }
+  },
+  "files": {
+    "positive-kolobok.jsonl": {
+      "sha256": "8469658e6f42163415ddadb2f8f0fbce36bb8a474679126c68822af9103b3ba7",
+      "cases": 10,
+      "with_dictionary_entry": 10
+    },
+    "control-kolobok.jsonl": {
+      "sha256": "667ff0a25bb5e029d2b98fbb1a2e9be6340fdbefa3e99de75d4beb6b4fb89163",
+      "cases": 150,
+      "with_dictionary_entry": 132
+    },
+    "positive-nyars.jsonl": {
+      "sha256": "e8d4953bc7e377a08559f32aba2a8c7be0c923c384b65c45fc3a3428af10b530",
+      "cases": 10,
+      "with_dictionary_entry": 2
+    },
+    "control-nyars.jsonl": {
+      "sha256": "c3fe2858769c2b4e2a344ce487ba96388eff10767ffab864668f65336f256870",
+      "cases": 150,
+      "with_dictionary_entry": 56
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "recorded_at_utc": "2026-11-01T07:51:10.577642+00:00",
+  "base_commit": "1532bb7eef9649845a552374ac2d40a7d1f13da9",
+  "git_status_short": "?? docs/evaluation/horizon-3/2026-11-01/perf/\n?? docs/evaluation/horizon-3/performance.md\n?? docs/horizon-3-remaining.md\n?? examples/horizon3_perf.rs\n?? scripts/horizon3-perf.py",
+  "binary_sha256": "5da9fcf09d74bc917b27fe22b3f3fbf794c58edcd2959b4a8eed1f09a8cbfdd2",
+  "inputs": {
+    "dataset": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/docs/datasets/sdk-eval-v1.jsonl",
+      "sha256": "fa5aa4cee57b4ff3923e5c25497c458076c23542c65d7dfa5c2aec9203e66dd7"
+    },
+    "frequency": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip",
+      "sha256": "579e07a99d71eb20a7350515b9187b3687ce7b3014fcc72f13427cc7b80ea226"
+    },
+    "context": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_small/resources/system.dic",
+      "sha256": "c5e2bb9988cc88b05c37734d985eac59c9c4b35353187f068c605f3d3908716a"
+    }
+  },
+  "store": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/jp-dictionary/data/kolobok",
+  "context_edition": "small",
+  "context_version": "20261015",
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "rounds": 7,
+  "warmups": 3,
+  "repeats": 5,
+  "load_average_before": [
+    3.10986328125,
+    3.123046875,
+    3.02490234375
+  ],
+  "budgets": {
+    "p95_ratio": 1.2,
+    "rss_ratio": 1.1
+  },
+  "scope": "native, one process per variant and round; not a WebAssembly heap measurement",
+  "elapsed_seconds": 22.859087292046752,
+  "load_average_after": [
+    2.65576171875,
+    3.015625,
+    2.98828125
+  ],
+  "report_sha256": "dabc0177fc0bc274e9aa7a3a58ffba9c36e75eb878c21c513bb20465d8df5131"
+}

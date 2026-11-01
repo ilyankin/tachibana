@@ -1,0 +1,103 @@
+{
+  "status": "frozen before the first evaluation of the Horizon 3 policies on this set; labels are an automatic UD/UniDic conversion, not a manual review",
+  "selection": "SHA-256 of 'horizon3-fresh-v1:<category>:<document>:<token>', ascending; one case per document and per lemma (names: per surface prefix) in every category; lookup outputs unused",
+  "limits": {
+    "names": 150,
+    "katakana": 150,
+    "boundaries": 200,
+    "nested": 200,
+    "inflection": 250
+  },
+  "pool": {
+    "katakana": 2839,
+    "boundaries": 1627,
+    "inflection": 2375,
+    "nested": 10437,
+    "names": 108
+  },
+  "selected": {
+    "names": 95,
+    "katakana": 150,
+    "boundaries": 102,
+    "nested": 200,
+    "inflection": 172
+  },
+  "documents": {
+    "names": 95,
+    "katakana": 150,
+    "boundaries": 102,
+    "nested": 200,
+    "inflection": 172
+  },
+  "skipped": {
+    "seen_in_earlier_dataset": 649
+  },
+  "excluded_texts_from_earlier_datasets": 1292,
+  "sources": {
+    "gsd": {
+      "path": "docs/datasets/UD_Japanese-GSD/ja_gsd-ud-train.conllu",
+      "sha256": "99f67fd88257e7cfe81d81c4b8ee98aff85fc22bb525d907475a2856c8cfa9f3"
+    },
+    "pud": {
+      "path": "docs/datasets/context-holdout-sources/raw/pud/ja_pud-ud-test.conllu",
+      "sha256": "7ac51383189bdf5513102f9f8ac7ee1b967d5449f8c2dc1a9108fa21a8f1a688"
+    }
+  },
+  "dictionaries": {
+    "kolobok": {
+      "title": "Колобок 400k",
+      "revision": "2026.08.21.0-jp-ru-kolobok-400k-v1.0.1-tags-ru-v1",
+      "source_sha256": "f0e8a6d8823398401994d0c7738aee4dca83b225bf276f9b08282cafbbac68b7"
+    },
+    "nyars": {
+      "title": "НЯРС [2026-10-21]",
+      "revision": "nyars.2026-10-21",
+      "source_sha256": "38e10dbe9d3d74462f9ed9157b3076575702af3207f7f259037c39c21fd8df89"
+    }
+  },
+  "script_sha256": "3da5cf2d8645de6f186fbdbfa011791e707613d6f01dce337a7d268cc6dde14d",
+  "files": {
+    "names-kolobok.jsonl": {
+      "sha256": "9455449fb9ebaba56d8a94175ee940039422c98589efdef04b25a222aa262405",
+      "cases": 95
+    },
+    "katakana-kolobok.jsonl": {
+      "sha256": "c2cab55fb8a162014e676a2800b4f0e81e3cb9f8002c41cf1e53834cf8d770e5",
+      "cases": 150
+    },
+    "boundaries-kolobok.jsonl": {
+      "sha256": "c57083475763d0eb7e9822f464c2239461f9f258667c5a8349cf46299008ad42",
+      "cases": 102
+    },
+    "nested-kolobok.jsonl": {
+      "sha256": "3b064e4df7e0a0a6ec8bad7a0e926e304898ac9dbf47c6611866e636eb6e5573",
+      "cases": 200
+    },
+    "inflection-kolobok.jsonl": {
+      "sha256": "5931949451bc55cb5486be135f5d5668bcc3a0d375265c0f9f670ec256d6a637",
+      "cases": 172
+    },
+    "names-nyars.jsonl": {
+      "sha256": "44566e98d3479e24e17b2dc4440dcb9f39564a58a16d117486e588af94260fb1",
+      "cases": 95
+    },
+    "katakana-nyars.jsonl": {
+      "sha256": "4608f16d5977a81fb980cd2a51b13aee6bf6349086d62d41da3c1022fe4e1bb2",
+      "cases": 150
+    },
+    "boundaries-nyars.jsonl": {
+      "sha256": "3624b8c8d119e85abaab1799d098a10b0e93b78ba07e893bc671292bf6df5f07",
+      "cases": 102
+    },
+    "nested-nyars.jsonl": {
+      "sha256": "64863dd533af2da7f106abb491f826c6efab2270c45ca33b14ab789e97e22a3a",
+      "cases": 200
+    },
+    "inflection-nyars.jsonl": {
+      "sha256": "53dc2b2e411ca950dfe3f99f7401b1856ceca0dce76020b08f3a00010f3d12d8",
+      "cases": 172
+    }
+  },
+  "name_rule": "UniDic xpos contains 固有名詞-人名, all-katakana, at least two characters, no katakana neighbour, not a dictionary headword, and hira(form) is a term or reading of a dictionary (a decoy exists)",
+  "name_false_positive": "any hit whose span equals the name span (forbidden_spans, empty forbidden_lemmas)"
+}

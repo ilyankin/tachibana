@@ -720,14 +720,25 @@ FormOf и новое ранжирование. `variant_c()` выбирает `S
 в открытой сессии. Политика поиска для читалок включает `FrequencyGuarded` при
 наличии профиля и сохраняет `Lexical`, если профиль недоступен.
 
-Эксперименты Горизонта 3 доступны отдельно от действующих профилей:
-`transformation_ranking: WeightedTieBreak | WeightedEarly`, `boundary_ranking` и `nested_context`
-в native/contract options и `ReaderLookupConfig`. Все выключены по умолчанию;
+Политики Горизонта 3 прошли приёмку на автоматических и модельных метках и входят в читательские профили
+([решение 0039](docs/decisions/0039-promote-policies-into-reader-profiles.md),
+[отчёт](docs/evaluation/horizon-3/promotion.md)): `contextual` включает фильтр личных имён (`filter_katakana_names`)
+и вложенные A/B/C-единицы (`nested_context`), а оба профиля `reader()` включают `transformation_ranking: WeightedTieBreak`.
+В `ReaderLookupConfig` эти три поля имеют тип `Option`: `None` следует профилю, `Some(false)` или `Some(PathLength)`
+выключает политику. Профиль до решения возвращает `ContractJapaneseLookupOptions::reader_baseline`.
+Остальные эксперименты Горизонта 3 доступны отдельно от профилей: `boundary_ranking` и `rendaku`
+в native/contract options и `ReaderLookupConfig`. Они выключены по умолчанию;
 `Recall` сохраняет прежние настройки. `search-at --weighted-costs` выбирает `WeightedTieBreak`,
 `--boundary-ranking` включает предпочтения границ, `--nested-context --context <system.dic>` —
 вложенные A/B/C-единицы. Для независимых ablation-вариантов evaluator принимает
-`--reader-profiles --transformation-costs --boundary-ranking --nested-context --context <system.dic>`.
-`WeightedEarly` ухудшил v1 и оставлен для явного эксперимента. Результаты и границы применения:
+`--reader-profiles --baseline --transformation-costs --boundary-ranking --nested-context --rendaku --context <system.dic>`;
+`reader_extended` и `reader_contextual` в отчётах — профили, `reader_*_baseline` — профили до решения 0039, остальные
+варианты — базовый профиль плюс одна политика.
+`rendaku` (CLI `--rendaku`, опция `rendaku` в native/contract options и `ReaderLookupConfig`) сводит озвонченное начало
+второго элемента составного слова к глухому (`ガニ` → `カニ` → `蟹`); выключен по умолчанию
+([решение 0038](docs/decisions/0038-add-rendaku-experiment.md), [отчёт](docs/evaluation/horizon-3/rendaku.md)).
+Ранний порядок `WeightedEarly` ухудшил v1 и удалён ([решение 0036](docs/decisions/0036-remove-weighted-early.md)).
+Результаты и границы применения:
 [ранжирование](docs/evaluation/horizon-3/ranking-experiments.md),
 [пилот WSD](docs/evaluation/horizon-3/wsd-pilot.md),
 [сравнение FST](docs/evaluation/horizon-3/frequency-fst.md).
