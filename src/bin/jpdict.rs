@@ -5,7 +5,8 @@ mod commands;
 #[path = "jpdict/output.rs"]
 mod output;
 
-use args::{Command, Format, OutputOptions, USAGE};
+use args::{Cli, Format, OutputOptions};
+use clap::{Parser, error::ErrorKind};
 use jp_dictionary::{
     Error,
     contract::{CONTRACT_SCHEMA_VERSION, ContractError},
@@ -14,7 +15,6 @@ use serde::Serialize;
 use std::{
     env, fmt,
     io::{self, Write},
-    num::ParseIntError,
     process::ExitCode,
 };
 
@@ -42,11 +42,6 @@ impl From<String> for CliError {
             message,
             request_id: None,
         }
-    }
-}
-impl From<ParseIntError> for CliError {
-    fn from(error: ParseIntError) -> Self {
-        Self::from(format!("invalid offset: {error}"))
     }
 }
 impl From<ContractError> for CliError {
@@ -96,26 +91,45 @@ fn main() -> ExitCode {
     let mut diagnostics = Vec::new();
     let mut stdout = io::BufWriter::new(io::stdout().lock());
     let result = (|| -> Result<(), CliError> {
-        let args = options.extract(env::args().skip(1).collect())?;
-        command_name = args.first().cloned();
-        if options.help {
-            match options.format {
-                Format::Text => writeln!(stdout, "{USAGE}")?,
-                Format::Json => {
-                    serde_json::to_writer_pretty(
-                        &mut stdout,
-                        &serde_json::json!({
-                            "schema_version": CONTRACT_SCHEMA_VERSION, "command": "help", "result": USAGE,
-                        }),
-                    )?;
-                    writeln!(stdout)?;
+        let argv: Vec<_> = env::args_os().collect();
+        let cli = match Cli::try_parse_from(&argv) {
+            Ok(cli) => cli,
+            Err(error) => {
+                (options, command_name) = args::error_output(&argv);
+                let kind = error.kind();
+                let text = error.to_string();
+                if matches!(kind, ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) {
+                    match options.format {
+                        Format::Text => write!(stdout, "{text}")?,
+                        Format::Json => {
+                            let command = if kind == ErrorKind::DisplayHelp {
+                                "help"
+                            } else {
+                                "version"
+                            };
+                            serde_json::to_writer_pretty(
+                                &mut stdout,
+                                &serde_json::json!({
+                                    "schema_version": CONTRACT_SCHEMA_VERSION, "command": command, "result": text,
+                                }),
+                            )?;
+                            writeln!(stdout)?;
+                        }
+                    }
+                    stdout.flush()?;
+                    return Ok(());
                 }
+                return Err(text
+                    .strip_prefix("error: ")
+                    .unwrap_or(&text)
+                    .to_owned()
+                    .into());
             }
-        } else {
-            let command = Command::parse(&args)?;
-            let result = commands::execute(command, &mut diagnostics)?;
-            output::write(&mut stdout, options.format, &result)?;
-        }
+        };
+        options = cli.output;
+        command_name = Some(cli.command.name().to_owned());
+        let result = commands::execute(cli.command, &mut diagnostics)?;
+        output::write(&mut stdout, options.format, &result)?;
         stdout.flush()?;
         Ok(())
     })();

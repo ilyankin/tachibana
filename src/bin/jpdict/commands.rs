@@ -177,7 +177,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
             store,
             text,
             position,
-            unit,
+            utf16,
         } => {
             let session = open_session(&store, diagnostics)?;
             let start = Instant::now();
@@ -185,7 +185,11 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
                 request_id: 1,
                 text: text.clone(),
                 position,
-                unit,
+                unit: if utf16 {
+                    CoordinateUnit::Utf16CodeUnits
+                } else {
+                    CoordinateUnit::Utf8Bytes
+                },
                 options: ContractLookupAtOptions::default(),
             })?;
             writeln!(
@@ -332,7 +336,11 @@ fn search_session(
         diversify_spans: config.diversify_spans,
         context_ranking: config.context.is_some(),
         filter_katakana_names: config.filter_katakana_names,
-        transformation_ranking: config.transformation_ranking,
+        transformation_ranking: if config.weighted_costs {
+            jp_dictionary::TransformationRanking::WeightedTieBreak
+        } else {
+            jp_dictionary::TransformationRanking::Legacy
+        },
         nested_context: config.nested_context,
         boundary_ranking: config.boundary_ranking,
         ..Default::default()

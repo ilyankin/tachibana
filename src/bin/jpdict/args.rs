@@ -1,128 +1,293 @@
-use super::CliError;
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use jp_dictionary::contract::CoordinateUnit;
+use std::ffi::OsString;
 
-pub const USAGE: &str = "usage: jpdict [--format text|json] [--quiet] <command>\n\
-       jpdict import <dictionary.zip> <store> [--replace <dictionary-id>]\n\
-       jpdict lookup <store> <word> [word ...]\n\
-       jpdict search <store> [--frequency <frequency.zip>] <word> [word ...]\n\
-       jpdict search-at <store> [--utf16] [--diverse-spans] [--frequency <frequency.zip>] [--context <system.dic>] [--filter-katakana-names] [--weighted-costs] [--boundary-ranking] [--nested-context] <offset> <text>\n\
-       jpdict resolve <store> <word> [word ...]\n\
-       jpdict at <store> [--utf16] <offset> <text>\n\
-       jpdict list <store>\n\
-       jpdict eval <store> <dataset.jsonl> [--output <report.json>] [--frequency <frequency.zip>] [--reader-profiles [--context <system.dic>] [--filter-katakana-names] [--transformation-costs] [--boundary-ranking] [--nested-context]]\n\n\
-Global options may precede or follow the command. Use -- before literal arguments that match global options.";
+/// Импорт Yomitan и японский поиск в SQLite.
+#[derive(Parser)]
+#[command(
+    name = "jpdict", version, propagate_version = true, color = clap::ColorChoice::Never,
+    max_term_width = 100,
+    after_help = "Подробная справка: jpdict <command> --help или jpdict help <command>.\nЭкспериментальные опции выделены в Experimental options и выключены по умолчанию.\nРазделитель -- позволяет искать буквальные строки: jpdict lookup data/kolobok -- --help.",
+)]
+pub struct Cli {
+    #[command(flatten)]
+    pub output: OutputOptions,
+    #[command(subcommand)]
+    pub command: Command,
+}
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, ValueEnum)]
 pub enum Format {
     #[default]
     Text,
     Json,
 }
 
-#[derive(Default)]
+#[derive(Args, Clone, Copy, Default)]
 pub struct OutputOptions {
+    /// Формат stdout: текст или JSON.
+    ///
+    /// JSON содержит schema_version, command и result. Ошибки идут в stderr
+    /// как JSON с полем error. Справка и версия в JSON используют ту же оболочку.
+    /// Допускается --format=json. Опция глобальная: до или после команды.
+    /// Для служебной команды help глобальные опции ставятся перед help:
+    /// jpdict --format json help search-at.
+    #[arg(long, global = true, value_enum, default_value = "text")]
     pub format: Format,
+    /// Скрыть замеры времени и диагностику в stderr.
+    ///
+    /// По умолчанию выключено. Ошибки по-прежнему выводятся; stdout не меняется.
+    #[arg(short = 'q', long, global = true, overrides_with = "quiet")]
     pub quiet: bool,
-    pub help: bool,
 }
 
-impl OutputOptions {
-    pub fn extract(&mut self, args: Vec<String>) -> Result<Vec<String>, CliError> {
-        let mut remaining = Vec::new();
-        let mut args = args.into_iter();
-        let mut format_seen = false;
-        while let Some(arg) = args.next() {
-            match arg.as_str() {
-                "--" => {
-                    remaining.extend(args);
-                    break;
-                }
-                "--format" => {
-                    let value = args.next().ok_or("--format requires text or json")?;
-                    self.set_format(&value, &mut format_seen)?;
-                }
-                "--quiet" | "-q" => self.quiet = true,
-                "--help" | "-h" => self.help = true,
-                _ if arg.starts_with("--format=") => {
-                    self.set_format(&arg["--format=".len()..], &mut format_seen)?;
-                }
-                _ => remaining.push(arg),
-            }
-        }
-        Ok(remaining)
-    }
-
-    fn set_format(&mut self, value: &str, seen: &mut bool) -> Result<(), CliError> {
-        if *seen {
-            return Err("--format may only be specified once".into());
-        }
-        self.format = match value {
-            "text" => Format::Text,
-            "json" => Format::Json,
-            _ => return Err("--format expects text or json".into()),
-        };
-        *seen = true;
-        Ok(())
-    }
-}
-
+#[derive(Subcommand)]
 pub enum Command {
+    /// Импортировать Yomitan ZIP в SQLite-установку.
+    ///
+    /// Исходный ZIP не меняется. Новая версия становится активной после успешного
+    /// импорта; старые snapshot автоматически не удаляются.
+    #[command(
+        after_long_help = "Примеры:\n  jpdict import dictionary.zip data/kolobok\n  jpdict import updated.zip data/kolobok --replace <dictionary-id>"
+    )]
     Import {
+        /// Путь к исходному Yomitan ZIP.
+        #[arg(value_name = "DICTIONARY.ZIP")]
         archive: String,
+        /// Каталог установки; создаётся при необходимости.
         store: String,
+        /// Опубликовать новую версию словаря с указанным ID.
+        ///
+        /// ID существующего словаря можно получить командой list. Это ID словаря,
+        /// а не snapshot. Без флага выполняется обычный импорт.
+        #[arg(long, value_name = "DICTIONARY-ID")]
         replace: Option<String>,
     },
+    /// Точно найти заголовок или чтение без морфологии.
+    ///
+    /// Каждый запрос ищется целиком, до 20 совпадений в порядке установки
+    /// и исходных строк. Для нормализации и деинфлексии используйте search.
+    #[command(
+        after_long_help = "Примеры:\n  jpdict lookup data/kolobok 猫 食べる\n  jpdict --format json -q lookup data/kolobok 猫\n  jpdict lookup data/kolobok -- --help\n\nРазделитель -- позволяет искать буквальные строки, похожие на флаги."
+    )]
     Lookup {
+        /// Каталог SQLite-установки.
         store: String,
+        /// Один или несколько точных запросов.
+        #[arg(required = true, num_args = 1.., value_name = "WORD")]
         words: Vec<String>,
     },
+    /// Найти целый запрос с нормализацией, деинфлексией и FormOf.
+    ///
+    /// До 20 хитов на запрос. Без частотного словаря используется Lexical.
+    /// Для поиска по месту тапа и экспериментальных политик используйте search-at.
+    #[command(
+        after_long_help = "Примеры:\n  jpdict search data/kolobok 食べなかった\n  jpdict search data/kolobok --frequency frequency.zip 食べた 読んだ"
+    )]
     Search {
+        /// Каталог SQLite-установки.
         store: String,
+        /// Один или несколько запросов; каждый ищется целиком.
+        #[arg(required = true, num_args = 1.., value_name = "WORD")]
         words: Vec<String>,
+        /// Подключить частотный Yomitan ZIP и FrequencyGuarded.
+        ///
+        /// Без флага частотного приора нет и применяется Lexical: словарь,
+        /// написание, score и путь. ZIP подключается к сессии без установки в store.
+        #[arg(long, value_name = "FREQUENCY.ZIP")]
         frequency: Option<String>,
     },
+    /// Найти слово под тапом с морфологией и настройками ранжирования.
+    ///
+    /// До 20 хитов. По умолчанию смещение задано в байтах UTF-8.
+    /// Несколько экспериментальных флагов включают политики одновременно;
+    /// в eval эксперименты сравниваются по отдельности.
+    #[command(
+        after_long_help = "Примеры:\n  jpdict search-at data/kolobok 0 '食べなかった。'\n  jpdict search-at data/kolobok --utf16 2 '🍡猫'\n  jpdict search-at data/kolobok --weighted-costs --boundary-ranking 3 'はやめて'\n  jpdict search-at data/kolobok --context system.dic --filter-katakana-names 0 'トム'\n  jpdict search-at data/kolobok --context system.dic --nested-context 6 '国家公務員'\n\n[EXPERIMENTAL] — политика проходит оценку качества; поведение может измениться.\nСборка с анализатором: cargo build --bin jpdict --features sudachi."
+    )]
     SearchAt {
+        /// Каталог SQLite-установки.
         store: String,
-        text: String,
+        /// Смещение тапа с нуля: байты UTF-8 либо UTF-16 с --utf16.
+        #[arg(value_name = "OFFSET")]
         position: u32,
+        /// Исходный текст; строку с пробелами заключайте в кавычки.
+        text: String,
+        #[command(flatten)]
         options: PositionOptions,
     },
+    /// Найти статьи и пройти их ссылки FormOf к целям.
+    ///
+    /// До 20 исходных совпадений на запрос. Исходный поиск точный, без
+    /// деинфлексии; обход ссылок ограничен бюджетами SDK.
+    #[command(
+        after_long_help = "Примеры:\n  jpdict resolve data/kolobok 喰べる\n  jpdict --format json resolve data/kolobok 喰べる"
+    )]
     Resolve {
+        /// Каталог SQLite-установки.
         store: String,
+        /// Один или несколько точных заголовков или чтений.
+        #[arg(required = true, num_args = 1.., value_name = "WORD")]
         words: Vec<String>,
     },
+    /// Найти исходные подстроки вокруг тапа без морфологии.
+    ///
+    /// До 20 хитов. Для деинфлексии, нормализации и контекста используйте search-at.
+    #[command(
+        after_long_help = "Примеры:\n  jpdict at data/kolobok 0 '猫です'\n  jpdict at data/kolobok --utf16 2 '🍡猫'"
+    )]
     At {
+        /// Каталог SQLite-установки.
         store: String,
-        text: String,
+        /// Смещение тапа с нуля: байты UTF-8 либо UTF-16 с --utf16.
+        #[arg(value_name = "OFFSET")]
         position: u32,
-        unit: CoordinateUnit,
+        /// Исходный текст; строку с пробелами заключайте в кавычки.
+        text: String,
+        /// Считать OFFSET в кодовых единицах UTF-16 вместо байтов UTF-8.
+        ///
+        /// По умолчанию выключено. OFFSET должен указывать на начало символа;
+        /// попадание внутрь суррогатной пары или UTF-8-последовательности — ошибка.
+        #[arg(long)]
+        utf16: bool,
     },
+    /// Показать установленные словари и активные snapshot.
+    ///
+    /// Текст: ID словаря, ID snapshot, название и число статей.
+    /// JSON содержит полную информацию словарей из контракта SDK.
     List {
+        /// Каталог SQLite-установки.
         store: String,
     },
+    /// Оценить поиск на размеченном JSONL и сравнить варианты.
+    ///
+    /// По умолчанию оцениваются исторические A/B/C и их абляции.
+    /// С --reader-profiles сравниваются действующие читательские профили.
+    #[command(
+        after_long_help = "Примеры:\n  jpdict eval data/kolobok dataset.jsonl --output report.json\n  jpdict eval data/kolobok dataset.jsonl --reader-profiles --transformation-costs\n  jpdict eval data/kolobok dataset.jsonl --reader-profiles --context system.dic --frequency frequency.zip --filter-katakana-names --transformation-costs --boundary-ranking --nested-context --output report.json\n\nЭкспериментальные флаги добавляют отдельные варианты с неизменённым контролем,\nа не складывают политики. Они выключены по умолчанию и помечены [EXPERIMENTAL].\nОтчёт различает recall основного списка и отдельного диагностического поиска.\nРезультат на известном v1 — регрессионная проверка, не независимая приёмка качества."
+    )]
     Eval {
+        /// Каталог SQLite-установки.
         store: String,
+        /// Размеченные случаи в формате EvalDataset; offsets заданы в UTF-8.
+        #[arg(value_name = "DATASET.JSONL")]
         dataset: String,
+        /// Сохранить JSON-отчёт без CLI-оболочки в файл.
+        ///
+        /// Существующий файл перезаписывается. В stdout остаётся текстовая сводка
+        /// или JSON (--format json). Без флага файл не создаётся.
+        #[arg(long, value_name = "REPORT.JSON")]
         output: Option<String>,
+        /// Подключить частотный Yomitan ZIP к совместимым вариантам.
+        ///
+        /// Без флага частотного приора нет; ZIP не устанавливается в store.
+        #[arg(long, value_name = "FREQUENCY.ZIP")]
         frequency: Option<String>,
+        /// Сравнить читательские Extended и, с --context, Contextual.
+        ///
+        /// Лимит — 16 хитов; snapshot должен совпадать с датасетом.
+        /// Без флага запускаются исторические варианты A/B/C и их абляции.
+        #[arg(long)]
         reader_profiles: bool,
+        /// [EXPERIMENTAL] Добавить вариант с фильтром личных имён.
+        ///
+        /// Добавляет reader_contextual_name_filtered: фильтрацию путей
+        /// KatakanaToHiragana для личных имён. Требует --reader-profiles и --context.
+        /// Исходные профили остаются контролем; по умолчанию вариант не запускается.
+        #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
         filter_katakana_names: bool,
+        /// [EXPERIMENTAL] Сравнить два порядка взвешенной стоимости пути.
+        ///
+        /// WeightedTieBreak сравнивает стоимость после score/частоты, WeightedEarly —
+        /// до них. Добавляются варианты для Extended и, с --context, Contextual.
+        /// Требует --reader-profiles. WeightedEarly ухудшил v1 и не принят для профиля.
+        /// По умолчанию эти варианты не запускаются.
+        #[arg(
+            long,
+            requires = "reader_profiles",
+            help_heading = "Experimental options"
+        )]
         transformation_costs: bool,
+        /// [EXPERIMENTAL] Добавить вариант с предпочтениями границ.
+        ///
+        /// Добавляет reader_extended_boundaries с признаками захвата частиц.
+        /// Требует --reader-profiles; анализатор не обязателен. По умолчанию выключено.
+        #[arg(
+            long,
+            requires = "reader_profiles",
+            help_heading = "Experimental options"
+        )]
         boundary_ranking: bool,
+        /// [EXPERIMENTAL] Добавить вариант с вложенными A/B/C-единицами.
+        ///
+        /// Добавляет reader_contextual_nested с отбором компонентов до лимита хитов.
+        /// Требует --reader-profiles и --context. Эффект зависит от edition
+        /// и доступных разбиений. По умолчанию выключено.
+        #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
         nested_context: bool,
+        /// Подключить Sudachi и добавить читательский Contextual.
+        ///
+        /// Требует --reader-profiles и сборку с --features sudachi.
+        /// Edition определяется переданным system.dic. Без флага контекстных вариантов нет.
+        #[arg(long, value_name = "SYSTEM.DIC", requires = "reader_profiles")]
         context: Option<String>,
     },
 }
 
-#[derive(Default)]
+#[derive(Args, Default)]
 pub struct PositionOptions {
+    /// Считать OFFSET в кодовых единицах UTF-16 вместо байтов UTF-8.
+    ///
+    /// По умолчанию выключено. OFFSET начинается с нуля и должен указывать на начало
+    /// символа; попадание внутрь суррогатной пары или UTF-8-последовательности — ошибка.
+    #[arg(long)]
     pub utf16: bool,
+    /// Резервировать места для разных исходных диапазонов по кругу.
+    ///
+    /// Сохраняет первый ранжированный хит. Распределяет лимит между диапазонами,
+    /// не увеличивая число результатов. По умолчанию выключено.
+    #[arg(long = "diverse-spans")]
     pub diversify_spans: bool,
+    /// Подключить частотный Yomitan ZIP и FrequencyGuarded.
+    ///
+    /// Без флага используется Lexical: словарь, написание, score и путь.
+    /// ZIP подключается к сессии без установки в store.
+    #[arg(long, value_name = "FREQUENCY.ZIP")]
     pub frequency: Option<String>,
+    /// Подключить Sudachi и контекстное ранжирование по разбору текста.
+    ///
+    /// Требует сборку с --features sudachi; по умолчанию анализатора нет.
+    /// Первичный разбор — Mode C; edition определяется переданным system.dic.
+    #[arg(long, value_name = "SYSTEM.DIC")]
     pub context: Option<String>,
+    /// [EXPERIMENTAL] Фильтровать ложные чтения личных имён катаканой.
+    ///
+    /// Удаляет KatakanaToHiragana-пути целого токена, который Sudachi считает
+    /// личным именем без канонического написания кандзи. Прямые совпадения сохраняются.
+    /// Требует --context; по умолчанию выключено.
+    #[arg(long, requires = "context", help_heading = "Experimental options")]
     pub filter_katakana_names: bool,
-    pub transformation_ranking: jp_dictionary::TransformationRanking,
+    /// [EXPERIMENTAL] Ранжировать по взвешенной стоимости преобразований.
+    ///
+    /// Выбирает WeightedTieBreak: стоимость внутри диапазона сравнивается после
+    /// score/частоты; бюджеты не увеличиваются. По умолчанию используется Legacy.
+    /// Технические нормализации и обычные флексии стоят 1; знаки повтора/варианты
+    /// кандзи — 5; эмфаза, растяжения и SoundChange/NContraction — 15; смена каны — 25.
+    /// Ранний WeightedEarly доступен через --transformation-costs команды eval.
+    #[arg(long, help_heading = "Experimental options")]
+    pub weighted_costs: bool,
+    /// [EXPERIMENTAL] Понижать найденные диапазоны с признаками захвата частиц.
+    ///
+    /// Сравнивает реально найденные альтернативы до лимита хитов. Защищает прямые
+    /// выражения и глагольные цепочки. Анализатор не требуется. По умолчанию выключено.
+    #[arg(long, help_heading = "Experimental options")]
     pub boundary_ranking: bool,
+    /// [EXPERIMENTAL] Учитывать вложенные A/B-единицы внутри именной C.
+    ///
+    /// Резервирует хиты компонентов до лимита: в начале — целое, внутри — компонент.
+    /// Требует --context и доступного разбиения в словаре. OOV и отсутствие разбиения
+    /// сохраняют прежнюю политику. По умолчанию выключено.
+    #[arg(long, requires = "context", help_heading = "Experimental options")]
     pub nested_context: bool,
 }
 
@@ -137,185 +302,64 @@ impl PositionOptions {
 }
 
 impl Command {
-    pub fn parse(args: &[String]) -> Result<Self, CliError> {
-        let get = |index| {
-            args.get(index)
-                .cloned()
-                .ok_or_else(|| CliError::from(USAGE))
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Import { .. } => "import",
+            Self::Lookup { .. } => "lookup",
+            Self::Search { .. } => "search",
+            Self::SearchAt { .. } => "search-at",
+            Self::Resolve { .. } => "resolve",
+            Self::At { .. } => "at",
+            Self::List { .. } => "list",
+            Self::Eval { .. } => "eval",
+        }
+    }
+}
+
+/// Recover output preferences when clap returns help, version or a parse error instead of a Cli.
+/// Command parsing and validation always belong to clap; `--` still protects literal queries.
+pub fn error_output(args: &[OsString]) -> (OutputOptions, Option<String>) {
+    let mut output = OutputOptions::default();
+    let mut command = None;
+    let mut format_seen = false;
+    let mut args = args.iter().skip(1);
+    while let Some(arg) = args.next() {
+        let Some(arg) = arg.to_str() else {
+            continue;
         };
-        let command = args.first().map(String::as_str).ok_or(USAGE)?;
-        let store = get(1)?;
-        Ok(match command {
-            "import" if args.len() == 3 || (args.len() == 5 && args[3] == "--replace") => {
-                Self::Import {
-                    archive: store,
-                    store: get(2)?,
-                    replace: args.get(4).cloned(),
-                }
+        if arg == "--" {
+            break;
+        }
+        let format = if arg == "--format" {
+            args.next().and_then(|arg| arg.to_str())
+        } else {
+            arg.strip_prefix("--format=")
+        };
+        if let Some(format) = format {
+            if format_seen {
+                break;
             }
-            "lookup" | "resolve" if args.len() >= 3 => {
-                let words = args[2..].to_vec();
-                if command == "lookup" {
-                    Self::Lookup { store, words }
-                } else {
-                    Self::Resolve { store, words }
-                }
-            }
-            "search" if args.len() >= 3 => {
-                let (frequency, start) = if args[2] == "--frequency" {
-                    if args.len() < 5 {
-                        return Err(
-                            "search --frequency requires a ZIP and at least one query".into()
-                        );
-                    }
-                    (Some(get(3)?), 4)
-                } else {
-                    (None, 2)
-                };
-                Self::Search {
-                    store,
-                    words: args[start..].to_vec(),
-                    frequency,
-                }
-            }
-            "search-at" if args.len() >= 4 => {
-                let mut options = PositionOptions::default();
-                let mut i = 2;
-                while let Some(flag) = args.get(i) {
-                    match flag.as_str() {
-                        "--utf16" if !options.utf16 => options.utf16 = true,
-                        "--diverse-spans" if !options.diversify_spans => {
-                            options.diversify_spans = true
-                        }
-                        "--filter-katakana-names" if !options.filter_katakana_names => {
-                            options.filter_katakana_names = true;
-                        }
-                        "--weighted-costs"
-                            if options.transformation_ranking
-                                == jp_dictionary::TransformationRanking::Legacy =>
-                        {
-                            options.transformation_ranking =
-                                jp_dictionary::TransformationRanking::WeightedTieBreak;
-                        }
-                        "--boundary-ranking" if !options.boundary_ranking => {
-                            options.boundary_ranking = true;
-                        }
-                        "--nested-context" if !options.nested_context => {
-                            options.nested_context = true;
-                        }
-                        "--frequency" if options.frequency.is_none() => {
-                            i += 1;
-                            options.frequency = Some(get(i)?);
-                        }
-                        "--context" if options.context.is_none() => {
-                            i += 1;
-                            options.context = Some(get(i)?);
-                        }
-                        _ => break,
-                    }
-                    i += 1;
-                }
-                if args.len() != i + 2 {
-                    return Err("search-at expects options followed by offset and text".into());
-                }
-                Self::SearchAt {
-                    store,
-                    position: args[i].parse()?,
-                    text: get(i + 1)?,
-                    options,
-                }
-            }
-            "at" if args.len() == 4 || (args.len() == 5 && args[2] == "--utf16") => {
-                let utf16 = args.len() == 5;
-                let start = if utf16 { 3 } else { 2 };
-                Self::At {
-                    store,
-                    position: args[start].parse()?,
-                    text: get(start + 1)?,
-                    unit: if utf16 {
-                        CoordinateUnit::Utf16CodeUnits
-                    } else {
-                        CoordinateUnit::Utf8Bytes
-                    },
-                }
-            }
-            "list" if args.len() == 2 => Self::List { store },
-            "eval" if args.len() >= 3 => {
-                let mut output = None;
-                let mut frequency = None;
-                let mut reader_profiles = false;
-                let mut filter_katakana_names = false;
-                let mut transformation_costs = false;
-                let mut boundary_ranking = false;
-                let mut nested_context = false;
-                let mut context = None;
-                let mut i = 3;
-                while i < args.len() {
-                    if args[i] == "--reader-profiles" && !reader_profiles {
-                        reader_profiles = true;
-                        i += 1;
-                        continue;
-                    }
-                    if args[i] == "--filter-katakana-names" && !filter_katakana_names {
-                        filter_katakana_names = true;
-                        i += 1;
-                        continue;
-                    }
-                    if args[i] == "--transformation-costs" && !transformation_costs {
-                        transformation_costs = true;
-                        i += 1;
-                        continue;
-                    }
-                    if args[i] == "--boundary-ranking" && !boundary_ranking {
-                        boundary_ranking = true;
-                        i += 1;
-                        continue;
-                    }
-                    if args[i] == "--nested-context" && !nested_context {
-                        nested_context = true;
-                        i += 1;
-                        continue;
-                    }
-                    let value = get(i + 1)?;
-                    match args[i].as_str() {
-                        "--output" if output.is_none() => output = Some(value),
-                        "--frequency" if frequency.is_none() => frequency = Some(value),
-                        "--context" if context.is_none() => context = Some(value),
-                        _ => {
-                            return Err(
-                                format!("unknown or duplicate eval option: {}", args[i]).into()
-                            );
-                        }
-                    }
-                    i += 2;
-                }
-                if (context.is_some() || transformation_costs || boundary_ranking || nested_context)
-                    && !reader_profiles
-                {
-                    return Err("eval --context requires --reader-profiles".into());
-                }
-                if (filter_katakana_names || nested_context)
-                    && (!reader_profiles || context.is_none())
-                {
-                    return Err(
-                        "eval --filter-katakana-names requires --reader-profiles and --context"
-                            .into(),
-                    );
-                }
-                Self::Eval {
-                    store,
-                    dataset: get(2)?,
-                    output,
-                    frequency,
-                    reader_profiles,
-                    filter_katakana_names,
-                    transformation_costs,
-                    boundary_ranking,
-                    nested_context,
-                    context,
-                }
-            }
-            _ => return Err(USAGE.into()),
-        })
+            let Ok(format) = Format::from_str(format, false) else {
+                break;
+            };
+            output.format = format;
+            format_seen = true;
+        } else if matches!(arg, "--quiet" | "-q") {
+            output.quiet = true;
+        } else if command.is_none() && !arg.starts_with('-') {
+            command = Some(arg.to_owned());
+        }
+    }
+    (output, command)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn cli_schema_is_consistent() {
+        Cli::command().debug_assert();
     }
 }

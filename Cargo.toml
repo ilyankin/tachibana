@@ -8,6 +8,7 @@ autotests = false
 description = "Source-preserving Yomitan reader with immutable SQLite installations"
 
 [dependencies]
+clap = { version = "4.6", features = ["derive", "wrap_help", "unicode"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value", "arbitrary_precision"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }

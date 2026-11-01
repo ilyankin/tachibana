@@ -217,7 +217,11 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
         .output()
         .unwrap();
     assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("requires --reader-profiles"));
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        error.contains("required") && error.contains("--reader-profiles"),
+        "{error}"
+    );
 
     let mut incompatible = dataset.clone();
     incompatible.cases[0].dictionary_snapshot.source_sha256 = "different".into();

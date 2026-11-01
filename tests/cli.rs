@@ -43,6 +43,256 @@ fn dictionary(temporary: &Path) -> (String, String) {
 }
 
 #[test]
+fn cli_help_covers_every_command_without_opening_a_store() {
+    for command in [
+        "import",
+        "lookup",
+        "search",
+        "search-at",
+        "resolve",
+        "at",
+        "list",
+        "eval",
+    ] {
+        for args in [vec![command, "--help"], vec!["help", command]] {
+            let output = run(&args);
+            assert!(
+                output.status.success(),
+                "{command}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(output.stderr.is_empty());
+            let text = String::from_utf8(output.stdout).unwrap();
+            assert!(text.contains(&format!("Usage: jpdict {command}")), "{text}");
+            assert!(
+                text.contains("--format") && text.contains("--quiet"),
+                "{text}"
+            );
+        }
+    }
+    for args in [vec!["--help"], vec!["-h"], vec!["help"]] {
+        let output = run(&args);
+        assert!(output.status.success());
+        assert!(output.stderr.is_empty());
+        assert!(
+            String::from_utf8(output.stdout)
+                .unwrap()
+                .contains("search-at")
+        );
+    }
+}
+
+#[test]
+fn cli_help_groups_experiments_and_explains_their_dependencies() {
+    for (command, cost_flag) in [
+        ("search-at", "--weighted-costs"),
+        ("eval", "--transformation-costs"),
+    ] {
+        let output = run(&[command, "--help"]);
+        assert!(output.status.success());
+        let text = String::from_utf8(output.stdout).unwrap();
+        let experimental = text.split("Experimental options:").nth(1).unwrap();
+        for flag in [
+            "--filter-katakana-names",
+            cost_flag,
+            "--boundary-ranking",
+            "--nested-context",
+        ] {
+            assert!(experimental.contains(flag), "{text}");
+        }
+        assert!(
+            experimental.matches("[EXPERIMENTAL]").count() >= 4,
+            "{text}"
+        );
+        assert!(
+            text.contains("--context") && text.contains("WeightedTieBreak"),
+            "{text}"
+        );
+        assert!(
+            text.contains("По умолчанию") || text.contains("по умолчанию"),
+            "{text}"
+        );
+        assert!(text.contains("Примеры:"), "{text}");
+    }
+}
+
+#[test]
+fn cli_clap_checks_flag_dependencies_before_accessing_files() {
+    let temporary = tempfile::tempdir().unwrap();
+    let missing = temporary.path().join("untouched");
+    let missing = missing.to_str().unwrap();
+    for (mut args, required) in [
+        (
+            vec!["search-at", missing, "--filter-katakana-names", "0", "トム"],
+            "--context",
+        ),
+        (
+            vec!["search-at", missing, "--nested-context", "0", "国家公務員"],
+            "--context",
+        ),
+        (
+            vec!["eval", missing, "unused.jsonl", "--transformation-costs"],
+            "--reader-profiles",
+        ),
+        (
+            vec!["eval", missing, "unused.jsonl", "--boundary-ranking"],
+            "--reader-profiles",
+        ),
+        (
+            vec!["eval", missing, "unused.jsonl", "--context", "unused.dic"],
+            "--reader-profiles",
+        ),
+        (
+            vec![
+                "eval",
+                missing,
+                "unused.jsonl",
+                "--reader-profiles",
+                "--filter-katakana-names",
+            ],
+            "--context",
+        ),
+        (
+            vec![
+                "eval",
+                missing,
+                "unused.jsonl",
+                "--reader-profiles",
+                "--nested-context",
+            ],
+            "--context",
+        ),
+    ] {
+        args.extend(["--format=json", "-q"]);
+        let output = run(&args);
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(error["error"]["code"], "InvalidArguments");
+        assert!(
+            error["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains(required),
+            "{error}"
+        );
+    }
+    assert!(!Path::new(missing).exists());
+}
+
+#[test]
+fn cli_json_help_version_and_parse_errors_preserve_the_output_contract() {
+    for args in [
+        vec!["--format=json", "--help"],
+        vec!["search-at", "--help", "--format=json", "-q"],
+        vec!["--format", "json", "help", "eval"],
+    ] {
+        let output = run(&args);
+        assert!(output.stderr.is_empty());
+        let text = json_result(&output, "help");
+        assert!(text.as_str().unwrap().contains("Usage:"));
+        assert!(!text.as_str().unwrap().contains('\u{1b}'));
+    }
+    let version = run(&["--format=json", "--version"]);
+    assert!(version.stderr.is_empty());
+    assert!(
+        json_result(&version, "version")
+            .as_str()
+            .unwrap()
+            .contains(env!("CARGO_PKG_VERSION"))
+    );
+    for args in [
+        vec!["unknown", "--format=json"],
+        vec!["--format=json", "--format=text", "lookup", "unused", "猫"],
+        vec!["at", "unused", "invalid", "猫", "--format=json"],
+        vec!["help", "unknown", "--format=json"],
+        vec![
+            "search-at",
+            "unused",
+            "--unknown",
+            "0",
+            "猫",
+            "--format=json",
+        ],
+    ] {
+        let output = run(&args);
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(error["schema_version"], CONTRACT_SCHEMA_VERSION);
+        assert_eq!(error["error"]["code"], "InvalidArguments");
+    }
+}
+
+#[test]
+fn cli_separator_preserves_flag_like_queries() {
+    let temporary = tempfile::tempdir().unwrap();
+    let (archive, store) = dictionary(temporary.path());
+    assert!(run(&["import", &archive, &store, "-q"]).status.success());
+    let output = run(&[
+        "--format",
+        "json",
+        "-q",
+        "lookup",
+        &store,
+        "--",
+        "--help",
+        "--format=json",
+        "--quiet",
+    ]);
+    assert!(output.stderr.is_empty());
+    let result = json_result(&output, "lookup");
+    let queries: Vec<_> = result
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["query"].as_str().unwrap())
+        .collect();
+    assert_eq!(queries, ["--help", "--format=json", "--quiet"]);
+}
+
+#[test]
+fn cli_clap_preserves_search_policies_and_global_option_positions() {
+    let temporary = tempfile::tempdir().unwrap();
+    let (archive, store) = dictionary(temporary.path());
+    assert!(run(&["import", &archive, &store, "-q"]).status.success());
+    for args in [
+        vec![
+            "search-at",
+            &store,
+            "--weighted-costs",
+            "--boundary-ranking",
+            "--diverse-spans",
+            "0",
+            "食べました",
+            "--format=json",
+            "-q",
+            "--quiet",
+        ],
+        vec![
+            "--format=json",
+            "-q",
+            "search-at",
+            &store,
+            "0",
+            "食べました",
+            "--weighted-costs",
+            "--boundary-ranking",
+            "--diverse-spans",
+        ],
+    ] {
+        let output = run(&args);
+        assert!(
+            output.stderr.is_empty(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let result = json_result(&output, "search-at");
+        assert_eq!(result["response"]["hits"][0]["hit"]["term"], "食べる");
+    }
+}
+
+#[test]
 fn cli_json_commands_use_the_host_contract_and_preserve_exact_numbers() {
     let temporary = tempfile::tempdir().unwrap();
     let (archive, store) = dictionary(temporary.path());
