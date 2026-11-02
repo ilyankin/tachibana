@@ -357,16 +357,26 @@ impl HostInstaller {
     }
 
     fn try_collect_garbage(&self) -> Result<(), Error> {
+        // A directory is collected under an exclusive lock that an import in progress holds shared, so a pass during an
+        // import is skipped. A store has no such lock and pins its snapshots, and an import drops its pin only after
+        // the catalog commit: `known` is therefore read after every `is_open` check, because a snapshot found closed
+        // is then either committed already or abandoned. Reading it first would let a commit land in between.
+        let Some(_lock) = self.location().lock_for_collection()? else {
+            return Ok(());
+        };
+        let mut candidates = Vec::new();
+        for name in self.location().snapshot_entries()? {
+            if !self.location().is_open(&name) {
+                candidates.push(name);
+            }
+        }
         let connection = catalog::open(self.location(), false)?;
         let known: HashSet<String> = {
             let mut statement = connection.prepare("SELECT id FROM snapshots")?;
             let rows = statement.query_map([], |row| row.get(0))?;
             rows.collect::<Result<_, _>>()?
         };
-        for name in self.location().snapshot_entries()? {
-            if self.location().is_open(&name) {
-                continue;
-            }
+        for name in candidates {
             if name.starts_with(".staging-") || !known.contains(&name) {
                 self.location().remove_snapshot(&name);
             }

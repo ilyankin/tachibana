@@ -149,6 +149,9 @@ fn has_enabled_column(connection: &Connection) -> Result<bool, Error> {
 }
 
 /// Every dictionary in installation order. A catalog without the `enabled` column reports all enabled.
+///
+/// One statement both lists the dictionaries and finds those without an active snapshot: two statements would read
+/// two states of the catalog, and a commit of a concurrent import between them would look like a broken catalog.
 pub(crate) fn rows(connection: &Connection) -> Result<Vec<CatalogRow>, Error> {
     let enabled = if has_enabled_column(connection)? {
         "d.enabled"
@@ -157,30 +160,25 @@ pub(crate) fn rows(connection: &Connection) -> Result<Vec<CatalogRow>, Error> {
     };
     let mut statement = connection.prepare(&format!(
         "SELECT d.id, a.snapshot_id, {enabled} FROM dictionaries d
-         JOIN active a ON a.dictionary_id=d.id ORDER BY d.ordinal,d.id"
+         LEFT JOIN active a ON a.dictionary_id=d.id ORDER BY d.ordinal,d.id"
     ))?;
     let found = statement.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
-            row.get::<_, String>(1)?,
+            row.get::<_, Option<String>>(1)?,
             row.get::<_, i64>(2)?,
         ))
     })?;
     let mut result = Vec::new();
     for row in found {
         let (dictionary, snapshot, enabled) = row?;
+        let snapshot = snapshot
+            .ok_or_else(|| Error::InvalidStore("dictionary has no active snapshot".into()))?;
         result.push(CatalogRow {
             dictionary: dictionary.parse()?,
             snapshot: snapshot.parse()?,
             enabled: enabled != 0,
         });
-    }
-    let count: usize =
-        connection.query_row("SELECT count(*) FROM dictionaries", [], |row| row.get(0))?;
-    if count != result.len() {
-        return Err(Error::InvalidStore(
-            "dictionary has no active snapshot".into(),
-        ));
     }
     Ok(result)
 }

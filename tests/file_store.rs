@@ -294,3 +294,39 @@ fn the_host_engine_taps_an_installation_in_the_store() {
         .unwrap();
     assert_eq!(response.words[0].term, "語2");
 }
+
+#[test]
+fn concurrent_imports_in_store_succeed() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_store, host) = store(dir.path());
+    let installer = HostInstaller::open_store(host.clone()).unwrap();
+
+    let bytes1 = zip_bytes(dir.path(), "dict1", 5);
+    let bytes2 = zip_bytes(dir.path(), "dict2", 5);
+    let bytes3 = zip_bytes(dir.path(), "dict3", 5);
+
+    let payloads = [bytes1, bytes2, bytes3];
+    let installed =
+        std::thread::scope(|scope| {
+            let mut handles = Vec::new();
+            for bytes in &payloads {
+                handles.push(scope.spawn(|| {
+                    installer.import_reader(Cursor::new(bytes.clone()), &ImportJob::new())
+                }));
+            }
+            handles
+                .into_iter()
+                .map(|h| h.join().unwrap())
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+        });
+
+    assert_eq!(installed.len(), 3);
+    assert_eq!(installer.list().unwrap().len(), 3);
+
+    let engine = Engine::open_store(host).unwrap();
+    let mut session = engine.session().unwrap();
+    assert_eq!(session.dictionaries().count(), 3);
+    let hits = session.lookup_exact("語1", 10).unwrap().hits;
+    assert_eq!(hits.len(), 3);
+}

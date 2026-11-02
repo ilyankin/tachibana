@@ -7,10 +7,23 @@ use crate::{Error, HostStore, SnapshotId, installation::SnapshotPin};
 use rusqlite::{Connection, OpenFlags};
 use std::{
     fmt,
+    fs::{File, OpenOptions},
     ops::RangeInclusive,
     path::{Path, PathBuf},
     time::Duration,
 };
+
+/// The lock file of a directory installation, next to the catalog. It is not inside `snapshots`, whose entries
+/// garbage collection takes for snapshots.
+const IMPORT_LOCK: &str = ".import.lock";
+
+/// A lock on [`IMPORT_LOCK`]: shared for an import, from before it creates its staging directory until the catalog
+/// commits, exclusive for garbage collection. A collector that cannot take it skips its pass, so it never sees a
+/// staging directory or an uncommitted snapshot, in this process or another one. The lock goes away with the value.
+/// A store needs none and holds `None`: it pins its own snapshots (`SnapshotPin`).
+pub(crate) struct DirectoryLock {
+    _file: Option<File>,
+}
 
 /// Catalog layout: 1 has no per-dictionary `enabled` flag, 2 adds it.
 pub(crate) const CATALOG_VERSION: i64 = 2;
@@ -101,11 +114,41 @@ impl Location {
         }
     }
 
-    /// Whether a session or an import has the snapshot open; always false in a directory.
+    /// Whether a session or an import holds the snapshot open; always false in a directory, which uses
+    /// [`Self::lock_for_import`] and unix unlink semantics instead.
     pub(crate) fn is_open(&self, snapshot: &str) -> bool {
         match self {
             Self::Directory(_) => false,
             Self::Store(store) => store.is_open(snapshot),
+        }
+    }
+
+    /// Takes the shared lock that keeps garbage collection away from an import in progress; blocks while a
+    /// collector holds the exclusive one, which is short.
+    pub(crate) fn lock_for_import(&self) -> Result<DirectoryLock, Error> {
+        match self {
+            Self::Directory(root) => {
+                let file = lock_file(root)?;
+                file.lock_shared()?;
+                Ok(DirectoryLock { _file: Some(file) })
+            }
+            Self::Store(_) => Ok(DirectoryLock { _file: None }),
+        }
+    }
+
+    /// Takes the exclusive lock for garbage collection, or `None` when an import holds the installation: the
+    /// collector then skips its pass and the next `open` collects.
+    pub(crate) fn lock_for_collection(&self) -> Result<Option<DirectoryLock>, Error> {
+        match self {
+            Self::Directory(root) => {
+                let file = lock_file(root)?;
+                match file.try_lock() {
+                    Ok(()) => Ok(Some(DirectoryLock { _file: Some(file) })),
+                    Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+                    Err(std::fs::TryLockError::Error(error)) => Err(error.into()),
+                }
+            }
+            Self::Store(_) => Ok(Some(DirectoryLock { _file: None })),
         }
     }
 
@@ -134,6 +177,14 @@ impl Location {
             }
         }
     }
+}
+
+fn lock_file(root: &Path) -> Result<File, Error> {
+    Ok(OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(root.join(IMPORT_LOCK))?)
 }
 
 /// The file of a snapshot, relative to the installation.
@@ -220,4 +271,34 @@ pub(crate) fn integer(value: u64) -> Result<i64, Error> {
 
 pub(crate) fn json_error(source: serde_json::Error) -> Error {
     Error::InvalidStore(format!("invalid stored JSON: {source}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn imports_share_the_lock_and_exclude_garbage_collection() {
+        let dir = tempfile::tempdir().unwrap();
+        let location = Location::Directory(dir.path().to_owned());
+
+        let first = location.lock_for_import().unwrap();
+        let second = location.lock_for_import().unwrap();
+        assert!(location.lock_for_collection().unwrap().is_none());
+
+        drop(first);
+        assert!(
+            location.lock_for_collection().unwrap().is_none(),
+            "the second import still holds it"
+        );
+
+        drop(second);
+        let collection = location.lock_for_collection().unwrap();
+        assert!(collection.is_some());
+        assert!(
+            location.lock_for_collection().unwrap().is_none(),
+            "one collector at a time"
+        );
+        drop(collection);
+    }
 }

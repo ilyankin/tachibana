@@ -3,7 +3,7 @@ use crate::{
     SnapshotId,
     import::yomitan::{self, ArchiveItem},
     installation::SnapshotPin,
-    storage::{Location, SNAPSHOTS, catalog, snapshot_name, sqlite, sync_directory},
+    storage::{DirectoryLock, Location, SNAPSHOTS, catalog, snapshot_name, sqlite, sync_directory},
 };
 use rusqlite::TransactionBehavior;
 use sha2::{Digest, Sha256};
@@ -21,8 +21,32 @@ pub struct Importer {
 /// Where the snapshot being imported is written before the catalog publishes it.
 enum Staging {
     /// A staging directory that is renamed to the snapshot's directory.
-    Directory(tempfile::TempDir),
+    Directory {
+        dir: StagingDir,
+        lock: DirectoryLock,
+        /// The `snapshots` folder that holds the staging directory and receives the snapshot.
+        snapshots: PathBuf,
+    },
     /// The snapshot's own name in a file store.
+    Store(StoreSnapshot),
+}
+
+/// A staging directory that is removed on drop unless it was renamed away before.
+struct StagingDir {
+    path: PathBuf,
+}
+
+impl Drop for StagingDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.path);
+    }
+}
+
+/// What a published snapshot needs until the catalog commits it.
+enum Published {
+    /// The lock keeps garbage collection away from the renamed directory until the commit.
+    Directory(DirectoryLock),
+    /// The snapshot in the store, removed again unless the commit clears it.
     Store(StoreSnapshot),
 }
 
@@ -92,13 +116,9 @@ impl Importer {
         mut progress: impl FnMut(ImportProgress),
     ) -> Result<DictionaryInfo, Error> {
         options.cancellation.check()?;
-        let mut catalog = catalog::open(&self.location, true)?;
-        // One writer owns catalog publication while readers keep using committed data.
-        let transaction = catalog.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let dictionary = if let Some(id) = &options.dictionary_id {
-            if !catalog::contains(&transaction, id)? {
-                return Err(Error::UnknownDictionary(id.to_string()));
-            }
+            // Fails before the long write; the same check runs again inside the publishing transaction.
+            require_installed(&catalog::open(&self.location, false)?, id)?;
             id.clone()
         } else {
             DictionaryId::new()
@@ -182,9 +202,9 @@ impl Importer {
         })?;
         drop(archive);
         let info = writer.finish(&summary, &dictionary, &snapshot, source_hash)?;
-        if let Staging::Directory(directory) = &staging {
+        if let Staging::Directory { dir, .. } = &staging {
             File::open(&path)?.sync_all()?;
-            sync_directory(directory.path())?;
+            sync_directory(&dir.path)?;
         }
         progress(ImportProgress {
             phase: ImportPhase::ReadyToPublish,
@@ -192,7 +212,13 @@ impl Importer {
             meta_rows,
         });
         options.cancellation.check()?;
-        let written = publish(staging, &snapshot)?;
+        let mut catalog = catalog::open(&self.location, true)?;
+        // One writer owns catalog publication while readers keep using committed data.
+        let transaction = catalog.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if let Some(id) = &options.dictionary_id {
+            require_installed(&transaction, id)?;
+        }
+        let published = publish(staging, &snapshot)?;
         // A failure here never leaves a partial active version: a directory keeps an unreferenced complete snapshot for
         // garbage collection, a store removes it.
         catalog::publish(&transaction, &dictionary, &snapshot)?;
@@ -203,8 +229,9 @@ impl Importer {
         });
         options.cancellation.check()?;
         transaction.commit()?;
-        if let Some(mut written) = written {
-            written.snapshot = None;
+        match published {
+            Published::Store(mut written) => written.snapshot = None,
+            Published::Directory(lock) => drop(lock),
         }
         Ok(info)
     }
@@ -213,11 +240,20 @@ impl Importer {
     fn staging(&self, snapshot: &SnapshotId) -> Result<(Staging, PathBuf), Error> {
         match &self.location {
             Location::Directory(root) => {
-                let directory = tempfile::Builder::new()
-                    .prefix(".staging-")
-                    .tempdir_in(root.join(SNAPSHOTS))?;
-                let file = directory.path().join(sqlite::FILE);
-                Ok((Staging::Directory(directory), file))
+                let snapshots = root.join(SNAPSHOTS);
+                // Taken before the staging directory exists and held until the commit.
+                let lock = self.location.lock_for_import()?;
+                let path = snapshots.join(format!(".staging-{snapshot}"));
+                fs::create_dir(&path)?;
+                let file = path.join(sqlite::FILE);
+                Ok((
+                    Staging::Directory {
+                        dir: StagingDir { path },
+                        lock,
+                        snapshots,
+                    },
+                    file,
+                ))
             }
             Location::Store(_) => {
                 let name = snapshot_name(snapshot);
@@ -237,28 +273,35 @@ impl Importer {
     }
 }
 
+/// The dictionary an update replaces must be in the catalog.
+fn require_installed(connection: &rusqlite::Connection, id: &DictionaryId) -> Result<(), Error> {
+    if catalog::contains(connection, id)? {
+        Ok(())
+    } else {
+        Err(Error::UnknownDictionary(id.to_string()))
+    }
+}
+
 /// Moves a directory snapshot to its final place. A store snapshot already has it and is returned: the catalog commit
 /// publishes it, and until then a failure removes it.
-fn publish(staging: Staging, snapshot: &SnapshotId) -> Result<Option<StoreSnapshot>, Error> {
+fn publish(staging: Staging, snapshot: &SnapshotId) -> Result<Published, Error> {
     match staging {
-        Staging::Directory(directory) => {
-            let parent = directory
-                .path()
-                .parent()
-                .expect("the staging directory is inside snapshots")
-                .to_owned();
-            let published = parent.join(snapshot.as_str());
+        Staging::Directory {
+            dir,
+            lock,
+            snapshots,
+        } => {
+            let published = snapshots.join(snapshot.as_str());
             if published.try_exists()? {
                 return Err(Error::InvalidStore(
                     "snapshot destination already exists".into(),
                 ));
             }
-            fs::rename(directory.path(), &published)?;
-            let _ = directory.keep();
-            sync_directory(&parent)?;
-            Ok(None)
+            fs::rename(&dir.path, &published)?;
+            sync_directory(&snapshots)?;
+            Ok(Published::Directory(lock))
         }
-        Staging::Store(written) => Ok(Some(written)),
+        Staging::Store(written) => Ok(Published::Store(written)),
     }
 }
 

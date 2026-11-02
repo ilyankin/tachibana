@@ -546,3 +546,135 @@ fn rejects_unknown_replacement_ids_and_pre_cancelled_imports() {
     ));
     assert!("../outside".parse::<jp_dictionary::SnapshotId>().is_err());
 }
+
+#[test]
+fn concurrent_replacements_and_searches_preserve_session_isolation() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let source1 = temporary.path().join("source1.zip");
+    let source2 = temporary.path().join("source2.zip");
+
+    zip(&source1, index(), rows(), &[]);
+    zip(&source2, index(), rows(), &[]);
+
+    let importer = Importer::new(&root).unwrap();
+    let first = importer
+        .import_yomitan(&source1, &ImportOptions::default())
+        .unwrap();
+    let second = importer
+        .import_yomitan(&source2, &ImportOptions::default())
+        .unwrap();
+
+    let engine = Engine::open(&root).unwrap();
+    let mut old_session = engine.session().unwrap();
+
+    let update1 = temporary.path().join("update1.zip");
+    let mut changed1 = rows();
+    changed1[1][5] = json!(["перевод 1 изменён"]);
+    zip(&update1, index(), changed1, &[]);
+
+    let update2 = temporary.path().join("update2.zip");
+    let mut changed2 = rows();
+    changed2[1][5] = json!(["перевод 2 изменён"]);
+    zip(&update2, index(), changed2, &[]);
+
+    let source3 = temporary.path().join("source3.zip");
+    zip(&source3, index(), rows(), &[]);
+
+    // The reader starts together with the imports and keeps going until all of them have committed.
+    let start = std::sync::Barrier::new(4);
+    let imports_done = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let imports = [
+            scope.spawn(|| {
+                start.wait();
+                importer
+                    .import_yomitan(
+                        &update1,
+                        &ImportOptions {
+                            dictionary_id: Some(first.dictionary_id.clone()),
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+            }),
+            scope.spawn(|| {
+                start.wait();
+                importer
+                    .import_yomitan(
+                        &update2,
+                        &ImportOptions {
+                            dictionary_id: Some(second.dictionary_id.clone()),
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+            }),
+            scope.spawn(|| {
+                start.wait();
+                importer
+                    .import_yomitan(&source3, &ImportOptions::default())
+                    .unwrap();
+            }),
+        ];
+
+        let reader = scope.spawn(|| {
+            start.wait();
+            loop {
+                let hits = old_session.lookup_exact("食べる", 10).unwrap().hits;
+                assert_eq!(hits.len(), 2);
+                let article = old_session.load_article(&hits[0].entry).unwrap();
+                assert_eq!(article.meanings().unwrap(), ["есть"]);
+                if imports_done.load(std::sync::atomic::Ordering::Acquire) {
+                    break;
+                }
+            }
+        });
+
+        for import in imports {
+            import.join().unwrap();
+        }
+        imports_done.store(true, std::sync::atomic::Ordering::Release);
+        reader.join().unwrap();
+    });
+
+    assert_eq!(old_session.dictionaries().count(), 2);
+    let old_hits = old_session.lookup_exact("食べる", 10).unwrap().hits;
+    assert_eq!(old_hits.len(), 2);
+    assert_eq!(
+        old_session
+            .load_article(&old_hits[0].entry)
+            .unwrap()
+            .meanings()
+            .unwrap(),
+        ["есть"]
+    );
+
+    let mut new_session = engine.session().unwrap();
+    assert_eq!(new_session.dictionaries().count(), 3);
+    let new_hits = new_session.lookup_exact("食べる", 10).unwrap().hits;
+    assert_eq!(new_hits.len(), 3);
+    // Hits of equal rank come in no promised order, so the meanings are compared as a set.
+    let mut meanings: Vec<Vec<String>> = new_hits
+        .iter()
+        .map(|hit| {
+            new_session
+                .load_article(&hit.entry)
+                .unwrap()
+                .meanings()
+                .unwrap()
+                .iter()
+                .map(|meaning| meaning.to_string())
+                .collect()
+        })
+        .collect();
+    meanings.sort();
+    // The third dictionary is a fresh import of the unchanged rows.
+    let mut expected = vec![
+        vec!["перевод 1 изменён".to_owned()],
+        vec!["перевод 2 изменён".to_owned()],
+        vec!["есть".to_owned()],
+    ];
+    expected.sort();
+    assert_eq!(meanings, expected);
+}

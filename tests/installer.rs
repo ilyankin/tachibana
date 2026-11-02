@@ -167,3 +167,157 @@ fn open_removes_staging_directories_and_unreferenced_snapshots() {
     assert_eq!(left, [active]);
     assert_eq!(reopened.list().unwrap().len(), 1);
 }
+
+#[test]
+fn concurrent_imports_of_multiple_dictionary_types_succeed() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+
+    let zip1 = dir.path().join("terms1.zip");
+    common::synthetic_zip(&zip1, "terms1", 20);
+
+    let zip2 = dir.path().join("terms2.zip");
+    common::write_zip(
+        &zip2,
+        common::index("terms2"),
+        &[(
+            "term_bank_1.json",
+            serde_json::to_vec(&serde_json::json!([[
+                "猫",
+                "ねこ",
+                null,
+                "",
+                0,
+                ["кот"],
+                1,
+                ""
+            ]]))
+            .unwrap(),
+        )],
+    );
+
+    let zip3 = dir.path().join("freq.zip");
+    let mut freq_index = common::index("freq");
+    freq_index["frequencyMode"] = serde_json::json!("rank-based");
+    common::write_zip(
+        &zip3,
+        freq_index,
+        &[(
+            "term_meta_bank_1.json",
+            serde_json::to_vec(&serde_json::json!([["語0", "freq", 1], ["猫", "freq", 5]]))
+                .unwrap(),
+        )],
+    );
+
+    let zip4 = dir.path().join("pitch.zip");
+    common::write_zip(
+        &zip4,
+        common::index("pitch"),
+        &[(
+            "term_meta_bank_1.json",
+            serde_json::to_vec(&serde_json::json!([
+                ["語0", "pitch", {"reading": "ご", "pitches": [{"position": 1}]}]
+            ]))
+            .unwrap(),
+        )],
+    );
+
+    let zip5 = dir.path().join("kanji.zip");
+    common::write_zip(
+        &zip5,
+        common::index("kanji"),
+        &[("kanji_bank_1.json", b"[]".to_vec())],
+    );
+
+    let archives = [&zip1, &zip2, &zip3, &zip4, &zip5];
+    let installed = std::thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for zip in &archives {
+            handles.push(scope.spawn(|| {
+                let job = ImportJob::new();
+                installer.import(zip, &job)
+            }));
+        }
+        handles
+            .into_iter()
+            .map(|h| h.join().unwrap())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+    });
+
+    assert_eq!(installed.len(), 5);
+    let list = installer.list().unwrap();
+    assert_eq!(list.len(), 5);
+
+    let engine = Engine::open(dir.path()).unwrap();
+    let mut session = engine.session().unwrap();
+    assert_eq!(session.dictionaries().count(), 5);
+
+    let hit1 = session.lookup_exact("語0", 10).unwrap();
+    assert!(!hit1.hits.is_empty());
+    let hit2 = session.lookup_exact("猫", 10).unwrap();
+    assert!(!hit2.hits.is_empty());
+
+    let meta = session.term_meta(&[("語0", "ご"), ("猫", "ねこ")]).unwrap();
+    assert_eq!(meta.len(), 2);
+    assert!(!meta[0].frequencies.is_empty(), "no frequency for 語0");
+    assert!(!meta[0].pitches.is_empty(), "no pitch for 語0");
+    assert!(!meta[1].frequencies.is_empty(), "no frequency for 猫");
+    assert!(meta[1].pitches.is_empty());
+
+    let mut titles: Vec<String> = list.into_iter().map(|d| d.title).collect();
+    titles.sort();
+    assert_eq!(titles, ["freq", "kanji", "pitch", "terms1", "terms2"]);
+}
+
+/// A reopening installer collects garbage while imports run. The staging directory, the renamed snapshot and the
+/// catalog commit must stay out of its reach.
+#[test]
+fn garbage_collection_during_imports_keeps_their_snapshots() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    let archives: Vec<_> = (0..12)
+        .map(|n| {
+            let zip = dir.path().join(format!("d{n}.zip"));
+            common::synthetic_zip(&zip, &format!("d{n}"), 200);
+            zip
+        })
+        .collect();
+
+    let done = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let collector = scope.spawn(|| {
+            while !done.load(std::sync::atomic::Ordering::Acquire) {
+                installer.collect_garbage().unwrap();
+            }
+        });
+        let importers: Vec<_> = archives
+            .chunks(3)
+            .map(|chunk| {
+                let installer = &installer;
+                scope.spawn(move || {
+                    for zip in chunk {
+                        installer.import(zip, &ImportJob::new()).unwrap();
+                    }
+                })
+            })
+            .collect();
+        // Joined without unwrapping first: a failed import must not leave the collector spinning forever.
+        let results: Vec<_> = importers.into_iter().map(|h| h.join()).collect();
+        done.store(true, std::sync::atomic::Ordering::Release);
+        collector.join().unwrap();
+        for result in results {
+            result.unwrap();
+        }
+    });
+
+    assert_eq!(installer.list().unwrap().len(), 12);
+    let engine = Engine::open(dir.path()).unwrap();
+    let session = engine.session().unwrap();
+    assert_eq!(session.dictionaries().count(), 12);
+    let leftovers: Vec<_> = std::fs::read_dir(dir.path().join("snapshots"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(leftovers.len(), 12, "unexpected entries: {leftovers:?}");
+}
