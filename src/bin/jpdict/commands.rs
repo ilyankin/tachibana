@@ -329,6 +329,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
                 filter_katakana_names: options.filter_katakana_names,
                 nested_context: options.nested_context,
                 reading_ranking: options.reading_ranking,
+                particle_pairs: options.particle_pairs,
                 ..ReaderLookupConfig::default()
             };
             let start = Instant::now();
@@ -393,6 +394,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
             rendaku,
             nested_context,
             reading_ranking,
+            particle_pairs,
             context,
         } => {
             let dataset = eval::load_dataset_jsonl(dataset)?;
@@ -417,6 +419,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
                         boundary_ranking,
                         nested_context,
                         reading_ranking,
+                        particle_pairs,
                         rendaku,
                     },
                 )?

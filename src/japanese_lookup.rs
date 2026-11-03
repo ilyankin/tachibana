@@ -81,6 +81,10 @@ pub struct JapaneseLookupOptions {
     /// Among the hits of the analyzer's lemma, put first the entry that has the reading of the tapped token, unless
     /// the token is in a conjugated form (decision 0041). Applies with `context_ranking`. Disabled by default.
     pub reading_ranking: bool,
+    /// A tap on the first token of a two-character expression that UniDic reads as one word (ので, のだ, だが, かも)
+    /// asks for the expression, as it does for a longer one that starts on a particle. Applies with `context_ranking`.
+    /// Other pairs (には, では) stay out. Disabled by default; the `contextual` reader profile turns it on (decision 0044).
+    pub particle_pairs: bool,
     /// Experimental particle-capture preferences between found spans; never removes candidates.
     pub boundary_ranking: bool,
     /// Experimental 連濁: a tapped span that follows another element of the same word and starts with a voiced
@@ -136,6 +140,7 @@ impl Default for JapaneseLookupOptions {
             filter_katakana_names: false,
             nested_context: false,
             reading_ranking: false,
+            particle_pairs: false,
             boundary_ranking: false,
             rendaku: false,
             word_hits: 0,
@@ -283,6 +288,11 @@ pub(crate) fn lookup(
     if options.reading_ranking && !options.context_ranking {
         return Err(Error::InvalidLookupOptions(
             "reading ranking requires context ranking",
+        ));
+    }
+    if options.particle_pairs && !options.context_ranking {
+        return Err(Error::InvalidLookupOptions(
+            "particle pairs require context ranking",
         ));
     }
     if options.boundary_ranking
@@ -548,6 +558,7 @@ pub(crate) fn lookup(
                 &analysis.tokens,
                 &mut result.hits,
                 options.reading_ranking,
+                options.particle_pairs,
             )?;
             if !units.is_empty() {
                 if promote_units(&units, Some(position), &mut result.hits) {

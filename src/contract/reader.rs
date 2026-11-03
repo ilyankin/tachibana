@@ -44,6 +44,8 @@ pub struct ReaderLookupConfig {
     pub nested_context: Option<bool>,
     /// Entry with the analyzer token's reading first among the lemma's hits; `None` follows the profile.
     pub reading_ranking: Option<bool>,
+    /// Two-character expressions that UniDic reads as one word lead their tap; `None` follows the profile (on in `contextual`, decision 0044).
+    pub particle_pairs: Option<bool>,
     pub boundary_ranking: bool,
     /// Experimental 連濁 spelling search; see `JapaneseLookupOptions::rendaku`.
     pub rendaku: bool,
@@ -59,6 +61,7 @@ impl Default for ReaderLookupConfig {
             transformation_ranking: None,
             nested_context: None,
             reading_ranking: None,
+            particle_pairs: None,
             boundary_ranking: false,
             rendaku: false,
         }
@@ -92,6 +95,9 @@ impl ReaderLookupConfig {
             }
             if let Some(reading) = self.reading_ranking {
                 options.reading_ranking = reading;
+            }
+            if let Some(pairs) = self.particle_pairs {
+                options.particle_pairs = pairs;
             }
             options.boundary_ranking = self.boundary_ranking;
             options.rendaku = self.rendaku;

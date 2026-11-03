@@ -567,6 +567,32 @@ fn reading_ranking_without_context_ranking_is_refused() {
     assert_eq!(error.code.as_str(), "InvalidLookupOptions");
 }
 
+#[test]
+fn particle_pairs_without_context_ranking_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "A",
+            json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""]]),
+            json!([]),
+        )],
+    );
+    let config = ReaderLookupConfig {
+        profile: ReaderLookupProfile::Extended,
+        particle_pairs: Some(true),
+        ..ReaderLookupConfig::default()
+    };
+    let error = HostEngine::open(&root)
+        .unwrap()
+        .session()
+        .unwrap()
+        .lookup_reader_cards_with(&tap("猫", 0), &config)
+        .unwrap_err();
+    assert_eq!(error.code.as_str(), "InvalidLookupOptions");
+}
+
 /// 食べる in the attributive form, spelled as its dictionary form (食べる人).
 #[derive(Debug)]
 struct Attributive;

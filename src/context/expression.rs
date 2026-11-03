@@ -6,6 +6,13 @@ use super::{
     pos::Word,
 };
 
+/// Two-character expressions that start on a particle or an auxiliary and that UniDic reads as one long unit, so a tap
+/// on the first token asks for the expression (decision 0043). The list is derived from the training split of UD
+/// Japanese GSD: pairs with at least 10 adjacent occurrences next to a dictionary headword, at least half of them one
+/// long unit (`docs/evaluation/horizon-3/particle-pair-v1/protocol.json`). には and では are mostly apart there, so a tap
+/// on に or で keeps asking for the particle.
+const PARTICLE_PAIRS: [&str; 4] = ["かも", "だが", "のだ", "ので"];
+
 /// An exact dictionary key spanning complete analyzer tokens. The unchanged prefix and a lemma in the inflection chain
 /// must agree with the analyzer; a longer substring alone is not evidence of an expression.
 struct Expression<'a> {
@@ -25,7 +32,11 @@ struct Expression<'a> {
 }
 
 impl<'a> Expression<'a> {
-    fn new(candidate: &'a Candidate<'a>, tokens: &'a [AnalyzedToken]) -> Option<Self> {
+    fn new(
+        candidate: &'a Candidate<'a>,
+        tokens: &'a [AnalyzedToken],
+        particle_pairs: bool,
+    ) -> Option<Self> {
         if !candidate.normalizations.is_empty() {
             return None;
         }
@@ -67,7 +78,8 @@ impl<'a> Expression<'a> {
         // A phrase of three characters or more may start on a particle or an auxiliary (とはいえ, ざるを得ない,
         // じゃないか): a tap there asks for the grammar. Two characters (には, では) stay out, because a tap on the
         // particle itself is the usual request. ない at the start (ないと, ないといけない) works as an auxiliary.
-        let long = candidate.surface.chars().count() >= 3;
+        let long = candidate.surface.chars().count() >= 3
+            || (particle_pairs && PARTICLE_PAIRS.contains(&candidate.surface));
         let grammatical = first.is_grammatical() || first.is_negative_adjective();
         let formal_noun = first.is_general_common_noun() && group.len() >= 3;
         // A kana spelling of a kanji headword (との事, かも知れない, ことが出来る) counts when the headword keeps the kana
@@ -162,8 +174,13 @@ impl<'a> Expression<'a> {
     }
 }
 
-fn dictionary_expression(text: &str, candidate: &Candidate, tokens: &[AnalyzedToken]) -> bool {
-    Expression::new(candidate, tokens)
+fn dictionary_expression(
+    text: &str,
+    candidate: &Candidate,
+    tokens: &[AnalyzedToken],
+    particle_pairs: bool,
+) -> bool {
+    Expression::new(candidate, tokens, particle_pairs)
         .is_some_and(|expression| expression.ends_on_predicate(text) || expression.whole_tokens())
 }
 
@@ -189,6 +206,7 @@ pub(super) fn prefer_expression_at_start(
     candidates: &[Candidate],
     context: &Context,
     order: &mut [usize],
+    particle_pairs: bool,
 ) -> bool {
     let Some(&first) = order.first() else {
         return false;
@@ -201,7 +219,7 @@ pub(super) fn prefer_expression_at_start(
             && c.span.start == inner.start
             && (inner.end < c.span.end
                 || (inner.end == c.span.end && c.steps.len() < candidates[first].steps.len()))
-            && dictionary_expression(text, c, context.tokens)
+            && dictionary_expression(text, c, context.tokens, particle_pairs)
     });
     let Some(expression) = expression else {
         return false;

@@ -1,5 +1,5 @@
-//! Decision 0039: the policies that passed acceptance are part of the reader profiles.
-//! `contextual` includes the katakana-name filter and nested A/B/C units, `reader` includes WeightedTieBreak,
+//! Decisions 0039, 0041 and 0044: the policies that passed acceptance are part of the reader profiles.
+//! `contextual` includes the katakana-name filter, nested A/B/C units, the reading tier and particle pairs, `reader` includes WeightedTieBreak,
 //! `extended`, `recall` and the baseline keep the previous behaviour, and a client can still turn a policy off.
 
 use crate::common;
@@ -65,6 +65,21 @@ fn the_contextual_profile_includes_the_name_filter_and_nested_units() {
 }
 
 #[test]
+fn the_contextual_profile_carries_particle_pairs_and_the_others_do_not() {
+    // Decision 0044: a tap on の of ので or のだ asks for the expression. The policy needs the analyzer, so the profiles
+    // without one, the baseline and recall keep it off.
+    assert!(Options::contextual().particle_pairs);
+    for frequency in [false, true] {
+        assert!(Options::reader(true, frequency).particle_pairs);
+        assert!(!Options::reader(false, frequency).particle_pairs);
+        assert!(!Options::reader_baseline(true, frequency).particle_pairs);
+        assert!(!Options::reader_baseline(false, frequency).particle_pairs);
+    }
+    assert!(!Options::extended().particle_pairs);
+    assert!(!Options::recall().particle_pairs);
+}
+
+#[test]
 fn the_reader_profiles_use_weighted_tie_break_and_the_building_blocks_do_not() {
     for context in [false, true] {
         for frequency in [false, true] {
@@ -100,6 +115,7 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
         let baseline = Options::reader_baseline(context, frequency);
         assert!(!baseline.filter_katakana_names && !baseline.nested_context);
         assert!(!baseline.reading_ranking);
+        assert!(!baseline.particle_pairs);
         assert_eq!(
             baseline.transformation_ranking,
             TransformationRanking::PathLength
@@ -108,6 +124,7 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
         promoted.filter_katakana_names = false;
         promoted.nested_context = false;
         promoted.reading_ranking = false;
+        promoted.particle_pairs = false;
         promoted.transformation_ranking = TransformationRanking::PathLength;
         assert_eq!(baseline, promoted);
     }
@@ -118,6 +135,7 @@ fn the_default_config_follows_the_profile() {
     let (_dir, session) = session(true);
     let options = session.reader_options();
     assert!(options.filter_katakana_names && options.nested_context && options.reading_ranking);
+    assert!(options.particle_pairs);
     assert_eq!(
         options.transformation_ranking,
         TransformationRanking::WeightedTieBreak
@@ -125,6 +143,7 @@ fn the_default_config_follows_the_profile() {
     let (_dir, plain) = session_without_analyzer();
     let options = plain.reader_options();
     assert!(!options.filter_katakana_names && !options.nested_context && !options.reading_ranking);
+    assert!(!options.particle_pairs);
     assert_eq!(
         options.transformation_ranking,
         TransformationRanking::WeightedTieBreak
@@ -142,11 +161,13 @@ fn a_client_can_turn_each_promoted_policy_off() {
         filter_katakana_names: Some(false),
         nested_context: Some(false),
         reading_ranking: Some(false),
+        particle_pairs: Some(false),
         transformation_ranking: Some(TransformationRanking::PathLength),
         ..ReaderLookupConfig::default()
     };
     let options = session.reader_options_with(&config);
     assert!(!options.filter_katakana_names && !options.nested_context && !options.reading_ranking);
+    assert!(!options.particle_pairs);
     assert_eq!(
         options.transformation_ranking,
         TransformationRanking::PathLength
@@ -161,11 +182,13 @@ fn the_recall_profile_ignores_the_policy_settings() {
         filter_katakana_names: Some(true),
         nested_context: Some(true),
         reading_ranking: Some(true),
+        particle_pairs: Some(true),
         transformation_ranking: Some(TransformationRanking::WeightedTieBreak),
         ..ReaderLookupConfig::default()
     };
     let options = session.reader_options_with(&config);
     assert!(!options.filter_katakana_names && !options.nested_context && !options.reading_ranking);
+    assert!(!options.particle_pairs);
     assert_eq!(
         options.transformation_ranking,
         TransformationRanking::PathLength
@@ -196,5 +219,6 @@ fn existing_json_configs_still_parse() {
     assert_eq!(empty.filter_katakana_names, None);
     assert_eq!(empty.nested_context, None);
     assert_eq!(empty.reading_ranking, None);
+    assert_eq!(empty.particle_pairs, None);
     assert_eq!(empty.transformation_ranking, None);
 }

@@ -144,6 +144,49 @@ fn forward(store: &Store, row: &cases::Row) -> Result<(), String> {
     )
 }
 
+/// «Текст | Разбор | Карточки | Карточки с политикой 0043»: every card in order, with the same analyzer, without and
+/// with `particle_pairs`. The policy only moves hits, so the set of hits has to stay the same. The base is what the
+/// reader profile `contextual` sets besides `context_ranking` when no frequency dictionary is attached: the order by
+/// span length is left to the analyzer (`forward_span_chars = 0`).
+fn pairs(store: &Store, row: &cases::Row) -> Result<(), String> {
+    let (text, position) = marked(row)?;
+    let analyzer =
+        Written(tokens(&text, row.value("Разбор")).map_err(|e| format!("{}: {e}", row.at))?);
+    let mut session = Engine::open(&store.root)
+        .unwrap()
+        .with_context_analyzer(Arc::new(analyzer))
+        .session()
+        .unwrap();
+    let mut options = JapaneseLookupOptions::default();
+    options.context_ranking = true;
+    options.forward_span_chars = 0;
+    let before = session
+        .lookup_japanese_at(&text, position, &options)
+        .unwrap();
+    options.particle_pairs = true;
+    let after = session
+        .lookup_japanese_at(&text, position, &options)
+        .unwrap();
+    let keys = |hits: &[JapaneseLookupHit]| {
+        let mut keys: Vec<_> = hits.iter().map(|h| format!("{h:?}")).collect();
+        keys.sort();
+        keys
+    };
+    if keys(&before.hits) != keys(&after.hits) {
+        return Err(format!(
+            "{}: политика изменила набор карточек, а не только порядок",
+            row.at
+        ));
+    }
+    cases::compare(
+        row,
+        &[
+            ("Карточки", cards(&text, &before.hits)),
+            ("Карточки с политикой 0043", cards(&text, &after.hits)),
+        ],
+    )
+}
+
 pub fn trials() -> Vec<Trial> {
     let tables = tables("tap.md");
     let shared: Vec<_> = tables
@@ -171,7 +214,9 @@ pub fn trials() -> Vec<Trial> {
         {
             for row in table.rows.clone() {
                 let (name, store) = (row.name(), Arc::clone(&store));
-                let trial = if table.has("Разбор") {
+                let trial = if table.has("Карточки с политикой 0043") {
+                    Trial::test(name, move || Ok(pairs(&store, &row)?))
+                } else if table.has("Разбор") {
                     Trial::test(name, move || Ok(analyzed(&store, &row)?))
                 } else {
                     Trial::test(name, move || Ok(forward(&store, &row)?))

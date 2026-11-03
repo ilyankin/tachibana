@@ -287,6 +287,14 @@ pub enum Command {
         /// Contextual; вариант нужен, чтобы замерить его отдельно. Требует --reader-profiles и --context.
         #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
         reading_ranking: bool,
+        /// [EXPERIMENTAL] Добавить вариант, где пары ので, のだ, だが, かも ведут свой тап.
+        ///
+        /// Добавляет reader_contextual_pairs: базовый профиль плюс политика, по которой тап на первый токен
+        /// двухсимвольного выражения из списка, которое UniDic читает одним словом, просит выражение целиком
+        /// (решения 0043 и 0044). Политика уже входит в Contextual; вариант нужен, чтобы замерить её отдельно.
+        /// Пары には, では остаются частицей. Требует --reader-profiles и --context.
+        #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
+        particle_pairs: bool,
         /// Подключить Sudachi и добавить читательский Contextual.
         ///
         /// Требует --reader-profiles и сборку с --features sudachi.
@@ -361,6 +369,9 @@ pub struct ReaderOptions {
     /// Тир чтения (решение 0041); без флага следует профилю.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub reading_ranking: Option<bool>,
+    /// Пары ので, のだ, だが, かも ведут свой тап (решения 0043 и 0044); без флага следует профилю.
+    #[arg(long, value_name = "BOOL", requires = "context")]
+    pub particle_pairs: Option<bool>,
 }
 
 impl ReaderOptions {

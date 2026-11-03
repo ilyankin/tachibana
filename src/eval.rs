@@ -166,6 +166,9 @@ pub enum EvalVariant {
     /// The baseline with the reading tier alone (decision 0041).
     #[serde(rename = "reader_contextual_reading")]
     ReaderContextualReading,
+    /// The baseline contextual profile plus `particle_pairs` alone (decisions 0043 and 0044).
+    #[serde(rename = "reader_contextual_pairs")]
+    ReaderContextualPairs,
     #[serde(rename = "reader_extended_rendaku")]
     ReaderExtendedRendaku,
     #[serde(rename = "reader_contextual_rendaku")]
@@ -206,6 +209,7 @@ impl EvalVariant {
             Self::ReaderExtendedBoundaries => "reader_extended_boundaries",
             Self::ReaderContextualNested => "reader_contextual_nested",
             Self::ReaderContextualReading => "reader_contextual_reading",
+            Self::ReaderContextualPairs => "reader_contextual_pairs",
             Self::ReaderExtendedRendaku => "reader_extended_rendaku",
             Self::ReaderContextualRendaku => "reader_contextual_rendaku",
         }
@@ -588,6 +592,8 @@ pub struct ReaderExperiments {
     pub boundary_ranking: bool,
     pub nested_context: bool,
     pub reading_ranking: bool,
+    /// Add `reader_contextual_pairs`: the baseline contextual profile plus `particle_pairs`.
+    pub particle_pairs: bool,
     pub rendaku: bool,
 }
 
@@ -597,7 +603,10 @@ pub fn evaluate_reader_experiments(
     experiments: &ReaderExperiments,
 ) -> Result<EvalReport, Error> {
     let session = engine.session()?;
-    if (experiments.name_filter || experiments.nested_context || experiments.reading_ranking)
+    if (experiments.name_filter
+        || experiments.nested_context
+        || experiments.reading_ranking
+        || experiments.particle_pairs)
         && session.context_analyzer().is_none()
     {
         return Err(Error::InvalidLookupOptions(
@@ -627,6 +636,7 @@ pub fn evaluate_reader_experiments(
         || experiments.boundary_ranking
         || experiments.nested_context
         || experiments.reading_ranking
+        || experiments.particle_pairs
         || experiments.rendaku;
     if experiments.baseline || experimental {
         // Policies are measured against the profile as it was before the decision, not the one that includes them.
@@ -652,6 +662,9 @@ pub fn evaluate_reader_experiments(
     }
     if experiments.reading_ranking {
         variants.push(EvalVariant::ReaderContextualReading);
+    }
+    if experiments.particle_pairs {
+        variants.push(EvalVariant::ReaderContextualPairs);
     }
     if experiments.rendaku {
         variants.push(EvalVariant::ReaderExtendedRendaku);
@@ -770,6 +783,10 @@ fn evaluate_engine(
         (
             EvalVariant::ReaderContextualBaseline,
             EvalVariant::ReaderContextualReading,
+        ),
+        (
+            EvalVariant::ReaderContextualBaseline,
+            EvalVariant::ReaderContextualPairs,
         ),
         (
             EvalVariant::ReaderExtendedBaseline,
@@ -951,6 +968,7 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<ContractJapan
     let contextual = matches!(
         variant,
         ReaderContextual
+            | ReaderContextualPairs
             | ReaderContextualBaseline
             | ReaderContextualNameFiltered
             | ReaderContextualWeightedTie
@@ -972,6 +990,7 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<ContractJapan
         | ReaderExtendedBoundaries
         | ReaderContextualNested
         | ReaderContextualReading
+        | ReaderContextualPairs
         | ReaderExtendedRendaku
         | ReaderContextualRendaku => {
             ContractJapaneseLookupOptions::reader_baseline(contextual, frequency)
@@ -982,6 +1001,7 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<ContractJapan
     options.boundary_ranking = variant == ReaderExtendedBoundaries;
     options.nested_context = variant == ReaderContextualNested;
     options.reading_ranking = variant == ReaderContextualReading;
+    options.particle_pairs = variant == ReaderContextualPairs;
     options.rendaku = matches!(variant, ReaderExtendedRendaku | ReaderContextualRendaku);
     if matches!(
         variant,
@@ -1048,6 +1068,7 @@ fn execute_query(
         | EvalVariant::ReaderExtendedBoundaries
         | EvalVariant::ReaderContextualNested
         | EvalVariant::ReaderContextualReading
+        | EvalVariant::ReaderContextualPairs
         | EvalVariant::ReaderExtendedRendaku
         | EvalVariant::ReaderContextualRendaku
         | EvalVariant::ReaderExtendedBaseline

@@ -281,6 +281,7 @@ pub(crate) fn rerank(
     tokens: &[AnalyzedToken],
     hits: &mut Vec<JapaneseLookupHit>,
     reading_ranking: bool,
+    particle_pairs: bool,
 ) -> Result<ContextRanking, Error> {
     validate_tokens(text, tokens)?;
     let candidates: Vec<_> = hits
@@ -303,7 +304,7 @@ pub(crate) fn rerank(
         order = (0..candidates.len()).collect();
     }
     let mut promotions = Vec::new();
-    if prefer_expression_at_start(text, &candidates, &context, &mut order) {
+    if prefer_expression_at_start(text, &candidates, &context, &mut order, particle_pairs) {
         promotions.push(ContextPromotion::DictionaryExpressionAtStart);
     }
     let reordered = order.iter().enumerate().any(|(slot, &index)| slot != index);

@@ -139,6 +139,10 @@ pub struct ContractJapaneseLookupOptions {
     /// Entry with the token's reading first among the lemma's hits; see `JapaneseLookupOptions::reading_ranking`.
     #[serde(default)]
     pub reading_ranking: bool,
+    /// Two-character expressions that UniDic reads as one word lead their tap; see
+    /// `JapaneseLookupOptions::particle_pairs`. On in `contextual` (decision 0044).
+    #[serde(default)]
+    pub particle_pairs: bool,
     /// See `JapaneseLookupOptions::word_hits`; 0 adds no hits beyond `limit`.
     #[serde(default)]
     pub word_hits: u32,
@@ -170,6 +174,7 @@ impl Default for ContractJapaneseLookupOptions {
             boundary_ranking: defaults.boundary_ranking,
             rendaku: defaults.rendaku,
             reading_ranking: defaults.reading_ranking,
+            particle_pairs: defaults.particle_pairs,
             word_hits: defaults.word_hits as u32,
         }
     }
@@ -226,8 +231,8 @@ impl ContractJapaneseLookupOptions {
     }
 
     /// Evaluated context ranking profile (see `JapaneseLookupOptions::contextual`) with the policies that passed
-    /// acceptance and need the analyzer: the katakana-name filter and nested A/B/C units (decision 0039) and the
-    /// reading tier (decision 0041).
+    /// acceptance and need the analyzer: the katakana-name filter and nested A/B/C units (decision 0039), the
+    /// reading tier (decision 0041) and the particle pairs (decision 0044).
     pub fn contextual() -> Self {
         Self {
             ranking: JapaneseRanking::FrequencyGuarded,
@@ -238,6 +243,7 @@ impl ContractJapaneseLookupOptions {
             filter_katakana_names: true,
             nested_context: true,
             reading_ranking: true,
+            particle_pairs: true,
             ..Self::extended()
         }
     }
@@ -253,13 +259,14 @@ impl ContractJapaneseLookupOptions {
         }
     }
 
-    /// The reader policy before decisions 0039 and 0041: [`Self::reader`] without the name filter, nested units,
-    /// the reading tier and WeightedTieBreak. Evaluation reports compare it with the current profile.
+    /// The reader policy before decisions 0039, 0041 and 0044: [`Self::reader`] without the name filter, nested
+    /// units, the reading tier, the particle pairs and WeightedTieBreak. Evaluation reports compare it with the current profile.
     pub fn reader_baseline(context: bool, frequency: bool) -> Self {
         Self {
             filter_katakana_names: false,
             nested_context: false,
             reading_ranking: false,
+            particle_pairs: false,
             transformation_ranking: crate::TransformationRanking::PathLength,
             ..Self::reader_shape(context, frequency)
         }
@@ -322,6 +329,7 @@ impl ContractJapaneseLookupOptions {
             filter_katakana_names: self.filter_katakana_names,
             nested_context: self.nested_context,
             reading_ranking: self.reading_ranking,
+            particle_pairs: self.particle_pairs,
             boundary_ranking: self.boundary_ranking,
             rendaku: self.rendaku,
             word_hits: self.word_hits as usize,
