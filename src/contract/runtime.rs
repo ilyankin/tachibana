@@ -4,8 +4,8 @@ use super::{
     ArticleRequest, ArticleResponse, ContractArticle, ContractDictionaryInfo, ContractEntryRef,
     ContractError, ContractFormOfPath, ContractJapaneseLookupHit, ContractJapaneseLookupOptions,
     ContractLookupHit, ContractMetadata, ContractReaderCard, ContractReaderWord, ContractTag,
-    ContractTermMeta, ContractTextLookupHit, DualOffset, DualSpan, ExactLookupRequest,
-    ExactLookupResponse, FormOfRequest, FormOfResponse, JapaneseLookupResponse,
+    ContractTermMeta, ContractTextLookupHit, ContractTokenInfo, DualOffset, DualSpan,
+    ExactLookupRequest, ExactLookupResponse, FormOfRequest, FormOfResponse, JapaneseLookupResponse,
     JapanesePositionLookupRequest, JapaneseQueryLookupRequest, MetadataRequest, MetadataResponse,
     ReaderCardsResponse, ReaderLookupConfig, ReaderLookupRequest, ReaderLookupResponse,
     ResourceRequest, ResourceResponse, TermKey, TextPositionLookupRequest,
@@ -417,33 +417,41 @@ impl HostSession {
         let request_id = request.request_id;
         // The analyzer shapes the cards only when the profile ranks by context: `Extended` and `Recall` keep the
         // cards of the dictionaries as the search found them.
-        let with_analyzer = self.reader_options_with(config).context_ranking;
+        let context_requested = self.reader_options_with(config).context_ranking;
+        let with_analyzer = context_requested && found.context.is_some();
         let mut cards = self.cards_for(request_id, found.words)?;
         let mut highlight = found.highlight;
         let mut token_info = None;
-        let tapped = if with_analyzer {
-            self.tapped_token(request)?
-        } else {
+        let mut tokens = Vec::new();
+        // The analyzer runs for the whole text even when the profile keeps dictionary order: the tokens carry the
+        // readings a sentence furigana needs, while only the contextual profile lets them reorder the cards.
+        let tapped = if context_requested && !with_analyzer {
+            // The search already fell back after an analyzer failure; keep this response consistent with it.
             None
+        } else {
+            self.tapped_token(request)?
         };
-        if let Some((token, map)) = tapped {
-            let span = map_dual_span(&map, token.span, Some(request_id))?;
-            if !token.oov {
-                analysis::drop_inflected_cards(&mut cards, &token);
-                if !analysis::covers_token(&cards, &token) {
-                    // No card spans the analyzer's word. The cards for its normalized form or lemma lead; after
-                    // them come the fragments of the token that the analyzer also sees as units.
-                    let units = self.nested_unit_spans(request, &token)?;
-                    analysis::keep_unit_fragments(&mut cards, &units);
-                    let mut own = self.cards_for_lemma(request_id, &token, span)?;
-                    own.append(&mut cards);
-                    cards = own;
+        if let Some(tapped) = tapped {
+            tokens = tapped.tokens;
+            if let Some(token) = tapped.token.filter(|_| with_analyzer) {
+                let span = map_dual_span(&tapped.map, token.span, Some(request_id))?;
+                if !token.oov {
+                    analysis::drop_inflected_cards(&mut cards, &token);
+                    if !analysis::covers_token(&cards, &token) {
+                        // No card spans the analyzer's word. The cards for its normalized form or lemma lead; after
+                        // them come the fragments of the token that the analyzer also sees as units.
+                        let units = self.nested_unit_spans(request, &token)?;
+                        analysis::keep_unit_fragments(&mut cards, &units);
+                        let mut own = self.cards_for_lemma(request_id, &token, span)?;
+                        own.append(&mut cards);
+                        cards = own;
+                    }
+                    analysis::add_tags(&mut cards, &token);
+                    highlight = cards.first().map(|card| card.word.span);
                 }
-                analysis::add_tags(&mut cards, &token);
-                highlight = cards.first().map(|card| card.word.span);
+                highlight = highlight.or(Some(span));
+                token_info = Some(analysis::info(&token, span));
             }
-            highlight = highlight.or(Some(span));
-            token_info = Some(analysis::info(&token, span));
         }
         Ok(ReaderCardsResponse {
             request_id: found.request_id,
@@ -454,15 +462,16 @@ impl HostSession {
             truncated: found.truncated,
             context: found.context,
             token: token_info,
+            tokens,
         })
     }
 
-    /// The analyzer's token under the tap, with the coordinate map of the text; `None` without an analyzer, when the
-    /// tap is outside every token or on a symbol.
+    /// The analyzer's tokens and the token under the tap, with the coordinate map of the text. `None` without an
+    /// analyzer; the tapped token is additionally absent when the tap is outside every token or on a symbol.
     fn tapped_token(
         &self,
         request: &ReaderLookupRequest,
-    ) -> Result<Option<(AnalyzedToken, TextCoordinateMap)>, ContractError> {
+    ) -> Result<Option<TappedAnalysis>, ContractError> {
         let analysis = {
             let session = self.lock_session();
             if session.context_analyzer().is_none() {
@@ -476,18 +485,29 @@ impl HostSession {
             return Ok(None);
         };
         let map = TextCoordinateMap::new(&request.text);
+        let tokens = analysis
+            .tokens
+            .iter()
+            .map(|token| {
+                let span = map_dual_span(&map, token.span, Some(request.request_id))?;
+                Ok(analysis::info(token, span))
+            })
+            .collect::<Result<Vec<_>, ContractError>>()?;
         let (tap, _) = resolve_tap_position(
             &map,
             request.position,
             request.unit,
             Some(request.request_id),
         )?;
-        let token = analysis.tokens.iter().find(|token| {
-            token.span.start().get() <= tap.get() && tap.get() < token.span.end().get()
-        });
-        Ok(token
+        let token = analysis
+            .tokens
+            .iter()
+            .find(|token| {
+                token.span.start().get() <= tap.get() && tap.get() < token.span.end().get()
+            })
             .filter(|token| analysis::has_word(token))
-            .map(|token| (token.clone(), map)))
+            .cloned();
+        Ok(Some(TappedAnalysis { token, map, tokens }))
     }
 
     /// The spans of the analyzer's nested A and B units inside `token`; empty for an analyzer without units.
@@ -862,4 +882,11 @@ fn convert_japanese_hit(
         transformations: found.transformations.clone(),
         form_of,
     })
+}
+
+/// One analysis of a reader request: every token, the token under the tap (when any) and the coordinate map.
+struct TappedAnalysis {
+    token: Option<AnalyzedToken>,
+    map: TextCoordinateMap,
+    tokens: Vec<ContractTokenInfo>,
 }

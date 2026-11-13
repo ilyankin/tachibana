@@ -174,12 +174,14 @@ mod file_store_threading {
 ///
 /// A store cannot keep a removed file readable for the sessions that still read it, so the clones of one handle count
 /// which snapshots are open. Deleting a dictionary removes its files at once or, while a session reads them, when the
-/// last such session closes; garbage collection skips open snapshots. Open the installer and every engine of one
-/// installation from clones of one handle: two handles over the same files do not see each other's sessions.
+/// last such session closes; garbage collection applies the same rule to replaced snapshots. Open the installer and
+/// every engine of one installation from clones of one handle: two handles over the same files do not see each
+/// other's sessions.
 #[derive(Clone)]
 pub struct HostStore {
     files: Arc<dyn FileStore>,
     open: Arc<Mutex<OpenSnapshots>>,
+    snapshots: Arc<Mutex<()>>,
 }
 
 /// Open snapshots by ID with the number of readers, and the deleted ones among them.
@@ -200,11 +202,16 @@ impl HostStore {
         Self {
             files,
             open: Arc::default(),
+            snapshots: Arc::default(),
         }
     }
 
     pub(crate) fn files(&self) -> &dyn FileStore {
         &*self.files
+    }
+
+    pub(crate) fn lock_snapshots(&self) -> MutexGuard<'_, ()> {
+        self.snapshots.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn open(&self) -> MutexGuard<'_, OpenSnapshots> {

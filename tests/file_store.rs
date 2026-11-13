@@ -180,6 +180,60 @@ fn garbage_collection_spares_a_deleted_snapshot_an_open_session_reads() {
 }
 
 #[test]
+fn replaced_snapshots_leave_the_catalog_and_the_last_session_releases_their_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, host) = store(dir.path());
+    let installer = HostInstaller::open_store(host.clone()).unwrap();
+    let id = add(&installer, dir.path(), "a", 3);
+    let engine = Engine::open_store(host.clone()).unwrap();
+    let mut old = engine.session().unwrap();
+    let hit = old.lookup_exact("語1", 10).unwrap().hits.remove(0);
+    let first = old.dictionaries().next().unwrap().snapshot_id.clone();
+    let second = Importer::with_store(host.clone())
+        .unwrap()
+        .import_yomitan_reader(
+            Cursor::new(zip_bytes(dir.path(), "a", 5)),
+            &ImportOptions {
+                dictionary_id: Some(id.parse().unwrap()),
+                ..Default::default()
+            },
+            |_| {},
+        )
+        .unwrap();
+    installer.collect_garbage().unwrap();
+    let catalog = rusqlite::Connection::open(store.path("catalog.sqlite3")).unwrap();
+    assert_eq!(
+        catalog
+            .query_row("SELECT count(*) FROM snapshots", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        snapshot_files(&store).len(),
+        2,
+        "old session still pins its snapshot"
+    );
+    assert_eq!(old.load_article(&hit.entry).unwrap().term(), "語1");
+    assert_eq!(
+        engine
+            .session()
+            .unwrap()
+            .dictionaries()
+            .next()
+            .unwrap()
+            .snapshot_id,
+        second.snapshot_id
+    );
+    drop(old);
+    assert!(
+        !store
+            .exists(&format!("snapshots/{first}/dictionary.sqlite3"))
+            .unwrap()
+    );
+    assert_eq!(snapshot_files(&store).len(), 1);
+}
+
+#[test]
 fn garbage_collection_during_an_import_spares_the_snapshot_being_written() {
     let dir = tempfile::tempdir().unwrap();
     let (store, host) = store(dir.path());

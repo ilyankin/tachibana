@@ -75,6 +75,7 @@ impl Engine {
 
     /// Each session owns its read-only connections and pins the current snapshots.
     pub fn session(&self) -> Result<LookupSession, Error> {
+        let _snapshots = self.location.lock_snapshots(false)?;
         let mut connection = catalog::open(&self.location, false)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
         let active = catalog::active(&transaction, true)?;
@@ -130,7 +131,7 @@ impl Engine {
     }
 }
 
-/// A sequential lookup context. Old snapshot files are retained across updates.
+/// A sequential lookup context. Its original snapshots stay readable across updates and garbage collection.
 pub struct LookupSession {
     readers: Vec<Reader>,
     frequency: Option<Arc<FrequencyDictionary>>,
@@ -165,14 +166,21 @@ impl LookupSession {
                 return Ok(Some(tokens.clone()));
             }
         }
-        let tokens = Arc::new(if nested {
-            analyzer.analyze_with_units(text)?
+        let analyzed = if nested {
+            analyzer.analyze_with_units(text)
         } else {
-            crate::ContextAnalysis {
-                tokens: analyzer.analyze(text)?,
+            analyzer.analyze(text).map(|tokens| crate::ContextAnalysis {
+                tokens,
                 units: Vec::new(),
-            }
-        });
+            })
+        };
+        let tokens = match analyzed {
+            Ok(tokens) => Arc::new(tokens),
+            // An unavailable analyzer leaves the dictionary search complete. Do not cache failures: a later
+            // request for the same text may succeed after a transient analyzer error.
+            Err(Error::ContextAnalysis(_)) => return Ok(None),
+            Err(error) => return Err(error),
+        };
         let mut cache = self
             .analysis_cache
             .lock()

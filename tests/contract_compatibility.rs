@@ -1,10 +1,16 @@
 use jp_dictionary::{
     ContextFallback, ContextPromotion, FormOfLimit, Inflection, InflectionClass,
-    JapaneseLookupLimit, LookupAtLimit, NormalizationRule,
+    JapaneseLookupLimit, JapaneseRanking, LookupAtLimit, MatchKind, NormalizationOptions,
+    NormalizationRule, TransformationRanking,
     contract::{
-        CONTRACT_SCHEMA_VERSION, ContractArticle, ContractError, ContractErrorCode, CoordinateUnit,
-        HostEngine, HostInstaller, ImportJob, ReaderCardsResponse, ReaderLookupConfig,
-        ReaderLookupProfile, ReaderLookupRequest,
+        ArticleRequest, CONTRACT_SCHEMA_VERSION, ContractArticle, ContractDictionaryKind,
+        ContractEntryRef, ContractError, ContractErrorCode, ContractFormOfOptions,
+        ContractImportPhase, ContractJapaneseLookupOptions, ContractLookupAtOptions, ContractRuby,
+        ContractSpan, ContractTag, ContractTokenInfo, CoordinateUnit, DualSpan, ExactLookupRequest,
+        FormOfRequest, HostEngine, HostEngineConfig, HostInstaller, ImportJob,
+        JapanesePositionLookupRequest, JapaneseQueryLookupRequest, MetadataRequest,
+        ReaderCardsResponse, ReaderLookupConfig, ReaderLookupProfile, ReaderLookupRequest,
+        ResourceRequest, TextPositionLookupRequest,
     },
 };
 use serde_json::{Value, json};
@@ -33,6 +39,196 @@ fn serialized_codes_are_explicit_and_match_the_v1_contract() {
         ContextFallback,
         ContextPromotion,
         ContractErrorCode
+    );
+    macro_rules! variants {
+        ($ty:ident: $($variant:ident),+ $(,)?) => {{
+            let values = [$($ty::$variant),+];
+            assert_eq!(serde_json::to_value(values).unwrap(), fixture[stringify!($ty)]);
+            let decoded: Vec<$ty> = serde_json::from_value(fixture[stringify!($ty)].clone()).unwrap();
+            assert_eq!(decoded, values);
+        }};
+    }
+    variants!(CoordinateUnit: Utf8Bytes, Utf16CodeUnits);
+    variants!(ReaderLookupProfile: Automatic, Extended, Contextual, Recall);
+    variants!(JapaneseRanking: SourceOrder, Lexical, Frequency, FrequencyGuarded);
+    variants!(TransformationRanking: PathLength, WeightedTieBreak);
+    variants!(MatchKind: Term, Reading, Both);
+    variants!(ContractDictionaryKind: Terms, Frequency, Pitch, Ipa, Kanji);
+    variants!(ContractImportPhase: Idle, Terms, Meta, Resources, ReadyToPublish, Publishing, Done);
+}
+
+fn serialized<T>(value: T) -> Value
+where
+    T: serde::Serialize + serde::de::DeserializeOwned + PartialEq + std::fmt::Debug,
+{
+    let json = serde_json::to_value(&value).unwrap();
+    assert_eq!(serde_json::from_value::<T>(json.clone()).unwrap(), value);
+    json
+}
+
+/// Construct inputs independently of the golden JSON so field names, defaults and nondefault options stay pinned.
+fn contract_inputs() -> Value {
+    let entry = ContractEntryRef {
+        snapshot_id: "00000000-0000-4000-8000-000000000002".into(),
+        entry_id: 1,
+    };
+    let japanese = ContractJapaneseLookupOptions {
+        normalization: Some(NormalizationOptions::default()),
+        form_of: Some(ContractFormOfOptions::default()),
+        ranking: JapaneseRanking::FrequencyGuarded,
+        transformation_ranking: TransformationRanking::WeightedTieBreak,
+        diversify_spans: true,
+        kansai_morphology: true,
+        forward_span_chars: 2,
+        context_ranking: true,
+        filter_katakana_names: true,
+        nested_context: true,
+        boundary_ranking: true,
+        rendaku: true,
+        reading_ranking: true,
+        particle_pairs: true,
+        word_hits: 8,
+        ..Default::default()
+    };
+    let reader = ReaderLookupConfig {
+        profile: ReaderLookupProfile::Contextual,
+        limit: 24,
+        word_hits: Some(8),
+        filter_katakana_names: Some(true),
+        transformation_ranking: Some(TransformationRanking::WeightedTieBreak),
+        nested_context: Some(true),
+        reading_ranking: Some(true),
+        particle_pairs: Some(true),
+        boundary_ranking: true,
+        rendaku: true,
+    };
+    json!({
+        "requests": {
+            "ExactLookupRequest": serialized(ExactLookupRequest {
+                request_id: 7,
+                query: "猫".into(),
+                limit: 16,
+            }),
+            "TextPositionLookupRequest": serialized(TextPositionLookupRequest {
+                request_id: 7,
+                text: "🍡猫".into(),
+                position: 2,
+                unit: CoordinateUnit::Utf16CodeUnits,
+                options: ContractLookupAtOptions::default(),
+            }),
+            "JapaneseQueryLookupRequest": serialized(JapaneseQueryLookupRequest {
+                request_id: 7,
+                query: "猫".into(),
+                options: japanese,
+            }),
+            "JapanesePositionLookupRequest": serialized(JapanesePositionLookupRequest {
+                request_id: 7,
+                text: "🍡猫".into(),
+                position: 4,
+                unit: CoordinateUnit::Utf8Bytes,
+                options: ContractJapaneseLookupOptions::default(),
+            }),
+            "ReaderLookupRequest": serialized(ReaderLookupRequest {
+                request_id: 7,
+                text: "🍡猫".into(),
+                position: 2,
+                unit: CoordinateUnit::Utf16CodeUnits,
+                ruby: vec![ContractRuby {
+                    base: ContractSpan::new(2, 3),
+                    reading: "ねこ".into(),
+                }],
+            }),
+            "FormOfRequest": serialized(FormOfRequest {
+                request_id: 7,
+                entry: entry.clone(),
+                options: ContractFormOfOptions::default(),
+            }),
+            "ArticleRequest": serialized(ArticleRequest {
+                request_id: 7,
+                entry: entry.clone(),
+            }),
+            "ResourceRequest": serialized(ResourceRequest {
+                request_id: 7,
+                snapshot_id: entry.snapshot_id.clone(),
+                path: "cat.png".into(),
+            }),
+            "MetadataRequest": serialized(MetadataRequest {
+                request_id: 7,
+                snapshot_id: entry.snapshot_id,
+            }),
+        },
+        "options": {
+            "ContractLookupAtOptions": serialized(ContractLookupAtOptions::default()),
+            "ContractFormOfOptions": serialized(ContractFormOfOptions::default()),
+            "ContractJapaneseLookupOptions": serialized(ContractJapaneseLookupOptions::default()),
+            "ReaderLookupConfig": serialized(ReaderLookupConfig::default()),
+            "ReaderLookupConfigCustom": serialized(reader),
+            "HostEngineConfig": serialized(HostEngineConfig::default()),
+            "HostEngineConfigCustom": serialized(HostEngineConfig {
+                frequency_dictionary: Some("frequency.zip".into()),
+                sudachi_dictionary: Some("system.dic".into()),
+            }),
+        },
+        "token_info": serialized(ContractTokenInfo {
+            span: DualSpan {
+                utf8: ContractSpan::new(4, 7),
+                utf16: ContractSpan::new(2, 3),
+            },
+            lemma: "猫".into(),
+            reading: "ねこ".into(),
+            oov: false,
+            tags: vec![ContractTag {
+                name: "名詞".into(),
+                category: "partOfSpeech".into(),
+                order: 0,
+                notes: String::new(),
+                score: 0,
+            }],
+        }),
+    })
+}
+
+#[test]
+fn older_requests_tokens_and_reader_responses_keep_their_additive_defaults() {
+    let fixture: Value = serde_json::from_str(include_str!("fixtures/contract-v1.json")).unwrap();
+    let mut request = fixture["inputs"]["requests"]["ReaderLookupRequest"].clone();
+    request.as_object_mut().unwrap().remove("ruby");
+    assert!(
+        serde_json::from_value::<ReaderLookupRequest>(request)
+            .unwrap()
+            .ruby
+            .is_empty()
+    );
+    let mut token = fixture["inputs"]["token_info"].clone();
+    token.as_object_mut().unwrap().remove("reading");
+    assert!(
+        serde_json::from_value::<ContractTokenInfo>(token)
+            .unwrap()
+            .reading
+            .is_empty()
+    );
+    let reader: ReaderCardsResponse = serde_json::from_value(fixture["reader"].clone()).unwrap();
+    assert!(reader.token.is_none());
+    assert!(reader.tokens.is_empty());
+    assert!(
+        serde_json::to_value(&reader)
+            .unwrap()
+            .get("tokens")
+            .is_none()
+    );
+    let token: ContractTokenInfo =
+        serde_json::from_value(fixture["inputs"]["token_info"].clone()).unwrap();
+    let with_tokens = ReaderCardsResponse {
+        token: Some(token.clone()),
+        tokens: vec![token],
+        ..reader
+    };
+    let encoded = serialized(with_tokens);
+    assert_eq!(encoded["tokens"], json!([fixture["inputs"]["token_info"]]));
+    assert_eq!(encoded["token"], fixture["inputs"]["token_info"]);
+    assert_eq!(
+        serde_json::from_value::<ReaderLookupConfig>(json!({})).unwrap(),
+        ReaderLookupConfig::default()
     );
 }
 
@@ -107,7 +303,7 @@ fn reader_policy_is_configurable_without_changing_existing_defaults() {
 }
 
 #[test]
-fn articles_cards_coordinates_and_errors_match_the_shared_v1_fixture() {
+fn serialized_contract_matches_the_shared_v1_fixture() {
     let fixture: Value = serde_json::from_str(include_str!("fixtures/contract-v1.json")).unwrap();
     let temporary = tempfile::tempdir().unwrap();
     let archive = temporary.path().join("dictionary.zip");
@@ -143,6 +339,7 @@ fn articles_cards_coordinates_and_errors_match_the_shared_v1_fixture() {
         "article": article,
         "reader": reader,
         "error": ContractError::new(ContractErrorCode::InvalidPosition, "invalid UTF-16 position", Some(7)),
+        "inputs": contract_inputs(),
     });
     fn replace_ids(value: &mut Value, dictionary: &str, snapshot: &str) {
         match value {

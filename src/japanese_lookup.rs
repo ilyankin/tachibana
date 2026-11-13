@@ -71,7 +71,8 @@ pub struct JapaneseLookupOptions {
     /// ranked orders (not `SourceOrder`) use it.
     pub forward_span_chars: usize,
     /// Reorder the returned hits by the session's `ContextAnalyzer`. Requires a text
-    /// position; analyzes the whole text on every call. Disabled by default.
+    /// position; successful analysis is cached for repeated taps in the same text. Analyzer failures preserve the
+    /// dictionary/frequency order. Disabled by default.
     pub context_ranking: bool,
     /// Suppress whole-token KatakanaToHiragana paths for analyzer-confirmed personal names.
     /// Requires an attached analyzer; independent of contextual reordering. Disabled by default.

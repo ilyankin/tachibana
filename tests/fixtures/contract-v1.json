@@ -226,5 +226,239 @@
     ],
     42,
     "common"
-  ]
+  ],
+  "inputs": {
+    "requests": {
+      "ExactLookupRequest": {
+        "request_id": 7,
+        "query": "猫",
+        "limit": 16
+      },
+      "TextPositionLookupRequest": {
+        "request_id": 7,
+        "text": "🍡猫",
+        "position": 2,
+        "unit": "Utf16CodeUnits",
+        "options": {
+          "limit": 20,
+          "max_word_chars": 32,
+          "max_candidates": 1024
+        }
+      },
+      "JapaneseQueryLookupRequest": {
+        "request_id": 7,
+        "query": "猫",
+        "options": {
+          "limit": 20,
+          "max_word_chars": 32,
+          "max_source_candidates": 1024,
+          "max_candidates": 4096,
+          "max_depth": 6,
+          "normalization": {
+            "halfwidth_katakana": true,
+            "combining_voicing": true,
+            "katakana_to_hiragana": true,
+            "hiragana_to_katakana": true,
+            "iteration_marks": true,
+            "prolonged_sound": true,
+            "kana_script_boundary": true,
+            "emphatic_sequences": true,
+            "nfkc": true,
+            "kanji_variants": true
+          },
+          "form_of": {
+            "max_depth": 8,
+            "max_links": 64,
+            "max_targets": 128
+          },
+          "ranking": "FrequencyGuarded",
+          "transformation_ranking": "WeightedTieBreak",
+          "diversify_spans": true,
+          "extended_morphology": true,
+          "stem_morphology": true,
+          "connective_morphology": true,
+          "auxiliary_morphology": true,
+          "kansai_morphology": true,
+          "forward_span_chars": 2,
+          "context_ranking": true,
+          "filter_katakana_names": true,
+          "nested_context": true,
+          "boundary_ranking": true,
+          "rendaku": true,
+          "reading_ranking": true,
+          "particle_pairs": true,
+          "word_hits": 8
+        }
+      },
+      "JapanesePositionLookupRequest": {
+        "request_id": 7,
+        "text": "🍡猫",
+        "position": 4,
+        "unit": "Utf8Bytes",
+        "options": {
+          "limit": 20,
+          "max_word_chars": 32,
+          "max_source_candidates": 1024,
+          "max_candidates": 4096,
+          "max_depth": 6,
+          "normalization": null,
+          "form_of": null,
+          "ranking": "Lexical",
+          "transformation_ranking": "PathLength",
+          "diversify_spans": false,
+          "extended_morphology": true,
+          "stem_morphology": true,
+          "connective_morphology": true,
+          "auxiliary_morphology": true,
+          "kansai_morphology": false,
+          "forward_span_chars": 0,
+          "context_ranking": false,
+          "filter_katakana_names": false,
+          "nested_context": false,
+          "boundary_ranking": false,
+          "rendaku": false,
+          "reading_ranking": false,
+          "particle_pairs": false,
+          "word_hits": 0
+        }
+      },
+      "ReaderLookupRequest": {
+        "request_id": 7,
+        "text": "🍡猫",
+        "position": 2,
+        "unit": "Utf16CodeUnits",
+        "ruby": [
+          {
+            "base": {
+              "start": 2,
+              "end": 3
+            },
+            "reading": "ねこ"
+          }
+        ]
+      },
+      "FormOfRequest": {
+        "request_id": 7,
+        "entry": {
+          "snapshot_id": "00000000-0000-4000-8000-000000000002",
+          "entry_id": 1
+        },
+        "options": {
+          "max_depth": 8,
+          "max_links": 64,
+          "max_targets": 128
+        }
+      },
+      "ArticleRequest": {
+        "request_id": 7,
+        "entry": {
+          "snapshot_id": "00000000-0000-4000-8000-000000000002",
+          "entry_id": 1
+        }
+      },
+      "ResourceRequest": {
+        "request_id": 7,
+        "snapshot_id": "00000000-0000-4000-8000-000000000002",
+        "path": "cat.png"
+      },
+      "MetadataRequest": {
+        "request_id": 7,
+        "snapshot_id": "00000000-0000-4000-8000-000000000002"
+      }
+    },
+    "options": {
+      "ContractLookupAtOptions": {
+        "limit": 20,
+        "max_word_chars": 32,
+        "max_candidates": 1024
+      },
+      "ContractFormOfOptions": {
+        "max_depth": 8,
+        "max_links": 64,
+        "max_targets": 128
+      },
+      "ContractJapaneseLookupOptions": {
+        "limit": 20,
+        "max_word_chars": 32,
+        "max_source_candidates": 1024,
+        "max_candidates": 4096,
+        "max_depth": 6,
+        "normalization": null,
+        "form_of": null,
+        "ranking": "Lexical",
+        "transformation_ranking": "PathLength",
+        "diversify_spans": false,
+        "extended_morphology": true,
+        "stem_morphology": true,
+        "connective_morphology": true,
+        "auxiliary_morphology": true,
+        "kansai_morphology": false,
+        "forward_span_chars": 0,
+        "context_ranking": false,
+        "filter_katakana_names": false,
+        "nested_context": false,
+        "boundary_ranking": false,
+        "rendaku": false,
+        "reading_ranking": false,
+        "particle_pairs": false,
+        "word_hits": 0
+      },
+      "ReaderLookupConfig": {
+        "profile": "Automatic",
+        "limit": 16,
+        "word_hits": null,
+        "filter_katakana_names": null,
+        "transformation_ranking": null,
+        "nested_context": null,
+        "reading_ranking": null,
+        "particle_pairs": null,
+        "boundary_ranking": false,
+        "rendaku": false
+      },
+      "ReaderLookupConfigCustom": {
+        "profile": "Contextual",
+        "limit": 24,
+        "word_hits": 8,
+        "filter_katakana_names": true,
+        "transformation_ranking": "WeightedTieBreak",
+        "nested_context": true,
+        "reading_ranking": true,
+        "particle_pairs": true,
+        "boundary_ranking": true,
+        "rendaku": true
+      },
+      "HostEngineConfig": {
+        "frequency_dictionary": null,
+        "sudachi_dictionary": null
+      },
+      "HostEngineConfigCustom": {
+        "frequency_dictionary": "frequency.zip",
+        "sudachi_dictionary": "system.dic"
+      }
+    },
+    "token_info": {
+      "span": {
+        "utf8": {
+          "start": 4,
+          "end": 7
+        },
+        "utf16": {
+          "start": 2,
+          "end": 3
+        }
+      },
+      "lemma": "猫",
+      "reading": "ねこ",
+      "oov": false,
+      "tags": [
+        {
+          "name": "名詞",
+          "category": "partOfSpeech",
+          "order": 0,
+          "notes": "",
+          "score": 0
+        }
+      ]
+    }
+  }
 }

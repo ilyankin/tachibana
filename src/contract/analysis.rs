@@ -95,6 +95,7 @@ pub(super) fn info(token: &AnalyzedToken, span: DualSpan) -> ContractTokenInfo {
     ContractTokenInfo {
         span,
         lemma: token.lemma.clone(),
+        reading: kana::to_hiragana(&token.reading).into_owned(),
         tags: tags(token),
         oov: token.oov,
     }

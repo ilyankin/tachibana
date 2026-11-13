@@ -10,12 +10,14 @@ use std::{
     fs::{File, OpenOptions},
     ops::RangeInclusive,
     path::{Path, PathBuf},
+    sync::MutexGuard,
     time::Duration,
 };
 
 /// The lock file of a directory installation, next to the catalog. It is not inside `snapshots`, whose entries
 /// garbage collection takes for snapshots.
 const IMPORT_LOCK: &str = ".import.lock";
+const SNAPSHOT_LOCK: &str = ".snapshots.lock";
 
 /// A lock on [`IMPORT_LOCK`]: shared for an import, from before it creates its staging directory until the catalog
 /// commits, exclusive for garbage collection. A collector that cannot take it skips its pass, so it never sees a
@@ -23,6 +25,12 @@ const IMPORT_LOCK: &str = ".import.lock";
 /// A store needs none and holds `None`: it pins its own snapshots (`SnapshotPin`).
 pub(crate) struct DirectoryLock {
     _file: Option<File>,
+}
+
+/// Covers the interval between reading catalog IDs and opening their files, or removing obsolete files.
+pub(crate) struct SnapshotLock<'a> {
+    _file: Option<File>,
+    _store: Option<MutexGuard<'a, ()>>,
 }
 
 /// Catalog layout: 1 has no per-dictionary `enabled` flag, 2 adds it.
@@ -55,6 +63,31 @@ impl fmt::Debug for Location {
 }
 
 impl Location {
+    pub(crate) fn lock_snapshots(&self, exclusive: bool) -> Result<SnapshotLock<'_>, Error> {
+        match self {
+            Self::Directory(root) => {
+                let file = OpenOptions::new()
+                    .create(true)
+                    .write(true)
+                    .truncate(false)
+                    .open(root.join(SNAPSHOT_LOCK))?;
+                if exclusive {
+                    file.lock()?;
+                } else {
+                    file.lock_shared()?;
+                }
+                Ok(SnapshotLock {
+                    _file: Some(file),
+                    _store: None,
+                })
+            }
+            Self::Store(store) => Ok(SnapshotLock {
+                _file: None,
+                _store: Some(store.lock_snapshots()),
+            }),
+        }
+    }
+
     /// An existing directory, canonicalized so that a later change of the working directory does not move it.
     pub(crate) fn directory(root: &Path) -> Result<Self, Error> {
         Ok(Self::Directory(root.canonicalize()?))

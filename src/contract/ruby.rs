@@ -32,17 +32,18 @@ pub(crate) fn agreement(
     inflected: bool,
     ruby: &[Ruby],
 ) -> Agreement {
+    // Empty bases in book markup annotate no text and must not stop the scan from advancing.
+    let bases = || ruby.iter().filter(|ruby| !ruby.base.is_empty());
     let crosses = |base: &Range<usize>| {
         base.start < span.end
             && base.end > span.start
             && (base.start < span.start || base.end > span.end)
     };
-    if ruby.iter().any(|ruby| crosses(&ruby.base)) {
+    if bases().any(|ruby| crosses(&ruby.base)) {
         return Agreement::Unknown;
     }
-    let base_at = |at: usize| ruby.iter().find(|ruby| ruby.base.start == at);
-    let Some(last_end) = ruby
-        .iter()
+    let base_at = |at: usize| bases().find(|ruby| ruby.base.start == at);
+    let Some(last_end) = bases()
         .filter(|ruby| ruby.base.start >= span.start && ruby.base.end <= span.end)
         .map(|ruby| ruby.base.end)
         .max()

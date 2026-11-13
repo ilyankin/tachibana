@@ -57,6 +57,67 @@ fn cancelled_job_leaves_the_installation_unchanged() {
 }
 
 #[test]
+fn malformed_archive_json_and_term_rows_are_invalid_archives_on_every_import_entry_point() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    let zip = dir.path().join("broken.zip");
+    for (index, bank, bytes, detail) in [
+        (
+            serde_json::json!({"title": "broken"}),
+            "term_bank_1.json",
+            b"[]".to_vec(),
+            "index.json",
+        ),
+        (
+            common::index("broken"),
+            "term_bank_1.json",
+            b"[".to_vec(),
+            "term_bank_1.json",
+        ),
+        (
+            common::index("broken"),
+            "term_bank_1.json",
+            b"[[1]]".to_vec(),
+            "row 1",
+        ),
+        (
+            common::index("broken"),
+            "term_meta_bank_1.json",
+            b"[".to_vec(),
+            "term_meta_bank_1.json",
+        ),
+        (
+            common::index("broken"),
+            "tag_bank_1.json",
+            b"[".to_vec(),
+            "tag_bank_1.json",
+        ),
+    ] {
+        common::write_zip(
+            &zip,
+            index,
+            &[(bank, bytes), ("term_bank_2.json", b"[]".to_vec())],
+        );
+        let input = std::fs::read(&zip).unwrap();
+        let errors = [
+            installer.import(&zip, &ImportJob::new()).unwrap_err(),
+            installer
+                .import_reader(std::io::Cursor::new(&input), &ImportJob::new())
+                .unwrap_err(),
+            installer
+                .import_reader_observed(std::io::Cursor::new(&input), &ImportJob::new(), |_| {})
+                .unwrap_err(),
+        ];
+        for error in errors {
+            assert_eq!(error.code, ContractErrorCode::InvalidArchive, "{error}");
+            assert!(error.message.contains(detail), "{error}");
+            assert_eq!(error.request_id, None);
+        }
+        assert!(installer.list().unwrap().is_empty());
+    }
+}
+
+#[test]
 fn list_reports_order_enabled_and_size() {
     let dir = tempfile::tempdir().unwrap();
     let installer = HostInstaller::open(dir.path()).unwrap();

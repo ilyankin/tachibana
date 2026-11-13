@@ -97,6 +97,7 @@ pub struct ContextAnalysis {
 /// Morphological analysis of the whole lookup text, tokens in text order.
 /// The rules were validated with Sudachi split mode C and SudachiDict small, and read `AnalyzedToken::pos` as the
 /// UniDic part-of-speech scheme; an analyzer with another scheme maps it to UniDic's names before it returns tokens.
+/// Lookup falls back to dictionary order on [`Error::ContextAnalysis`]; other errors and invalid spans still fail.
 pub trait ContextAnalyzer: fmt::Debug + Send + Sync {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error>;
 

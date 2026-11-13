@@ -158,7 +158,8 @@ fn main() -> Result<(), jp_dictionary::Error> {
 
 Если `cargo` уже в PATH, префикс `mise exec rust@stable --` не нужен.
 Импорт не изменяет ZIP. Ошибка или отмена до публикации оставляет активную версию
-прежней. Автоматического удаления установки, старых версий и незавершённых каталогов нет.
+прежней. `HostInstaller::collect_garbage` удаляет заменённые снимки и остатки прерванных импортов;
+очистка также вызывается при открытии `HostInstaller`.
 
 `eval --reader-profiles` оценивает действующий профиль `Extended`; с `--context <system.dic>`
 и feature `sudachi` добавляет `Contextual`. JSON сохраняет точные опции профилей, достигнутые лимиты
@@ -170,7 +171,8 @@ fn main() -> Result<(), jp_dictionary::Error> {
 `jpdict reader <store> <offset> <text>` печатает карточки так, как их получит приложение:
 `lookup_reader_cards_with` с профилем (`--profile automatic|extended|contextual|recall`), лимитом
 (`--limit`), добором хитов (`--word-hits`, `0` выключает), ruby книги (`--ruby START..END=READING`),
-частотным словарём (`--frequency`) и анализатором (`--context <system.dic>`; с ним в ответе есть `token`).
+частотным словарём (`--frequency`) и анализатором (`--context <system.dic>`; с ним в ответе есть `token`
+и `tokens` — все токены текста с чтениями).
 Политики `--filter-katakana-names`, `--nested-context` и `--reading-ranking` принимают `true` или `false`;
 без них действует профиль. С `--format json` ответ контракта без изменений лежит в `result.response`,
 рядом с `result.text`.
@@ -521,9 +523,13 @@ fn main() -> Result<(), jp_dictionary::Error> {
 `DirectionalToward` для `出て来ていた`. Правила и цена — в
 [решении 0018](../docs/decisions/0018-dictionary-expressions-first-in-context-ranking.md) и
 [решении 0021](../docs/decisions/0021-expressions-that-start-on-a-particle-first-in-context-ranking.md) и
-[решении 0022](../docs/decisions/0022-inflected-expressions-that-start-on-a-particle-first-in-context-ranking.md). Ошибка анализатора приходит как `Error::ContextAnalysis`; Sudachi
-отклоняет текст длиннее 49 149 байт UTF-8, поэтому передавайте предложение
-или абзац. В CLI, при сборке с `--features sudachi`:
+[решении 0022](../docs/decisions/0022-inflected-expressions-that-start-on-a-particle-first-in-context-ranking.md).
+Если анализатор возвращает `Error::ContextAnalysis`, поиск сохраняет словарный и частотный порядок,
+а поле `context` остаётся `None`. Ошибки разбора не кэшируются: следующий запрос повторяет анализ.
+Прямой вызов `SudachiAnalyzer::analyze` по-прежнему сообщает ошибку на тексте длиннее 49 149 байт UTF-8;
+для контекста передавайте предложение или абзац. Tokenizer кэшируется в самом анализаторе,
+поэтому удаление анализатора освобождает словарь даже при живых worker-потоках
+([решение 0046](docs/decisions/0046-analysis-fallback-and-resource-lifetimes.md)). В CLI, при сборке с `--features sudachi`:
 `jpdict search-at <store> --diverse-spans --frequency <zip> --context <system.dic> <offset> <text>`.
 Выбор вариантов, проверка на 1330 запросах и цена — в
 [решении 0010](../docs/decisions/0010-context-ranking-in-sdk.md).
@@ -692,8 +698,10 @@ FormOf и новое ранжирование. `variant_c()` выбирает `S
 `HostEngine::open_with(root, &HostEngineConfig { frequency_dictionary, sudachi_dictionary })`.
 `HostEngine::open(root)` открывает установку без них, и тогда `FrequencyGuarded` и
 `context_ranking` возвращают `InvalidLookupOptions`. Если частотный ZIP не найден,
-`open_with` возвращает `Io`. Ошибка Sudachi или сборка без feature `sudachi` дают
-`ContextAnalysis`. Флаг перестановки и правила отката приходят в
+`open_with` возвращает `Io`. Ошибка открытия Sudachi или сборка без feature `sudachi` дают
+`ContextAnalysis`. Сбой уже подключённого анализатора оставляет словарный ответ доступным,
+включая карточки профилей `Automatic` и `Contextual`; `token` и `tokens` при этом пусты.
+Флаг перестановки и правила отката приходят в
 `JapaneseLookupResponse::context`. Rust-хост может собрать `Engine` сам и передать
 его в `HostEngine::from_engine`.
 
@@ -828,11 +836,13 @@ WAL-файлов. Нельзя вручную удалять `-wal`/`-shm` у к
 Импорты строят снимки параллельно; транзакцию публикации в каталоге держит только
 короткий финал, и конкурирующий писатель может получить ошибку по таймауту. После
 сбоя процесса до коммита остаётся старая активная версия и, возможно, неиспользуемые
-staging/snapshot-каталоги. Их удаляет `HostInstaller::collect_garbage`, который
-вызывает и `HostInstaller::open`. Импорт держит shared-замок на `.import.lock` в корне
-установки от создания staging-каталога до коммита, а очистка берёт замок exclusive и
-пропускает проход, пока идёт импорт, в этом или другом процессе. Старые сессии
-продолжают читать удалённые файлы через unlink-семантику unix. Устойчивость к
+staging/snapshot-каталоги. `HostInstaller::collect_garbage` удаляет их и заменённые снимки,
+которые больше не входят в `active`; очистку вызывает и `HostInstaller::open`. Импорт держит
+shared-замок на `.import.lock` в корне установки от создания staging-каталога до коммита,
+а очистка берёт замок exclusive и пропускает проход, пока идёт импорт, в этом или другом
+процессе. Отдельный `.snapshots.lock` защищает открытие сессии и списка словарей от удаления
+и GC: читающая сторона держит shared-замок, пока открывает файлы, удаляющая — exclusive.
+Старые сессии продолжают читать удалённые файлы через unlink-семантику unix. Устойчивость к
 отключению питания и работа на сетевых файловых системах (там замки файлов могут не
 работать) не проверены.
 
@@ -844,8 +854,9 @@ staging/snapshot-каталоги. Их удаляет `HostInstaller::collect_g
 `import_yomitan_reader` или `HostInstaller::import_reader`, а `import_reader_observed` ещё и
 сообщает прогресс на потоке импорта. Снимок пишется сразу под своим
 UUID и становится видимым с коммитом каталога, каталог работает без WAL. `HostStore` считает
-открытые снимки: файлы удалённого словаря уходят, когда закроется последняя читающая его
-сессия, а `HostInstaller::collect_garbage` пропускает открытые снимки
+открытые снимки: файлы удалённого словаря и снимки, заменённые при обновлении, уходят,
+когда закроется последняя читающая их сессия. GC убирает заменённые снимки из каталога
+и отмечает их файлы для удаления; незавершённые импорты сохраняются, пока держат pin
 ([0029](../docs/decisions/0029-installation-in-a-host-file-store.md)). Браузерный адаптер
 работает в Dedicated Worker ([0031](../docs/decisions/0031-browser-adapter-in-a-worker.md)).
 В однопоточном `wasm32-unknown-unknown` `FileStore` может владеть JavaScript-объектами

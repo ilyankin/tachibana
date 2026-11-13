@@ -99,6 +99,16 @@ impl ContractError {
         self
     }
 
+    /// Classifies an import failure, where malformed JSON and term rows come from the input archive.
+    pub fn from_import(error: Error) -> Self {
+        let invalid_archive = matches!(error, Error::Json { .. } | Error::InvalidEntry { .. });
+        let mut error = Self::from_engine(None, error);
+        if invalid_archive {
+            error.code = ContractErrorCode::InvalidArchive;
+        }
+        error
+    }
+
     pub fn from_engine(request_id: Option<u64>, error: Error) -> Self {
         let message = error.to_string();
         let code = match error {
@@ -119,6 +129,14 @@ impl ContractError {
                 ContractErrorCode::DiskFull
             }
             Error::Io(_) => ContractErrorCode::Io,
+            Error::Storage(ref source)
+                if source
+                    .downcast_ref::<rusqlite::Error>()
+                    .and_then(rusqlite::Error::sqlite_error_code)
+                    == Some(rusqlite::ErrorCode::DiskFull) =>
+            {
+                ContractErrorCode::DiskFull
+            }
             Error::Storage(_) => ContractErrorCode::Storage,
             Error::ContextAnalysis(_) => ContractErrorCode::ContextAnalysis,
             Error::Zip(_)

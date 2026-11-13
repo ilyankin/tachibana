@@ -7,9 +7,9 @@ use jp_dictionary::{
     AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Engine, Error,
     Utf8Span,
     contract::{
-        ContractReaderCard, ContractTag, CoordinateUnit, HostEngine, HostInstaller, HostSession,
-        ImportJob, ReaderCardsResponse, ReaderLookupConfig, ReaderLookupProfile,
-        ReaderLookupRequest,
+        ContractReaderCard, ContractRuby, ContractSpan, ContractTag, CoordinateUnit, HostEngine,
+        HostInstaller, HostSession, ImportJob, ReaderCardsResponse, ReaderLookupConfig,
+        ReaderLookupProfile, ReaderLookupRequest,
     },
 };
 use serde_json::{Value, json};
@@ -104,6 +104,171 @@ fn terms(response: &ReaderCardsResponse) -> Vec<(&str, &str)> {
         .iter()
         .map(|card| (card.word.term.as_str(), card.word.reading.as_str()))
         .collect()
+}
+
+#[test]
+fn empty_ruby_bases_are_ignored_without_stalling_the_reader() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "A",
+            json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""]]),
+            json!([]),
+        )],
+    );
+    let session = HostEngine::open(&root).unwrap().session().unwrap();
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for (unit, cat_start, cat_end, end) in [
+            (CoordinateUnit::Utf8Bytes, 4, 7, 13),
+            (CoordinateUnit::Utf16CodeUnits, 2, 3, 5),
+        ] {
+            let mut request = ReaderLookupRequest {
+                request_id: 10,
+                text: "🍡猫です".into(),
+                position: cat_start,
+                unit,
+                ruby: vec![ContractRuby {
+                    base: ContractSpan::new(cat_start, cat_end),
+                    reading: "ねこ".into(),
+                }],
+            };
+            let expected = session.lookup_reader_cards(&request).unwrap();
+            // An empty base before a later nonempty base used to keep `at` fixed forever.
+            for at in [0, cat_start, cat_end, end] {
+                request.ruby.insert(
+                    0,
+                    ContractRuby {
+                        base: ContractSpan::new(at, at),
+                        reading: "ignored".into(),
+                    },
+                );
+            }
+            assert_eq!(session.lookup_reader_cards(&request).unwrap(), expected);
+            request.ruby.retain(|ruby| ruby.base.is_empty());
+            let empty_only = session.lookup_reader_cards(&request).unwrap();
+            request.ruby.clear();
+            assert_eq!(empty_only, session.lookup_reader_cards(&request).unwrap());
+        }
+        send.send(()).unwrap();
+    });
+    receive
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("reader lookup with empty ruby bases must finish");
+}
+
+#[derive(Debug)]
+struct FailingAnalyzer(Arc<std::sync::atomic::AtomicUsize>);
+
+impl ContextAnalyzer for FailingAnalyzer {
+    fn analyze(&self, _: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Err(Error::ContextAnalysis(
+            std::io::Error::other("analysis failed").into(),
+        ))
+    }
+}
+
+#[test]
+fn sentence_analysis_failure_preserves_dictionary_cards_in_every_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "A",
+            json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""]]),
+            json!([]),
+        )],
+    );
+    let plain = HostEngine::open(&root).unwrap().session().unwrap();
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let engine = Engine::open(&root)
+        .unwrap()
+        .with_context_analyzer(Arc::new(FailingAnalyzer(calls.clone())));
+    let failing = HostEngine::from_engine(engine).session().unwrap();
+    let request = tap("猫です", 0);
+    for profile in [
+        ReaderLookupProfile::Extended,
+        ReaderLookupProfile::Recall,
+        ReaderLookupProfile::Automatic,
+        ReaderLookupProfile::Contextual,
+    ] {
+        let config = ReaderLookupConfig {
+            profile,
+            ..Default::default()
+        };
+        let expected = plain
+            .lookup_reader_cards_with(
+                &request,
+                &ReaderLookupConfig {
+                    profile: if profile == ReaderLookupProfile::Contextual {
+                        ReaderLookupProfile::Extended
+                    } else {
+                        profile
+                    },
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert!(!expected.cards.is_empty());
+        assert_eq!(
+            failing.lookup_reader_cards_with(&request, &config).unwrap(),
+            expected
+        );
+    }
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 4);
+}
+
+#[test]
+fn sentence_readings_are_available_without_context_ranking_and_missing_readings_stay_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "A",
+            json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""]]),
+            json!([]),
+        )],
+    );
+    let session = analyzed(
+        &root,
+        Tokens(vec![
+            ("猫", "猫", "猫", "", "名詞"),
+            ("です", "です", "です", "デス", "助動詞"),
+        ]),
+    );
+    for profile in [
+        ReaderLookupProfile::Extended,
+        ReaderLookupProfile::Recall,
+        ReaderLookupProfile::Contextual,
+    ] {
+        let response = session
+            .lookup_reader_cards_with(
+                &tap("猫です", 0),
+                &ReaderLookupConfig {
+                    profile,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(
+            response
+                .tokens
+                .iter()
+                .map(|token| token.reading.as_str())
+                .collect::<Vec<_>>(),
+            ["", "です"]
+        );
+        assert_eq!(
+            response.token.as_ref().map(|token| token.reading.as_str()),
+            (profile == ReaderLookupProfile::Contextual).then_some("")
+        );
+        assert_eq!(terms(&response), [("猫", "ねこ")]);
+    }
 }
 
 #[test]
@@ -663,6 +828,15 @@ fn cards_that_cover_the_token_stay_and_take_its_part_of_speech() {
     );
     let response = session.lookup_reader_cards(&tap("猫です", 0)).unwrap();
     assert_eq!(terms(&response), [("猫", "ねこ")]);
+    // Every token carries its own reading for a sentence furigana.
+    assert_eq!(
+        response
+            .tokens
+            .iter()
+            .map(|token| token.reading.as_str())
+            .collect::<Vec<_>>(),
+        ["ねこ", "です"]
+    );
     assert_eq!(response.cards[0].sections[0].title, "A");
     assert_eq!(
         tags(&response.cards[0]),

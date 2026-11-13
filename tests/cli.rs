@@ -43,6 +43,37 @@ fn dictionary(temporary: &Path) -> (String, String) {
 }
 
 #[test]
+fn cli_import_reports_malformed_banks_as_invalid_archive() {
+    let temporary = tempfile::tempdir().unwrap();
+    let archive = temporary.path().join("broken.zip");
+    let store = temporary.path().join("store");
+    for bytes in [b"[".to_vec(), b"[[1]]".to_vec()] {
+        super::common::write_zip(
+            &archive,
+            super::common::index("broken"),
+            &[("term_bank_1.json", bytes)],
+        );
+        let output = run(&[
+            "--format=json",
+            "-q",
+            "import",
+            archive.to_str().unwrap(),
+            store.to_str().unwrap(),
+        ]);
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(error["error"]["code"], "InvalidArchive");
+        assert!(
+            error["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("term_bank_1.json")
+        );
+    }
+}
+
+#[test]
 fn cli_help_covers_every_command_without_opening_a_store() {
     for command in [
         "import",

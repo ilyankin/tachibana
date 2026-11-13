@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// Profile selection for a reader lookup. Explicit context ranking requires an attached analyzer.
+/// If an attached analyzer fails, every profile keeps its dictionary results without analyzer annotations.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub enum ReaderLookupProfile {
@@ -124,6 +125,7 @@ pub struct ReaderLookupRequest {
 }
 
 /// One ruby base inside the text of a request, in the request's unit, with the text of its `rt`.
+/// Empty bases are ignored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 pub struct ContractRuby {
@@ -242,6 +244,10 @@ pub struct ReaderCardsResponse {
     /// and outside every token.
     #[serde(default)]
     pub token: Option<ContractTokenInfo>,
+    /// Every analyzer token of the request text, in order, with its reading. Empty without an analyzer or when
+    /// analysis fails; dictionary cards remain available in every profile.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tokens: Vec<ContractTokenInfo>,
 }
 
 /// What the analyzer says of the word under a reader tap. Names are the analyzer's (UniDic); nothing here is needed to
@@ -253,6 +259,9 @@ pub struct ContractTokenInfo {
     pub span: DualSpan,
     /// The analyzer's dictionary form, which a dictionary may spell otherwise.
     pub lemma: String,
+    /// The analyzer's reading of the surface form in hiragana; empty when the analyzer gives none.
+    #[serde(default)]
+    pub reading: String,
     /// The part of speech (`partOfSpeech`), the subtype of a proper noun (`name`) and, for an inflected word, the
     /// conjugation class (`partOfSpeech`) and form (`rule`), sorted by `order`.
     pub tags: Vec<ContractTag>,

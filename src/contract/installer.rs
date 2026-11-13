@@ -189,7 +189,7 @@ impl HostInstaller {
         let info = self
             .importer
             .import_yomitan_with_progress(zip, &options, |progress| job.update(progress))
-            .map_err(wrap)?;
+            .map_err(ContractError::from_import)?;
         self.imported(info, job)
     }
 
@@ -221,7 +221,7 @@ impl HostInstaller {
                 job.update(progress);
                 observe(job.progress());
             })
-            .map_err(wrap)?;
+            .map_err(ContractError::from_import)?;
         self.imported(info, job)
     }
 
@@ -259,13 +259,14 @@ impl HostInstaller {
         self.try_delete(id).map_err(wrap)
     }
 
-    /// Removes the files of snapshots the catalog does not know: deleted dictionaries and interrupted imports. In a
-    /// file store it skips the snapshots an open session or a running import reads.
+    /// Removes replaced snapshots from the catalog, then their files and leftovers of interrupted imports. Open
+    /// directory sessions keep reading unlinked files; a store removes replaced files after their last session closes.
     pub fn collect_garbage(&self) -> Result<(), ContractError> {
         self.try_collect_garbage().map_err(wrap)
     }
 
     fn try_list(&self) -> Result<Vec<ContractInstalledDictionary>, Error> {
+        let _snapshots = self.location().lock_snapshots(false)?;
         let connection = catalog::open(self.location(), false)?;
         let mut result = Vec::new();
         for row in catalog::rows(&connection)? {
@@ -330,6 +331,7 @@ impl HostInstaller {
 
     fn try_delete(&self, id: &str) -> Result<(), Error> {
         let id: DictionaryId = id.parse()?;
+        let _snapshots = self.location().lock_snapshots(true)?;
         let mut connection = catalog::open(self.location(), true)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let snapshots: Vec<String> = {
@@ -364,22 +366,41 @@ impl HostInstaller {
         let Some(_lock) = self.location().lock_for_collection()? else {
             return Ok(());
         };
+        let _snapshots = self.location().lock_snapshots(true)?;
         let mut candidates = Vec::new();
         for name in self.location().snapshot_entries()? {
             if !self.location().is_open(&name) {
                 candidates.push(name);
             }
         }
-        let connection = catalog::open(self.location(), false)?;
-        let known: HashSet<String> = {
-            let mut statement = connection.prepare("SELECT id FROM snapshots")?;
+        let mut connection = catalog::open(self.location(), true)?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut garbage: HashSet<String> = {
+            let mut statement = transaction.prepare(
+                "SELECT id FROM snapshots WHERE id NOT IN (SELECT snapshot_id FROM active)",
+            )?;
             let rows = statement.query_map([], |row| row.get(0))?;
             rows.collect::<Result<_, _>>()?
         };
-        for name in candidates {
-            if name.starts_with(".staging-") || !known.contains(&name) {
-                self.location().remove_snapshot(&name);
-            }
+        transaction.execute(
+            "DELETE FROM snapshots WHERE id NOT IN (SELECT snapshot_id FROM active)",
+            [],
+        )?;
+        let known: HashSet<String> = {
+            let mut statement = transaction.prepare("SELECT id FROM snapshots")?;
+            let rows = statement.query_map([], |row| row.get(0))?;
+            rows.collect::<Result<_, _>>()?
+        };
+        transaction.commit()?;
+        // Store snapshots may still be pinned by an existing session. Mark them deleted now so their last pin
+        // removes the files; the remaining candidates are abandoned imports or previously deleted dictionaries.
+        garbage.extend(
+            candidates
+                .into_iter()
+                .filter(|name| name.starts_with(".staging-") || !known.contains(name)),
+        );
+        for snapshot in garbage {
+            self.location().remove_snapshot(&snapshot);
         }
         Ok(())
     }

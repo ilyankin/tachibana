@@ -3,8 +3,7 @@ use jp_dictionary::{
     FrequencyDictionary, ImportOptions, Importer, JapaneseLookupOptions, LookupSession, Utf8Offset,
     Utf8Span,
     contract::{
-        ContractErrorCode, ContractJapaneseLookupOptions, CoordinateUnit, HostEngine,
-        JapanesePositionLookupRequest,
+        ContractJapaneseLookupOptions, CoordinateUnit, HostEngine, JapanesePositionLookupRequest,
     },
 };
 use serde_json::json;
@@ -42,6 +41,15 @@ struct Failing;
 impl ContextAnalyzer for Failing {
     fn analyze(&self, _: &str) -> Result<Vec<AnalyzedToken>, Error> {
         Err(Error::ContextAnalysis("analyzer unavailable".into()))
+    }
+}
+
+#[derive(Debug)]
+struct CancelledAnalyzer;
+
+impl ContextAnalyzer for CancelledAnalyzer {
+    fn analyze(&self, _: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        Err(Error::Cancelled)
     }
 }
 
@@ -453,19 +461,31 @@ fn context_ranking_is_opt_in_and_validated() {
 }
 
 #[test]
-fn analyzer_errors_and_foreign_spans_are_reported() {
+fn analyzer_failures_keep_dictionary_hits_and_foreign_spans_are_reported() {
     let dir = tempfile::tempdir().unwrap();
     let position = Utf8Offset::new(TEXT, TAP).unwrap();
     let mut failing = session(dir.path(), Some(Arc::new(Failing)));
-    assert!(matches!(
-        failing.lookup_japanese_at(TEXT, position, &context_options()),
-        Err(Error::ContextAnalysis(_))
-    ));
+    let mut options = context_options();
+    options.filter_katakana_names = true;
+    options.nested_context = true;
+    options.reading_ranking = true;
+    options.particle_pairs = true;
+    let result = failing
+        .lookup_japanese_at(TEXT, position, &options)
+        .unwrap();
+    assert_eq!(result.hits[0].hit.term, "日本");
+    assert!(result.context.is_none());
     let dir = tempfile::tempdir().unwrap();
     let mut foreign = session(dir.path(), Some(Arc::new(OutOfText)));
     assert!(matches!(
         foreign.lookup_japanese_at(TEXT, position, &context_options()),
         Err(Error::InvalidSpan { start: 9, end: 15 })
+    ));
+    let dir = tempfile::tempdir().unwrap();
+    let mut cancelled = session(dir.path(), Some(Arc::new(CancelledAnalyzer)));
+    assert!(matches!(
+        cancelled.lookup_japanese_at(TEXT, position, &context_options()),
+        Err(Error::Cancelled)
     ));
 }
 
@@ -512,9 +532,49 @@ fn host_contract_carries_context_ranking() {
         .with_context_analyzer(Arc::new(Failing));
     let session = HostEngine::from_engine(engine).session().unwrap();
     request.request_id = 8;
-    let error = session.lookup_japanese_at(&request).unwrap_err();
-    assert_eq!(error.code, ContractErrorCode::ContextAnalysis);
-    assert_eq!(error.request_id, Some(8));
+    let fallback = session.lookup_japanese_at(&request).unwrap();
+    assert_eq!(fallback.request_id, 8);
+    assert!(fallback.context.is_none());
+    request.options.context_ranking = false;
+    assert_eq!(fallback, session.lookup_japanese_at(&request).unwrap());
+}
+
+#[test]
+fn a_transient_analyzer_failure_is_retried_on_the_next_request() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Debug)]
+    struct Flaky(Arc<AtomicUsize>);
+    impl ContextAnalyzer for Flaky {
+        fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+            if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
+                return Err(Error::ContextAnalysis("temporarily unavailable".into()));
+            }
+            Fixed(vec![
+                ("日", "名詞", false),
+                ("本", "名詞", false),
+                ("語", "名詞", false),
+            ])
+            .analyze(text)
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let mut session = session(dir.path(), Some(Arc::new(Flaky(calls.clone()))));
+    let position = Utf8Offset::new(TEXT, TAP).unwrap();
+    let fallback = session
+        .lookup_japanese_at(TEXT, position, &context_options())
+        .unwrap();
+    assert_eq!(fallback.hits[0].hit.term, "日本");
+    assert!(fallback.context.is_none());
+    for _ in 0..2 {
+        let recovered = session
+            .lookup_japanese_at(TEXT, position, &context_options())
+            .unwrap();
+        assert_eq!(recovered.hits[0].hit.term, "本");
+        assert!(recovered.context.is_some());
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
 }
 
 /// Replays the frozen experiment end to end: SDK Top-20, Sudachi C, context rules.

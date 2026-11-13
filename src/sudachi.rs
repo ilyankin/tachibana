@@ -2,13 +2,9 @@ use crate::{
     AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Error, Utf8Span,
 };
 use std::{
-    cell::RefCell,
     fmt,
     path::Path,
-    sync::{
-        Arc, Weak,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::{Arc, Mutex},
 };
 use sudachi::{
     analysis::{Mode, stateful_tokenizer::StatefulTokenizer},
@@ -20,26 +16,11 @@ use sudachi::{
     prelude::MorphemeList,
 };
 
-type AnalyzerState = (
-    u64,
-    Weak<()>,
-    StatefulTokenizer<Arc<JapaneseDictionary>>,
-    MorphemeList<Arc<JapaneseDictionary>>,
-    MorphemeList<Arc<JapaneseDictionary>>,
-);
-
-static NEXT_ANALYZER_ID: AtomicU64 = AtomicU64::new(1);
-
-thread_local! {
-    static THREAD_STATE: RefCell<Vec<AnalyzerState>> = const { RefCell::new(Vec::new()) };
-}
-
 /// Sudachi split mode C over a system dictionary with the embedded default configuration.
 /// Context ranking was validated with SudachiDict small 20261015.
 pub struct SudachiAnalyzer {
-    id: u64,
-    alive: Arc<()>,
     dictionary: Arc<JapaneseDictionary>,
+    tokenizers: Mutex<Vec<StatefulTokenizer<Arc<JapaneseDictionary>>>>,
     source: String,
 }
 
@@ -52,9 +33,8 @@ impl SudachiAnalyzer {
             JapaneseDictionary::from_cfg(&config).map_err(|e| Error::ContextAnalysis(e.into()))?,
         );
         Ok(Self {
-            id: NEXT_ANALYZER_ID.fetch_add(1, Ordering::Relaxed),
-            alive: Arc::new(()),
             dictionary,
+            tokenizers: Mutex::new(Vec::new()),
             source: path.display().to_string(),
         })
     }
@@ -70,21 +50,10 @@ impl SudachiAnalyzer {
                 .map_err(|e| Error::ContextAnalysis(e.into()))?,
         );
         Ok(Self {
-            id: NEXT_ANALYZER_ID.fetch_add(1, Ordering::Relaxed),
-            alive: Arc::new(()),
             dictionary,
+            tokenizers: Mutex::new(Vec::new()),
             source,
         })
-    }
-}
-
-impl Drop for SudachiAnalyzer {
-    fn drop(&mut self) {
-        let _ = THREAD_STATE.try_with(|cell| {
-            if let Ok(mut list) = cell.try_borrow_mut() {
-                list.retain(|(id, alive, _, _, _)| *id != self.id && alive.strong_count() > 0);
-            }
-        });
     }
 }
 
@@ -98,33 +67,24 @@ impl fmt::Debug for SudachiAnalyzer {
 
 impl SudachiAnalyzer {
     fn analyze_impl(&self, text: &str, nested: bool) -> Result<ContextAnalysis, Error> {
-        THREAD_STATE.with_borrow_mut(|list| {
-            list.retain(|(_, alive, _, _, _)| alive.strong_count() > 0);
-            let idx = if let Some(idx) = list.iter().position(|(id, _, _, _, _)| *id == self.id) {
-                idx
-            } else {
-                if list.len() >= 4 {
-                    list.remove(0);
-                }
-                let tokenizer = StatefulTokenizer::new(Arc::clone(&self.dictionary), Mode::C);
-                let morphemes = MorphemeList::empty(Arc::clone(&self.dictionary));
-                let split = MorphemeList::empty(Arc::clone(&self.dictionary));
-                list.push((
-                    self.id,
-                    Arc::downgrade(&self.alive),
-                    tokenizer,
-                    morphemes,
-                    split,
-                ));
-                list.len() - 1
-            };
-            let (_, _, tokenizer, morphemes, split) = &mut list[idx];
+        // Own idle states here so dropping the analyzer releases them even while pool threads stay alive.
+        // The mutex protects only checkout and return; concurrent calls tokenize independently.
+        let mut tokenizer = self
+            .tokenizers
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .pop()
+            .unwrap_or_else(|| StatefulTokenizer::new(Arc::clone(&self.dictionary), Mode::C));
+        // Morpheme lists contain Rc and stay on the calling thread; caching them in TLS would retain the dictionary.
+        let mut morphemes = MorphemeList::empty(Arc::clone(&self.dictionary));
+        let mut split = MorphemeList::empty(Arc::clone(&self.dictionary));
+        let result = (|| {
             tokenizer.reset().push_str(text);
             tokenizer
                 .do_tokenize()
                 .map_err(|e| Error::ContextAnalysis(e.into()))?;
             morphemes
-                .collect_results(tokenizer)
+                .collect_results(&mut tokenizer)
                 .map_err(|e| Error::ContextAnalysis(e.into()))?;
             let convert = |m: sudachi::analysis::morpheme::Morpheme<
                 '_,
@@ -150,7 +110,7 @@ impl SudachiAnalyzer {
                 for m in morphemes.iter().filter(|m| !m.is_oov()) {
                     for (mode, label) in [(Mode::B, AnalysisMode::B), (Mode::A, AnalysisMode::A)] {
                         split.clear();
-                        if m.split_into(mode, split)
+                        if m.split_into(mode, &mut split)
                             .map_err(|e| Error::ContextAnalysis(e.into()))?
                             && split.len() > 1
                         {
@@ -163,11 +123,16 @@ impl SudachiAnalyzer {
                     }
                 }
             }
-            // The reusable split list borrows the primary input; release its nodes before
-            // the next tokenization while retaining allocation capacity.
-            split.clear();
             Ok(ContextAnalysis { tokens, units })
-        })
+        })();
+        // Drop the lists before returning their input's tokenizer, including on failure.
+        drop(split);
+        drop(morphemes);
+        let mut tokenizers = self.tokenizers.lock().unwrap_or_else(|e| e.into_inner());
+        if tokenizers.len() < 4 {
+            tokenizers.push(tokenizer);
+        }
+        result
     }
 }
 
@@ -179,5 +144,61 @@ impl ContextAnalyzer for SudachiAnalyzer {
 
     fn analyze_with_units(&self, text: &str) -> Result<ContextAnalysis, Error> {
         self.analyze_impl(text, true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires SudachiDict small (JP_SDK_SUDACHI_DICTIONARY or the experiment's venv)"]
+    fn dropping_an_analyzer_releases_its_dictionary_while_worker_threads_stay_alive() {
+        use std::{sync::mpsc, thread, time::Duration};
+        let path = std::env::var_os("JP_SDK_SUDACHI_DICTIONARY")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join(
+                "../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_small/resources/system.dic",
+            ));
+        let analyzer = Arc::new(SudachiAnalyzer::from_bytes(std::fs::read(path).unwrap()).unwrap());
+        let dictionary = Arc::downgrade(&analyzer.dictionary);
+        let expected = analyzer.analyze_with_units("国家公務員です").unwrap();
+        let mut workers = Vec::new();
+        let mut releases = Vec::new();
+        let (done_tx, done_rx) = mpsc::channel();
+        for _ in 0..4 {
+            let analyzer = analyzer.clone();
+            let done = done_tx.clone();
+            let (release_tx, release_rx) = mpsc::channel::<()>();
+            releases.push(release_tx);
+            workers.push(thread::spawn(move || {
+                let result = analyzer.analyze_with_units("国家公務員です");
+                drop(analyzer);
+                done.send(result).unwrap();
+                let _ = release_rx.recv();
+            }));
+        }
+        for _ in 0..4 {
+            assert_eq!(
+                done_rx
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap()
+                    .unwrap(),
+                expected
+            );
+        }
+        // Failed inputs must also return a reusable tokenizer without retaining thread-local dictionary handles.
+        assert!(analyzer.analyze(&"あ".repeat(16_384)).is_err());
+        assert_eq!(
+            analyzer.analyze_with_units("国家公務員です").unwrap(),
+            expected
+        );
+        drop(analyzer);
+        let retained = dictionary.strong_count();
+        drop(releases);
+        for worker in workers {
+            worker.join().unwrap();
+        }
+        assert_eq!(retained, 0, "an idle worker must not retain the dictionary");
     }
 }

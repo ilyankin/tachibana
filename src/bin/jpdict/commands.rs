@@ -102,7 +102,9 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
                 ..Default::default()
             };
             let start = Instant::now();
-            let info = Importer::new(store)?.import_yomitan(archive, &options)?;
+            let info = Importer::new(store)?
+                .import_yomitan(archive, &options)
+                .map_err(ContractError::from_import)?;
             writeln!(diagnostics, "import: {:.2}s", start.elapsed().as_secs_f64())?;
             CommandOutput::Import(ContractDictionaryInfo::from(&info))
         }

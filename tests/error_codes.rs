@@ -62,7 +62,38 @@ fn a_full_disk_is_distinguished_from_other_io_errors() {
 }
 
 #[test]
+fn sqlite_full_is_disk_full_but_other_storage_errors_keep_their_code() {
+    let connection = rusqlite::Connection::open_in_memory().unwrap();
+    connection
+        .execute_batch("PRAGMA max_page_count = 2; CREATE TABLE contents (data BLOB);")
+        .unwrap();
+    let error = connection
+        .execute("INSERT INTO contents VALUES (zeroblob(65536))", [])
+        .unwrap_err();
+    assert_eq!(
+        error.sqlite_error_code(),
+        Some(rusqlite::ErrorCode::DiskFull)
+    );
+    let error = ContractError::from_engine(Some(12), error.into());
+    assert_eq!(error.code, ContractErrorCode::DiskFull);
+    assert_eq!(error.request_id, Some(12));
+    assert!(error.message.contains("full"));
+    assert_eq!(
+        code(rusqlite::Error::InvalidQuery.into()),
+        ContractErrorCode::Storage
+    );
+}
+
+#[test]
 fn store_corruption_keeps_the_corrupt_data_code() {
+    let source = serde_json::from_str::<serde_json::Value>("[").unwrap_err();
+    assert_eq!(
+        code(Error::Json {
+            file: "installed metadata".into(),
+            source
+        }),
+        ContractErrorCode::CorruptData
+    );
     assert_eq!(
         code(Error::InvalidStore("x".into())),
         ContractErrorCode::CorruptData

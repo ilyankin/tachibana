@@ -200,6 +200,183 @@ fn replacement_preserves_existing_sessions_and_never_reuses_their_entry_refs() {
 }
 
 #[test]
+fn garbage_collection_removes_replaced_snapshots_while_existing_sessions_keep_reading() {
+    let temporary = tempfile::tempdir().unwrap();
+    let source = temporary.path().join("source.zip");
+    let root = temporary.path().join("store");
+    zip(&source, index(), rows(), &[]);
+    let importer = Importer::new(&root).unwrap();
+    let first = importer
+        .import_yomitan(&source, &ImportOptions::default())
+        .unwrap();
+    let engine = Engine::open(&root).unwrap();
+    let mut old = engine.session().unwrap();
+    let old_hit = old.lookup_exact("食べる", 10).unwrap().hits.remove(0);
+    let expected = old
+        .load_article(&old_hit.entry)
+        .unwrap()
+        .meanings()
+        .unwrap();
+    let second = importer
+        .import_yomitan(
+            &source,
+            &ImportOptions {
+                dictionary_id: Some(first.dictionary_id.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let installer = jp_dictionary::contract::HostInstaller::open(&root).unwrap();
+    installer.collect_garbage().unwrap();
+    assert!(!snapshot_file(&root, &first.snapshot_id).exists());
+    assert!(snapshot_file(&root, &second.snapshot_id).is_file());
+    let catalog = Connection::open(root.join("catalog.sqlite3")).unwrap();
+    assert_eq!(
+        catalog
+            .query_row("SELECT count(*) FROM snapshots", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        old.load_article(&old_hit.entry)
+            .unwrap()
+            .meanings()
+            .unwrap(),
+        expected
+    );
+    assert_eq!(
+        engine
+            .session()
+            .unwrap()
+            .dictionaries()
+            .next()
+            .unwrap()
+            .snapshot_id,
+        second.snapshot_id
+    );
+}
+
+#[test]
+fn snapshot_removal_waits_until_sessions_and_installer_lists_have_opened_their_files() {
+    use std::{
+        sync::mpsc,
+        thread,
+        time::{Duration, Instant},
+    };
+
+    for (operation, collect) in [
+        ("session", false),
+        ("list", false),
+        ("session", true),
+        ("list", true),
+    ] {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = temporary.path().join("store");
+        let source = temporary.path().join("source.zip");
+        let installer = jp_dictionary::contract::HostInstaller::open(&root).unwrap();
+        let importer = Importer::new(&root).unwrap();
+        zip(&source, index(), rows(), &[]);
+        let first = importer
+            .import_yomitan(&source, &ImportOptions::default())
+            .unwrap();
+        let second = importer
+            .import_yomitan(&source, &ImportOptions::default())
+            .unwrap();
+        let engine = Engine::open(&root).unwrap();
+        let locked_snapshot = Connection::open(snapshot_file(&root, &first.snapshot_id)).unwrap();
+        locked_snapshot.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let snapshot_lock = File::options()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(root.join(".snapshots.lock"))
+            .unwrap();
+        thread::scope(|scope| {
+            let (opened_tx, opened_rx) = mpsc::channel();
+            let installer = &installer;
+            scope.spawn(move || {
+                let result = if operation == "session" {
+                    engine
+                        .session()
+                        .map(|s| s.dictionaries().count())
+                        .map_err(|e| e.to_string())
+                } else {
+                    installer
+                        .list()
+                        .map(|list| list.len())
+                        .map_err(|e| e.to_string())
+                };
+                opened_tx.send(result).unwrap();
+            });
+            // The first SQLite file is locked, so a held shared lifecycle lock proves that IDs were selected
+            // before deletion and the remaining files have not yet been opened.
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                match snapshot_lock.try_lock() {
+                    Err(std::fs::TryLockError::WouldBlock) => break,
+                    Ok(()) => snapshot_lock.unlock().unwrap(),
+                    Err(error) => panic!("{error}"),
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "{operation} did not enter snapshot opening"
+                );
+                thread::sleep(Duration::from_millis(5));
+            }
+            let (started_tx, started_rx) = mpsc::channel();
+            let (deleted_tx, deleted_rx) = mpsc::channel();
+            scope.spawn(move || {
+                if collect {
+                    importer
+                        .import_yomitan(
+                            &source,
+                            &ImportOptions {
+                                dictionary_id: Some(second.dictionary_id.clone()),
+                                ..Default::default()
+                            },
+                        )
+                        .unwrap();
+                }
+                started_tx.send(()).unwrap();
+                let result = if collect {
+                    installer.collect_garbage()
+                } else {
+                    installer.delete(second.dictionary_id.as_str())
+                };
+                deleted_tx.send(result).unwrap();
+            });
+            started_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            let deletion_waited = matches!(
+                deleted_rx.recv_timeout(Duration::from_millis(50)),
+                Err(mpsc::RecvTimeoutError::Timeout)
+            );
+            locked_snapshot.execute_batch("ROLLBACK").unwrap();
+            let opened = opened_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            if deletion_waited {
+                deleted_rx
+                    .recv_timeout(Duration::from_secs(5))
+                    .unwrap()
+                    .unwrap();
+            }
+            assert!(
+                deletion_waited,
+                "snapshot removal raced {operation} before it opened its files (GC: {collect})"
+            );
+            assert_eq!(opened.unwrap(), 2);
+        });
+        assert_eq!(
+            Engine::open(&root)
+                .unwrap()
+                .session()
+                .unwrap()
+                .dictionaries()
+                .count(),
+            if collect { 2 } else { 1 }
+        );
+    }
+}
+
+#[test]
 fn failed_and_cancelled_replacements_leave_the_installed_version_intact() {
     let temporary = tempfile::tempdir().unwrap();
     let source = temporary.path().join("source.zip");

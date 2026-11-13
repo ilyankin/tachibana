@@ -127,5 +127,46 @@
     "UnsupportedFormat",
     "LimitExceeded",
     "DiskFull"
+  ],
+  "CoordinateUnit": [
+    "Utf8Bytes",
+    "Utf16CodeUnits"
+  ],
+  "ReaderLookupProfile": [
+    "Automatic",
+    "Extended",
+    "Contextual",
+    "Recall"
+  ],
+  "JapaneseRanking": [
+    "SourceOrder",
+    "Lexical",
+    "Frequency",
+    "FrequencyGuarded"
+  ],
+  "TransformationRanking": [
+    "PathLength",
+    "WeightedTieBreak"
+  ],
+  "MatchKind": [
+    "Term",
+    "Reading",
+    "Both"
+  ],
+  "ContractDictionaryKind": [
+    "Terms",
+    "Frequency",
+    "Pitch",
+    "Ipa",
+    "Kanji"
+  ],
+  "ContractImportPhase": [
+    "Idle",
+    "Terms",
+    "Meta",
+    "Resources",
+    "ReadyToPublish",
+    "Publishing",
+    "Done"
   ]
 }
