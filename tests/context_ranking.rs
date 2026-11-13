@@ -200,30 +200,36 @@ fn a_tail_explained_by_the_hit_keeps_the_whole_inflected_word() {
         dir.path(),
         json!([["書く", "かく", null, "v5", 0, ["write"], 1, ""]]),
     );
-    let analyzer = Pos2(vec![("書け", "動詞", "一般"), ("ば", "助詞", "接続助詞")]);
-    let mut session = Engine::open(store)
-        .unwrap()
-        .with_context_analyzer(Arc::new(analyzer))
-        .session()
-        .unwrap();
-    let position = Utf8Offset::new(text, 0).unwrap();
-    let native = session
-        .lookup_japanese_at(text, position, &JapaneseLookupOptions::default())
-        .unwrap();
-    let spans: Vec<_> = native.hits.iter().map(|f| f.span.range()).collect();
-    assert_eq!(spans[0], 0..9, "書けば (-ば) first");
-    assert!(spans.contains(&(0..6)), "書け is also a hit");
-    let result = session
-        .lookup_japanese_at(text, position, &context_options())
-        .unwrap();
-    assert_eq!(result.hits[0].span.range(), 0..9);
-    assert!(!result.context.unwrap().reordered);
+    for empty_before in [false, true] {
+        let mut tokens = vec![("書け", "動詞", "一般"), ("ば", "助詞", "接続助詞")];
+        if empty_before {
+            tokens.insert(0, ("", "名詞", "一般"));
+        }
+        let analyzer = Pos2(tokens);
+        let mut session = Engine::open(&store)
+            .unwrap()
+            .with_context_analyzer(Arc::new(analyzer))
+            .session()
+            .unwrap();
+        let position = Utf8Offset::new(text, 0).unwrap();
+        let native = session
+            .lookup_japanese_at(text, position, &JapaneseLookupOptions::default())
+            .unwrap();
+        let spans: Vec<_> = native.hits.iter().map(|f| f.span.range()).collect();
+        assert_eq!(spans[0], 0..9, "書けば (-ば) first");
+        assert!(spans.contains(&(0..6)), "書け is also a hit");
+        let result = session
+            .lookup_japanese_at(text, position, &context_options())
+            .unwrap();
+        assert_eq!(result.hits[0].span.range(), 0..9);
+        assert!(!result.context.unwrap().reordered);
 
-    // Without the explaining inflection the analyzer boundary still wins.
-    let mut legacy = context_options();
-    legacy.connective_morphology = false;
-    let result = session.lookup_japanese_at(text, position, &legacy).unwrap();
-    assert_eq!(result.hits[0].span.range(), 0..6);
+        // Without the explaining inflection the analyzer boundary still wins.
+        let mut legacy = context_options();
+        legacy.connective_morphology = false;
+        let result = session.lookup_japanese_at(text, position, &legacy).unwrap();
+        assert_eq!(result.hits[0].span.range(), 0..6);
+    }
 }
 
 #[derive(Debug)]
@@ -422,6 +428,54 @@ fn guards_keep_the_lexical_order() {
         let context = result.context.unwrap();
         assert!(!context.reordered);
         assert_eq!(context.fallbacks, [fallback]);
+    }
+}
+
+#[test]
+fn empty_tokens_do_not_supply_the_tapped_tokens_oov_or_part_of_speech() {
+    for (empty_pos, empty_oov, tapped_pos, tapped_oov, expected, fallback) in [
+        ("名詞", true, "名詞", false, ["本", "日本"], None),
+        (
+            "名詞",
+            false,
+            "名詞",
+            true,
+            ["日本", "本"],
+            Some(ContextFallback::AnalyzerOov),
+        ),
+        (
+            "名詞",
+            false,
+            "接尾辞",
+            false,
+            ["日本", "本"],
+            Some(ContextFallback::SuffixInsideLiteralWord),
+        ),
+        ("接尾辞", false, "名詞", false, ["本", "日本"], None),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let analyzer = Fixed(vec![
+            ("日", "名詞", false),
+            ("", empty_pos, empty_oov),
+            ("本", tapped_pos, tapped_oov),
+            ("語", "名詞", false),
+        ]);
+        let mut session = session(dir.path(), Some(Arc::new(analyzer)));
+        let found = session
+            .lookup_japanese_at(
+                TEXT,
+                Utf8Offset::new(TEXT, TAP).unwrap(),
+                &context_options(),
+            )
+            .unwrap();
+        let terms: Vec<_> = found.hits.iter().map(|hit| hit.hit.term.as_str()).collect();
+        assert_eq!(
+            terms, expected,
+            "{empty_pos}, empty OOV={empty_oov}, {tapped_pos}, tapped OOV={tapped_oov}"
+        );
+        let context = found.context.unwrap();
+        assert_eq!(context.fallbacks, fallback.into_iter().collect::<Vec<_>>());
+        assert_eq!(context.reordered, expected[0] == "本");
     }
 }
 
@@ -870,10 +924,12 @@ fn analyzer_reading_disambiguates_readings() {
     );
 
     #[derive(Debug)]
-    struct CornerAnalyzer;
+    struct CornerAnalyzer {
+        empty_before: bool,
+    }
     impl ContextAnalyzer for CornerAnalyzer {
         fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
-            Ok(vec![
+            let mut tokens = vec![
                 AnalyzedToken::new(
                     "角",
                     "角",
@@ -890,29 +946,92 @@ fn analyzer_reading_disambiguates_readings() {
                     false,
                 )
                 .with_reading("カド"),
-            ])
+            ];
+            if self.empty_before {
+                tokens.insert(
+                    0,
+                    AnalyzedToken::new(
+                        "",
+                        "",
+                        "",
+                        vec!["名詞".into()],
+                        Utf8Span::new(text, 0..0)?,
+                        false,
+                    )
+                    .with_reading("ツノ"),
+                );
+            }
+            Ok(tokens)
         }
     }
 
-    let mut session = Engine::open(&root)
+    for empty_before in [false, true] {
+        let mut session = Engine::open(&root)
+            .unwrap()
+            .with_context_analyzer(Arc::new(CornerAnalyzer { empty_before }))
+            .session()
+            .unwrap();
+
+        let text = "角";
+        let pos = Utf8Offset::new(text, 0).unwrap();
+        let results = session
+            .lookup_japanese_at(text, pos, &reading_options())
+            .unwrap();
+        assert!(!results.hits.is_empty());
+        // Even though "つの" has higher score (10 vs 5), analyzer reading "カド" promotes "かど":
+        assert_eq!(results.hits[0].hit.reading, "かど");
+        // The tier is a policy: context ranking alone leaves the order of the dictionary.
+        let plain = session
+            .lookup_japanese_at(text, pos, &context_options())
+            .unwrap();
+        assert_eq!(plain.hits[0].hit.reading, "つの");
+    }
+}
+
+#[cfg(feature = "sudachi")]
+#[test]
+#[ignore = "requires SudachiDict small (JP_SDK_SUDACHI_DICTIONARY or the experiment's venv)"]
+fn sudachi_empty_token_does_not_replace_the_tapped_reading() {
+    let dictionary = std::env::var_os("JP_SDK_SUDACHI_DICTIONARY")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_small/resources/system.dic",
+        ));
+    let analyzer = Arc::new(jp_dictionary::SudachiAnalyzer::open(dictionary).unwrap());
+    let dir = tempfile::tempdir().unwrap();
+    let root = install_rows(
+        dir.path(),
+        json!([
+            ["角", "つの", null, "", 10, ["horn"], 1, ""],
+            ["角", "かく", null, "", 5, ["angle"], 2, ""],
+        ]),
+    );
+    let mut session = Engine::open(root)
         .unwrap()
-        .with_context_analyzer(Arc::new(CornerAnalyzer))
+        .with_context_analyzer(analyzer.clone())
         .session()
         .unwrap();
-
-    let text = "角";
-    let pos = Utf8Offset::new(text, 0).unwrap();
-    let results = session
-        .lookup_japanese_at(text, pos, &reading_options())
-        .unwrap();
-    assert!(!results.hits.is_empty());
-    // Even though "つの" has higher score (10 vs 5), analyzer reading "カド" promotes "かど":
-    assert_eq!(results.hits[0].hit.reading, "かど");
-    // The tier is a policy: context ranking alone leaves the order of the dictionary.
-    let plain = session
-        .lookup_japanese_at(text, pos, &context_options())
-        .unwrap();
-    assert_eq!(plain.hits[0].hit.reading, "つの");
+    for prefix in ["", "🍡"] {
+        // Sudachi expands ㍘ into 0点; 点 has an empty original span at the start of the following word.
+        let text = format!("{prefix}㍘角");
+        let tap = text.find('角').unwrap();
+        let tokens = analyzer.analyze(&text).unwrap();
+        assert!(
+            tokens
+                .iter()
+                .any(|token| token.span.range() == (tap..tap) && token.lemma == "点")
+        );
+        let offset = Utf8Offset::new(&text, tap).unwrap();
+        let plain = session
+            .lookup_japanese_at(&text, offset, &context_options())
+            .unwrap();
+        assert_eq!(plain.hits[0].hit.reading, "つの");
+        let found = session
+            .lookup_japanese_at(&text, offset, &reading_options())
+            .unwrap();
+        assert_eq!(found.hits[0].hit.reading, "かく");
+        assert_eq!(found.hits[0].span.range(), tap..text.len());
+    }
 }
 
 #[test]

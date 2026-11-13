@@ -13,6 +13,8 @@ pub(super) struct Context<'t> {
     pub start: Option<usize>,
     pub ends: Vec<usize>,
     pub lemmas: Vec<&'t str>,
+    /// Selected by containment at construction: an empty token may share this token's start.
+    target_index: Option<usize>,
     /// Rank the entry that has the token's reading after the boundary and lemma tiers (decision 0041).
     pub reading_ranking: bool,
 }
@@ -29,6 +31,7 @@ impl<'t> Context<'t> {
                 start: None,
                 ends: Vec::new(),
                 lemmas: Vec::new(),
+                target_index: None,
                 reading_ranking,
             };
         };
@@ -49,19 +52,18 @@ impl<'t> Context<'t> {
             start: Some(token.begin()),
             ends,
             lemmas,
+            target_index: Some(target),
             reading_ranking,
         }
     }
 
-    /// First token starting at the tapped token's start; may be an empty token.
+    /// The non-empty token containing the tap, selected by [`Self::new`].
     pub fn target(&self) -> Option<&'t AnalyzedToken> {
-        let start = self.start?;
-        self.tokens.iter().find(|token| token.begin() == start)
+        self.target_index.map(|index| &self.tokens[index])
     }
 
     pub fn target_index(&self) -> Option<usize> {
-        let start = self.start?;
-        self.tokens.iter().position(|token| token.begin() == start)
+        self.target_index
     }
 
     fn with_ends(mut self, ends: impl IntoIterator<Item = usize>) -> Self {
@@ -267,4 +269,63 @@ pub(super) fn proposal(candidates: &[Candidate], context: &Context) -> Vec<usize
     let mut order: Vec<usize> = (0..candidates.len()).collect();
     order.sort_by_key(|&i| tiers[i].map(Reverse));
     order
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Utf8Span;
+
+    fn token(text: &str, span: std::ops::Range<usize>) -> AnalyzedToken {
+        let surface = &text[span.clone()];
+        AnalyzedToken::new(
+            surface,
+            surface,
+            surface,
+            vec!["名詞".into()],
+            Utf8Span::new(text, span).unwrap(),
+            false,
+        )
+    }
+
+    #[test]
+    fn empty_tokens_sharing_a_start_do_not_replace_the_tapped_token() {
+        let text = "🍡角灯です";
+        let tokens = [
+            token(text, 0..0),
+            token(text, 4..4),
+            token(text, 4..4),
+            token(text, 4..10),
+            token(text, 10..16),
+            token(text, 16..16),
+        ];
+        for tap in [4, 7] {
+            let context = Context::new(Utf8Offset::new(text, tap).unwrap(), &tokens, true);
+            assert_eq!(context.start, Some(4));
+            assert_eq!(context.target_index(), Some(3));
+            assert!(std::ptr::eq(context.target().unwrap(), &tokens[3]));
+            let extended = extend_negative(&context);
+            assert_eq!(extended.target_index(), Some(3));
+            assert!(std::ptr::eq(extended.target().unwrap(), &tokens[3]));
+        }
+    }
+
+    #[test]
+    fn empty_tokens_cannot_supply_a_target_when_no_token_contains_the_tap() {
+        for text in ["", "🍡角"] {
+            let tokens = [token(text, 0..0), token(text, text.len()..text.len())];
+            for tap in text
+                .char_indices()
+                .map(|(byte, _)| byte)
+                .chain([text.len()])
+            {
+                let context = Context::new(Utf8Offset::new(text, tap).unwrap(), &tokens, true);
+                assert!(context.target().is_none());
+                assert_eq!(context.target_index(), None);
+                assert_eq!(context.start, None);
+                assert!(context.ends.is_empty());
+                assert!(context.lemmas.is_empty());
+            }
+        }
+    }
 }
