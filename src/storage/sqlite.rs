@@ -587,11 +587,16 @@ impl Reader {
             return Ok(Vec::new());
         }
         let mut hits = Vec::new();
+        // Earlier v3 imports kept `vz` in rules without setting its bit. Check the exact tag when that bit is
+        // absent, in this query and both batch queries, before LIMIT.
         if self.schema_v3 {
             let mut statement = self.connection.prepare_cached(
                 "SELECT id,bank,row,term,reading,rules_mask FROM entries
                  WHERE (term = ?1 OR (reading != '' AND reading = ?1 AND ?4 = 0))
-                   AND (rules_mask & ?3) = ?3
+                   AND ((rules_mask & ?3) = ?3 OR (?3 = ?5 AND
+                       instr(' ' || replace(replace(replace(replace(replace(rules,
+                           char(9),' '),char(10),' '),char(11),' '),char(12),' '),char(13),' ') || ' ',
+                           ' vz ') > 0))
                  ORDER BY id LIMIT ?2",
             )?;
             let rows = statement.query_map(
@@ -599,7 +604,8 @@ impl Reader {
                     query,
                     limit,
                     class.map_or(0, InflectionClass::rule_bit),
-                    headword_only
+                    headword_only,
+                    InflectionClass::Zuru.rule_bit(),
                 ],
                 |row| {
                     Ok((
@@ -682,25 +688,31 @@ impl Reader {
                  JOIN entries e ON e.id IN (
                      SELECT id FROM entries
                      WHERE (term = q.q OR (reading != '' AND reading = q.q))
-                       AND (rules_mask & q.mask) = q.mask
+                       AND ((rules_mask & q.mask) = q.mask OR (q.mask = ?3 AND
+                           instr(' ' || replace(replace(replace(replace(replace(rules,
+                               char(9),' '),char(10),' '),char(11),' '),char(12),' '),char(13),' ') || ' ',
+                               ' vz ') > 0))
                      ORDER BY id
                      LIMIT ?2
                  )
                  ORDER BY q.ord, e.id",
             )?;
-            let rows = statement.query_map(params![payload, limit], |row| {
-                Ok((
-                    row.get::<_, usize>(0)?,
-                    (
-                        row.get::<_, i64>(1)?,
-                        row.get::<_, u64>(2)?,
-                        row.get::<_, usize>(3)?,
-                        row.get::<_, String>(4)?,
-                        row.get::<_, String>(5)?,
-                        (row.get::<_, i64>(6)? & HAS_FORM_OF_BIT) != 0,
-                    ),
-                ))
-            })?;
+            let rows = statement.query_map(
+                params![payload, limit, InflectionClass::Zuru.rule_bit()],
+                |row| {
+                    Ok((
+                        row.get::<_, usize>(0)?,
+                        (
+                            row.get::<_, i64>(1)?,
+                            row.get::<_, u64>(2)?,
+                            row.get::<_, usize>(3)?,
+                            row.get::<_, String>(4)?,
+                            row.get::<_, String>(5)?,
+                            (row.get::<_, i64>(6)? & HAS_FORM_OF_BIT) != 0,
+                        ),
+                    ))
+                },
+            )?;
             for row in rows {
                 let (idx, header) = row?;
                 let Some(&ord) = filtered_ords.get(idx) else {
@@ -799,7 +811,10 @@ impl Reader {
                  JOIN entries e ON e.id IN (
                      SELECT id FROM entries
                      WHERE (term = q.q OR (reading != '' AND reading = q.q))
-                       AND (rules_mask & q.mask) = q.mask
+                       AND ((rules_mask & q.mask) = q.mask OR (q.mask = ?4 AND
+                           instr(' ' || replace(replace(replace(replace(replace(rules,
+                               char(9),' '),char(10),' '),char(11),' '),char(12),' '),char(13),' ') || ' ',
+                               ' vz ') > 0))
                      ORDER BY (term = q.q) DESC, score_int DESC, (score_frac IS NOT NULL) DESC,
                          score_frac COLLATE jp_score DESC,
                          (CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END) IS NULL,
@@ -811,22 +826,25 @@ impl Reader {
                           frequency_key IS NULL, frequency_key, e.id
                  LIMIT ?2",
             )?;
-            let rows = statement.query_map(params![payload, limit, frequency], |row| {
-                Ok((
-                    row.get::<_, usize>(0)?,
-                    (
-                        row.get::<_, i64>(1)?,
-                        row.get::<_, u64>(2)?,
-                        row.get::<_, usize>(3)?,
-                        row.get::<_, String>(4)?,
-                        row.get::<_, String>(5)?,
-                        (row.get::<_, i64>(6)? & HAS_FORM_OF_BIT) != 0,
-                    ),
-                    row.get::<_, i64>(7)?,
-                    row.get::<_, Option<String>>(8)?,
-                    row.get::<_, Option<i64>>(9)?,
-                ))
-            })?;
+            let rows = statement.query_map(
+                params![payload, limit, frequency, InflectionClass::Zuru.rule_bit()],
+                |row| {
+                    Ok((
+                        row.get::<_, usize>(0)?,
+                        (
+                            row.get::<_, i64>(1)?,
+                            row.get::<_, u64>(2)?,
+                            row.get::<_, usize>(3)?,
+                            row.get::<_, String>(4)?,
+                            row.get::<_, String>(5)?,
+                            (row.get::<_, i64>(6)? & HAS_FORM_OF_BIT) != 0,
+                        ),
+                        row.get::<_, i64>(7)?,
+                        row.get::<_, Option<String>>(8)?,
+                        row.get::<_, Option<i64>>(9)?,
+                    ))
+                },
+            )?;
             for row in rows {
                 let (idx, header, score_int, score_text, frequency) = row?;
                 let Some(&ord) = filtered_ords.get(idx) else {

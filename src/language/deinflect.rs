@@ -27,6 +27,8 @@ pub enum InflectionClass {
     Kuru,
     #[serde(rename = "IAdjective")]
     IAdjective,
+    #[serde(rename = "Zuru")]
+    Zuru,
 }
 
 impl InflectionClass {
@@ -38,18 +40,20 @@ impl InflectionClass {
             Self::Suru => "Suru",
             Self::Kuru => "Kuru",
             Self::IAdjective => "IAdjective",
+            Self::Zuru => "Zuru",
         }
     }
 }
 
 impl InflectionClass {
     /// Every class, in the order of its [`rule_bit`](Self::rule_bit).
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Ichidan,
         Self::Godan,
         Self::Suru,
         Self::Kuru,
         Self::IAdjective,
+        Self::Zuru,
     ];
 
     /// The tag of the class in the `rules` field of a Yomitan term row (the vocabulary of JMdict word classes).
@@ -60,6 +64,7 @@ impl InflectionClass {
             Self::Suru => "vs",
             Self::Kuru => "vk",
             Self::IAdjective => "adj-i",
+            Self::Zuru => "vz",
         }
     }
 
@@ -77,6 +82,8 @@ impl InflectionClass {
             Self::Suru => 1 << 2,
             Self::Kuru => 1 << 3,
             Self::IAdjective => 1 << 4,
+            // Bit 5 in stored masks marks FormOf links, not an inflection class.
+            Self::Zuru => 1 << 6,
         }
     }
 }

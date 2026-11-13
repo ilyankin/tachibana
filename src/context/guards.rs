@@ -29,6 +29,7 @@ fn conflicting_shortening(candidates: &[Candidate], order: &[usize], context: &C
         InflectionClass::Godan
         | InflectionClass::Ichidan
         | InflectionClass::Suru
+        | InflectionClass::Zuru
         | InflectionClass::Kuru => Word::Verb,
         InflectionClass::IAdjective => Word::Adjective,
     };

@@ -34,6 +34,8 @@
 | ござる | ござる | v5 |
 | する | する | vs |
 | 勉強 | べんきょう | vs |
+| 論ずる | ろんずる | vz |
+| 信ずる | しんずる | vz |
 | 来る | くる | vk |
 | 高い | たかい | adj-i |
 | いい | いい | adj-i |
@@ -55,6 +57,54 @@
 | 食べない | 食べる | Negative | — |
 | 食べなかった | 食べる | Negative → Past | — |
 | たべました | 食べる | PolitePast | — |
+| 論じます | 論ずる | Polite | — |
+| 論じました | 論ずる | PolitePast | — |
+| 論じません | 論ずる | PoliteNegative | — |
+| 論じませんでした | 論ずる | PoliteNegativePast | — |
+| 論じましょう | 論ずる | PoliteVolitional | — |
+| 論じまして | 論ずる | PoliteTe | — |
+| 論じた | 論ずる | Past | — |
+| 論じて | 論ずる | Te | — |
+| 論じない | 論ずる | Negative | — |
+| 論じなかった | 論ずる | Negative → Past | — |
+| 論じられる | 論ずる | Passive | — |
+| 論ぜられる | 論ずる | Passive | — |
+| 信じられる | 信ずる | Potential | — |
+| 信ぜられる | 信ずる | Potential | — |
+| 信じさせる | 信ずる | Causative | — |
+| 信ぜさせる | 信ずる | Causative | — |
+| 信じさせられなかった | 信ずる | Causative → Passive → Negative → Past | — |
+| 論じたい | 論ずる | Desiderative | — |
+| 論じよう | 論ずる | Volitional | — |
+| 論じろ | 論ずる | Imperative | — |
+| 論ぜよ | 論ずる | Imperative | — |
+| 論じている | 論ずる | Progressive | — |
+| 論じちゃった | 論ずる | Completion → Past | — |
+| 論じといた | 論ずる | Preparation → Past | — |
+| ろんじました | 論ずる | PolitePast | — |
+| 論ずるだろう | 論ずる | Conjectural | расширенные |
+| 論じ | 論ずる | Continuative | основы |
+| 論ぜず | 論ずる | NegativeContinuative | основы |
+| 論じそう | 論ずる | Appearance | основы |
+| 論ずれば | 論ずる | Conditional | связки |
+| 論ずりゃ | 論ずる | ContractedConditional | связки |
+| 論じたら | 論ずる | PastConditional | связки |
+| 論じたり | 論ずる | Representative | связки |
+| 論じちゃ | 論ずる | ContractedTeWa | связки |
+| 論じながら | 論ずる | Simultaneous | связки |
+| 論じすぎた | 論ずる | Excessive → Past | связки |
+| 論じなさい | 論ずる | PoliteImperative | вспомогательные |
+| 論ぜぬ | 論ずる | ClassicalNegative | вспомогательные |
+| 論ぜざる | 論ずる | ClassicalNegative | вспомогательные |
+| 論ぜねば | 論ずる | Conditional | вспомогательные |
+| 論ぜん | 論ずる | Negative | вспомогательные |
+| 論ずるまい | 論ずる | NegativeVolitional | вспомогательные |
+| 論じないでください | 論ずる | NegativeRequest | вспомогательные |
+| 論じてください | 論ずる | PoliteRequest | вспомогательные |
+| 論じてみた | 論ずる | Attempt → Past | вспомогательные |
+| 論じてきた | 論ずる | DirectionalToward → Past | вспомогательные |
+| 論ずんな | 論ずる | Prohibitive | вспомогательные |
+| 論じへん | 論ずる | KansaiNegative | кансай |
 | 書きました | 書く | PolitePast | — |
 | 泳ぎました | 泳ぐ | PolitePast | — |
 | 話しました | 話す | PolitePast | — |

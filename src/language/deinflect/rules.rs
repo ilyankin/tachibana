@@ -284,15 +284,16 @@ const GODAN_O_ROW: [(&str, &str); 9] = [
     ("ろ", "る"),
 ];
 
-fn push_suru_and_kuru(
+fn push_irregular_rules(
     rules: &mut Vec<Rule>,
     suru_suffix: String,
+    zuru_suffix: String,
     kuru_kana: String,
     kuru_kanji: String,
     reason: Inflection,
     input: Input,
 ) {
-    use InflectionClass::{Kuru, Suru};
+    use InflectionClass::{Kuru, Suru, Zuru};
     rules.push(Rule::with_input(
         suru_suffix.clone(),
         "する",
@@ -303,6 +304,7 @@ fn push_suru_and_kuru(
     let mut noun = Rule::with_input(suru_suffix, "", Suru, reason, input);
     noun.empty_stem = false;
     rules.push(noun);
+    rules.push(Rule::with_input(zuru_suffix, "ずる", Zuru, reason, input));
     rules.push(Rule::with_input(kuru_kana, "くる", Kuru, reason, input));
     rules.push(Rule::with_input(kuru_kanji, "来る", Kuru, reason, input));
 }
@@ -319,9 +321,10 @@ fn push_renyokei_rules(rules: &mut Vec<Rule>, ending: &str, reason: Inflection, 
             input,
         ));
     }
-    push_suru_and_kuru(
+    push_irregular_rules(
         rules,
         format!("し{ending}"),
+        format!("じ{ending}"),
         format!("き{ending}"),
         format!("来{ending}"),
         reason,
@@ -423,9 +426,10 @@ fn push_te_stem_rules(
         rule.empty_stem = true;
         rules.push(rule);
     }
-    push_suru_and_kuru(
+    push_irregular_rules(
         rules,
         format!("し{unvoiced}"),
+        format!("じ{unvoiced}"),
         format!("き{unvoiced}"),
         format!("来{unvoiced}"),
         reason,
@@ -521,9 +525,10 @@ fn rules(
         }
         rules.push(rule);
     }
-    push_suru_and_kuru(
+    push_irregular_rules(
         &mut rules,
         "しない".into(),
+        "じない".into(),
         "こない".into(),
         "来ない".into(),
         Negative,
@@ -547,14 +552,22 @@ fn rules(
             ICHIDAN_AUXILIARY,
         ));
     }
-    push_suru_and_kuru(
+    push_irregular_rules(
         &mut rules,
         "される".into(),
+        "ぜられる".into(),
         "こられる".into(),
         "来られる".into(),
         Passive,
         ICHIDAN_AUXILIARY,
     );
+    rules.push(Rule::with_input(
+        "じられる",
+        "ずる",
+        Zuru,
+        Passive,
+        ICHIDAN_AUXILIARY,
+    ));
 
     // Potential: -られる / ra-nuki -れる (v1/vk), -eる (v5), できる (vs).
     rules.push(Rule::with_input(
@@ -580,14 +593,22 @@ fn rules(
             ICHIDAN_AUXILIARY,
         ));
     }
-    push_suru_and_kuru(
+    push_irregular_rules(
         &mut rules,
         "できる".into(),
+        "じられる".into(),
         "こられる".into(),
         "来られる".into(),
         Potential,
         ICHIDAN_AUXILIARY,
     );
+    rules.push(Rule::with_input(
+        "ぜられる",
+        "ずる",
+        Zuru,
+        Potential,
+        ICHIDAN_AUXILIARY,
+    ));
     rules.push(Rule::with_input(
         "これる",
         "くる",
@@ -620,14 +641,22 @@ fn rules(
             ICHIDAN_AUXILIARY,
         ));
     }
-    push_suru_and_kuru(
+    push_irregular_rules(
         &mut rules,
         "させる".into(),
+        "ぜさせる".into(),
         "こさせる".into(),
         "来させる".into(),
         Causative,
         ICHIDAN_AUXILIARY,
     );
+    rules.push(Rule::with_input(
+        "じさせる",
+        "ずる",
+        Zuru,
+        Causative,
+        ICHIDAN_AUXILIARY,
+    ));
 
     // Contracted Godan causative-passive (-aされる, excluding す where 話される is simple passive).
     for (stem, lemma) in GODAN_A_ROW {
@@ -647,9 +676,10 @@ fn rules(
     for (stem, lemma) in GODAN_O_ROW {
         rules.push(Rule::new(format!("{stem}う"), lemma, Godan, Volitional));
     }
-    push_suru_and_kuru(
+    push_irregular_rules(
         &mut rules,
         "しよう".into(),
+        "じよう".into(),
         "こよう".into(),
         "来よう".into(),
         Volitional,
@@ -662,9 +692,10 @@ fn rules(
     for (stem, lemma) in GODAN_E_ROW {
         rules.push(Rule::new(stem, lemma, Godan, Imperative));
     }
-    push_suru_and_kuru(
+    push_irregular_rules(
         &mut rules,
         "しろ".into(),
+        "じろ".into(),
         "こい".into(),
         "来い".into(),
         Imperative,
@@ -674,6 +705,7 @@ fn rules(
     let mut seyo_noun = Rule::new("せよ", "", Suru, Imperative);
     seyo_noun.empty_stem = false;
     rules.push(seyo_noun);
+    rules.push(Rule::new("ぜよ", "ずる", Zuru, Imperative));
 
     for (suffix, lemma, reason) in [
         ("かった", "い", Past),
@@ -716,7 +748,7 @@ fn rules(
             GODAN_AUXILIARY,
         ));
         for suffix in ["だろう", "でしょう"] {
-            for class in [Ichidan, Godan, Suru, Kuru, IAdjective] {
+            for class in InflectionClass::ALL {
                 rules.push(Rule::new(suffix, "", class, Conjectural));
             }
         }
@@ -747,9 +779,10 @@ fn push_connective_rules(rules: &mut Vec<Rule>) {
     for (stem, lemma) in GODAN_E_ROW {
         rules.push(Rule::new(format!("{stem}ば"), lemma, Godan, Conditional));
     }
-    push_suru_and_kuru(
+    push_irregular_rules(
         rules,
         "すれば".into(),
+        "ずれば".into(),
         "くれば".into(),
         "来れば".into(),
         Conditional,
@@ -770,9 +803,10 @@ fn push_connective_rules(rules: &mut Vec<Rule>) {
     for (stem, lemma) in [("きゃ", "く"), ("りゃ", "る")] {
         rules.push(Rule::new(stem, lemma, Godan, ContractedConditional));
     }
-    push_suru_and_kuru(
+    push_irregular_rules(
         rules,
         "すりゃ".into(),
+        "ずりゃ".into(),
         "くりゃ".into(),
         "来りゃ".into(),
         ContractedConditional,
@@ -840,9 +874,10 @@ fn push_stem_rules(rules: &mut Vec<Rule>) {
             NegativeContinuative,
         ));
     }
-    push_suru_and_kuru(
+    push_irregular_rules(
         rules,
         "せず".into(),
+        "ぜず".into(),
         "こず".into(),
         "来ず".into(),
         NegativeContinuative,
@@ -880,11 +915,11 @@ fn push_guarded_renyokei_rules(
     rules[ichidan].guard = Guard::IchidanStem;
 }
 
-/// Pushes a mizenkei (-a row) ending: v1 stem, v5 a-row, vs and vk.
+/// Pushes a mizenkei (-a row) ending: v1 stem, v5 a-row, vs, vz and vk.
 fn push_mizenkei_rules(
     rules: &mut Vec<Rule>,
     ending: &str,
-    (suru, kuru_kana, kuru_kanji): (&str, &str, &str),
+    (suru, zuru, kuru_kana, kuru_kanji): (&str, &str, &str, &str),
     reason: Inflection,
 ) {
     use InflectionClass::{Godan, Ichidan};
@@ -894,9 +929,10 @@ fn push_mizenkei_rules(
     for (stem, lemma) in GODAN_A_ROW {
         rules.push(Rule::new(format!("{stem}{ending}"), lemma, Godan, reason));
     }
-    push_suru_and_kuru(
+    push_irregular_rules(
         rules,
         suru.into(),
+        zuru.into(),
         kuru_kana.into(),
         kuru_kanji.into(),
         reason,
@@ -917,18 +953,28 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
     push_guarded_renyokei_rules(rules, "やしない", EmphaticNegative, ADJECTIVE_AUXILIARY);
     push_guarded_renyokei_rules(rules, "やしません", EmphaticNegative, Input::Ending);
 
-    push_mizenkei_rules(rules, "ぬ", ("せぬ", "こぬ", "来ぬ"), ClassicalNegative);
+    push_mizenkei_rules(
+        rules,
+        "ぬ",
+        ("せぬ", "ぜぬ", "こぬ", "来ぬ"),
+        ClassicalNegative,
+    );
     push_mizenkei_rules(
         rules,
         "ざる",
-        ("せざる", "こざる", "来ざる"),
+        ("せざる", "ぜざる", "こざる", "来ざる"),
         ClassicalNegative,
     );
-    push_mizenkei_rules(rules, "ねば", ("せねば", "こねば", "来ねば"), Conditional);
-    push_mizenkei_rules(rules, "ん", ("せん", "こん", "来ん"), Negative);
+    push_mizenkei_rules(
+        rules,
+        "ねば",
+        ("せねば", "ぜねば", "こねば", "来ねば"),
+        Conditional,
+    );
+    push_mizenkei_rules(rules, "ん", ("せん", "ぜん", "こん", "来ん"), Negative);
 
     // -まい after the dictionary form, or after a v1 stem (食べまい) and す (すまい).
-    for class in [Ichidan, Godan, Suru, Kuru] {
+    for class in [Ichidan, Godan, Suru, Kuru, Zuru] {
         rules.push(Rule::new("まい", "", class, NegativeVolitional));
     }
     let mut stem = Rule::new("まい", "る", Ichidan, NegativeVolitional);
@@ -958,9 +1004,10 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
             }
             rules.push(rule);
         }
-        push_suru_and_kuru(
+        push_irregular_rules(
             rules,
             format!("し{ending}"),
+            format!("じ{ending}"),
             format!("こ{ending}"),
             format!("来{ending}"),
             NegativeRequest,
@@ -1018,9 +1065,10 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         rule.guard = Guard::LongStem;
         rules.push(rule);
     }
-    push_suru_and_kuru(
+    push_irregular_rules(
         rules,
         "すんな".into(),
+        "ずんな".into(),
         "くんな".into(),
         "来んな".into(),
         Prohibitive,
@@ -1093,6 +1141,12 @@ fn push_kansai_rules(rules: &mut Vec<Rule>) {
         let mut ichidan = Rule::new(ending, "る", Ichidan, KansaiNegative);
         ichidan.guard = Guard::IchidanStem;
         rules.push(ichidan);
+        rules.push(Rule::new(
+            format!("じ{ending}"),
+            "ずる",
+            Zuru,
+            KansaiNegative,
+        ));
     }
     for row in [GODAN_A_ROW, GODAN_E_ROW] {
         for (stem, lemma) in row {

@@ -40,6 +40,10 @@ fn serialized_codes_are_explicit_and_match_the_v1_contract() {
         ContextPromotion,
         ContractErrorCode
     );
+    assert_eq!(
+        serde_json::to_value(InflectionClass::ALL).unwrap(),
+        fixture["InflectionClass"]
+    );
     macro_rules! variants {
         ($ty:ident: $($variant:ident),+ $(,)?) => {{
             let values = [$($ty::$variant),+];
