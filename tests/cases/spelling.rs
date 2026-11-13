@@ -62,6 +62,20 @@ fn spelled(store: &Store, row: &cases::Row) -> Result<(), String> {
     let Some(&first) = hits.first() else {
         return Err(format!("{}: {word} не нашлось", row.at));
     };
+    // Verify the written normalization/inflection path even when another valid trace wins the ranked result.
+    // First-card and retrieval assertions below still use the ranked lookup.
+    let mut all_paths = normalized(Some(NormalizationOptions::default()));
+    all_paths.ranking = JapaneseRanking::SourceOrder;
+    let paths = session.lookup_japanese(query, &all_paths).unwrap();
+    if paths.truncated() {
+        return Err(format!(
+            "{}: пути усечены: {:?}",
+            row.at, paths.limits_reached
+        ));
+    }
+    let paths: Vec<_> = whole(&paths.hits, query)
+        .filter(|hit| hit.hit.term == word)
+        .collect();
     // The hit with the written normalization and steps, then with the written normalization, otherwise the first one.
     // A `?` cell matches any hit.
     let written = |column: &str, value: String| {
@@ -70,10 +84,10 @@ fn spelled(store: &Store, row: &cases::Row) -> Result<(), String> {
     let same = |hit: &&&JapaneseLookupHit, steps_too: bool| {
         written("Нормализация", steps(hit)) && (!steps_too || written("Шаги", chain(hit)))
     };
-    let hit = hits
+    let hit = paths
         .iter()
         .find(|hit| same(hit, true))
-        .or_else(|| hits.iter().find(|hit| same(hit, false)))
+        .or_else(|| paths.iter().find(|hit| same(hit, false)))
         .copied()
         .unwrap_or(first);
     let v3 = finds(

@@ -1,7 +1,9 @@
 //! `forms.md`: a whole form, without a sentence around it, is explained as a dictionary word by a chain of steps.
 
 use crate::{Store, cases, tables};
-use jp_dictionary::{Engine, JapaneseLookupHit, JapaneseLookupOptions, LookupSession};
+use jp_dictionary::{
+    Engine, JapaneseLookupHit, JapaneseLookupOptions, JapaneseRanking, LookupSession,
+};
 use libtest_mimic::Trial;
 use std::sync::Arc;
 
@@ -93,8 +95,27 @@ fn form(store: &Store, row: &cases::Row) -> Result<(), String> {
             return Err(format!("{}: находится и без группы «{group}»", row.at));
         }
     }
-    // Any hit of the lemma may carry the written chain; otherwise the answer is the first one.
-    let chains: Vec<_> = hits.iter().map(|hit| chain(hit)).collect();
+    // Ranked results retain one trace per article. SourceOrder also exposes the alternative analyses that these
+    // tables verify, such as Potential beside Passive. Keep the ranked lookup above to check the public result too.
+    let mut all_paths = options(rules, true)?;
+    all_paths.ranking = JapaneseRanking::SourceOrder;
+    let paths = session.lookup_japanese(form, &all_paths).unwrap();
+    if paths.truncated() {
+        return Err(format!(
+            "{}: пути усечены: {:?}",
+            row.at, paths.limits_reached
+        ));
+    }
+    let paths: Vec<_> = whole(&paths.hits, form)
+        .filter(|hit| hit.hit.term == lemma)
+        .collect();
+    if paths.iter().any(|hit| !coherent(hit, form)) {
+        return Err(format!(
+            "{}: альтернативная цепочка не сходится к словарной форме",
+            row.at
+        ));
+    }
+    let chains: Vec<_> = paths.iter().map(|hit| chain(hit)).collect();
     let wanted = row.value("Шаги");
     let answer = chains
         .iter()

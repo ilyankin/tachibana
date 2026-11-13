@@ -735,20 +735,6 @@ fn lookup_ranked(
     }
     for group in groups.values_mut() {
         options.cancellation.check()?;
-        if options.transformation_ranking != TransformationRanking::PathLength {
-            // Keep all morphological states during generation: their class, inner-rule mask,
-            // written flag and ancestor cycle restrictions can differ. Only resolved article
-            // paths are equivalent here. Stable sorting retains the first equal-cost trace.
-            group.sort_by_key(|item| item.0.transformation_cost());
-            let mut seen = FxHashSet::default();
-            group.retain(|item| {
-                seen.insert((
-                    item.0.hit.entry.snapshot().as_str().to_owned(),
-                    item.0.hit.entry.id().get(),
-                    item.0.hit.matched_as as u8,
-                ))
-            });
-        }
         group.sort_by(
             |(a, score_a, dict_a, freq_a), (b, score_b, dict_b, freq_b)| {
                 dict_a
@@ -781,6 +767,13 @@ fn lookup_ranked(
                     .then_with(|| a.normalizations.len().cmp(&b.normalizations.len()))
             },
         );
+        // Morphological states must stay distinct during generation because their admissible inner rules differ.
+        // Once resolved, keep the best ranked trace of each article in this source span before spending the limit.
+        // Stable sorting preserves rule order when alternative traces have equal rank.
+        let mut seen = FxHashSet::default();
+        group.retain(|item| {
+            seen.insert((item.0.hit.entry.snapshot().clone(), item.0.hit.entry.id()))
+        });
         group.reverse();
     }
     let mut remaining: FxHashMap<_, _> = groups

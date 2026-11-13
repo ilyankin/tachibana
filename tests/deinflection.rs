@@ -1,7 +1,8 @@
 use jp_dictionary::{
     Engine, Error, FormOfOptions, FormOfOutcome, ImportOptions, Importer, Inflection,
     InflectionClass, JapaneseLookupLimit, JapaneseLookupOptions, JapaneseLookupResults,
-    JapaneseRanking, LookupAtOptions, LookupSession, MatchKind, NormalizationOptions, Utf8Offset,
+    JapaneseRanking, LookupAtOptions, LookupSession, MatchKind, NormalizationOptions,
+    TransformationRanking, Utf8Offset,
 };
 use serde_json::{Value, json};
 use std::{fs::File, io::Write, path::Path};
@@ -1070,6 +1071,51 @@ fn a_halfwidth_form_at_a_tap_keeps_its_original_bytes_and_a_flag_switches_its_ru
             .is_empty()
     );
 }
+#[test]
+fn ambiguous_paths_preserve_distinct_entries_snapshots_and_source_spans() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let first = install(
+        &root,
+        json!([row("食べる", "たべる", "v1"), row("食べる", "たべる", "v1")]),
+        None,
+    );
+    let second = install(&root, json!([row("食べる", "たべる", "v1")]), None);
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let text = "🍡食べられる。";
+    for ranking in [
+        TransformationRanking::PathLength,
+        TransformationRanking::WeightedTieBreak,
+    ] {
+        let mut options = JapaneseLookupOptions::default();
+        options.transformation_ranking = ranking;
+        let found = session
+            .lookup_japanese_at(text, Utf8Offset::new(text, 4).unwrap(), &options)
+            .unwrap();
+        assert!(!found.truncated(), "{ranking:?}: {found:?}");
+        for span in [4..4 + "食べられる".len(), 4..4 + "食べ".len()] {
+            let hits: Vec<_> = found
+                .hits
+                .iter()
+                .filter(|hit| hit.span.range() == span)
+                .collect();
+            assert_eq!(hits.len(), 3, "{ranking:?}, {span:?}: {found:?}");
+            assert_eq!(hits[0].hit.entry.snapshot(), &first.snapshot_id);
+            assert_eq!(hits[0].hit.source.row, 1);
+            assert_eq!(hits[1].hit.entry.snapshot(), &first.snapshot_id);
+            assert_eq!(hits[1].hit.source.row, 2);
+            assert_eq!(hits[2].hit.entry.snapshot(), &second.snapshot_id);
+        }
+        let mut identities = std::collections::HashSet::new();
+        for hit in &found.hits {
+            assert!(
+                identities.insert((hit.hit.entry.snapshot(), hit.hit.entry.id(), hit.span)),
+                "{ranking:?}: duplicate {hit:?}",
+            );
+        }
+    }
+}
+
 #[test]
 fn batched_lookup_preserves_distinct_spans_multi_dictionary_order_and_early_stop_counts() {
     let temporary = tempfile::tempdir().unwrap();
