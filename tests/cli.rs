@@ -74,6 +74,113 @@ fn cli_import_reports_malformed_banks_as_invalid_archive() {
 }
 
 #[test]
+fn cli_frequency_without_a_mode_falls_back_and_respects_an_explicit_direction() {
+    let temporary = tempfile::tempdir().unwrap();
+    let source = temporary.path().join("terms.zip");
+    let store = temporary.path().join("store");
+    let frequency = temporary.path().join("legacy.zip");
+    super::common::write_zip(
+        &source,
+        super::common::index("terms"),
+        &[(
+            "term_bank_1.json",
+            serde_json::to_vec(&json!([
+                ["生", "せい", null, "", 0, ["life"], 1, ""],
+                ["生", "しょう", null, "", 0, ["life"], 2, ""],
+            ]))
+            .unwrap(),
+        )],
+    );
+    super::common::write_zip(
+        &frequency,
+        super::common::index("legacy"),
+        &[(
+            "term_meta_bank_1.json",
+            serde_json::to_vec(&json!([
+                ["生", "freq", {"reading":"せい", "frequency":100}],
+                ["生", "freq", {"reading":"しょう", "frequency":5}],
+            ]))
+            .unwrap(),
+        )],
+    );
+    json_result(
+        &run(&[
+            "-q",
+            "--format=json",
+            "import",
+            source.to_str().unwrap(),
+            store.to_str().unwrap(),
+        ]),
+        "import",
+    );
+    for command in ["search", "search-at", "reader"] {
+        // Without a direction the ZIP adds no prior, so the term bank order wins.
+        for (mode, expected) in [
+            (None, "せい"),
+            (Some("rank"), "しょう"),
+            (Some("occurrence"), "せい"),
+        ] {
+            let mut args = vec![
+                "-q",
+                "--format=json",
+                command,
+                store.to_str().unwrap(),
+                "--frequency",
+                frequency.to_str().unwrap(),
+            ];
+            if let Some(mode) = mode {
+                args.extend(["--frequency-mode", mode]);
+            }
+            if command != "search" {
+                args.push("0");
+            }
+            args.push("生");
+            let output = run(&args);
+            if mode.is_none() {
+                assert!(output.status.success(), "{command}");
+                let loud: Vec<_> = args.iter().copied().filter(|arg| *arg != "-q").collect();
+                let stderr = String::from_utf8(run(&loud).stderr).unwrap();
+                assert!(
+                    stderr.contains("frequencyMode") && stderr.contains("--frequency-mode"),
+                    "{command}: {stderr}"
+                );
+            }
+            let result = json_result(&output, command);
+            let response = if command == "search" {
+                &result[0]["response"]
+            } else {
+                &result["response"]
+            };
+            let reading = if command == "reader" {
+                &response["cards"][0]["word"]["reading"]
+            } else {
+                &response["hits"][0]["hit"]["reading"]
+            };
+            assert_eq!(reading, expected, "{command}, {mode:?}");
+        }
+        let output = run(&[
+            "-q",
+            "--format=json",
+            command,
+            store.to_str().unwrap(),
+            "--frequency-mode",
+            "rank",
+            "0",
+            "生",
+        ]);
+        assert!(!output.status.success());
+        let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(error["error"]["code"], "InvalidArguments");
+        assert!(
+            error["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("--frequency")
+        );
+    }
+}
+
+#[test]
 fn cli_help_covers_every_command_without_opening_a_store() {
     for command in [
         "import",

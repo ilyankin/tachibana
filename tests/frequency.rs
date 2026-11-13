@@ -140,6 +140,57 @@ fn frequency_loader_requires_an_explicit_direction_and_rejects_ambiguous_numbers
 }
 
 #[test]
+fn an_undirected_zip_loads_without_a_prior_and_an_explicit_direction_replaces_the_declared_one() {
+    let temporary = tempfile::tempdir().unwrap();
+    let legacy = archive(
+        temporary.path(),
+        "legacy.zip",
+        "term_meta_bank_1.json",
+        json!({"title":"Legacy", "revision":"1", "format":3}),
+        json!([["猫", "freq", 3]]),
+    );
+    assert!(
+        FrequencyDictionary::open_yomitan_with_mode(&legacy, None)
+            .unwrap()
+            .is_none()
+    );
+    // The archive is still validated before the missing direction is reported.
+    let broken = archive(
+        temporary.path(),
+        "broken.zip",
+        "term_meta_bank_1.json",
+        json!({"title":"Broken", "revision":"1", "format":2}),
+        json!([]),
+    );
+    assert!(FrequencyDictionary::open_yomitan_with_mode(&broken, None).is_err());
+    let counts = profile(
+        temporary.path(),
+        "counts.zip",
+        "occurrence-based",
+        json!([["猫", "freq", 0], ["犬", "freq", 7]]),
+    );
+    let ranked = FrequencyDictionary::open_yomitan_with_mode(&counts, Some(FrequencyMode::Rank))
+        .unwrap()
+        .unwrap();
+    assert_eq!(ranked.order_key("猫", ""), None);
+    assert_eq!(ranked.order_key("犬", ""), Some(7));
+    let invalid = profile(
+        temporary.path(),
+        "invalid-mode.zip",
+        "unknown",
+        json!([["猫", "freq", 3]]),
+    );
+    assert!(FrequencyDictionary::open_yomitan_with_mode(&invalid, None).is_err());
+    assert_eq!(
+        FrequencyDictionary::open_yomitan_with_mode(&invalid, Some(FrequencyMode::Occurrence))
+            .unwrap()
+            .unwrap()
+            .order_key("猫", ""),
+        Some(-3)
+    );
+}
+
+#[test]
 fn frequency_loading_obeys_cancellation_and_resource_budgets() {
     let temporary = tempfile::tempdir().unwrap();
     let path = profile(

@@ -181,11 +181,26 @@ pub struct FrequencyDictionary {
 
 impl FrequencyDictionary {
     /// Load a Yomitan v3 frequency ZIP without installing it as a term dictionary.
+    /// A ZIP without `frequencyMode` is an error here; [`Self::open_yomitan_with_mode`] accepts it.
     pub fn open_yomitan(path: impl AsRef<Path>) -> Result<Self, Error> {
+        Self::open_yomitan_with_mode(path, None)?.ok_or_else(|| {
+            Error::InvalidArchive(
+                "frequencyMode is absent; specify Rank or Occurrence explicitly".into(),
+            )
+        })
+    }
+
+    /// Load a frequency ZIP; an explicit direction overrides the declared `frequencyMode`.
+    ///
+    /// Returns `Ok(None)` when neither gives a direction: the archive is valid, but its numbers cannot rank.
+    pub fn open_yomitan_with_mode(
+        path: impl AsRef<Path>,
+        mode: Option<FrequencyMode>,
+    ) -> Result<Option<Self>, Error> {
         let mut options = ImportOptions::default();
         options.limits.max_file_bytes = 128 * 1024 * 1024;
         options.limits.max_total_bytes = 256 * 1024 * 1024;
-        Self::open_yomitan_with_options(path, None, &options)
+        Self::read_yomitan(path.as_ref(), mode, &options)
     }
 
     /// An explicit mode is required when index.json has no frequencyMode.
@@ -194,6 +209,18 @@ impl FrequencyDictionary {
         mode: Option<FrequencyMode>,
         options: &ImportOptions,
     ) -> Result<Self, Error> {
+        Self::read_yomitan(path.as_ref(), mode, options)?.ok_or_else(|| {
+            Error::InvalidArchive(
+                "frequencyMode is absent; specify Rank or Occurrence explicitly".into(),
+            )
+        })
+    }
+
+    fn read_yomitan(
+        path: &Path,
+        mode: Option<FrequencyMode>,
+        options: &ImportOptions,
+    ) -> Result<Option<Self>, Error> {
         options.cancellation.check()?;
         let mut file = File::open(path)?;
         if file.metadata()?.len() > options.limits.max_total_bytes {
@@ -263,16 +290,18 @@ impl FrequencyDictionary {
                 "frequency dictionary requires format 3".into(),
             ));
         }
-        let source_mode = index
-            .get("frequencyMode")
-            .map(|v| serde_json::from_value(v.clone()))
-            .transpose()
-            .map_err(|_| Error::InvalidArchive("invalid frequencyMode".into()))?;
-        let mode = mode.or(source_mode).ok_or_else(|| {
-            Error::InvalidArchive(
-                "frequencyMode is absent; specify Rank or Occurrence explicitly".into(),
-            )
-        })?;
+        // An explicit direction replaces the declared one, so a malformed declaration only matters without it.
+        let source_mode: Option<FrequencyMode> = match index.get("frequencyMode") {
+            None => None,
+            Some(value) => match serde_json::from_value(value.clone()) {
+                Ok(declared) => Some(declared),
+                Err(_) if mode.is_some() => None,
+                Err(_) => return Err(Error::InvalidArchive("invalid frequencyMode".into())),
+            },
+        };
+        let Some(mode) = mode.or(source_mode) else {
+            return Ok(None);
+        };
         let string = |name| {
             index
                 .get(name)
@@ -331,7 +360,9 @@ impl FrequencyDictionary {
                 }
                 let (reading, number) = crate::meta::parse_frequency_prior(data.get())
                     .map_err(|msg| Error::InvalidArchive(msg.into()))?;
-                if number < 0 || (mode == FrequencyMode::Rank && number == 0) {
+                // Zero is a malformed rank only where the source declares ranks. Under an overriding Rank it is a
+                // count that cannot rank and is dropped, as in the installed path.
+                if number < 0 || (source_mode == Some(FrequencyMode::Rank) && number == 0) {
                     return Err(Error::InvalidArchive(
                         "frequency must be a nonnegative integer (positive for ranks) within i64"
                             .into(),
@@ -349,7 +380,16 @@ impl FrequencyDictionary {
             ));
         }
         options.cancellation.check()?;
-        Ok(result)
+        Ok(Some(result))
+    }
+
+    /// The direction declared at import; an unknown or absent `frequencyMode` gives none.
+    pub(crate) fn declared_mode(info: &DictionaryInfo) -> Option<FrequencyMode> {
+        match info.frequency_mode.as_deref() {
+            Some("rank-based") => Some(FrequencyMode::Rank),
+            Some("occurrence-based") => Some(FrequencyMode::Occurrence),
+            _ => None,
+        }
     }
 
     /// Build the same immutable prior from installed metadata, without retaining the source ZIP.
@@ -358,12 +398,8 @@ impl FrequencyDictionary {
         location: &crate::storage::Location,
         info: &DictionaryInfo,
         metadata: &Metadata,
+        mode: FrequencyMode,
     ) -> Result<Option<Self>, Error> {
-        let mode = match info.frequency_mode.as_deref() {
-            Some("rank-based") => FrequencyMode::Rank,
-            Some("occurrence-based") => FrequencyMode::Occurrence,
-            _ => return Ok(None),
-        };
         let freq_info = FrequencyInfo {
             title: info.title.clone(),
             revision: info.revision.clone(),
@@ -374,8 +410,11 @@ impl FrequencyDictionary {
             index: serde_json::from_str(metadata.raw_json().get())
                 .map_err(|e| Error::InvalidStore(e.to_string()))?,
         };
-        if let Some(bytes) =
-            crate::storage::sqlite::read_frequency_index(location, &info.snapshot_id)?
+        // The cached keys have the source direction baked in. Earlier imports without a mode left the cache empty;
+        // changing a known direction also needs the original values rather than the already compacted keys.
+        if Self::declared_mode(info) == Some(mode)
+            && let Some(bytes) =
+                crate::storage::sqlite::read_frequency_index(location, &info.snapshot_id)?
         {
             return Self::from_bytes(freq_info, &bytes);
         }

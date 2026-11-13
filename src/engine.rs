@@ -5,8 +5,8 @@ use crate::{
 };
 use crate::{
     DictionaryInfo, Entry, EntryRef, Error, FormOfLink, FormOfOptions, FormOfResolution,
-    FrequencyDictionary, LookupAtOptions, LookupAtResults, LookupHit, LookupResults, Metadata,
-    SnapshotId, Utf8Offset, Utf16Offset,
+    FrequencyDictionary, FrequencyMode, LookupAtOptions, LookupAtResults, LookupHit, LookupResults,
+    Metadata, SnapshotId, Utf8Offset, Utf16Offset,
     import::yomitan::validate_path,
     ranking::RankedHit,
     storage::{
@@ -17,7 +17,10 @@ use crate::{
 use rusqlite::TransactionBehavior;
 use serde_json::value::RawValue;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
+
+/// Installed priors built for a snapshot and direction; `None` records a dictionary without usable values.
+type InstalledPriors = Vec<(SnapshotId, FrequencyMode, Option<Arc<FrequencyDictionary>>)>;
 
 /// Cheap, shareable descriptor of an existing installation. Does not read a ZIP.
 #[derive(Debug, Clone)]
@@ -25,12 +28,18 @@ pub struct Engine {
     location: Location,
     frequency: Option<FrequencySource>,
     context: Option<Arc<dyn ContextAnalyzer>>,
+    /// Shared by clones. Snapshots are immutable, so an entry stays valid until its snapshot leaves the active set.
+    installed_priors: Arc<Mutex<InstalledPriors>>,
 }
 
 #[derive(Debug, Clone)]
 enum FrequencySource {
     Archive(Arc<FrequencyDictionary>),
-    Installed { preferred: Option<DictionaryId> },
+    Installed {
+        preferred: Option<DictionaryId>,
+        /// Applies to `preferred` only; fallbacks keep their declared direction.
+        mode: Option<FrequencyMode>,
+    },
 }
 
 impl Engine {
@@ -50,6 +59,7 @@ impl Engine {
             location,
             frequency: None,
             context: None,
+            installed_priors: Arc::default(),
         })
     }
 
@@ -61,8 +71,27 @@ impl Engine {
 
     /// Use the preferred enabled frequency dictionary, falling back to installation order.
     /// Selection and values are pinned with the other snapshots when a session opens.
+    /// Dictionaries without a known `frequencyMode` are skipped; see [`Self::with_installed_frequency_dictionary_with_mode`].
     pub fn with_installed_frequency_dictionary(mut self, preferred: Option<DictionaryId>) -> Self {
-        self.frequency = Some(FrequencySource::Installed { preferred });
+        self.frequency = Some(FrequencySource::Installed {
+            preferred,
+            mode: None,
+        });
+        self
+    }
+
+    /// Prefer an installed frequency dictionary and read its values in `mode`, overriding its declared direction.
+    /// When `preferred` is disabled or unusable, the fallback keeps its own declared direction.
+    /// Original metadata and existing engines and sessions retain their values.
+    pub fn with_installed_frequency_dictionary_with_mode(
+        mut self,
+        preferred: DictionaryId,
+        mode: FrequencyMode,
+    ) -> Self {
+        self.frequency = Some(FrequencySource::Installed {
+            preferred: Some(preferred),
+            mode: Some(mode),
+        });
         self
     }
 
@@ -81,8 +110,8 @@ impl Engine {
         let active = catalog::active(&transaction, true)?;
         let frequency = match &self.frequency {
             Some(FrequencySource::Archive(profile)) => Some(profile.clone()),
-            Some(FrequencySource::Installed { preferred }) => {
-                self.installed_frequency(&active, preferred.as_ref())?
+            Some(FrequencySource::Installed { preferred, mode }) => {
+                self.installed_frequency(&active, preferred.as_ref(), *mode)?
             }
             None => None,
         };
@@ -108,26 +137,58 @@ impl Engine {
         &self,
         active: &[(DictionaryId, SnapshotId)],
         preferred: Option<&DictionaryId>,
+        mode: Option<FrequencyMode>,
     ) -> Result<Option<Arc<FrequencyDictionary>>, Error> {
+        self.priors()
+            .retain(|(snapshot, _, _)| active.iter().any(|(_, active)| active == snapshot));
         let mut candidates: Vec<_> = active.iter().collect();
         candidates.sort_by_key(|(dictionary, _)| Some(dictionary) != preferred);
         for (dictionary, snapshot) in candidates {
             let (info, metadata) = sqlite::read_info(&self.location, dictionary, snapshot)?;
-            if !info.kinds.contains(&DictionaryKind::Frequency)
-                || !matches!(
-                    info.frequency_mode.as_deref(),
-                    Some("rank-based" | "occurrence-based")
-                )
-            {
+            if !info.kinds.contains(&DictionaryKind::Frequency) {
                 continue;
             }
-            if let Some(profile) =
-                FrequencyDictionary::from_installed(&self.location, &info, &metadata)?
-            {
-                return Ok(Some(Arc::new(profile)));
+            let explicit = mode.filter(|_| Some(dictionary) == preferred);
+            let Some(mode) = explicit.or_else(|| FrequencyDictionary::declared_mode(&info)) else {
+                continue;
+            };
+            if let Some(profile) = self.installed_prior(&info, &metadata, mode)? {
+                return Ok(Some(profile));
             }
         }
         Ok(None)
+    }
+
+    /// Rebuilding from rows scans every frequency row, so sessions over the same snapshot share the result.
+    fn installed_prior(
+        &self,
+        info: &DictionaryInfo,
+        metadata: &Metadata,
+        mode: FrequencyMode,
+    ) -> Result<Option<Arc<FrequencyDictionary>>, Error> {
+        let cached = |priors: &InstalledPriors| {
+            priors
+                .iter()
+                .find(|(snapshot, cached, _)| *snapshot == info.snapshot_id && *cached == mode)
+                .map(|(_, _, prior)| prior.clone())
+        };
+        if let Some(prior) = cached(&self.priors()) {
+            return Ok(prior);
+        }
+        let prior = FrequencyDictionary::from_installed(&self.location, info, metadata, mode)?
+            .map(Arc::new);
+        let mut priors = self.priors();
+        if let Some(existing) = cached(&priors) {
+            return Ok(existing);
+        }
+        priors.push((info.snapshot_id.clone(), mode, prior.clone()));
+        Ok(prior)
+    }
+
+    fn priors(&self) -> std::sync::MutexGuard<'_, InstalledPriors> {
+        self.installed_priors
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 }
 

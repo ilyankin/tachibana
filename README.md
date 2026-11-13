@@ -173,7 +173,9 @@ fn main() -> Result<(), jp_dictionary::Error> {
 (`--limit`), добором хитов (`--word-hits`, `0` выключает), ruby книги (`--ruby START..END=READING`),
 частотным словарём (`--frequency`) и анализатором (`--context <system.dic>`; с ним в ответе есть `token`
 и `tokens` — все токены текста с чтениями).
-Политики `--filter-katakana-names`, `--nested-context` и `--reading-ranking` принимают `true` или `false`;
+`--frequency-mode rank|occurrence` у `search`, `search-at`, `reader` и `eval` заменяет `frequencyMode` ZIP.
+Без обоих ZIP не даёт приора: поиск идёт как без `--frequency`, а stderr сообщает об этом.
+Политики `--filter-katakana-names`, `--nested-context`, `--reading-ranking` и `--particle-pairs` принимают `true` или `false`;
 без них действует профиль. С `--format json` ответ контракта без изменений лежит в `result.response`,
 рядом с `result.text`.
 
@@ -588,8 +590,11 @@ fn main() -> Result<(), jp_dictionary::Error> {
 
 Частотный профиль подключается явно, с сохранением ревизии, SHA-256 и исходного
 index. Поддерживаются числовые частоты Yomitan v3: меньший `rank-based` или
-больший `occurrence-based`, отдельно для написания и чтения. При отсутствии
-`frequencyMode` вызывайте `open_yomitan_with_options` с явным направлением.
+больший `occurrence-based`, отдельно для написания и чтения. `frequencyMode` необязателен:
+`open_yomitan_with_mode(path, mode)` принимает явное направление, которое заменяет объявленное, и
+возвращает `Ok(None)`, если направления нет ни там, ни там. Такой ZIP проходит проверку, но приора не даёт.
+`open_yomitan` и `open_yomitan_with_options` без направления возвращают ошибку. При явном `Rank`
+нулевые значения словаря `occurrence-based` отбрасываются, а не отклоняют архив.
 Отсутствующее значение не считается нулевой частотой. В режиме `FrequencyGuarded`
 после словарного score сравнивается число вспомогательных преобразований
 (потенциальность, пассив, каузатив, желание, прогрессив и похожие конструкции),
@@ -621,8 +626,10 @@ fn main() -> Result<(), jp_dictionary::Error> {
 `Some(DictionaryId)` задаёт предпочтение. Удалённый, отключённый или неподходящий
 словарь уступает место следующему. Выбор делается в одной транзакции каталога с
 остальными снимками сессии. Частоты читаются потоком из `term_meta` установленной
-SQLite-базы; исходный ZIP не нужен. Направление должно быть известно из
-`frequencyMode`. Отсутствующие, нечисловые и непригодные числовые значения не
+SQLite-базы; исходный ZIP не нужен. Словарь без известного `frequencyMode` пропускается.
+`with_installed_frequency_dictionary_with_mode(preferred, mode)` читает значения предпочтённого словаря
+в заданном направлении без повторного импорта. Запасной словарь сохраняет своё направление.
+Профиль, собранный из строк, переиспользуется сессиями того же снимка. Отсутствующие, нечисловые и непригодные числовые значения не
 создают ключа ранжирования; если пригодных ключей нет, словарь пропускается.
 Сессия сохраняет неизменяемый профиль, поэтому последующие изменения установки
 не меняют уже открытый поиск. Проверки: [installed_frequency.rs](tests/installed_frequency.rs).
@@ -714,7 +721,9 @@ FormOf и новое ранжирование. `variant_c()` выбирает `S
 `HostEngine::open_with(root, &HostEngineConfig { frequency_dictionary, sudachi_dictionary })`.
 `HostEngine::open(root)` открывает установку без них, и тогда `FrequencyGuarded` и
 `context_ranking` возвращают `InvalidLookupOptions`. Если частотный ZIP не найден,
-`open_with` возвращает `Io`. Ошибка открытия Sudachi или сборка без feature `sudachi` дают
+`open_with` возвращает `Io`. Поле `frequency_mode` (`"rank-based"` или `"occurrence-based"`) заменяет
+`frequencyMode` ZIP; без обоих ZIP не подключается, и `has_frequency_dictionary()` возвращает `false`.
+`frequency_mode` без `frequency_dictionary` даёт `InvalidLookupOptions`. Ошибка открытия Sudachi или сборка без feature `sudachi` дают
 `ContextAnalysis`. Сбой уже подключённого анализатора оставляет словарный ответ доступным,
 включая карточки профилей `Automatic` и `Contextual`; `token` и `tokens` при этом пусты.
 Флаг перестановки и правила отката приходят в
@@ -785,7 +794,8 @@ FormOf и новое ранжирование. `variant_c()` выбирает `S
 
 Для установленных частот хост может вызвать
 `HostEngine::with_installed_frequency_dictionary(preferred)`, где предпочтение —
-строковый ID словаря или `None` для автоматического выбора. Проверка
+строковый ID словаря или `None` для автоматического выбора. `with_installed_frequency_dictionary_with_mode(id, mode)`
+читает предпочтённый словарь в заданном направлении. Проверка
 `HostSession::has_frequency_dictionary()` сообщает, доступен ли частотный профиль
 в открытой сессии. Политика поиска для читалок включает `FrequencyGuarded` при
 наличии профиля и сохраняет `Lexical`, если профиль недоступен.
@@ -793,19 +803,21 @@ FormOf и новое ранжирование. `variant_c()` выбирает `S
 Политики Горизонта 3 прошли приёмку на автоматических и модельных метках и входят в читательские профили
 ([решение 0039](docs/decisions/0039-promote-policies-into-reader-profiles.md),
 [отчёт](docs/evaluation/horizon-3/promotion.md)): `contextual` включает фильтр личных имён (`filter_katakana_names`),
-вложенные A/B/C-единицы (`nested_context`) и тир чтения (`reading_ranking`, [решение 0041](docs/decisions/0041-reading-tier-for-uninflected-tokens.md)),
+вложенные A/B/C-единицы (`nested_context`), тир чтения (`reading_ranking`, [решение 0041](docs/decisions/0041-reading-tier-for-uninflected-tokens.md))
+и пары частиц (`particle_pairs`: тап на первый токен `ので`, `のだ`, `だが`, `かも` просит выражение целиком,
+[решения 0043](docs/decisions/0043-particle-pairs.md) и [0044](docs/decisions/0044-promote-particle-pairs-remove-crossing.md)),
 а оба профиля `reader()` включают `transformation_ranking: WeightedTieBreak`. В ядре (`JapaneseLookupOptions`) все эти
 политики выключены по умолчанию.
-В `ReaderLookupConfig` эти четыре поля имеют тип `Option`: `None` следует профилю, `Some(false)` или `Some(PathLength)`
+В `ReaderLookupConfig` эти пять полей имеют тип `Option`: `None` следует профилю, `Some(false)` или `Some(PathLength)`
 выключает политику. Профиль до решений возвращает `ContractJapaneseLookupOptions::reader_baseline`.
 Остальные эксперименты Горизонта 3 доступны отдельно от профилей: `boundary_ranking` и `rendaku`
 в native/contract options и `ReaderLookupConfig`. Они выключены по умолчанию;
 `Recall` сохраняет прежние настройки. `search-at --weighted-costs` выбирает `WeightedTieBreak`,
 `--boundary-ranking` включает предпочтения границ, `--nested-context --context <system.dic>` —
 вложенные A/B/C-единицы. Для независимых ablation-вариантов evaluator принимает
-`--reader-profiles --baseline --transformation-costs --boundary-ranking --nested-context --reading-ranking --rendaku --context <system.dic>`;
-`reader_extended` и `reader_contextual` в отчётах — профили, `reader_*_baseline` — профили до решений 0039 и 0041,
-остальные варианты — базовый профиль плюс одна политика (`reader_contextual_reading` — только тир чтения).
+`--reader-profiles --baseline --transformation-costs --boundary-ranking --nested-context --reading-ranking --particle-pairs --rendaku --context <system.dic>`;
+`reader_extended` и `reader_contextual` в отчётах — профили, `reader_*_baseline` — профили до решений 0039, 0041 и 0044,
+остальные варианты — базовый профиль плюс одна политика (`reader_contextual_reading` — только тир чтения, `reader_contextual_pairs` — только пары частиц).
 `rendaku` (CLI `--rendaku`, опция `rendaku` в native/contract options и `ReaderLookupConfig`) сводит озвонченное начало
 второго элемента составного слова к глухому (`ガニ` → `カニ` → `蟹`); выключен по умолчанию
 ([решение 0038](docs/decisions/0038-add-rendaku-experiment.md), [отчёт](docs/evaluation/horizon-3/rendaku.md)).

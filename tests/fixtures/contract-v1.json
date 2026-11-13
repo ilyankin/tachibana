@@ -430,10 +430,12 @@
       },
       "HostEngineConfig": {
         "frequency_dictionary": null,
+        "frequency_mode": null,
         "sudachi_dictionary": null
       },
       "HostEngineConfigCustom": {
         "frequency_dictionary": "frequency.zip",
+        "frequency_mode": "rank-based",
         "sudachi_dictionary": "system.dic"
       }
     },

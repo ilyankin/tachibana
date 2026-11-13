@@ -18,7 +18,8 @@ use super::{
 };
 use crate::{
     AnalyzedToken, ContextAnalyzer, Engine, Error, FormOfOptions, FrequencyDictionary,
-    JapaneseLookupHit, LookupAtOptions, LookupSession, SnapshotId, TextCoordinateMap, Utf8Span,
+    FrequencyMode, JapaneseLookupHit, LookupAtOptions, LookupSession, SnapshotId,
+    TextCoordinateMap, Utf8Span,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -39,6 +40,10 @@ pub struct HostEngineConfig {
     /// Yomitan v3 frequency ZIP; required by `Frequency` and `FrequencyGuarded` ranking.
     #[serde(default)]
     pub frequency_dictionary: Option<String>,
+    /// Explicit direction for the frequency ZIP: `"rank-based"` or `"occurrence-based"`, overriding its declared
+    /// `frequencyMode`. Without either, the ZIP is not attached and `HostSession::has_frequency_dictionary` is false.
+    #[serde(default)]
+    pub frequency_mode: Option<FrequencyMode>,
     /// Sudachi system dictionary (`system_*.dic`); required by `context_ranking`.
     /// A library built without the `sudachi` feature rejects it with `ContextAnalysis`.
     #[serde(default)]
@@ -87,10 +92,19 @@ impl HostEngine {
     }
 
     fn configured(mut engine: Engine, config: &HostEngineConfig) -> Result<Self, ContractError> {
+        if config.frequency_mode.is_some() && config.frequency_dictionary.is_none() {
+            return Err(ContractError::from_engine(
+                None,
+                Error::InvalidLookupOptions("frequency_mode requires frequency_dictionary"),
+            ));
+        }
         if let Some(path) = &config.frequency_dictionary {
-            let frequency = FrequencyDictionary::open_yomitan(path)
-                .map_err(|err| ContractError::from_engine(None, err))?;
-            engine = engine.with_frequency_dictionary(Arc::new(frequency));
+            let frequency =
+                FrequencyDictionary::open_yomitan_with_mode(path, config.frequency_mode)
+                    .map_err(|err| ContractError::from_engine(None, err))?;
+            if let Some(frequency) = frequency {
+                engine = engine.with_frequency_dictionary(Arc::new(frequency));
+            }
         }
         if let Some(path) = &config.sudachi_dictionary {
             let analyzer =
@@ -118,6 +132,22 @@ impl HostEngine {
             .transpose()
             .map_err(|err| ContractError::from_engine(None, err))?;
         self.engine = self.engine.with_installed_frequency_dictionary(preferred);
+        Ok(self)
+    }
+
+    /// Prefer an installed frequency dictionary and read its values in `mode`, overriding its declared direction.
+    /// A disabled or unusable preference falls back to a dictionary with its own declared direction.
+    pub fn with_installed_frequency_dictionary_with_mode(
+        mut self,
+        preferred: &str,
+        mode: FrequencyMode,
+    ) -> Result<Self, ContractError> {
+        let preferred = preferred
+            .parse()
+            .map_err(|err| ContractError::from_engine(None, err))?;
+        self.engine = self
+            .engine
+            .with_installed_frequency_dictionary_with_mode(preferred, mode);
         Ok(self)
     }
 

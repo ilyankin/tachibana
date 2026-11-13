@@ -1,7 +1,9 @@
 use crate::common;
 
 use jp_dictionary::{
-    Engine, FrequencyDictionary, ImportOptions, Importer, contract::HostInstaller,
+    Engine, FrequencyDictionary, FrequencyMode, ImportOptions, Importer, JapaneseLookupOptions,
+    JapaneseRanking,
+    contract::{ContractErrorCode, HostEngine, HostEngineConfig, HostInstaller},
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -32,13 +34,20 @@ fn install(
 #[test]
 fn installed_priors_match_archive_keys_for_readings_duplicates_and_both_directions_without_the_zip()
 {
-    for mode in ["rank-based", "occurrence-based"] {
+    for (source_mode, mode) in [
+        (Some("rank-based"), None),
+        (Some("occurrence-based"), None),
+        (None, Some(FrequencyMode::Rank)),
+        (None, Some(FrequencyMode::Occurrence)),
+        (Some("rank-based"), Some(FrequencyMode::Occurrence)),
+        (Some("occurrence-based"), Some(FrequencyMode::Rank)),
+    ] {
         let temporary = tempfile::tempdir().unwrap();
         let root = temporary.path().join("store");
-        let (_, zip) = install(
+        let (info, zip) = install(
             &root,
             "frequency",
-            Some(mode),
+            source_mode,
             json!([
                 ["生", "freq", {"reading":"せい", "frequency":{"value":100,"displayValue":"100㋕"}}],
                 ["生", "freq", {"reading":"セイ", "frequency":"5"}],
@@ -47,13 +56,18 @@ fn installed_priors_match_archive_keys_for_readings_duplicates_and_both_directio
                 ["見る", "freq", {"reading":"みる", "frequency":8}]
             ]),
         );
-        let archive = FrequencyDictionary::open_yomitan(&zip).unwrap();
-        std::fs::remove_file(zip).unwrap();
-        let session = Engine::open(&root)
+        assert_eq!(info.frequency_mode.as_deref(), source_mode);
+        let archive = FrequencyDictionary::open_yomitan_with_mode(&zip, mode)
             .unwrap()
-            .with_installed_frequency_dictionary(None)
-            .session()
             .unwrap();
+        std::fs::remove_file(zip).unwrap();
+        let engine = Engine::open(&root).unwrap();
+        let engine = match mode {
+            Some(mode) => engine
+                .with_installed_frequency_dictionary_with_mode(info.dictionary_id.clone(), mode),
+            None => engine.with_installed_frequency_dictionary(None),
+        };
+        let session = engine.session().unwrap();
         let installed = session.frequency_dictionary().unwrap();
         for (term, reading) in [
             ("生", "せい"),
@@ -67,7 +81,7 @@ fn installed_priors_match_archive_keys_for_readings_duplicates_and_both_directio
             assert_eq!(
                 installed.order_key(term, reading),
                 archive.order_key(term, reading),
-                "{mode} {term} {reading}"
+                "{source_mode:?}, {mode:?}: {term} {reading}"
             );
         }
         assert_eq!(installed.info(), archive.info());
@@ -132,7 +146,12 @@ fn automatic_and_preferred_selection_follow_enabled_order_and_pin_the_old_sessio
 fn unknown_modes_display_only_values_and_invalid_ranks_do_not_block_the_next_usable_prior() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
-    let (unknown, _) = install(&root, "unknown", None, json!([["見る", "freq", 1]]));
+    let (unknown, _) = install(
+        &root,
+        "unknown",
+        Some("unknown"),
+        json!([["見る", "freq", 1]]),
+    );
     install(
         &root,
         "display",
@@ -154,6 +173,269 @@ fn unknown_modes_display_only_values_and_invalid_ranks_do_not_block_the_next_usa
     assert_eq!(prior.info().source_sha256, numeric.source_sha256);
     assert_eq!(prior.order_key("見る", "みる"), Some(0));
     assert_eq!(prior.order_key("猫", "ねこ"), Some(-100));
+}
+
+#[test]
+fn installed_frequency_without_a_mode_is_skipped_for_the_next_usable_prior() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let (legacy, _) = install(&root, "legacy", None, json!([["見る", "freq", 10]]));
+    let engine = Engine::open(&root)
+        .unwrap()
+        .with_installed_frequency_dictionary(None);
+    assert!(engine.session().unwrap().frequency_dictionary().is_none());
+    let host = HostEngine::open(&root)
+        .unwrap()
+        .with_installed_frequency_dictionary(None)
+        .unwrap()
+        .session()
+        .unwrap();
+    assert!(!host.has_frequency_dictionary());
+    let (ranked, _) = install(
+        &root,
+        "ranked",
+        Some("rank-based"),
+        json!([["見る", "freq", 20]]),
+    );
+    for preferred in [None, Some(legacy.dictionary_id.clone())] {
+        let session = Engine::open(&root)
+            .unwrap()
+            .with_installed_frequency_dictionary(preferred)
+            .session()
+            .unwrap();
+        let prior = session.frequency_dictionary().unwrap();
+        assert_eq!(prior.info().source_sha256, ranked.source_sha256);
+        assert_eq!(prior.order_key("見る", "みる"), Some(20));
+    }
+}
+
+#[test]
+fn an_explicit_direction_applies_to_the_preferred_dictionary_only() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let (preferred, _) = install(
+        &root,
+        "preferred",
+        Some("rank-based"),
+        json!([["見る", "freq", 10]]),
+    );
+    let (fallback, _) = install(
+        &root,
+        "fallback",
+        Some("rank-based"),
+        json!([["見る", "freq", 20]]),
+    );
+    let engine = Engine::open(&root)
+        .unwrap()
+        .with_installed_frequency_dictionary_with_mode(
+            preferred.dictionary_id.clone(),
+            FrequencyMode::Occurrence,
+        );
+    let session = engine.session().unwrap();
+    let prior = session.frequency_dictionary().unwrap();
+    assert_eq!(prior.info().mode, FrequencyMode::Occurrence);
+    assert_eq!(prior.order_key("見る", "みる"), Some(-10));
+    HostInstaller::open(&root)
+        .unwrap()
+        .set_enabled(&preferred.dictionary_id.to_string(), false)
+        .unwrap();
+    let session = engine.session().unwrap();
+    let prior = session.frequency_dictionary().unwrap();
+    assert_eq!(prior.info().source_sha256, fallback.source_sha256);
+    assert_eq!(prior.info().mode, FrequencyMode::Rank);
+    assert_eq!(prior.order_key("見る", "みる"), Some(20));
+}
+
+#[test]
+fn sessions_over_the_same_snapshot_share_a_rebuilt_prior() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let (legacy, _) = install(&root, "legacy", None, json!([["見る", "freq", 10]]));
+    let engine = Engine::open(&root)
+        .unwrap()
+        .with_installed_frequency_dictionary_with_mode(
+            legacy.dictionary_id.clone(),
+            FrequencyMode::Rank,
+        );
+    let first = engine.session().unwrap();
+    let second = engine.clone().session().unwrap();
+    assert!(std::ptr::eq(
+        first.frequency_dictionary().unwrap(),
+        second.frequency_dictionary().unwrap()
+    ));
+    let occurrence = engine
+        .clone()
+        .with_installed_frequency_dictionary_with_mode(
+            legacy.dictionary_id.clone(),
+            FrequencyMode::Occurrence,
+        )
+        .session()
+        .unwrap();
+    assert_eq!(
+        occurrence
+            .frequency_dictionary()
+            .unwrap()
+            .order_key("見る", "みる"),
+        Some(-10)
+    );
+    assert_eq!(
+        first
+            .frequency_dictionary()
+            .unwrap()
+            .order_key("見る", "みる"),
+        Some(10)
+    );
+}
+
+#[test]
+fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let (info, archive) = install(
+        &root,
+        "legacy",
+        None,
+        json!([
+            ["生", "freq", {"reading":"せい", "frequency":100}],
+            ["生", "freq", {"reading":"しょう", "frequency":5}],
+        ]),
+    );
+    let terms = temporary.path().join("terms.zip");
+    common::write_zip(
+        &terms,
+        common::index("terms"),
+        &[(
+            "term_bank_1.json",
+            serde_json::to_vec(&json!([
+                ["生", "せい", null, "", 0, ["life"], 1, ""],
+                ["生", "しょう", null, "", 0, ["life"], 2, ""],
+            ]))
+            .unwrap(),
+        )],
+    );
+    Importer::new(&root)
+        .unwrap()
+        .import_yomitan(&terms, &ImportOptions::default())
+        .unwrap();
+    // This is the existing v3 layout for a source without frequencyMode: values were stored, the index was not.
+    let snapshot = root
+        .join("snapshots")
+        .join(info.snapshot_id.as_str())
+        .join("dictionary.sqlite3");
+    let connection = rusqlite::Connection::open(snapshot).unwrap();
+    assert_eq!(
+        connection
+            .query_row("SELECT length(freq_index) FROM codec", [], |row| row
+                .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    drop(connection);
+    let engine = Engine::open(&root).unwrap();
+    let mut pinned_rank = engine
+        .clone()
+        .with_installed_frequency_dictionary_with_mode(
+            info.dictionary_id.clone(),
+            FrequencyMode::Rank,
+        )
+        .session()
+        .unwrap();
+    for (mode, expected) in [
+        (FrequencyMode::Rank, "しょう"),
+        (FrequencyMode::Occurrence, "せい"),
+    ] {
+        let mut session = engine
+            .clone()
+            .with_installed_frequency_dictionary_with_mode(info.dictionary_id.clone(), mode)
+            .session()
+            .unwrap();
+        assert_eq!(session.frequency_dictionary().unwrap().info().mode, mode);
+        assert!(
+            session
+                .frequency_dictionary()
+                .unwrap()
+                .info()
+                .index
+                .get("frequencyMode")
+                .is_none()
+        );
+        for ranking in [
+            JapaneseRanking::Frequency,
+            JapaneseRanking::FrequencyGuarded,
+        ] {
+            let mut options = JapaneseLookupOptions::default();
+            options.ranking = ranking;
+            options.limit = 1;
+            let found = session.lookup_japanese("生", &options).unwrap();
+            assert_eq!(found.hits[0].hit.reading, expected, "{mode:?}, {ranking:?}");
+        }
+        let host = HostEngine::open(&root)
+            .unwrap()
+            .with_installed_frequency_dictionary_with_mode(info.dictionary_id.as_str(), mode)
+            .unwrap()
+            .session()
+            .unwrap();
+        assert!(host.has_frequency_dictionary());
+        let request = jp_dictionary::contract::JapaneseQueryLookupRequest {
+            request_id: 1,
+            query: "生".into(),
+            options: jp_dictionary::contract::ContractJapaneseLookupOptions {
+                ranking: JapaneseRanking::Frequency,
+                ..Default::default()
+            },
+        };
+        assert_eq!(
+            host.lookup_japanese(&request).unwrap().hits[0].hit.reading,
+            expected
+        );
+        let config = HostEngineConfig {
+            frequency_dictionary: Some(archive.to_str().unwrap().to_owned()),
+            frequency_mode: Some(mode),
+            ..Default::default()
+        };
+        let archive_host = HostEngine::open_with(&root, &config)
+            .unwrap()
+            .session()
+            .unwrap();
+        assert_eq!(
+            archive_host.lookup_japanese(&request).unwrap().hits[0]
+                .hit
+                .reading,
+            expected
+        );
+    }
+    let mut options = JapaneseLookupOptions::default();
+    options.ranking = JapaneseRanking::Frequency;
+    assert_eq!(
+        pinned_rank.lookup_japanese("生", &options).unwrap().hits[0]
+            .hit
+            .reading,
+        "しょう"
+    );
+    let error = HostEngine::open_with(
+        &root,
+        &HostEngineConfig {
+            frequency_mode: Some(FrequencyMode::Rank),
+            ..Default::default()
+        },
+    )
+    .expect_err("a direction without a dictionary must not be ignored");
+    assert_eq!(error.code, ContractErrorCode::InvalidLookupOptions);
+    let undirected = HostEngine::open_with(
+        &root,
+        &HostEngineConfig {
+            frequency_dictionary: Some(archive.to_str().unwrap().to_owned()),
+            ..Default::default()
+        },
+    )
+    .unwrap()
+    .session()
+    .unwrap();
+    assert!(!undirected.has_frequency_dictionary());
+    assert_eq!(
+        undirected.reader_options().ranking,
+        JapaneseRanking::Lexical
+    );
 }
 
 #[test]

@@ -170,6 +170,7 @@ fn contract_inputs() -> Value {
             "HostEngineConfig": serialized(HostEngineConfig::default()),
             "HostEngineConfigCustom": serialized(HostEngineConfig {
                 frequency_dictionary: Some("frequency.zip".into()),
+                frequency_mode: Some(jp_dictionary::FrequencyMode::Rank),
                 sudachi_dictionary: Some("system.dic".into()),
             }),
         },

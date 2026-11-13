@@ -143,11 +143,13 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
             store,
             words,
             frequency,
+            frequency_mode,
         } => {
             let (session, options) = search_session(
                 &store,
                 &PositionOptions {
                     frequency,
+                    frequency_mode,
                     ..Default::default()
                 },
                 diagnostics,
@@ -304,10 +306,16 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
                 &store,
                 &HostEngineConfig {
                     frequency_dictionary: options.frequency.clone(),
+                    frequency_mode: options.frequency_mode.map(Into::into),
                     sudachi_dictionary: options.context.clone(),
                 },
             )?
             .session()?;
+            if let Some(path) = &options.frequency
+                && !session.has_frequency_dictionary()
+            {
+                missing_frequency_mode(path, diagnostics)?;
+            }
             writeln!(
                 diagnostics,
                 "open + session: {:.3}ms",
@@ -388,6 +396,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
             dataset,
             output,
             frequency,
+            frequency_mode,
             reader_profiles,
             baseline,
             filter_katakana_names,
@@ -401,8 +410,9 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
         } => {
             let dataset = eval::load_dataset_jsonl(dataset)?;
             let frequency = frequency
-                .map(|path| FrequencyDictionary::open_yomitan(path).map(Arc::new))
-                .transpose()?;
+                .map(|path| open_frequency(&path, frequency_mode.map(Into::into), diagnostics))
+                .transpose()?
+                .flatten();
             let report = if reader_profiles {
                 let mut engine = Engine::open(store)?;
                 if let Some(frequency) = frequency {
@@ -455,9 +465,13 @@ fn search_session(
 ) -> Result<(HostSession, ContractJapaneseLookupOptions), CliError> {
     let start = Instant::now();
     let mut engine = Engine::open(store)?;
-    if let Some(path) = &config.frequency {
-        engine =
-            engine.with_frequency_dictionary(Arc::new(FrequencyDictionary::open_yomitan(path)?));
+    let mut frequency_attached = false;
+    if let Some(path) = &config.frequency
+        && let Some(frequency) =
+            open_frequency(path, config.frequency_mode.map(Into::into), diagnostics)?
+    {
+        engine = engine.with_frequency_dictionary(frequency);
+        frequency_attached = true;
     }
     if let Some(path) = &config.context {
         engine = engine.with_context_analyzer(context_analyzer(path)?);
@@ -466,7 +480,7 @@ fn search_session(
     let options = ContractJapaneseLookupOptions {
         normalization: Some(NormalizationOptions::default()),
         form_of: Some(ContractFormOfOptions::default()),
-        ranking: if config.frequency.is_some() {
+        ranking: if frequency_attached {
             JapaneseRanking::FrequencyGuarded
         } else {
             JapaneseRanking::Lexical
@@ -490,6 +504,27 @@ fn search_session(
         start.elapsed().as_secs_f64() * 1000.0
     )?;
     Ok((session, options))
+}
+
+/// A ZIP without a direction stays usable for lookup, so its absence is a diagnostic rather than an error.
+fn open_frequency(
+    path: &str,
+    mode: Option<jp_dictionary::FrequencyMode>,
+    diagnostics: &mut dyn Write,
+) -> Result<Option<Arc<FrequencyDictionary>>, CliError> {
+    let frequency = FrequencyDictionary::open_yomitan_with_mode(path, mode)?;
+    if frequency.is_none() {
+        missing_frequency_mode(path, diagnostics)?;
+    }
+    Ok(frequency.map(Arc::new))
+}
+
+fn missing_frequency_mode(path: &str, diagnostics: &mut dyn Write) -> Result<(), CliError> {
+    writeln!(
+        diagnostics,
+        "frequency: {path} has no frequencyMode; frequency ranking is off, pass --frequency-mode rank|occurrence"
+    )?;
+    Ok(())
 }
 
 /// `START..END=READING`, the range in the units of the tap.

@@ -23,6 +23,21 @@ pub enum Format {
     Json,
 }
 
+#[derive(Clone, Copy, ValueEnum)]
+pub enum FrequencyDirection {
+    Rank,
+    Occurrence,
+}
+
+impl From<FrequencyDirection> for jp_dictionary::FrequencyMode {
+    fn from(direction: FrequencyDirection) -> Self {
+        match direction {
+            FrequencyDirection::Rank => Self::Rank,
+            FrequencyDirection::Occurrence => Self::Occurrence,
+        }
+    }
+}
+
 #[derive(Args, Clone, Copy, Default)]
 pub struct OutputOptions {
     /// Формат stdout: текст или JSON.
@@ -96,6 +111,9 @@ pub enum Command {
         /// написание, score и путь. ZIP подключается к сессии без установки в store.
         #[arg(long, value_name = "FREQUENCY.ZIP")]
         frequency: Option<String>,
+        /// Направление частоты: ранг или число употреблений; переопределяет frequencyMode.
+        #[arg(long, value_enum, value_name = "MODE", requires = "frequency")]
+        frequency_mode: Option<FrequencyDirection>,
     },
     /// Найти слово под тапом с морфологией и настройками ранжирования.
     ///
@@ -222,6 +240,9 @@ pub enum Command {
         /// Без флага частотного приора нет; ZIP не устанавливается в store.
         #[arg(long, value_name = "FREQUENCY.ZIP")]
         frequency: Option<String>,
+        /// Направление частоты: ранг или число употреблений; переопределяет frequencyMode.
+        #[arg(long, value_enum, value_name = "MODE", requires = "frequency")]
+        frequency_mode: Option<FrequencyDirection>,
         /// Сравнить читательские Extended и, с --context, Contextual.
         ///
         /// Лимит — 16 хитов, затем добор до 16 хитов на слово у словарей, где слова ещё нет (word_hits);
@@ -350,6 +371,9 @@ pub struct ReaderOptions {
     /// Подключить частотный Yomitan ZIP и FrequencyGuarded.
     #[arg(long, value_name = "FREQUENCY.ZIP")]
     pub frequency: Option<String>,
+    /// Направление частоты: ранг или число употреблений; переопределяет frequencyMode.
+    #[arg(long, value_enum, value_name = "MODE", requires = "frequency")]
+    pub frequency_mode: Option<FrequencyDirection>,
     /// Подключить Sudachi: контекстное ранжирование, теги слова и поле token.
     ///
     /// Требует сборку с --features sudachi; edition определяется переданным system.dic.
@@ -404,6 +428,9 @@ pub struct PositionOptions {
     /// ZIP подключается к сессии без установки в store.
     #[arg(long, value_name = "FREQUENCY.ZIP")]
     pub frequency: Option<String>,
+    /// Направление частоты: ранг или число употреблений; переопределяет frequencyMode.
+    #[arg(long, value_enum, value_name = "MODE", requires = "frequency")]
+    pub frequency_mode: Option<FrequencyDirection>,
     /// Подключить Sudachi и контекстное ранжирование по разбору текста.
     ///
     /// Требует сборку с --features sudachi; по умолчанию анализатора нет.
