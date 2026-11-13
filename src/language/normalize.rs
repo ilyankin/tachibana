@@ -1,6 +1,6 @@
 //! Bounded character-level normalizations that preserve original source spans.
 
-use crate::{Utf8Span, language::kanji_variants::KANJI_VARIANTS};
+use crate::{Utf8Span, language::kanji_variants::KANJI_VARIANTS, storage::filter::FxHashMap};
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
@@ -15,6 +15,7 @@ pub struct NormalizationOptions {
     #[serde(default)]
     pub hiragana_to_katakana: bool,
     pub iteration_marks: bool,
+    /// Remove emphatic ー after hiragana or restore its vowel, including え/い and う/お alternatives.
     pub prolonged_sound: bool,
     /// Keep katakana after hiragana in the same span (急いで|タクシー) out of katakana → hiragana.
     #[serde(default)]
@@ -164,7 +165,11 @@ pub(crate) fn rendaku_variants(
     span: Utf8Span,
     options: Option<&NormalizationOptions>,
     weighted: bool,
+    max_variants: usize,
 ) -> Vec<NormalizedVariant> {
+    if max_variants == 0 {
+        return Vec::new();
+    }
     let source = &text[span.range()];
     let mut chars = source.chars();
     let Some(unvoiced) = chars.next().and_then(unvoice) else {
@@ -191,7 +196,7 @@ pub(crate) fn rendaku_variants(
         steps: vec![step.clone()],
     }];
     if let Some(options) = options {
-        for variant in expand(&word, options, weighted) {
+        for variant in expand(&word, options, weighted, max_variants - 1) {
             let mut steps = vec![step.clone()];
             steps.extend(variant.steps);
             variants.push(NormalizedVariant {
@@ -251,6 +256,7 @@ fn stage(
                 converted.clone(),
                 next_steps.clone(),
                 weighted,
+                None,
             );
             seeds.push((converted, next_steps));
         }
@@ -263,17 +269,26 @@ fn push_variant(
     word: String,
     steps: Vec<NormalizationStep>,
     weighted: bool,
+    indices: Option<&mut FxHashMap<String, usize>>,
 ) {
     if word == source || word.is_empty() {
         return;
     }
-    if let Some(existing) = list.iter_mut().find(|item| item.word == word) {
+    let existing = match &indices {
+        Some(indices) => indices.get(&word).copied(),
+        None => list.iter().position(|item| item.word == word),
+    };
+    if let Some(index) = existing {
+        let existing = &mut list[index];
         if weighted
             && super::cost::normalizations(&steps) < super::cost::normalizations(&existing.steps)
         {
             existing.steps = steps;
         }
     } else {
+        if let Some(indices) = indices {
+            indices.insert(word.clone(), list.len());
+        }
         list.push(NormalizedVariant { word, steps });
     }
 }
@@ -282,12 +297,12 @@ pub(crate) fn expand(
     source: &str,
     options: &NormalizationOptions,
     weighted: bool,
+    max_variants: usize,
 ) -> Vec<NormalizedVariant> {
+    if max_variants == 0 {
+        return Vec::new();
+    }
     let mut variants: Vec<NormalizedVariant> = Vec::new();
-    let push_unique =
-        |list: &mut Vec<NormalizedVariant>, word: String, steps: Vec<NormalizationStep>| {
-            push_variant(source, list, word, steps, weighted);
-        };
 
     let mut seeds = vec![(source.to_owned(), Vec::<NormalizationStep>::new())];
 
@@ -385,6 +400,21 @@ pub(crate) fn expand(
         );
     }
 
+    if variants.len() >= max_variants {
+        variants.truncate(max_variants);
+        return variants;
+    }
+    // Unlike the fixed stages, long-vowel alternatives can fill the request budget. Index them to avoid scanning
+    // all previous spellings for every new one, while retaining cheaper traces of repeated spellings.
+    let mut indices = variants
+        .iter()
+        .enumerate()
+        .map(|(index, variant)| (variant.word.clone(), index))
+        .collect();
+    let mut push_unique =
+        |list: &mut Vec<NormalizedVariant>, word: String, steps: Vec<NormalizationStep>| {
+            push_variant(source, list, word, steps, weighted, Some(&mut indices));
+        };
     if options.prolonged_sound {
         for (current, steps) in &seeds {
             for converted in convert_prolonged_sound(current) {
@@ -395,6 +425,9 @@ pub(crate) fn expand(
                     rule: NormalizationRule::ProlongedSound,
                 });
                 push_unique(&mut variants, converted, next_steps);
+                if variants.len() == max_variants {
+                    return variants;
+                }
             }
         }
     }
@@ -416,6 +449,9 @@ pub(crate) fn expand(
                     rule: NormalizationRule::HiraganaToKatakana,
                 });
                 push_unique(&mut variants, converted, next_steps);
+                if variants.len() == max_variants {
+                    return variants;
+                }
             }
         }
     }
@@ -706,11 +742,15 @@ fn convert_iteration_marks(input: &str) -> Option<String> {
     changed.then_some(output)
 }
 
-fn convert_prolonged_sound(input: &str) -> Vec<String> {
-    if !input.contains('ー') {
-        return Vec::new();
-    }
-    let mut results = Vec::new();
+fn convert_prolonged_sound(input: &str) -> impl Iterator<Item = String> {
+    input
+        .contains('ー')
+        .then_some(input)
+        .into_iter()
+        .flat_map(prolonged_sound_variants)
+}
+
+fn prolonged_sound_variants(input: &str) -> impl Iterator<Item = String> {
     // 1. Emphatic lengthening removal after hiragana (e.g. すごーい -> すごい, あかーん -> あかん).
     let mut stripped = String::with_capacity(input.len());
     let mut prev_hiragana = false;
@@ -723,31 +763,55 @@ fn convert_prolonged_sound(input: &str) -> Vec<String> {
             stripped.push(ch);
         }
     }
-    if changed_strip && !stripped.is_empty() && stripped != input {
-        results.push(stripped);
-    }
+    let stripped = (changed_strip && !stripped.is_empty()).then_some(stripped);
 
-    // 2. Vowel replacement after hiragana (e.g. たべよー -> たべよう, ねー -> ねえ).
-    let mut vocalized = String::with_capacity(input.len());
+    // 2. Restore vowels independently at each ー: きれー -> きれえ/きれい, おーどーぐ -> おおどうぐ.
+    // Enumerate lazily: N ambiguous marks have 2^N spellings, but the caller only needs the candidate budget.
+    let mut vocalized = Vec::with_capacity(input.chars().count());
+    let mut alternatives = Vec::new();
     let mut last_vowel: Option<char> = None;
     let mut changed_vowel = false;
     for ch in input.chars() {
         if ch == 'ー' {
             if let Some(vowel) = last_vowel {
                 changed_vowel = true;
-                vocalized.push(vowel);
+                let primary = if vowel == 'お' { 'う' } else { vowel };
+                let alternative = match vowel {
+                    'え' => Some('い'),
+                    'お' => Some('お'),
+                    _ => None,
+                };
+                if let Some(alternative) = alternative {
+                    alternatives.push((vocalized.len(), primary, alternative, false));
+                }
+                vocalized.push(primary);
             } else {
                 vocalized.push(ch);
             }
         } else {
-            last_vowel = hiragana_prolonged_vowel(ch);
+            last_vowel = hiragana_vowel(ch);
             vocalized.push(ch);
         }
     }
-    if changed_vowel && vocalized != input && !results.contains(&vocalized) {
-        results.push(vocalized);
-    }
-    results
+    let replacements = std::iter::from_fn(move || {
+        if !changed_vowel {
+            return None;
+        }
+        let word = vocalized.iter().collect();
+        if let Some(index) = alternatives.iter().rposition(|item| !item.3) {
+            let (at, _, alternative, selected) = &mut alternatives[index];
+            vocalized[*at] = *alternative;
+            *selected = true;
+            for (at, primary, _, selected) in &mut alternatives[index + 1..] {
+                vocalized[*at] = *primary;
+                *selected = false;
+            }
+        } else {
+            changed_vowel = false;
+        }
+        Some(word)
+    });
+    stripped.into_iter().chain(replacements)
 }
 
 fn is_hiragana(ch: char) -> bool {
@@ -810,7 +874,7 @@ fn strip_voicing(ch: char) -> char {
     }
 }
 
-fn hiragana_prolonged_vowel(ch: char) -> Option<char> {
+fn hiragana_vowel(ch: char) -> Option<char> {
     Some(match ch {
         'ぁ' | 'あ' | 'か' | 'が' | 'さ' | 'ざ' | 'た' | 'だ' | 'な' | 'は' | 'ば' | 'ぱ'
         | 'ま' | 'ゃ' | 'や' | 'ら' | 'ゎ' | 'わ' => 'あ',
@@ -821,7 +885,7 @@ fn hiragana_prolonged_vowel(ch: char) -> Option<char> {
         'ぇ' | 'え' | 'け' | 'げ' | 'せ' | 'ぜ' | 'て' | 'で' | 'ね' | 'へ' | 'べ' | 'ぺ'
         | 'め' | 'れ' | 'ゑ' => 'え',
         'ぉ' | 'お' | 'こ' | 'ご' | 'そ' | 'ぞ' | 'と' | 'ど' | 'の' | 'ほ' | 'ぼ' | 'ぽ'
-        | 'も' | 'ょ' | 'よ' | 'ろ' | 'を' => 'う',
+        | 'も' | 'ょ' | 'よ' | 'ろ' | 'を' => 'お',
         _ => return None,
     })
 }
@@ -829,6 +893,59 @@ fn hiragana_prolonged_vowel(ch: char) -> Option<char> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prolonged_vowels_preserve_existing_readings_and_combine_alternatives_per_mark() {
+        for (input, expected) in [
+            ("きれー", vec!["きれ", "きれえ", "きれい"]),
+            ("おーきい", vec!["おきい", "おうきい", "おおきい"]),
+            ("ねー", vec!["ね", "ねえ", "ねい"]),
+            ("かー", vec!["か", "かあ"]),
+            ("きー", vec!["き", "きい"]),
+            ("くー", vec!["く", "くう"]),
+            ("きゅー", vec!["きゅ", "きゅう"]),
+            ("きょー", vec!["きょ", "きょう", "きょお"]),
+            (
+                "おーどーぐ",
+                vec![
+                    "おどぐ",
+                    "おうどうぐ",
+                    "おうどおぐ",
+                    "おおどうぐ",
+                    "おおどおぐ",
+                ],
+            ),
+            ("かーAー", vec!["かAー", "かあAー"]),
+            ("ー", vec![]),
+            ("カーナー", vec![]),
+        ] {
+            assert_eq!(
+                convert_prolonged_sound(input).collect::<Vec<_>>(),
+                expected,
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn prolonged_vowel_expansion_only_collects_the_requested_variants() {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let source = "おー".repeat(128);
+            for weighted in [false, true] {
+                let variants = expand(&source, &NormalizationOptions::default(), weighted, 8);
+                assert_eq!(variants.len(), 8);
+                assert!(variants.iter().all(|variant| {
+                    variant.steps.first().unwrap().from == source
+                        && variant.steps.last().unwrap().to == variant.word
+                }));
+            }
+            sender.send(()).unwrap();
+        });
+        receiver
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("128 ambiguous long vowels must not expand into 2^128 strings");
+    }
 
     #[test]
     fn cheaper_late_normalization_path_propagates_through_subsequent_stages() {
@@ -881,7 +998,7 @@ mod tests {
             hiragana_to_katakana: false,
             ..NormalizationOptions::default()
         };
-        let variants = expand(source, &options, false);
+        let variants = expand(source, &options, false, usize::MAX);
         let found: Vec<_> = variants
             .iter()
             .map(|variant| {

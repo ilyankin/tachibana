@@ -1031,6 +1031,109 @@ fn cli_search_and_search_at_show_transformation_paths_without_changing_lookup() 
 }
 
 #[test]
+fn long_vowel_alternatives_keep_original_tap_spans_and_obey_the_option() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(
+        &root,
+        json!([
+            row("綺麗", "きれい", ""),
+            row("大きい", "おおきい", "adj-i"),
+            row("大道具", "おおどうぐ", ""),
+        ]),
+        None,
+    );
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    for ranking in [
+        TransformationRanking::PathLength,
+        TransformationRanking::WeightedTieBreak,
+    ] {
+        let mut options = JapaneseLookupOptions::default();
+        options.normalization = Some(NormalizationOptions::default());
+        options.transformation_ranking = ranking;
+        for (source, term) in [
+            ("きれー", "綺麗"),
+            ("きれーー", "綺麗"),
+            ("おーきい", "大きい"),
+            ("おーきかった", "大きい"),
+            ("おーどーぐ", "大道具"),
+        ] {
+            let text = format!("🍡{source}。");
+            for (relative, _) in source.char_indices() {
+                let found = session
+                    .lookup_japanese_at(
+                        &text,
+                        Utf8Offset::new(&text, 4 + relative).unwrap(),
+                        &options,
+                    )
+                    .unwrap();
+                let hit = found.hits.first().unwrap();
+                assert_eq!(hit.hit.term, term, "{ranking:?}, {source}, tap={relative}");
+                assert_eq!(hit.span.range(), 4..4 + source.len());
+                assert_eq!(hit.normalizations[0].from, source);
+                assert!(
+                    hit.normalizations
+                        .iter()
+                        .any(|step| step.rule.as_str() == "ProlongedSound")
+                );
+                assert!(
+                    hit.normalizations
+                        .windows(2)
+                        .all(|pair| pair[0].to == pair[1].from)
+                );
+            }
+            options.normalization.as_mut().unwrap().prolonged_sound = false;
+            assert!(
+                session
+                    .lookup_japanese(source, &options)
+                    .unwrap()
+                    .hits
+                    .is_empty()
+            );
+            options.normalization.as_mut().unwrap().prolonged_sound = true;
+        }
+    }
+}
+
+#[test]
+fn long_vowel_alternatives_share_the_candidate_budget_and_report_truncation() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(&root, json!([row("大きい", "おおきい", "adj-i")]), None);
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let mut options = JapaneseLookupOptions::default();
+    options.normalization = Some(NormalizationOptions::default());
+    options.max_depth = 0;
+    let complete = session.lookup_japanese("おーきい", &options).unwrap();
+    assert!(complete.hits.iter().any(|hit| hit.hit.term == "大きい"));
+    options.max_candidates = complete.candidates_generated;
+    let exact = session.lookup_japanese("おーきい", &options).unwrap();
+    assert!(
+        !exact
+            .limits_reached
+            .contains(&JapaneseLookupLimit::Candidates)
+    );
+    options.max_candidates -= 1;
+    let short = session.lookup_japanese("おーきい", &options).unwrap();
+    assert!(
+        short
+            .limits_reached
+            .contains(&JapaneseLookupLimit::Candidates)
+    );
+
+    options.max_word_chars = 256;
+    options.max_candidates = 8;
+    let many = session
+        .lookup_japanese(&"おー".repeat(128), &options)
+        .unwrap();
+    assert_eq!(many.candidates_generated, 8);
+    assert!(
+        many.limits_reached
+            .contains(&JapaneseLookupLimit::Candidates)
+    );
+}
+
+#[test]
 fn a_halfwidth_form_at_a_tap_keeps_its_original_bytes_and_a_flag_switches_its_rule_off() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");

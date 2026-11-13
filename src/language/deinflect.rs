@@ -524,8 +524,10 @@ pub(crate) fn generate(
             cancellation.check()?;
             let source = &text[span.range()];
             let source_chars = source.chars().count();
+            // One extra variant lets the loop report Candidates when normalization exhausts the shared budget.
+            let max_variants = max_candidates - nodes.len() + 1;
             let mut variants = normalization
-                .map(|norm| normalize::expand(source, norm, rule_set.weighted))
+                .map(|norm| normalize::expand(source, norm, rule_set.weighted, max_variants))
                 .unwrap_or_default();
             if rule_set.rendaku {
                 variants.extend(normalize::rendaku_variants(
@@ -533,6 +535,7 @@ pub(crate) fn generate(
                     span,
                     normalization,
                     rule_set.weighted,
+                    max_variants.saturating_sub(variants.len()),
                 ));
             }
             for variant in variants {
