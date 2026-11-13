@@ -107,6 +107,58 @@ fn terms(response: &ReaderCardsResponse) -> Vec<(&str, &str)> {
 }
 
 #[test]
+fn variation_selectors_stay_in_reader_highlights_in_both_coordinate_units() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "A",
+            json!([
+                ["食", "しょく", null, "", 0, ["food"], 1, ""],
+                ["食べる", "たべる", null, "v1", 0, ["eat"], 2, ""],
+            ]),
+            json!([]),
+        )],
+    );
+    let session = HostEngine::open(&root).unwrap().session().unwrap();
+    for selector in ['\u{fe00}', '\u{fe0f}', '\u{e0100}', '\u{e01ef}'] {
+        let surface = format!("食{selector}べる");
+        let text = format!("🍡{surface}。");
+        for (relative, _) in surface.char_indices() {
+            let byte = 4 + relative;
+            for (unit, position) in [
+                (CoordinateUnit::Utf8Bytes, byte),
+                (
+                    CoordinateUnit::Utf16CodeUnits,
+                    text[..byte].encode_utf16().count(),
+                ),
+            ] {
+                let request = ReaderLookupRequest {
+                    request_id: 11,
+                    text: text.clone(),
+                    position: position.try_into().unwrap(),
+                    unit,
+                    ruby: Vec::new(),
+                };
+                let response = session.lookup_reader_cards(&request).unwrap();
+                let word = &response.cards[0].word;
+                assert_eq!(word.term, "食べる", "{selector:?}, {unit:?}, {position}");
+                assert_eq!(
+                    word.span.utf8,
+                    ContractSpan::new(4, (4 + surface.len()).try_into().unwrap())
+                );
+                assert_eq!(
+                    word.span.utf16,
+                    ContractSpan::new(2, (2 + surface.encode_utf16().count()).try_into().unwrap())
+                );
+                assert_eq!(response.highlight, Some(word.span));
+            }
+        }
+    }
+}
+
+#[test]
 fn empty_ruby_bases_are_ignored_without_stalling_the_reader() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");

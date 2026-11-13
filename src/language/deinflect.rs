@@ -160,7 +160,7 @@ pub enum Inflection {
     /// Representative -たり: 食べたり, 遊んだり.
     #[serde(rename = "Representative")]
     Representative,
-    /// Contracted -ては/-では: 食べちゃ, 読んじゃ.
+    /// Contracted -ては/-では: 食べちゃ, 読んじゃ, 高くちゃ, 書かなくちゃ.
     #[serde(rename = "ContractedTeWa")]
     ContractedTeWa,
     /// Simultaneous -ながら after a 連用形: 書きながら.
@@ -486,13 +486,15 @@ pub(crate) struct RuleSet {
 
 pub(crate) fn generate(
     text: &str,
-    spans: Vec<Utf8Span>,
+    mut spans: Vec<Utf8Span>,
     normalization: Option<&NormalizationOptions>,
     rule_set: RuleSet,
     max_depth: usize,
     max_candidates: usize,
     cancellation: &CancellationToken,
 ) -> Result<Candidates, Error> {
+    // Literal dictionary hits must keep the base and its marks together too.
+    spans.retain(|&span| normalize::has_valid_cluster_boundaries(text, span));
     let mut nodes: Vec<Node> = Vec::new();
     let mut norm_arena: Vec<Vec<NormalizationStep>> = vec![Vec::new()];
     let mut candidate_limited = false;
@@ -520,9 +522,6 @@ pub(crate) fn generate(
     if normalization.is_some() || rule_set.rendaku {
         'norm_spans: for &span in &spans {
             cancellation.check()?;
-            if !normalize::has_valid_cluster_boundaries(text, span) {
-                continue;
-            }
             let source = &text[span.range()];
             let source_chars = source.chars().count();
             let mut variants = normalization

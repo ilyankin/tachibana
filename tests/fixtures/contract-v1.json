@@ -264,7 +264,8 @@
             "kana_script_boundary": true,
             "emphatic_sequences": true,
             "nfkc": true,
-            "kanji_variants": true
+            "kanji_variants": true,
+            "variation_selectors": true
           },
           "form_of": {
             "max_depth": 8,

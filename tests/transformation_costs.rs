@@ -90,6 +90,8 @@ fn weighted_paths_preserve_orthography_inflections_and_original_coordinates() {
         ("Ｔシャツ", "Tシャツ", 1),
         ("およぎました", "泳ぐ", 2),
         ("ｵﾖｷﾞﾏｼﾀ", "泳ぐ", 27),
+        ("食\u{e0100}べる", "食べる", 1),
+        ("食\u{e0100}べました", "食べる", 2),
         ("食べさせられる", "食べる", 2),
     ] {
         let found = session.lookup_japanese(source, &options(ranking)).unwrap();

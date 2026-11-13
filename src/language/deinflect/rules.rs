@@ -783,6 +783,7 @@ fn push_connective_rules(rules: &mut Vec<Rule>) {
         ("けりゃ", ContractedConditional),
         // 行かなきゃ: the contracted -ければ of ない.
         ("きゃ", ContractedConditional),
+        ("くちゃ", ContractedTeWa),
         ("かったら", PastConditional),
         ("かったり", Representative),
     ] {

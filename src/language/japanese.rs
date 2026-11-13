@@ -77,11 +77,11 @@ fn is_normalized_symbol(ch: char) -> bool {
 
 fn is_word_char(ch: char) -> bool {
     ch.is_alphanumeric()
+        || super::normalize::is_variation_selector(ch)
         || matches!(ch,
             '\u{0300}'..='\u{036f}' // Combining accents in imported spellings.
             | '\u{3099}'..='\u{309a}' // Combining Japanese voicing marks.
             | '\u{ff9e}'..='\u{ff9f}' // Half-width voicing marks.
-            | '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}' // Variation selectors.
         )
 }
 

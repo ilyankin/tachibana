@@ -29,17 +29,21 @@ pub struct NormalizationOptions {
     /// Replace 異体字 by their standard 親字 (萬 → 万, 國 → 国).
     #[serde(default)]
     pub kanji_variants: bool,
+    /// Ignore glyph variation selectors U+FE00–FE0F and U+E0100–E01EF when matching dictionary spellings.
+    #[serde(default)]
+    pub variation_selectors: bool,
 }
 
 impl NormalizationOptions {
     /// The profile of the saved context-retrieval-v3 pools, before the orthographic
-    /// additions of ADR 0014: no script boundary, emphatic, NFKC or kanji-variant steps.
+    /// additions of ADR 0014: no script boundary, emphatic, NFKC, kanji-variant or variation-selector steps.
     pub fn context_retrieval_v3() -> Self {
         Self {
             kana_script_boundary: false,
             emphatic_sequences: false,
             nfkc: false,
             kanji_variants: false,
+            variation_selectors: false,
             ..Self::default()
         }
     }
@@ -58,6 +62,7 @@ impl Default for NormalizationOptions {
             emphatic_sequences: true,
             nfkc: true,
             kanji_variants: true,
+            variation_selectors: true,
         }
     }
 }
@@ -84,6 +89,9 @@ pub enum NormalizationRule {
     Nfkc,
     #[serde(rename = "KanjiVariant")]
     KanjiVariant,
+    /// Ignore the glyph variation of a source character while retaining its full source span.
+    #[serde(rename = "VariationSelector")]
+    VariationSelector,
     /// 連濁: a voiced first kana of a compound's later element read back as unvoiced (ガニ → カニ).
     #[serde(rename = "Rendaku")]
     Rendaku,
@@ -102,6 +110,7 @@ impl NormalizationRule {
             Self::EmphaticSequence => "EmphaticSequence",
             Self::Nfkc => "Nfkc",
             Self::KanjiVariant => "KanjiVariant",
+            Self::VariationSelector => "VariationSelector",
             Self::Rendaku => "Rendaku",
         }
     }
@@ -120,8 +129,7 @@ pub(crate) struct NormalizedVariant {
     pub steps: Vec<NormalizationStep>,
 }
 
-/// Rejects spans that start on a combining/voicing mark or split a base character
-/// from an immediately following combining/voicing mark in `text`.
+/// Rejects spans that start on an attached mark or split a base character from its following mark in `text`.
 pub(crate) fn has_valid_cluster_boundaries(text: &str, span: Utf8Span) -> bool {
     let slice = &text[span.range()];
     if slice.chars().next().is_some_and(is_attached_mark) {
@@ -134,10 +142,15 @@ pub(crate) fn has_valid_cluster_boundaries(text: &str, span: Utf8Span) -> bool {
 }
 
 fn is_attached_mark(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{0300}'..='\u{036f}' | '\u{3099}'..='\u{309a}' | '\u{ff9e}'..='\u{ff9f}'
-    )
+    is_variation_selector(ch)
+        || matches!(
+            ch,
+            '\u{0300}'..='\u{036f}' | '\u{3099}'..='\u{309a}' | '\u{ff9e}'..='\u{ff9f}'
+        )
+}
+
+pub(crate) fn is_variation_selector(ch: char) -> bool {
+    matches!(ch, '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}')
 }
 
 /// 連濁 read back: the unvoiced spelling of `span` when it is the later element of a compound.
@@ -277,6 +290,24 @@ pub(crate) fn expand(
         };
 
     let mut seeds = vec![(source.to_owned(), Vec::<NormalizationStep>::new())];
+
+    if options.variation_selectors {
+        stage(
+            source,
+            &mut seeds,
+            &mut variants,
+            NormalizationRule::VariationSelector,
+            weighted,
+            |current| {
+                current.chars().any(is_variation_selector).then(|| {
+                    current
+                        .chars()
+                        .filter(|&ch| !is_variation_selector(ch))
+                        .collect()
+                })
+            },
+        );
+    }
 
     if options.nfkc {
         stage(

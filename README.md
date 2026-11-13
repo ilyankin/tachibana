@@ -438,8 +438,14 @@ U+3300–33FF, иначе они обрывали бы слово.
 (Unicode License v3). Тексты лицензий лежат в
 [third_party/kanji-variants](third_party/kanji-variants), их нужно включить в
 уведомления приложения. `NormalizationOptions::context_retrieval_v3()` возвращает
-профиль без этих флагов, на нём записаны замороженные пулы. Замеры — в
+профиль без флагов решения 0014 и `variation_selectors`, на нём записаны замороженные пулы. Замеры — в
 [решении 0014](../docs/decisions/0014-orthographic-normalization.md).
+
+`variation_selectors` включён в `NormalizationOptions::default()`: шаг `VariationSelector`
+убирает U+FE00–FE0F и U+E0100–E01EF при сравнении со словарём. Например, `食<U+E0100>べる`
+находит `食べる`. Исходный диапазон и подсветка включают селектор; кандидаты не отделяют его
+от предшествующего знака. При равных остальных условиях точное словарное написание с селектором идёт раньше.
+Флаг можно выключить отдельно; без нормализации селектор сохраняется в поисковом тексте.
 
 Для контекстного ранжирования доступен `diversify_spans = true`
 в `JapaneseLookupOptions` и `ContractJapaneseLookupOptions`; по умолчанию

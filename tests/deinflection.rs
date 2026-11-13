@@ -82,6 +82,100 @@ fn lookup(session: &mut LookupSession, query: &str) -> JapaneseLookupResults {
 // The spellings themselves are in tests/cases/spelling.md; these check taps, byte spans and option flags.
 
 #[test]
+fn variation_selectors_preserve_whole_words_inflections_and_original_spans() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(
+        &root,
+        json!([
+            row("食", "しょく", ""),
+            row("食べる", "たべる", "v1"),
+            row("葛飾", "かつしか", ""),
+        ]),
+        None,
+    );
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let mut options = JapaneseLookupOptions::default();
+    options.normalization = Some(NormalizationOptions::default());
+    for selector in ['\u{fe00}', '\u{fe0f}', '\u{e0100}', '\u{e01ef}'] {
+        for (surface, plain, term, inflections) in [
+            (format!("食{selector}べる"), "食べる", "食べる", vec![]),
+            (
+                format!("食{selector}べました{selector}"),
+                "食べました",
+                "食べる",
+                vec![Inflection::PolitePast],
+            ),
+            (format!("葛{selector}飾"), "葛飾", "葛飾", vec![]),
+        ] {
+            let text = format!("🍡{surface}。");
+            for (relative, _) in surface.char_indices() {
+                let found = session
+                    .lookup_japanese_at(
+                        &text,
+                        Utf8Offset::new(&text, 4 + relative).unwrap(),
+                        &options,
+                    )
+                    .unwrap();
+                let hit = found.hits.first().expect("the whole word must be found");
+                assert_eq!(hit.hit.term, term, "{surface:?}, tap={relative}");
+                assert_eq!(hit.span.range(), 4..4 + surface.len());
+                assert_eq!(hit.normalizations[0].from, surface);
+                assert_eq!(hit.normalizations[0].to, plain);
+                assert_eq!(hit.normalizations[0].rule.as_str(), "VariationSelector");
+                assert_eq!(
+                    hit.transformations
+                        .iter()
+                        .map(|step| step.inflection)
+                        .collect::<Vec<_>>(),
+                    inflections,
+                );
+            }
+            options.normalization.as_mut().unwrap().variation_selectors = false;
+            assert!(
+                session
+                    .lookup_japanese(&surface, &options)
+                    .unwrap()
+                    .hits
+                    .is_empty()
+            );
+            options.normalization.as_mut().unwrap().variation_selectors = true;
+        }
+    }
+}
+
+#[test]
+fn literal_variation_sequences_are_preferred_and_never_split_at_the_selector() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let source = "食\u{e0100}";
+    install(
+        &root,
+        json!([row("食", "しょく", ""), row(source, "しょく", "")]),
+        None,
+    );
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    for normalization in [None, Some(NormalizationOptions::default())] {
+        let mut options = JapaneseLookupOptions::default();
+        options.normalization = normalization;
+        for (byte, _) in source.char_indices() {
+            let found = session
+                .lookup_japanese_at(source, Utf8Offset::new(source, byte).unwrap(), &options)
+                .unwrap();
+            assert_eq!(found.hits[0].hit.term, source);
+            assert!(found.hits[0].normalizations.is_empty());
+            assert!(
+                found
+                    .hits
+                    .iter()
+                    .all(|hit| hit.span.range() == (0..source.len())),
+                "{found:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_kana_counterpart_is_found_from_every_tapped_character_and_only_with_its_flag() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");

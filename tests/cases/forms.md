@@ -360,6 +360,12 @@
 | 食べちゃ | 食べる | ContractedTeWa | связки |
 | 読んじゃ | 読む | ContractedTeWa | связки |
 | 書いちゃ | 書く | ContractedTeWa | связки |
+| 高くちゃ | 高い | ContractedTeWa | связки |
+| 書かなくちゃ | 書く | Negative → ContractedTeWa | связки |
+| 食べなくちゃ | 食べる | Negative → ContractedTeWa | связки |
+| しなくちゃ | する | Negative → ContractedTeWa | связки |
+| 来なくちゃ | 来る | Negative → ContractedTeWa | связки |
+| 高くなくちゃ | 高い | Negative → ContractedTeWa | связки |
 | 食べながら | 食べる | Simultaneous | связки |
 | 書きながら | 書く | Simultaneous | связки |
 | しながら | する | Simultaneous | связки |

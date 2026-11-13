@@ -25,6 +25,7 @@ pub(crate) fn normalization_cost(rule: NormalizationRule) -> u32 {
     match rule {
         NormalizationRule::HalfwidthKatakana
         | NormalizationRule::CombiningVoicing
+        | NormalizationRule::VariationSelector
         | NormalizationRule::Nfkc => 1,
         NormalizationRule::IterationMarks | NormalizationRule::KanjiVariant => 5,
         NormalizationRule::EmphaticSequence

@@ -73,6 +73,7 @@
     "EmphaticSequence",
     "Nfkc",
     "KanjiVariant",
+    "VariationSelector",
     "Rendaku"
   ],
   "JapaneseLookupLimit": [
