@@ -38,6 +38,10 @@ rusqlite = { version = "0.40", default-features = false, features = ["bundled", 
 rusqlite = { version = "0.40", default-features = false, features = ["ffi-sqlite-wasm-rs", "cache", "fallible_uint", "collation", "functions"] }
 uuid = { version = "1", features = ["v4", "js"] }
 
+[package.metadata.upstream.zstd-rs]
+# Cargo.lock cannot pin path dependencies; scripts/zstd-revision.sh --check verifies this checkout and its submodules.
+revision = "cdfeaad8cea22ede46b23a146798e8ce0f5d8f6b"
+
 [dev-dependencies]
 # One test per row of the Markdown tables in tests/cases/.
 libtest-mimic = "0.8.2"
