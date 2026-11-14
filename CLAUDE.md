@@ -1,0 +1,50 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Команды сборки, стиль кода, правила тестов и коммитов лежат в `AGENTS.md`, здесь они не повторяются:
+
+@AGENTS.md
+
+Устройство API, CLI и хранения описывает `README.md`, таблицы тестов и запуск наборов — `tests/README.md`. Цели движка и правила его развития, которым подчиняется любое изменение:
+
+@docs/engine-principles.md
+
+## Тесты: что не очевидно
+
+- Интеграционные тесты собраны в бинарник `it` (`tests/it.rs`, модули через `#[path]`), таблицы `tests/cases/*.md` — в бинарник `cases` с `harness = false` (`libtest-mimic`). Новый файл `tests/foo.rs` без строки в `tests/it.rs` не скомпилируется и не запустится.
+- Имя теста в `it` начинается с модуля: `cargo test --test it installation::subprocess_worker -- --exact`. Без префикса фильтр даёт `0 passed`.
+- Код каждой таблицы лежит рядом с ней (`tests/cases/forms.md` ↔ `tests/cases/forms.rs`), общий разбор таблиц — `tests/common/cases.rs`, синтетические архивы Yomitan — `tests/common/mod.rs`.
+- Тесты на реальных данных помечены `#[ignore]` с причиной. Им нужны установки `data/kolobok`, `data/nyars`, ZIP Колобка в корне коллекции, частоты Jiten и SudachiDict small (путь из `JP_SDK_SUDACHI_DICTIONARY` или venv `09-experimental/context-ranking/.venv`). Запуск: `cargo test --release --features sudachi --locked --test it -- --ignored --nocapture`. Их результат сообщай отдельно от основного набора.
+- Модуль `sudachi_bytes` подключается только с `--features sudachi` (`tests/it.rs`).
+- `scripts/cargo-wasm.sh` передаёт сборке SQLite `llvm-ar`: системный `ar` macOS собирает пустой архив из wasm-объектов, и линковка падает на `sqlite3_*`.
+
+## Архитектура
+
+Крейт собирает одну библиотеку для трёх сред: native (Rust, KMP/Swift через контракт), браузер `wasm32-unknown-unknown` и CLI `jpdict`. Отличия сред сидят в `Cargo.toml`: rusqlite с `bundled` на native и с `ffi-sqlite-wasm-rs` в wasm; C libzstd только под feature `zstd-c` (по умолчанию включена), чтение статей всегда идёт через `structured-zstd` на чистом Rust.
+
+Импорт и чтение разведены. `Importer` (`src/importer.rs`) разбирает ZIP Yomitan (`src/import/yomitan.rs`), пишет новый снимок `snapshots/<uuid>/dictionary.sqlite3` и одной транзакцией переключает активную версию в `catalog.sqlite3` (`src/storage/catalog.rs`). После импорта ZIP больше не нужен. Каталог и снимки используют одну текущую схему без нумерации и миграций; после изменения схемы установку создают заново импортом. В браузере файлы держит `HostStore` поверх VFS хоста (`src/installation.rs`, решение 0029).
+
+Чтение: `Engine` (`src/engine.rs`) — дешёвый описатель установки, `LookupSession` закрепляет снимки и держит SQLite-читатели, поэтому старая сессия видит прежнюю версию после обновления словаря. Хиты возвращают `EntryRef`, тело статьи читает отдельный `load_article`.
+
+Японский поиск по позиции в тексте (`LookupSession::lookup_japanese_at` → `japanese_lookup::lookup` в `src/japanese_lookup.rs`) проходит стадии по порядку:
+
+1. `language::japanese::candidates` режет подстроки от места тапа и применяет нормализацию написания (`src/language/normalize.rs`).
+2. `language::deinflect::generate` строит словарные формы по правилам `src/language/deinflect/rules.rs`; группы правил (`extended`, `stem`, `connective`, `auxiliary`, `kansai`) включаются полями `JapaneseLookupOptions`.
+3. Пакетные SQL-запросы к снимкам (`LookupSession::lookup_conditioned_batch`), затем словарное ранжирование `JapaneseRanking` и стоимость пути `language::cost`. Лимит `limit` считает хиты; `word_hits` после отбора добавляет хиты словарей, которых нет у уже выбранных слов, и порядок первых `limit` хитов не меняет.
+4. Необязательный переход по `FormOf` (`src/form_of.rs`).
+5. С анализатором `context::rerank` (`src/context.rs`) только переставляет хиты пула: `boundaries` предлагает границы слова и, при `reading_ranking`, ставит запись с чтением неизменённого токена выше омонимов леммы (решение 0041), `guards` возвращают лексический порядок при недоверии, `expression` ставит вперёд словарное выражение от места тапа. При `particle_pairs` (входит в `contextual`, решения 0043 и 0044) `expression` принимает и пары `ので`, `のだ`, `だが`, `かも`. Добавлять или удалять хиты на этой стадии нельзя, это проверяют `tests/cases/tap.rs` и повтор замороженных пулов.
+
+Схему частей речи UniDic читает один модуль, `src/context/pos.rs` (`AnalyzedToken::word()`, `is_closed_class()`); теги словарей `v1`/`v5`/`vs`/`vk`/`adj-i` сопоставляет `InflectionClass::from_dictionary_rule`.
+
+`SudachiAnalyzer` (`src/sudachi.rs`) — единственная реализация `ContextAnalyzer` и собирается только с feature `sudachi`. Чекаут `../02-language/sudachi-rs` требует патчей из `third_party/sudachi-rs/` для Android и wasm32; их накладывает `scripts/sudachi-patches.sh`.
+
+`src/contract/` — слой для внешних хостов: owned DTO с фиксированными целыми типами, `request_id` и отмена, координаты `DualSpan` в UTF-8 и UTF-16 (`src/text.rs`), коды `ContractErrorCode`. Версия сериализации — `CONTRACT_SCHEMA_VERSION` в `src/contract.rs`; формат фиксируют `tests/fixtures/contract-v1.json` и `contract-codes-v1.json`, ими пользуются и адаптеры. Готовые профили поиска (`extended`, `contextual`, `reader`, `reader_baseline`, `recall`) задаёт `ContractJapaneseLookupOptions` в `src/contract/requests.rs` (решение 0039). Поисковые команды CLI (`src/bin/jpdict/commands.rs`) открывают `HostSession` и печатают DTO контракта; `jpdict reader` печатает карточки читалки, `jpdict analyze` — токены Sudachi без установки словаря. Слово анализатора под тапом и его теги даёт `src/contract/analysis.rs`: теги на карточках, покрывающих слово, и поле `token` ответа; словарь главнее анализатора, без анализатора ответ полон. Теги карточки собирает `reader::merge_tags` по правилам Yomitan: имя из статьи, остальное из `tag_bank`.
+
+`src/eval.rs` — воспроизводимая корпусная оценка качества и задержки для команды `eval` и `tests/evaluation.rs`; протокол — `../docs/EVALUATION.md`.
+
+## Решения и эксперименты
+
+- Записи решений 0001–0035 лежат в `../docs/decisions/` (корень коллекции), более новые — в `docs/decisions/` крейта. Комментарии в коде и `Cargo.toml` ссылаются на них по номеру («Decision 0024»).
+- Текущая работа — Горизонт 3: план в `docs/horizon-3-roadmap.md`, отчёты и замороженные наборы в `docs/evaluation/horizon-3/`. Экспериментальные политики ранжирования выключены по умолчанию; в профили их перенесло решение 0039 после замеров.
+- Python-скрипты в `scripts/` готовят и считают оценочные наборы; эталонная реализация правил контекста — `../09-experimental/context-retrieval`.

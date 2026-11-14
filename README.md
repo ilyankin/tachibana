@@ -1,5 +1,5 @@
 ---
-updated: 2026-10-31
+updated: 2026-11-14
 ---
 
 # Jp-dictionary
@@ -10,7 +10,10 @@ Rust-библиотека для импорта Yomitan v3 в SQLite, точно
 корпусная оценка и словарное ранжирование. Общий контракт с преобразованием
 координат UTF-16 ↔ UTF-8 предназначен для native-адаптеров KMP/Swift, браузерного
 WebAssembly и CLI. Rust-клиенты могут использовать API движка напрямую.
-Это самостоятельный Cargo-проект, без корневого workspace.
+Это самостоятельный Cargo-проект, без корневого workspace. Rust 1.100.0 закреплён в
+[`rust-toolchain.toml`](rust-toolchain.toml) и [`mise.toml`](mise.toml); минимальная версия
+указана в `Cargo.toml`. Запускай команды через `mise exec --`, если глобальное окружение
+переопределяет Rust toolchain.
 
 ## Структура кода
 
@@ -64,13 +67,13 @@ fn main() -> Result<(), jp_dictionary::Error> {
 ## Запуск CLI
 
 Команды пользователь выполняет из корня коллекции. Проверено 2026-10-20 на локальном
-Колобке. Нужны архив в корне, Rust (`mise exec rust@stable -- rustc --version`)
+Колобке. Нужны архив в корне, Rust (`mise exec rust@1.100.0 -- rustc --version`)
 и доступный для записи каталог приложения на локальной файловой системе.
 
 1. Импортируйте архив один раз:
 
 	 ```sh
-   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
      --bin jpdict -- import jp-ru-kolobok-400k-v1.0.1-yomitan.zip jp-dictionary/data/kolobok
    ```
 
@@ -83,7 +86,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 1. Откройте подготовленные данные в новом процессе:
 
 	 ```sh
-   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
      --bin jpdict -- lookup jp-dictionary/data/kolobok 食べる 日本 にほん __нет_такого_слова__
    ```
 
@@ -94,7 +97,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 1. Проверьте состав установки:
 
 	 ```sh
-   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
      --bin jpdict -- list jp-dictionary/data/kolobok
    ```
 
@@ -106,7 +109,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 1. Найдите слово по позиции внутри текста:
 
 	 ```sh
-   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
      --bin jpdict -- at jp-dictionary/data/kolobok 7 '🍡日本へ行く。'
    ```
 
@@ -118,7 +121,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 1. Разрешите словарную ссылку в основную статью:
 
 	 ```sh
-   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
      --bin jpdict -- resolve jp-dictionary/data/kolobok 喰べる あかーん 食べました
    ```
 
@@ -130,11 +133,11 @@ fn main() -> Result<(), jp_dictionary::Error> {
 1. Найдите словоформу через ограниченную деинфлексию:
 
 	 ```sh
-   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
      --bin jpdict -- search jp-dictionary/data/kolobok 食べました 書かなかった 高くなかった
-   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
      --bin jpdict -- search-at jp-dictionary/data/kolobok 7 '🍡食べました。'
-   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
      --bin jpdict -- search-at jp-dictionary/data/kolobok --utf16 2 '🍡食べました。'
    ```
 
@@ -146,7 +149,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 1. Запустите корпусную оценку A/B/C, `C_lexical` и `C_morphology` по [EVALUATION.md](../docs/EVALUATION.md):
 
 	 ```sh
-   mise exec rust@stable -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
+   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
      --bin jpdict -- eval jp-dictionary/data/kolobok docs/datasets/sdk-eval-v1.jsonl \
      --output docs/eval-results-lexical-v1.json
    ```
@@ -156,7 +159,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 	 четыре корзины ошибок (`missing_entry`, `wrong_span`, `missing_candidate`, `ranking_error`),
 	 парные разницы с 95% bootstrap-интервалами по документам и задержки `cold`/`warm p50`/`p95`.
 
-Если `cargo` уже в PATH, префикс `mise exec rust@stable --` не нужен.
+Если `cargo` уже в PATH, префикс `mise exec rust@1.100.0 --` не нужен.
 Импорт не изменяет ZIP. Ошибка или отмена до публикации оставляет активную версию
 прежней. `HostInstaller::collect_garbage` удаляет заменённые снимки и остатки прерванных импортов;
 очистка также вызывается при открытии `HostInstaller`.
@@ -645,7 +648,7 @@ SDK оставляет выбор `JapaneseRanking` хосту; если под�
 Для сравнения отдельных изменений:
 
 ```sh
-mise exec rust@stable -- cargo run --offline --release --manifest-path jp-dictionary/Cargo.toml \
+mise exec rust@1.100.0 -- cargo run --offline --release --manifest-path jp-dictionary/Cargo.toml \
   --bin jpdict -- eval jp-dictionary/data/kolobok docs/datasets/sdk-eval-v1.jsonl \
   --frequency docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip \
   --output /private/tmp/eval-results-frequency-guarded-v1.json
@@ -858,8 +861,18 @@ Jitendex и словарей на его основе, как Колобок (`c
 `snapshots/<uuid>/dictionary.sqlite3`. Заголовки, JSON-тела, FormOf и ресурсы разделены.
 Каталог использует WAL, подготовленные snapshot – DELETE journal без обязательных
 WAL-файлов. Нельзя вручную удалять `-wal`/`-shm` у каталога.
-Форматы проверяются по SQLite application_id и user_version; несовместимые базы
-возвращают ошибку и не пересоздаются. Подробности решения: [0002](../docs/decisions/0002-sqlite-installation.md).
+
+Читатель открывает `.snapshots.lock` только на чтение и берёт shared lock. Файл создаётся
+при `Importer::new` до публикации каталога; при копировании установки сохраняй его. Если
+у прежней установки файла нет, один раз открой её через `Importer::new` с правом записи
+до ограничения прав записи. Без файла читатель возвращает I/O-ошибку. Для полностью
+read-only копии заранее закрой хосты и переведи `catalog.sqlite3` в `journal_mode=DELETE`:
+[SQLite рекомендует это перед переносом на носитель без записи](https://sqlite.org/wal.html#read_only_databases).
+
+Каталог и снимки используют одну текущую схему без нумерации и миграций.
+SQLite `application_id` отличает базы установки от посторонних файлов; таблицы и поля
+читаются в текущем формате. После изменения схемы локальную установку нужно создать
+заново импортом. Подробности хранения: [0002](../docs/decisions/0002-sqlite-installation.md).
 
 Импорты строят снимки параллельно; транзакцию публикации в каталоге держит только
 короткий финал, и конкурирующий писатель может получить ошибку по таймауту. После
@@ -902,19 +915,39 @@ UUID и становится видимым с коммитом каталога
 Из корня коллекции:
 
 ```sh
-mise exec rust@stable -- cargo test --manifest-path jp-dictionary/Cargo.toml
-mise exec rust@stable -- cargo test --release --manifest-path jp-dictionary/Cargo.toml -- --ignored
-mise exec rust@stable -- cargo fmt --manifest-path jp-dictionary/Cargo.toml -- --check
-mise exec rust@stable -- cargo clippy --manifest-path jp-dictionary/Cargo.toml --all-targets -- -D warnings
-mise exec rust@stable -- cargo clippy --manifest-path jp-dictionary/Cargo.toml --all-targets --features sudachi -- -D warnings
-mise exec rust@stable -- cargo test --release --features sudachi --manifest-path jp-dictionary/Cargo.toml \
+mise exec rust@1.100.0 -- cargo test --manifest-path jp-dictionary/Cargo.toml
+mise exec rust@1.100.0 -- cargo test --release --manifest-path jp-dictionary/Cargo.toml -- --ignored
+mise exec rust@1.100.0 -- cargo fmt --manifest-path jp-dictionary/Cargo.toml -- --check
+mise exec rust@1.100.0 -- cargo clippy --manifest-path jp-dictionary/Cargo.toml --all-targets -- -D warnings
+mise exec rust@1.100.0 -- cargo clippy --manifest-path jp-dictionary/Cargo.toml --all-targets --features sudachi -- -D warnings
+mise exec rust@1.100.0 -- cargo test --release --features sudachi --manifest-path jp-dictionary/Cargo.toml \
   --test it -- --ignored --nocapture
-mise exec rust@stable -- cargo test --manifest-path jp-dictionary/Cargo.toml --no-default-features
+mise exec rust@1.100.0 -- cargo test --manifest-path jp-dictionary/Cargo.toml --no-default-features --features import
 jp-dictionary/scripts/cargo-wasm.sh test --test wasm
 ```
 
+Для хоста, который читает готовую установку, отключи default features:
+
+```toml
+jp-dictionary = { path = "../jp-dictionary", default-features = false }
+```
+
+Такая сборка сохраняет поиск, статьи, ресурсы, установленные частотные словари и контракт
+читателя. Feature `import` добавляет `Importer`, `HostInstaller`, eager `Dictionary`, чтение
+частотных ZIP и `eval`, вместе с `zip`, `sha2` и `tempfile`. Feature `cli` добавляет `jpdict`
+и `clap`, а также включает `import`. По умолчанию включены `cli` и `zstd-c`;
+`zstd-c` тоже включает `import`. Feature `typescript` работает и без импорта.
+`scripts/cargo-wasm.sh build --lib --locked` проверяет сборку только для чтения,
+а команда `test` этого скрипта включает `import` для WASM-тестов.
+
+Ревизия path-зависимости zstd-rs записана в `[package.metadata.upstream.zstd-rs]`
+в `Cargo.toml`. Из каталога крейта выполни `scripts/zstd-revision.sh --check`:
+скрипт проверяет HEAD, отсутствие локальных изменений и состояние submodules.
+`Cargo.lock` хранит у path-зависимостей только версию.
+
 Статьи читает zstd на чистом Rust (`structured-zstd`). Импорт по умолчанию обучает словарь
-и сжимает статьи C libzstd на уровне 3 (feature `zstd-c`). Без неё всё идёт на Rust на уровне 1:
+и сжимает статьи C libzstd на уровне 3 (feature `zstd-c`). С `--no-default-features --features import`
+всё идёт на Rust на уровне 1:
 браузерный импорт так короче на пятую часть. Feature `typescript` выводит объявления TypeScript
 типов контракта для wasm-bindgen-адаптера. Предпоследняя команда проверяет импорт без C. Последняя собирает библиотеку для браузера, где SQLite идёт из
 `sqlite-wasm-rs`, и запускает `tests/wasm.rs` под node: установка ZIP из байтов в memory VFS,
@@ -922,7 +955,8 @@ jp-dictionary/scripts/cargo-wasm.sh test --test wasm
 пустой архив, и линковка падает на всех `sqlite3_*`. Один раз поставь
 `rustup target add wasm32-unknown-unknown`, `rustup component add llvm-tools` и
 `cargo install wasm-bindgen-cli --version 0.2.129 --locked`; скрипт называет недостающее.
-Успех: `test result: ok. 1 passed`. Замеры и причины — в
+Успех: `test result: ok. 2 passed`. Второй тест проверяет обучение непустого zstd-словаря
+на Rust и точное чтение сжатых статей. Замеры и причины — в
 [решении 0024](../docs/decisions/0024-pure-rust-zstd-reader.md) и
 [решении 0029](../docs/decisions/0029-installation-in-a-host-file-store.md), уровень сжатия и типы — в
 [решении 0032](../docs/decisions/0032-browser-tabs-zstd-level-and-typescript.md), повторить замер на установке:
@@ -960,7 +994,7 @@ small 20261015. Путь к словарю берётся из `JP_SDK_SUDACHI_D
 Колобка и сохранение исходных правил.
 [Тесты деинфлексии](tests/deinflection.rs) проверяют фиксированные словоформы,
 отрицательные примеры, классы до LIMIT, правила цепочек, диапазоны, порядок, бюджеты,
-отмену, ленивость, старые snapshot и CLI. Полный SQLite-тест проверяет выбранные
+отмену, ленивость, ошибки повреждённых баз и CLI. Полный SQLite-тест проверяет выбранные
 реальные словоформы; корпусная оценка вариантов A/B/C проверяется в [tests/evaluation.rs](tests/evaluation.rs).
 [Тесты контракта хоста и UTF-16](tests/contract.rs) проверяют `Send + Sync`, двустороннее
 преобразование UTF-16 ↔ UTF-8 и `DualSpan` на BMP, эмодзи (`🍡`, `🧑‍💻`), иероглифах
@@ -975,7 +1009,7 @@ small 20261015. Путь к словарю берётся из `JP_SDK_SUDACHI_D
 Если ZIP не найден, проверьте путь от текущего каталога. Если не найдена установка,
 сначала выполните импорт в выбранный каталог. При `InvalidEntry` сообщение указывает
 банк и строку: такой источник не считается успешно установленным.
-При несовместимой схеме создайте новую установку, не удаляя прежнюю; миграций пока нет.
+После изменения схемы хранения создайте новую установку повторным импортом.
 При `InvalidPosition` передайте UTF-8 byte offset начала символа внутри строки,
 а не порядковый номер символа или UTF-16 offset. При `WordLength`/`Candidates`
 увеличьте соответствующий бюджет в Rust API; `lookup_exact` остаётся способом

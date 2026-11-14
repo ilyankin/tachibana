@@ -13,7 +13,7 @@
 
 Помощники обоих бинарников лежат в `tests/common/`: `mod.rs` собирает синтетические архивы Yomitan, `cases.rs` читает таблицы, сравнивает ответ и записывает ответы в ячейки `?`. Общие помощники могут использовать и приёмочные тесты адаптеров.
 
-Замер 2026-10-28 на M2 Pro: после правки `src/lib.rs` команда `cargo test --no-run` пересобирала тесты за 6,5 с, из них 20,7 с системного времени на линковку 21 файла. С двумя бинарниками стало 2,5–3,0 с и 4,1 с. Тест, который импортирует полный ZIP Колобка (`compression::kolobok_import_is_compact_and_identical_to_the_old_installation`), шёл в обычном наборе 60 с из 67 и теперь помечен ignored, как остальные тесты на пользовательском ZIP.
+Замер 2026-10-28 на M2 Pro: после правки `src/lib.rs` команда `cargo test --no-run` пересобирала тесты за 6,5 с, из них 20,7 с системного времени на линковку 21 файла. С двумя бинарниками стало 2,5–3,0 с и 4,1 с. Тест импорта полного ZIP Колобка шёл в обычном наборе 60 с из 67. Текущий `compression::kolobok_import_is_compact_and_preserves_source_articles` помечен ignored, как остальные тесты на пользовательском ZIP, и сравнивает статьи с исходным архивом.
 
 Зависимости собираются с оптимизацией и в debug (`[profile.dev.package."*"] opt-level = 2` в `Cargo.toml`), код крейта остаётся отлаживаемым. Почти всё время тестов на целых словарях уходило в неоптимизированные `serde_json`, `memchr` и `zlib-rs`, а C libzstd давал около 5 с из 64. Замер 2026-10-28 на тесте импорта Колобка: debug 64 с, с оптимизацией зависимостей 25 с, release 8 с. Обычный набор `it` — 12,2 и 7,9 с. Цена: чистая сборка тестов 10,6 с → 29,2 с, один раз, дальше зависимости берутся из кэша.
 
@@ -123,26 +123,26 @@ WeightedTieBreak, `extended`, `recall` и `reader_baseline` прежнее по�
 
 ## Как запустить
 
-Команды выполняются из каталога крейта. Синтетические native-наборы проверены 2026-11-01,
-WebAssembly — 2026-11-01. Для native-тестов нужен stable Rust (`cargo --version`); для WebAssembly —
+Команды выполняются из каталога крейта. Синтетические native-наборы проверены 2026-11-14,
+WebAssembly — 2026-11-14. Для native-тестов нужен Rust 1.100.0 из `rust-toolchain.toml` (`cargo --version`); для WebAssembly —
 `wasm32-unknown-unknown`, компонент `llvm-tools` и `wasm-bindgen-test-runner` версии из `Cargo.lock`.
 
 1. Таблицы движка:
    ```sh
    cargo test --locked --test cases
    ```
-   Успех: `test result: ok. 472 passed`. Для одной формы добавь `-- 食べなかった`.
+   Успех: `test result: ok. 545 passed`. Для одной формы добавь `-- 食べなかった`.
    Неверная ожидаемая цепочка должна приводить к падению с именем таблицы и столбца;
    исправление возвращает тест в успешное состояние. Ответы сверяются в `cases/forms.rs`.
 2. Rust-тесты, включая контракт и CLI:
    ```sh
    cargo test --all-features --locked --test it
    ```
-   Успех: `test result: ok. 193 passed; 0 failed; 8 ignored`. Для одного модуля добавь
+   Успех: `test result: ok. 275 passed; 0 failed; 10 ignored`. Для одного модуля добавь
    `contract_compatibility::` или `cli::`. Без feature `sudachi` набор не включает
    тест сравнения анализатора, собранного из пути и байтов.
 3. Тесты на внешних данных запускаются отдельно; их результаты указываются отдельно от основного набора.
-   Требуются установки `data/kolobok`, `data/nyars`, ZIP Колобка в корне коллекции,
+   Требуются установки `data/kolobok`, `data/nyars`, созданные текущим импортёром, ZIP Колобка в корне коллекции,
    закреплённые частоты и SudachiDict small; конкретные требования указаны у `#[ignore]`.
    ```sh
    cargo test --release --features sudachi --locked --test it -- --ignored --nocapture
@@ -150,12 +150,13 @@ WebAssembly — 2026-11-01. Для native-тестов нужен stable Rust (`
    Успех — отсутствие упавших тестов. Повтор замороженного эксперимента
    `replays_frozen_context_boundaries_v2_pools` печатает число обработанных запросов
    и расхождения с сохранёнными пулами; это отдельная проверка границ контекста.
-4. SDK в WebAssembly под node: ZIP из байтов в memory VFS, тап и удаление.
+4. SDK в WebAssembly под node: ZIP из байтов в memory VFS, тап, удаление и обучение zstd-словаря на Rust.
    ```sh
    scripts/cargo-wasm.sh test --test wasm --locked
    ```
-   Успех: `test result: ok. 1 passed`. Тест использует хранилище с `Rc<RefCell<_>>`,
-   проверяя, что однопоточный browser store не требует `Send + Sync`.
+   Успех: `test result: ok. 2 passed`. Тест использует хранилище с `Rc<RefCell<_>>`,
+   проверяя, что однопоточный browser store не требует `Send + Sync`. Второй тест
+   требует непустой обученный словарь и сверяет статьи после декомпрессии.
    Без `llvm-ar` скрипт печатает `no llvm-ar at …` и команду установки.
 
 | Симптом | Причина | Что делать |
@@ -168,3 +169,16 @@ WebAssembly — 2026-11-01. Для native-тестов нужен stable Rust (`
 | `no test named …` или `0 passed` после `--exact` | в общем бинарнике имя теста начинается с модуля | пиши `installation::subprocess_worker`, а не `subprocess_worker` |
 
 Список актуальных тестов: `cargo test --test it -- --list` и `cargo test --test cases -- --list` из каталога крейта. Для WebAssembly используется отдельный бинарник `wasm`.
+
+Сборки по features (из каталога крейта):
+
+```sh
+cargo check --no-default-features --locked
+cargo check --no-default-features --features typescript --locked
+cargo test --no-default-features --features import --locked
+scripts/zstd-revision.sh --check
+```
+
+Первые две команды проверяют библиотеку только для чтения. Третья проверяет импорт и
+компрессию на чистом Rust; CLI-тесты включаются feature `cli`. Последняя сверяет записанную
+ревизию zstd-rs с checkout и его submodules.

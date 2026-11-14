@@ -6,18 +6,19 @@
 
 ## Build, Test, and Development Commands
 
-Run from this directory with stable Rust. Preserve sibling checkout paths from `Cargo.toml`: `../06-import-compression/zstd-rs` and `../02-language/sudachi-rs/sudachi`.
+Run from this directory with Rust 1.100.0, pinned in `rust-toolchain.toml` and `mise.toml`; use `mise exec --` when the shell overrides `RUSTUP_TOOLCHAIN`. Preserve sibling checkout paths from `Cargo.toml`: `../06-import-compression/zstd-rs` and `../02-language/sudachi-rs/sudachi`.
 
 Validate incrementally: check compilation, run Clippy, then focused tests. Reserve full suites for cross-cutting changes or explicit requests. Reuse `target/` and existing flags; avoid routine `cargo clean` or `RUSTFLAGS` changes.
 
 - `cargo check --all-targets --locked`: check types without linking.
 - `cargo build`: build the library and CLI.
-- `cargo check --no-default-features --locked`: check the pure-Rust compression path.
+- `cargo check --no-default-features --locked`: check the reader-only library.
+- `cargo check --no-default-features --features import --locked`: check the pure-Rust import path.
 - `cargo fmt -- --check`: check formatting against `rustfmt.toml`.
 - `cargo clippy --all-targets --locked -- -D warnings`: reject lint warnings.
 - `cargo run --release --bin jpdict -- list data/kolobok`: inspect an existing imported installation.
 
-Add `--features sudachi` when checking analyzer integration. Verify its patches with `scripts/sudachi-patches.sh --check`. For WebAssembly tests, use `scripts/cargo-wasm.sh test --test wasm`; prerequisites are in `tests/README.md`.
+Add `--features sudachi` when checking analyzer integration. Verify its patches with `scripts/sudachi-patches.sh --check`, and the zstd checkout with `scripts/zstd-revision.sh --check`. For WebAssembly tests, use `scripts/cargo-wasm.sh test --test wasm`; prerequisites are in `tests/README.md`.
 
 ## Coding Style & Naming Conventions
 
