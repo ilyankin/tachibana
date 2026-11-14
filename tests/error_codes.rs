@@ -98,11 +98,4 @@ fn store_corruption_keeps_the_corrupt_data_code() {
         code(Error::InvalidStore("x".into())),
         ContractErrorCode::CorruptData
     );
-    assert_eq!(
-        code(Error::UnsupportedStorageVersion {
-            kind: "snapshot",
-            version: 9
-        }),
-        ContractErrorCode::CorruptData
-    );
 }

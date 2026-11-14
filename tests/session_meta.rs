@@ -177,12 +177,13 @@ fn all_calls_on_an_empty_installation_return_empty_results() {
 }
 
 #[test]
-fn snapshots_written_before_wave_one_have_no_metadata_and_no_tags() {
-    let root = collection("jp-dictionary/data/kolobok");
-    let session = session(&root);
+fn dictionaries_without_metadata_and_tags_return_empty_results() {
+    let dir = tempfile::tempdir().unwrap();
+    install(dir.path(), &synthetic(dir.path(), "plain", &[]));
+    let session = session(dir.path());
     let snapshot = session.dictionaries()[0].snapshot_id.clone();
-    let meta = session.term_meta_batch(1, &[key("見る", "みる")]).unwrap();
-    assert!(meta[0].frequencies.is_empty() && meta[0].pitches.is_empty());
+    let meta = session.term_meta_batch(1, &[key("語0", "ご0")]).unwrap();
+    assert!(meta[0].frequencies.is_empty() && meta[0].pitches.is_empty() && meta[0].ipa.is_empty());
     assert!(session.tags(2, &snapshot).unwrap().is_empty());
 }
 

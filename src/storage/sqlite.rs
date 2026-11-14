@@ -1,7 +1,5 @@
-use super::{
-    Location, SNAPSHOT_APP, SNAPSHOT_VERSION, initialize, integer, json_error, open_existing,
-    snapshot_name, validate,
-};
+use super::{Location, SNAPSHOT_APP, json_error, open_existing, snapshot_name, validate};
+use super::{initialize, integer};
 use crate::InflectionClass;
 use crate::import::yomitan::ArchiveSummary;
 use crate::{
@@ -20,7 +18,7 @@ use std::sync::Arc;
 
 pub(crate) const FILE: &str = "dictionary.sqlite3";
 
-/// `metadata.bodies_codec` of snapshots whose `bodies.json` holds zstd frames.
+/// `metadata.bodies_codec` of the zstd frames in `bodies.json`.
 const BODY_CODEC: &str = "zstd-dict-1";
 /// Starting values; the import measurements of wave 1 decide the final ones.
 pub(crate) const DICTIONARY_BYTES: usize = 65_536;
@@ -53,11 +51,8 @@ struct Manifest {
     source_sha256: String,
     uninterpreted_banks: Vec<String>,
     importer_version: String,
-    #[serde(default)]
     meta_rows: u64,
-    #[serde(default)]
     kinds: Vec<DictionaryKind>,
-    #[serde(default)]
     frequency_mode: Option<String>,
 }
 
@@ -73,12 +68,7 @@ impl Manifest {
             resource_count: self.resources,
             source_sha256: self.source_sha256.clone(),
             uninterpreted_banks: self.uninterpreted_banks.clone(),
-            // Snapshots written before wave 1 only ever held terms.
-            kinds: if self.kinds.is_empty() && self.entries > 0 {
-                vec![DictionaryKind::Terms]
-            } else {
-                self.kinds.clone()
-            },
+            kinds: self.kinds.clone(),
             meta_count: self.meta_rows,
             frequency_mode: self.frequency_mode.clone(),
         })
@@ -110,7 +100,7 @@ pub(crate) struct Writer {
 impl Writer {
     pub fn create(path: &Path, dictionary: &[u8]) -> Result<Self, Error> {
         let connection = Connection::open(path)?;
-        initialize(&connection, SNAPSHOT_APP, SNAPSHOT_VERSION)?;
+        initialize(&connection, SNAPSHOT_APP)?;
         connection.execute_batch("
             BEGIN IMMEDIATE;
             CREATE TABLE metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -355,13 +345,9 @@ pub(crate) struct Reader {
     connection: Connection,
     /// Keeps the file in a store while the connection reads it.
     _pin: Option<SnapshotPin>,
-    schema_v3: bool,
-    has_term_meta: bool,
-    has_tags: bool,
-    /// Present when `bodies.json` holds zstd frames (snapshot version 2+).
-    bodies: Option<std::sync::Mutex<super::codec::Decompressor>>,
-    filter: Option<super::filter::TermFilter>,
-    meta_filter: Option<super::filter::TermFilter>,
+    bodies: std::sync::Mutex<super::codec::Decompressor>,
+    filter: super::filter::TermFilter,
+    meta_filter: super::filter::TermFilter,
     pub info: DictionaryInfo,
     pub metadata: Metadata,
 }
@@ -397,55 +383,29 @@ fn load_summary(
     Ok((info, metadata))
 }
 
-fn has_table(connection: &Connection, name: &str) -> Result<bool, Error> {
-    Ok(connection
-        .query_row(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1",
-            [name],
-            |_| Ok(()),
-        )
-        .optional()?
-        .is_some())
-}
-
 type OpenedCodec = (
-    Option<std::sync::Mutex<super::codec::Decompressor>>,
-    Option<super::filter::TermFilter>,
-    Option<super::filter::TermFilter>,
+    std::sync::Mutex<super::codec::Decompressor>,
+    super::filter::TermFilter,
+    super::filter::TermFilter,
 );
 
-fn open_codec(connection: &Connection, schema_v3: bool) -> Result<OpenedCodec, Error> {
-    let codec: Option<String> = connection
-        .query_row(
-            "SELECT value FROM metadata WHERE key='bodies_codec'",
-            [],
-            |r| r.get(0),
-        )
-        .optional()?;
-    match codec.as_deref() {
-        None => Ok((None, None, None)),
-        Some(BODY_CODEC) if schema_v3 => {
-            let (dictionary, filter_bytes, meta_filter_bytes): (Vec<u8>, Vec<u8>, Vec<u8>) =
-                connection.query_row("SELECT dict, filter, meta_filter FROM codec", [], |r| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-                })?;
-            let decompressor = super::codec::Decompressor::new(&dictionary)?;
-            let filter = super::filter::TermFilter::from_bytes(&filter_bytes)?;
-            let meta_filter = super::filter::TermFilter::from_bytes(&meta_filter_bytes)?;
-            Ok((
-                Some(std::sync::Mutex::new(decompressor)),
-                Some(filter),
-                Some(meta_filter),
-            ))
-        }
-        Some(BODY_CODEC) => {
-            let dictionary: Vec<u8> =
-                connection.query_row("SELECT dict FROM codec", [], |r| r.get(0))?;
-            let decompressor = super::codec::Decompressor::new(&dictionary)?;
-            Ok((Some(std::sync::Mutex::new(decompressor)), None, None))
-        }
-        Some(other) => Err(Error::InvalidStore(format!("unknown body codec: {other}"))),
+fn open_codec(connection: &Connection) -> Result<OpenedCodec, Error> {
+    let codec: String = connection.query_row(
+        "SELECT value FROM metadata WHERE key='bodies_codec'",
+        [],
+        |r| r.get(0),
+    )?;
+    if codec != BODY_CODEC {
+        return Err(Error::InvalidStore(format!("unknown body codec: {codec}")));
     }
+    let (dictionary, filter_bytes, meta_filter_bytes): (Vec<u8>, Vec<u8>, Vec<u8>) = connection
+        .query_row("SELECT dict, filter, meta_filter FROM codec", [], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })?;
+    let decompressor = super::codec::Decompressor::new(&dictionary)?;
+    let filter = super::filter::TermFilter::from_bytes(&filter_bytes)?;
+    let meta_filter = super::filter::TermFilter::from_bytes(&meta_filter_bytes)?;
+    Ok((std::sync::Mutex::new(decompressor), filter, meta_filter))
 }
 
 /// Cheap read of a snapshot's summary without the lookup functions a full `Reader` installs.
@@ -456,30 +416,27 @@ pub(crate) fn read_info(
 ) -> Result<(DictionaryInfo, Metadata), Error> {
     let _pin = location.pin(snapshot.as_str());
     let connection = open_existing(location, &snapshot_name(snapshot), false)?;
-    validate(&connection, SNAPSHOT_APP, "snapshot", 1..=SNAPSHOT_VERSION)?;
+    validate(&connection, SNAPSHOT_APP, "snapshot")?;
     load_summary(&connection, dictionary, snapshot)
 }
 
-/// Reads the precomputed binary frequency index from Snapshot v3, or `None` for v1/v2 snapshots.
+/// Reads the precomputed binary frequency index; empty when the import produced no ranking keys.
 pub(crate) fn read_frequency_index(
     location: &Location,
     snapshot: &SnapshotId,
-) -> Result<Option<Vec<u8>>, Error> {
+) -> Result<Vec<u8>, Error> {
     let _pin = location.pin(snapshot.as_str());
     let connection = open_existing(location, &snapshot_name(snapshot), false)?;
-    let version = validate(&connection, SNAPSHOT_APP, "snapshot", 1..=SNAPSHOT_VERSION)?;
-    if version < 3 || !has_table(&connection, "codec")? {
-        return Ok(None);
-    }
+    validate(&connection, SNAPSHOT_APP, "snapshot")?;
     let compressed: Vec<u8> =
         connection.query_row("SELECT freq_index FROM codec", [], |r| r.get(0))?;
     if compressed.is_empty() {
-        return Ok(Some(Vec::new()));
+        return Ok(Vec::new());
     }
     let raw = super::codec::Decompressor::new(&[])?
         .decompress(&compressed, MAX_BODY_BYTES)
         .map_err(Error::InvalidStore)?;
-    Ok(Some(raw))
+    Ok(raw)
 }
 
 /// Streams only frequency metadata; article bodies and the original ZIP are not read.
@@ -490,10 +447,7 @@ pub(crate) fn visit_frequency_rows(
 ) -> Result<(), Error> {
     let _pin = location.pin(snapshot.as_str());
     let connection = open_existing(location, &snapshot_name(snapshot), false)?;
-    validate(&connection, SNAPSHOT_APP, "snapshot", 1..=SNAPSHOT_VERSION)?;
-    if !has_table(&connection, "term_meta")? {
-        return Ok(());
-    }
+    validate(&connection, SNAPSHOT_APP, "snapshot")?;
     let mut statement =
         connection.prepare("SELECT term, data FROM term_meta WHERE mode = 'freq' ORDER BY id")?;
     let mut rows = statement.query([])?;
@@ -520,8 +474,7 @@ impl Reader {
     ) -> Result<Self, Error> {
         let pin = location.pin(snapshot.as_str());
         let connection = open_existing(location, &snapshot_name(snapshot), false)?;
-        let version = validate(&connection, SNAPSHOT_APP, "snapshot", 1..=SNAPSHOT_VERSION)?;
-        let schema_v3 = version >= 3;
+        validate(&connection, SNAPSHOT_APP, "snapshot")?;
         connection.create_collation("jp_score", compare_scores)?;
         connection.create_scalar_function(
             "jp_frequency",
@@ -537,15 +490,10 @@ impl Reader {
             },
         )?;
         let (info, metadata) = load_summary(&connection, dictionary, snapshot)?;
-        let (bodies, filter, meta_filter) = open_codec(&connection, schema_v3)?;
-        let has_term_meta = info.meta_count > 0 && has_table(&connection, "term_meta")?;
-        let has_tags = has_table(&connection, "tags")?;
+        let (bodies, filter, meta_filter) = open_codec(&connection)?;
         Ok(Self {
             connection,
             _pin: pin,
-            schema_v3,
-            has_term_meta,
-            has_tags,
             bodies,
             filter,
             meta_filter,
@@ -581,77 +529,36 @@ impl Reader {
         headword_only: bool,
     ) -> Result<Vec<LookupHit>, Error> {
         let limit = i64::try_from(limit).map_err(|_| Error::InvalidLimit)?;
-        if let Some(filter) = &self.filter
-            && !filter.contains(query)
-        {
+        if !self.filter.contains(query) {
             return Ok(Vec::new());
         }
         let mut hits = Vec::new();
-        // Earlier v3 imports kept `vz` in rules without setting its bit. Check the exact tag when that bit is
-        // absent, in this query and both batch queries, before LIMIT.
-        if self.schema_v3 {
-            let mut statement = self.connection.prepare_cached(
-                "SELECT id,bank,row,term,reading,rules_mask FROM entries
-                 WHERE (term = ?1 OR (reading != '' AND reading = ?1 AND ?4 = 0))
-                   AND ((rules_mask & ?3) = ?3 OR (?3 = ?5 AND
-                       instr(' ' || replace(replace(replace(replace(replace(rules,
-                           char(9),' '),char(10),' '),char(11),' '),char(12),' '),char(13),' ') || ' ',
-                           ' vz ') > 0))
-                 ORDER BY id LIMIT ?2",
-            )?;
-            let rows = statement.query_map(
-                params![
-                    query,
-                    limit,
-                    class.map_or(0, InflectionClass::rule_bit),
-                    headword_only,
-                    InflectionClass::Zuru.rule_bit(),
-                ],
-                |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, u64>(1)?,
-                        row.get::<_, usize>(2)?,
-                        row.get::<_, String>(3)?,
-                        row.get::<_, String>(4)?,
-                        (row.get::<_, i64>(5)? & HAS_FORM_OF_BIT) != 0,
-                    ))
-                },
-            )?;
-            for row in rows {
-                hits.push(self.build_hit(query, row?)?);
-            }
-        } else {
-            let has_form_of = self.info.form_of_count > 0;
-            let mut statement = self.connection.prepare_cached(
-                "SELECT id,bank,row,term,reading FROM entries
-                 WHERE (term=?1 OR (effective_reading=?1 AND ?4=0)) AND (?3='' OR
-                    instr(' ' || replace(replace(replace(replace(replace(rules,
-                        char(9),' '),char(10),' '),char(11),' '),char(12),' '),char(13),' ') || ' ',
-                        ' ' || ?3 || ' ') > 0)
-                 ORDER BY id LIMIT ?2",
-            )?;
-            let rows = statement.query_map(
-                params![
-                    query,
-                    limit,
-                    class.map_or("", InflectionClass::dictionary_rule),
-                    headword_only
-                ],
-                |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, u64>(1)?,
-                        row.get::<_, usize>(2)?,
-                        row.get::<_, String>(3)?,
-                        row.get::<_, String>(4)?,
-                        has_form_of,
-                    ))
-                },
-            )?;
-            for row in rows {
-                hits.push(self.build_hit(query, row?)?);
-            }
+        let mut statement = self.connection.prepare_cached(
+            "SELECT id,bank,row,term,reading,rules_mask FROM entries
+             WHERE (term = ?1 OR (reading != '' AND reading = ?1 AND ?4 = 0))
+               AND (rules_mask & ?3) = ?3
+             ORDER BY id LIMIT ?2",
+        )?;
+        let rows = statement.query_map(
+            params![
+                query,
+                limit,
+                class.map_or(0, InflectionClass::rule_bit),
+                headword_only,
+            ],
+            |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, u64>(1)?,
+                    row.get::<_, usize>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    (row.get::<_, i64>(5)? & HAS_FORM_OF_BIT) != 0,
+                ))
+            },
+        )?;
+        for row in rows {
+            hits.push(self.build_hit(query, row?)?);
         }
         Ok(hits)
     }
@@ -666,84 +573,28 @@ impl Reader {
         if queries.is_empty() || limit <= 0 {
             return Ok(results);
         }
-        if self.schema_v3 {
-            let mut filtered_ords = Vec::with_capacity(queries.len());
-            let mut filtered_queries = Vec::with_capacity(queries.len());
-            for (ord, &(query, class)) in queries.iter().enumerate() {
-                if self.filter.as_ref().is_none_or(|f| f.contains(query)) {
-                    filtered_ords.push(ord);
-                    filtered_queries.push((query, class.map_or(0, InflectionClass::rule_bit)));
-                }
+        let mut filtered_ords = Vec::with_capacity(queries.len());
+        let mut filtered_queries = Vec::with_capacity(queries.len());
+        for (ord, &(query, class)) in queries.iter().enumerate() {
+            if self.filter.contains(query) {
+                filtered_ords.push(ord);
+                filtered_queries.push((query, class.map_or(0, InflectionClass::rule_bit)));
             }
-            if filtered_queries.is_empty() {
-                return Ok(results);
-            }
-            let payload = serde_json::to_string(&filtered_queries).map_err(json_error)?;
-            let mut statement = self.connection.prepare_cached(
-                "WITH queries(ord, q, mask) AS (
-                     SELECT key, value->>0, value->>1 FROM json_each(?1)
-                 )
-                 SELECT q.ord, e.id, e.bank, e.row, e.term, e.reading, e.rules_mask
-                 FROM queries q
-                 JOIN entries e ON e.id IN (
-                     SELECT id FROM entries
-                     WHERE (term = q.q OR (reading != '' AND reading = q.q))
-                       AND ((rules_mask & q.mask) = q.mask OR (q.mask = ?3 AND
-                           instr(' ' || replace(replace(replace(replace(replace(rules,
-                               char(9),' '),char(10),' '),char(11),' '),char(12),' '),char(13),' ') || ' ',
-                               ' vz ') > 0))
-                     ORDER BY id
-                     LIMIT ?2
-                 )
-                 ORDER BY q.ord, e.id",
-            )?;
-            let rows = statement.query_map(
-                params![payload, limit, InflectionClass::Zuru.rule_bit()],
-                |row| {
-                    Ok((
-                        row.get::<_, usize>(0)?,
-                        (
-                            row.get::<_, i64>(1)?,
-                            row.get::<_, u64>(2)?,
-                            row.get::<_, usize>(3)?,
-                            row.get::<_, String>(4)?,
-                            row.get::<_, String>(5)?,
-                            (row.get::<_, i64>(6)? & HAS_FORM_OF_BIT) != 0,
-                        ),
-                    ))
-                },
-            )?;
-            for row in rows {
-                let (idx, header) = row?;
-                let Some(&ord) = filtered_ords.get(idx) else {
-                    return Err(Error::InvalidStore(
-                        "batch lookup index out of bounds".into(),
-                    ));
-                };
-                results[ord].push(self.build_hit(queries[ord].0, header)?);
-            }
+        }
+        if filtered_queries.is_empty() {
             return Ok(results);
         }
-        let has_form_of = self.info.form_of_count > 0;
-        let payload = serde_json::to_string(
-            &queries
-                .iter()
-                .map(|&(query, class)| [query, class.map_or("", InflectionClass::dictionary_rule)])
-                .collect::<Vec<_>>(),
-        )
-        .map_err(json_error)?;
+        let payload = serde_json::to_string(&filtered_queries).map_err(json_error)?;
         let mut statement = self.connection.prepare_cached(
-            "WITH queries(ord, q, rule) AS (
+            "WITH queries(ord, q, mask) AS (
                  SELECT key, value->>0, value->>1 FROM json_each(?1)
              )
-             SELECT q.ord, e.id, e.bank, e.row, e.term, e.reading
+             SELECT q.ord, e.id, e.bank, e.row, e.term, e.reading, e.rules_mask
              FROM queries q
              JOIN entries e ON e.id IN (
                  SELECT id FROM entries
-                 WHERE (term = q.q OR effective_reading = q.q)
-                   AND (q.rule = '' OR instr(' ' || replace(replace(replace(replace(replace(rules,
-                       char(9),' '),char(10),' '),char(11),' '),char(12),' '),char(13),' ') || ' ',
-                       ' ' || q.rule || ' ') > 0)
+                 WHERE (term = q.q OR (reading != '' AND reading = q.q))
+                   AND (rules_mask & q.mask) = q.mask
                  ORDER BY id
                  LIMIT ?2
              )
@@ -758,18 +609,18 @@ impl Reader {
                     row.get::<_, usize>(3)?,
                     row.get::<_, String>(4)?,
                     row.get::<_, String>(5)?,
-                    has_form_of,
+                    (row.get::<_, i64>(6)? & HAS_FORM_OF_BIT) != 0,
                 ),
             ))
         })?;
         for row in rows {
-            let (ord, header) = row?;
-            let Some(&(query, _)) = queries.get(ord) else {
+            let (idx, header) = row?;
+            let Some(&ord) = filtered_ords.get(idx) else {
                 return Err(Error::InvalidStore(
                     "batch lookup index out of bounds".into(),
                 ));
             };
-            results[ord].push(self.build_hit(query, header)?);
+            results[ord].push(self.build_hit(queries[ord].0, header)?);
         }
         Ok(results)
     }
@@ -785,113 +636,40 @@ impl Reader {
             return Ok(results);
         }
         let limit = i64::try_from(limit).map_err(|_| Error::InvalidLimit)?;
-        if self.schema_v3 {
-            let mut filtered_ords = Vec::with_capacity(queries.len());
-            let mut filtered_queries = Vec::with_capacity(queries.len());
-            for (ord, &(query, class)) in queries.iter().enumerate() {
-                if self.filter.as_ref().is_none_or(|f| f.contains(query)) {
-                    filtered_ords.push(ord);
-                    filtered_queries.push((query, class.map_or(0, InflectionClass::rule_bit)));
-                }
+        let mut filtered_ords = Vec::with_capacity(queries.len());
+        let mut filtered_queries = Vec::with_capacity(queries.len());
+        for (ord, &(query, class)) in queries.iter().enumerate() {
+            if self.filter.contains(query) {
+                filtered_ords.push(ord);
+                filtered_queries.push((query, class.map_or(0, InflectionClass::rule_bit)));
             }
-            if filtered_queries.is_empty() {
-                return Ok(results);
-            }
-            let payload = serde_json::to_string(&filtered_queries).map_err(json_error)?;
-            // Rank before LIMIT: a later row may be the preferred spelling or score.
-            // The outer limit bounds all returned headers, not each query separately.
-            let mut statement = self.connection.prepare_cached(
-                "WITH queries(ord, q, mask) AS (
-                     SELECT key, value->>0, value->>1 FROM json_each(?1)
-                 )
-                 SELECT q.ord, e.id, e.bank, e.row, e.term, e.reading, e.rules_mask,
-                        e.score_int, e.score_frac,
-                        CASE WHEN ?3 THEN jp_frequency(e.term, e.reading) ELSE NULL END AS frequency_key
-                 FROM queries q
-                 JOIN entries e ON e.id IN (
-                     SELECT id FROM entries
-                     WHERE (term = q.q OR (reading != '' AND reading = q.q))
-                       AND ((rules_mask & q.mask) = q.mask OR (q.mask = ?4 AND
-                           instr(' ' || replace(replace(replace(replace(replace(rules,
-                               char(9),' '),char(10),' '),char(11),' '),char(12),' '),char(13),' ') || ' ',
-                               ' vz ') > 0))
-                     ORDER BY (term = q.q) DESC, score_int DESC, (score_frac IS NOT NULL) DESC,
-                         score_frac COLLATE jp_score DESC,
-                         (CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END) IS NULL,
-                         CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END, id
-                     LIMIT ?2
-                 )
-                 ORDER BY q.ord, (e.term = q.q) DESC, e.score_int DESC,
-                          (e.score_frac IS NOT NULL) DESC, e.score_frac COLLATE jp_score DESC,
-                          frequency_key IS NULL, frequency_key, e.id
-                 LIMIT ?2",
-            )?;
-            let rows = statement.query_map(
-                params![payload, limit, frequency, InflectionClass::Zuru.rule_bit()],
-                |row| {
-                    Ok((
-                        row.get::<_, usize>(0)?,
-                        (
-                            row.get::<_, i64>(1)?,
-                            row.get::<_, u64>(2)?,
-                            row.get::<_, usize>(3)?,
-                            row.get::<_, String>(4)?,
-                            row.get::<_, String>(5)?,
-                            (row.get::<_, i64>(6)? & HAS_FORM_OF_BIT) != 0,
-                        ),
-                        row.get::<_, i64>(7)?,
-                        row.get::<_, Option<String>>(8)?,
-                        row.get::<_, Option<i64>>(9)?,
-                    ))
-                },
-            )?;
-            for row in rows {
-                let (idx, header, score_int, score_text, frequency) = row?;
-                let Some(&ord) = filtered_ords.get(idx) else {
-                    return Err(Error::InvalidStore(
-                        "batch lookup index out of bounds".into(),
-                    ));
-                };
-                let score = match score_text {
-                    None => Score::Int(score_int),
-                    Some(raw) => Score::parse(&raw)?,
-                };
-                results[ord].push(RankedHit {
-                    hit: self.build_hit(queries[ord].0, header)?,
-                    score,
-                    dictionary_order: 0,
-                    frequency,
-                });
-            }
+        }
+        if filtered_queries.is_empty() {
             return Ok(results);
         }
-        let has_form_of = self.info.form_of_count > 0;
-        let payload = serde_json::to_string(
-            &queries
-                .iter()
-                .map(|&(query, class)| [query, class.map_or("", InflectionClass::dictionary_rule)])
-                .collect::<Vec<_>>(),
-        )
-        .map_err(json_error)?;
+        let payload = serde_json::to_string(&filtered_queries).map_err(json_error)?;
+        // Rank before LIMIT: a later row may be the preferred spelling or score.
+        // The outer limit bounds all returned headers, not each query separately.
         let mut statement = self.connection.prepare_cached(
-            "WITH queries(ord, q, rule) AS (
+            "WITH queries(ord, q, mask) AS (
                  SELECT key, value->>0, value->>1 FROM json_each(?1)
              )
-             SELECT q.ord, e.id, e.bank, e.row, e.term, e.reading, e.score,
-                    CASE WHEN ?3 THEN jp_frequency(e.term, e.effective_reading) ELSE NULL END AS frequency_key
+             SELECT q.ord, e.id, e.bank, e.row, e.term, e.reading, e.rules_mask,
+                    e.score_int, e.score_frac,
+                    CASE WHEN ?3 THEN jp_frequency(e.term, e.reading) ELSE NULL END AS frequency_key
              FROM queries q
              JOIN entries e ON e.id IN (
                  SELECT id FROM entries
-                 WHERE (term = q.q OR effective_reading = q.q)
-                   AND (q.rule = '' OR instr(' ' || replace(replace(replace(replace(replace(rules,
-                       char(9),' '),char(10),' '),char(11),' '),char(12),' '),char(13),' ') || ' ',
-                       ' ' || q.rule || ' ') > 0)
-                 ORDER BY (term = q.q) DESC, score COLLATE jp_score DESC,
-                     (CASE WHEN ?3 THEN jp_frequency(term, effective_reading) ELSE NULL END) IS NULL,
-                     CASE WHEN ?3 THEN jp_frequency(term, effective_reading) ELSE NULL END, id
+                 WHERE (term = q.q OR (reading != '' AND reading = q.q))
+                   AND (rules_mask & q.mask) = q.mask
+                 ORDER BY (term = q.q) DESC, score_int DESC, (score_frac IS NOT NULL) DESC,
+                     score_frac COLLATE jp_score DESC,
+                     (CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END) IS NULL,
+                     CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END, id
                  LIMIT ?2
              )
-             ORDER BY q.ord, (e.term = q.q) DESC, e.score COLLATE jp_score DESC,
+             ORDER BY q.ord, (e.term = q.q) DESC, e.score_int DESC,
+                      (e.score_frac IS NOT NULL) DESC, e.score_frac COLLATE jp_score DESC,
                       frequency_key IS NULL, frequency_key, e.id
              LIMIT ?2",
         )?;
@@ -904,21 +682,27 @@ impl Reader {
                     row.get::<_, usize>(3)?,
                     row.get::<_, String>(4)?,
                     row.get::<_, String>(5)?,
-                    has_form_of,
+                    (row.get::<_, i64>(6)? & HAS_FORM_OF_BIT) != 0,
                 ),
-                row.get::<_, String>(6)?,
-                row.get::<_, Option<i64>>(7)?,
+                row.get::<_, i64>(7)?,
+                row.get::<_, Option<String>>(8)?,
+                row.get::<_, Option<i64>>(9)?,
             ))
         })?;
         for row in rows {
-            let (ord, header, score, frequency) = row?;
-            let query = queries
-                .get(ord)
-                .ok_or_else(|| Error::InvalidStore("batch lookup index out of bounds".into()))?
-                .0;
+            let (idx, header, score_int, score_text, frequency) = row?;
+            let Some(&ord) = filtered_ords.get(idx) else {
+                return Err(Error::InvalidStore(
+                    "batch lookup index out of bounds".into(),
+                ));
+            };
+            let score = match score_text {
+                None => Score::Int(score_int),
+                Some(raw) => Score::parse(&raw)?,
+            };
             results[ord].push(RankedHit {
-                hit: self.build_hit(query, header)?,
-                score: Score::parse(&score)?,
+                hit: self.build_hit(queries[ord].0, header)?,
+                score,
                 dictionary_order: 0,
                 frequency,
             });
@@ -952,27 +736,16 @@ impl Reader {
     }
 
     pub fn form_of_links(&self, source: &EntryRef, limit: usize) -> Result<Vec<FormOfLink>, Error> {
-        if self.schema_v3 {
-            let rules_mask: Option<i64> = self
-                .connection
-                .prepare_cached("SELECT rules_mask FROM entries WHERE id=?1")?
-                .query_row([source.entry.0], |row| row.get(0))
-                .optional()?;
-            let Some(rules_mask) = rules_mask else {
-                return Err(Error::EntryNotFound(source.entry.0));
-            };
-            if rules_mask & HAS_FORM_OF_BIT == 0 {
-                return Ok(Vec::new());
-            }
-        } else {
-            let exists: bool = self.connection.query_row(
-                "SELECT EXISTS(SELECT 1 FROM entries WHERE id=?1)",
-                [source.entry.0],
-                |row| row.get(0),
-            )?;
-            if !exists {
-                return Err(Error::EntryNotFound(source.entry.0));
-            }
+        let rules_mask: Option<i64> = self
+            .connection
+            .prepare_cached("SELECT rules_mask FROM entries WHERE id=?1")?
+            .query_row([source.entry.0], |row| row.get(0))
+            .optional()?;
+        let Some(rules_mask) = rules_mask else {
+            return Err(Error::EntryNotFound(source.entry.0));
+        };
+        if rules_mask & HAS_FORM_OF_BIT == 0 {
+            return Ok(Vec::new());
         }
         let limit = i64::try_from(limit).map_err(|_| Error::InvalidLimit)?;
         let mut statement = self.connection.prepare_cached(
@@ -1017,12 +790,7 @@ impl Reader {
 
     /// Raw `(mode, reading, data)` rows of a term in insertion order; empty for snapshots without metadata.
     pub fn term_meta_rows(&self, term: &str) -> Result<Vec<(String, String, String)>, Error> {
-        if !self.has_term_meta {
-            return Ok(Vec::new());
-        }
-        if let Some(filter) = &self.meta_filter
-            && !filter.contains(term)
-        {
+        if !self.meta_filter.contains(term) {
             return Ok(Vec::new());
         }
         let mut statement = self.connection.prepare_cached(
@@ -1034,9 +802,6 @@ impl Reader {
     }
 
     pub fn tags(&self) -> Result<Vec<TagRow>, Error> {
-        if !self.has_tags {
-            return Ok(Vec::new());
-        }
         let mut statement = self.connection.prepare_cached(
             "SELECT name, category, ord, notes, score FROM tags ORDER BY ord, name",
         )?;
@@ -1052,21 +817,18 @@ impl Reader {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    /// JSON bytes of a stored body; a value of the wrong type or a broken frame is a corrupt store.
+    /// JSON bytes of a stored zstd frame; any other storage type is a corrupt snapshot.
     fn body_json(&self, stored: rusqlite::types::Value) -> Result<Vec<u8>, Error> {
-        use rusqlite::types::Value;
-        match (&self.bodies, stored) {
-            (None, Value::Text(text)) => Ok(text.into_bytes()),
-            (Some(decompressor), Value::Blob(frame)) => {
-                let mut decompressor = decompressor.lock().unwrap_or_else(|e| e.into_inner());
-                decompressor
-                    .decompress(&frame, MAX_BODY_BYTES)
-                    .map_err(Error::InvalidStore)
-            }
-            _ => Err(Error::InvalidStore(
+        let rusqlite::types::Value::Blob(frame) = stored else {
+            return Err(Error::InvalidStore(
                 "article body has an unexpected storage type".into(),
-            )),
-        }
+            ));
+        };
+        self.bodies
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .decompress(&frame, MAX_BODY_BYTES)
+            .map_err(Error::InvalidStore)
     }
 
     pub fn resource(&self, path: &str) -> Result<Option<Vec<u8>>, Error> {

@@ -139,16 +139,15 @@ impl ContractError {
             }
             Error::Storage(_) => ContractErrorCode::Storage,
             Error::ContextAnalysis(_) => ContractErrorCode::ContextAnalysis,
-            Error::Zip(_)
-            | Error::MissingTermBanks
-            | Error::InvalidMeta { .. }
-            | Error::InvalidArchive(_) => ContractErrorCode::InvalidArchive,
+            Error::Zip(_) => ContractErrorCode::InvalidArchive,
+            Error::MissingTermBanks | Error::InvalidMeta { .. } | Error::InvalidArchive(_) => {
+                ContractErrorCode::InvalidArchive
+            }
             Error::UnsupportedFormat(_) => ContractErrorCode::UnsupportedFormat,
             Error::LimitExceeded { .. } => ContractErrorCode::LimitExceeded,
-            Error::Json { .. }
-            | Error::InvalidEntry { .. }
-            | Error::InvalidStore(_)
-            | Error::UnsupportedStorageVersion { .. } => ContractErrorCode::CorruptData,
+            Error::Json { .. } | Error::InvalidEntry { .. } | Error::InvalidStore(_) => {
+                ContractErrorCode::CorruptData
+            }
         };
         Self {
             code,

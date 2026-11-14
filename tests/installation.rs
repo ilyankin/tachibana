@@ -555,7 +555,7 @@ fn lookup_reads_only_headers_and_corrupt_bodies_fail_when_loaded() {
 }
 
 #[test]
-fn missing_foreign_and_future_stores_are_not_created_or_overwritten() {
+fn missing_and_foreign_stores_are_not_created_or_overwritten() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("missing");
     assert!(Engine::open(&root).is_err());
@@ -572,20 +572,16 @@ fn missing_foreign_and_future_stores_are_not_created_or_overwritten() {
     let valid = temporary.path().join("valid");
     Importer::new(&valid).unwrap();
     let connection = Connection::open(valid.join("catalog.sqlite3")).unwrap();
-    connection.pragma_update(None, "user_version", 99).unwrap();
+    connection
+        .pragma_update(None, "application_id", 99)
+        .unwrap();
     drop(connection);
-    assert!(matches!(
-        Engine::open(&valid),
-        Err(Error::UnsupportedStorageVersion {
-            kind: "catalog",
-            version: 99
-        })
-    ));
+    assert!(matches!(Engine::open(&valid), Err(Error::InvalidStore(_))));
     assert!(Importer::new(&valid).is_err());
 }
 
 #[test]
-fn future_or_missing_snapshot_files_are_reported_without_recreation() {
+fn foreign_or_missing_snapshot_files_are_reported_without_recreation() {
     let temporary = tempfile::tempdir().unwrap();
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
@@ -596,14 +592,13 @@ fn future_or_missing_snapshot_files_are_reported_without_recreation() {
         .unwrap();
     let path = snapshot_file(&root, &info.snapshot_id);
     let connection = Connection::open(&path).unwrap();
-    connection.pragma_update(None, "user_version", 99).unwrap();
+    connection
+        .pragma_update(None, "application_id", 99)
+        .unwrap();
     drop(connection);
     assert!(matches!(
         Engine::open(&root).unwrap().session(),
-        Err(Error::UnsupportedStorageVersion {
-            kind: "snapshot",
-            version: 99
-        })
+        Err(Error::InvalidStore(_))
     ));
     fs::rename(&path, path.with_extension("unavailable")).unwrap();
     assert!(Engine::open(&root).unwrap().session().is_err());

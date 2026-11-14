@@ -1427,88 +1427,69 @@ fn zuru_forms_keep_the_dictionary_class_and_original_tap_spans() {
 }
 
 #[test]
-fn zuru_tag_filter_precedes_limit_in_current_and_older_snapshots() {
-    for layout in ["current", "old_mask", "v2"] {
-        let temporary = tempfile::tempdir().unwrap();
-        let root = temporary.path().join("store");
-        let mut entries: Vec<_> = ["", "v1", "vs", "vz-like", "avz", "vzz", "n\u{a0}vz"]
-            .into_iter()
-            .map(|tag| scored_row("論ずる", "ろんずる", tag, "1000000"))
-            .collect();
-        let mut alias = row("論ずる", "ろんずる", "n");
-        alias[5] = json!([["猫", ["variant"]]]);
-        entries.push(alias);
-        entries.push(row("論ずる", "ろんずる", " n\tvz\nextra\r\u{b}\u{c}"));
-        let count = entries.len();
-        let info = install(&root, json!(entries), None);
-        let file = root
-            .join("snapshots")
-            .join(info.snapshot_id.as_str())
-            .join("dictionary.sqlite3");
-        let connection = rusqlite::Connection::open(&file).unwrap();
-        let masks: Vec<i64> = connection
-            .prepare("SELECT rules_mask FROM entries ORDER BY id")
-            .unwrap()
-            .query_map([], |row| row.get(0))
-            .unwrap()
-            .map(Result::unwrap)
-            .collect();
-        assert_eq!(masks[count - 2], 1 << 5, "FormOf keeps its reserved bit");
-        assert_eq!(masks[count - 1], 1 << 6, "vz has a separate bit");
-        match layout {
-            "old_mask" => {
-                connection
-                    .execute("UPDATE entries SET rules_mask = rules_mask & ~64", [])
-                    .unwrap();
+fn zuru_tag_filter_precedes_limit() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let mut entries: Vec<_> = ["", "v1", "vs", "vz-like", "avz", "vzz", "n\u{a0}vz"]
+        .into_iter()
+        .map(|tag| scored_row("論ずる", "ろんずる", tag, "1000000"))
+        .collect();
+    let mut alias = row("論ずる", "ろんずる", "n");
+    alias[5] = json!([["猫", ["variant"]]]);
+    entries.push(alias);
+    entries.push(row("論ずる", "ろんずる", " n\tvz\nextra\r\u{b}\u{c}"));
+    let count = entries.len();
+    let info = install(&root, json!(entries), None);
+    let file = root
+        .join("snapshots")
+        .join(info.snapshot_id.as_str())
+        .join("dictionary.sqlite3");
+    let connection = rusqlite::Connection::open(&file).unwrap();
+    let masks: Vec<i64> = connection
+        .prepare("SELECT rules_mask FROM entries ORDER BY id")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(masks[count - 2], 1 << 5, "FormOf keeps its reserved bit");
+    assert_eq!(masks[count - 1], 1 << 6, "vz has a separate bit");
+    drop(connection);
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    for ranking in [JapaneseRanking::SourceOrder, JapaneseRanking::Lexical] {
+        for transformation_ranking in [
+            TransformationRanking::PathLength,
+            TransformationRanking::WeightedTieBreak,
+        ] {
+            if ranking == JapaneseRanking::SourceOrder
+                && transformation_ranking == TransformationRanking::WeightedTieBreak
+            {
+                continue;
             }
-            "v2" => {
-                connection.execute_batch(
-                "ALTER TABLE entries ADD COLUMN effective_reading TEXT NOT NULL DEFAULT '';
-                 UPDATE entries SET effective_reading = CASE WHEN reading = '' THEN term ELSE reading END;
-                 ALTER TABLE entries ADD COLUMN score TEXT NOT NULL DEFAULT '0';
-                 UPDATE entries SET score = COALESCE(score_frac, CAST(score_int AS TEXT));
-                 PRAGMA user_version = 2;"
-            ).unwrap();
-            }
-            _ => {}
-        }
-        drop(connection);
-        let mut session = Engine::open(&root).unwrap().session().unwrap();
-        for ranking in [JapaneseRanking::SourceOrder, JapaneseRanking::Lexical] {
-            for transformation_ranking in [
-                TransformationRanking::PathLength,
-                TransformationRanking::WeightedTieBreak,
-            ] {
-                if ranking == JapaneseRanking::SourceOrder
-                    && transformation_ranking == TransformationRanking::WeightedTieBreak
-                {
-                    continue;
-                }
-                let mut options = JapaneseLookupOptions::default();
-                options.limit = 1;
-                options.ranking = ranking;
-                options.transformation_ranking = transformation_ranking;
-                for form in ["論じました", "ろんじました"] {
-                    let found = session.lookup_japanese(form, &options).unwrap();
-                    assert!(
-                        !found.truncated(),
-                        "{layout}, {ranking:?}, {form}: {:?}",
-                        found.limits_reached
-                    );
-                    assert_eq!(found.hits.len(), 1, "{layout}, {ranking:?}, {form}");
-                    let hit = &found.hits[0];
-                    assert_eq!(hit.hit.source.row, count);
-                    assert_eq!(
-                        hit.transformations.last().unwrap().required_class,
-                        InflectionClass::Zuru
-                    );
-                    assert_eq!(hit.span.range(), 0..form.len());
-                }
+            let mut options = JapaneseLookupOptions::default();
+            options.limit = 1;
+            options.ranking = ranking;
+            options.transformation_ranking = transformation_ranking;
+            for form in ["論じました", "ろんじました"] {
+                let found = session.lookup_japanese(form, &options).unwrap();
+                assert!(
+                    !found.truncated(),
+                    "{ranking:?}, {form}: {:?}",
+                    found.limits_reached
+                );
+                assert_eq!(found.hits.len(), 1, "{ranking:?}, {form}");
+                let hit = &found.hits[0];
+                assert_eq!(hit.hit.source.row, count);
+                assert_eq!(
+                    hit.transformations.last().unwrap().required_class,
+                    InflectionClass::Zuru
+                );
+                assert_eq!(hit.span.range(), 0..form.len());
             }
         }
-        assert_eq!(
-            session.lookup_exact("論ずる", 100).unwrap().hits.len(),
-            count
-        );
     }
+    assert_eq!(
+        session.lookup_exact("論ずる", 100).unwrap().hits.len(),
+        count
+    );
 }

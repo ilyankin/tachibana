@@ -410,12 +410,10 @@ impl FrequencyDictionary {
             index: serde_json::from_str(metadata.raw_json().get())
                 .map_err(|e| Error::InvalidStore(e.to_string()))?,
         };
-        // The cached keys have the source direction baked in. Earlier imports without a mode left the cache empty;
-        // changing a known direction also needs the original values rather than the already compacted keys.
-        if Self::declared_mode(info) == Some(mode)
-            && let Some(bytes) =
-                crate::storage::sqlite::read_frequency_index(location, &info.snapshot_id)?
-        {
+        // Cached keys use the declared direction. An explicit direction needs the original values when the source
+        // declares a different mode or none at all.
+        if Self::declared_mode(info) == Some(mode) {
+            let bytes = crate::storage::sqlite::read_frequency_index(location, &info.snapshot_id)?;
             return Self::from_bytes(freq_info, &bytes);
         }
         let mut builder = FrequencyBuilder::default();

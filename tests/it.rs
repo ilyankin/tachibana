@@ -2,6 +2,8 @@
 //! `tests/` would otherwise be linked against the library on its own (`autotests = false` in `Cargo.toml`). Run one
 //! file with `cargo test --test it context_ranking::`. The tables of `tests/cases/` have their own binary, `cases`.
 
+#[path = "catalog.rs"]
+mod catalog;
 #[path = "cli.rs"]
 mod cli;
 #[path = "common/mod.rs"]
@@ -55,8 +57,6 @@ mod reader_cards;
 mod rendaku;
 #[path = "session_meta.rs"]
 mod session_meta;
-#[path = "storage_versions.rs"]
-mod storage_versions;
 #[cfg(feature = "sudachi")]
 #[path = "sudachi_bytes.rs"]
 mod sudachi_bytes;

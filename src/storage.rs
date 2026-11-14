@@ -8,7 +8,6 @@ use rusqlite::{Connection, OpenFlags};
 use std::{
     fmt,
     fs::{File, OpenOptions},
-    ops::RangeInclusive,
     path::{Path, PathBuf},
     sync::MutexGuard,
     time::Duration,
@@ -33,10 +32,6 @@ pub(crate) struct SnapshotLock<'a> {
     _store: Option<MutexGuard<'a, ()>>,
 }
 
-/// Catalog layout: 1 has no per-dictionary `enabled` flag, 2 adds it.
-pub(crate) const CATALOG_VERSION: i64 = 2;
-/// Snapshot layout written by this build: 3 adds `rules_mask`, partial reading index and term filter.
-pub(crate) const SNAPSHOT_VERSION: i64 = 3;
 pub(crate) const CATALOG_APP: i64 = 0x4a504341;
 pub(crate) const SNAPSHOT_APP: i64 = 0x4a504449;
 
@@ -264,29 +259,19 @@ pub(crate) fn open_path(path: &Path, writable: bool) -> Result<Connection, Error
     Ok(connection)
 }
 
-pub(crate) fn validate(
-    connection: &Connection,
-    app: i64,
-    kind: &'static str,
-    accepted: RangeInclusive<i64>,
-) -> Result<i64, Error> {
+pub(crate) fn validate(connection: &Connection, app: i64, kind: &'static str) -> Result<(), Error> {
     let found: i64 = connection.pragma_query_value(None, "application_id", |row| row.get(0))?;
     if found != app {
         return Err(Error::InvalidStore(format!("not a {kind} database")));
     }
-    let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    if !accepted.contains(&version) {
-        return Err(Error::UnsupportedStorageVersion { kind, version });
-    }
-    Ok(version)
+    Ok(())
 }
 
-pub(crate) fn initialize(connection: &Connection, app: i64, version: i64) -> Result<(), Error> {
+pub(crate) fn initialize(connection: &Connection, app: i64) -> Result<(), Error> {
     connection.pragma_update(None, "journal_mode", "DELETE")?;
     connection.pragma_update(None, "synchronous", "FULL")?;
     connection.pragma_update(None, "foreign_keys", true)?;
     connection.pragma_update(None, "application_id", app)?;
-    connection.pragma_update(None, "user_version", version)?;
     Ok(())
 }
 

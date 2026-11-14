@@ -1,9 +1,10 @@
-use super::{
-    CATALOG_APP, CATALOG_VERSION, Location, initialize, open_existing, open_path, sync_directory,
-    validate,
-};
+use super::{CATALOG_APP, Location, open_existing, validate};
 use crate::{DictionaryId, Error, SnapshotId};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::Connection;
+use {
+    super::{initialize, open_path, sync_directory},
+    rusqlite::{OptionalExtension, params},
+};
 
 pub(crate) const FILE: &str = "catalog.sqlite3";
 
@@ -17,7 +18,7 @@ const SCHEMA: &str = "
 
 pub(crate) fn open(location: &Location, writable: bool) -> Result<Connection, Error> {
     let connection = open_existing(location, FILE, writable)?;
-    validate(&connection, CATALOG_APP, "catalog", 1..=CATALOG_VERSION)?;
+    validate(&connection, CATALOG_APP, "catalog")?;
     // Readers can observe the last committed catalog after a publisher exits mid-transaction. The VFS of a file store
     // has no shared memory for WAL; there one connection works at a time and the rollback journal keeps commits atomic.
     if writable {
@@ -25,7 +26,6 @@ pub(crate) fn open(location: &Location, writable: bool) -> Result<Connection, Er
             connection.pragma_update(None, "journal_mode", "WAL")?;
         }
         connection.pragma_update(None, "synchronous", "FULL")?;
-        migrate(&connection)?;
     }
     let bad_links = connection.prepare("PRAGMA foreign_key_check")?.exists([])?;
     if bad_links {
@@ -51,7 +51,7 @@ fn create_in_directory(location: &Location, root: &std::path::Path) -> Result<()
         .prefix(".catalog-")
         .tempfile_in(root)?;
     let connection = open_path(temporary.path(), true)?;
-    initialize(&connection, CATALOG_APP, CATALOG_VERSION)?;
+    initialize(&connection, CATALOG_APP)?;
     connection.execute_batch(&format!("BEGIN IMMEDIATE; {SCHEMA} COMMIT;"))?;
     connection
         .close()
@@ -68,9 +68,8 @@ fn create_in_directory(location: &Location, root: &std::path::Path) -> Result<()
     Ok(())
 }
 
-/// A store cannot rename, so the catalog is created in place: the schema, `application_id` and `user_version` commit
-/// in one transaction. A creation interrupted before the commit leaves a file without any of them, which the next
-/// call fills.
+/// A store cannot rename, so the schema and `application_id` commit in one transaction. A creation interrupted
+/// before the commit leaves a file without either, which the next call fills.
 fn create_in_store(location: &Location) -> Result<(), Error> {
     if location.exists(FILE)? {
         let connection = open_path(&location.database(FILE), true)?;
@@ -89,7 +88,7 @@ fn create_in_store(location: &Location) -> Result<(), Error> {
     connection.pragma_update(None, "synchronous", "FULL")?;
     connection.execute_batch(&format!(
         "BEGIN IMMEDIATE; {SCHEMA}
-         PRAGMA application_id = {CATALOG_APP}; PRAGMA user_version = {CATALOG_VERSION}; COMMIT;"
+         PRAGMA application_id = {CATALOG_APP}; COMMIT;"
     ))?;
     drop(connection);
     open(location, true)?;
@@ -104,64 +103,15 @@ pub(crate) struct CatalogRow {
     pub enabled: bool,
 }
 
-/// Brings a version 1 catalog to the current layout. Idempotent; call on a writable connection.
-pub(crate) fn migrate(connection: &Connection) -> Result<(), Error> {
-    if schema_version(connection)? >= CATALOG_VERSION {
-        return Ok(());
-    }
-    connection.execute_batch("BEGIN IMMEDIATE")?;
-    let result = (|| -> Result<(), Error> {
-        // Re-check under the write lock: another process may have migrated meanwhile.
-        if schema_version(connection)? >= CATALOG_VERSION {
-            return Ok(());
-        }
-        if !has_enabled_column(connection)? {
-            connection.execute_batch(
-                "ALTER TABLE dictionaries ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1",
-            )?;
-        }
-        connection.pragma_update(None, "user_version", CATALOG_VERSION)?;
-        Ok(())
-    })();
-    match result {
-        Ok(()) => connection.execute_batch("COMMIT")?,
-        Err(error) => {
-            let _ = connection.execute_batch("ROLLBACK");
-            return Err(error);
-        }
-    }
-    Ok(())
-}
-
-fn schema_version(connection: &Connection) -> Result<i64, Error> {
-    Ok(connection.pragma_query_value(None, "user_version", |row| row.get(0))?)
-}
-
-fn has_enabled_column(connection: &Connection) -> Result<bool, Error> {
-    let mut statement = connection.prepare("SELECT name FROM pragma_table_info('dictionaries')")?;
-    let names = statement.query_map([], |row| row.get::<_, String>(0))?;
-    for name in names {
-        if name? == "enabled" {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-/// Every dictionary in installation order. A catalog without the `enabled` column reports all enabled.
+/// Every dictionary in installation order.
 ///
 /// One statement both lists the dictionaries and finds those without an active snapshot: two statements would read
 /// two states of the catalog, and a commit of a concurrent import between them would look like a broken catalog.
 pub(crate) fn rows(connection: &Connection) -> Result<Vec<CatalogRow>, Error> {
-    let enabled = if has_enabled_column(connection)? {
-        "d.enabled"
-    } else {
-        "1"
-    };
-    let mut statement = connection.prepare(&format!(
-        "SELECT d.id, a.snapshot_id, {enabled} FROM dictionaries d
-         LEFT JOIN active a ON a.dictionary_id=d.id ORDER BY d.ordinal,d.id"
-    ))?;
+    let mut statement = connection.prepare(
+        "SELECT d.id, a.snapshot_id, d.enabled FROM dictionaries d
+         LEFT JOIN active a ON a.dictionary_id=d.id ORDER BY d.ordinal,d.id",
+    )?;
     let found = statement.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,

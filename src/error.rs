@@ -24,10 +24,6 @@ pub enum Error {
     },
     Storage(Box<dyn std::error::Error + Send + Sync>),
     InvalidStore(String),
-    UnsupportedStorageVersion {
-        kind: &'static str,
-        version: i64,
-    },
     UnknownDictionary(String),
     SnapshotUnavailable(String),
     EntryNotFound(i64),
@@ -80,9 +76,6 @@ impl fmt::Display for Error {
             }
             Self::Storage(source) => write!(f, "storage error: {source}"),
             Self::InvalidStore(message) => write!(f, "invalid installed dictionary: {message}"),
-            Self::UnsupportedStorageVersion { kind, version } => {
-                write!(f, "unsupported {kind} schema version: {version}")
-            }
             Self::UnknownDictionary(id) => write!(f, "unknown dictionary: {id}"),
             Self::SnapshotUnavailable(id) => write!(f, "snapshot is not in this session: {id}"),
             Self::EntryNotFound(id) => write!(f, "entry not found: {id}"),

@@ -150,7 +150,7 @@ pub struct HostInstaller {
 }
 
 impl HostInstaller {
-    /// Creates the installation if needed, migrates the catalog and removes leftovers of interrupted imports.
+    /// Creates the installation if needed and removes leftovers of interrupted imports.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, ContractError> {
         Self::with_importer(Importer::new(root.as_ref()).map_err(wrap)?)
     }
