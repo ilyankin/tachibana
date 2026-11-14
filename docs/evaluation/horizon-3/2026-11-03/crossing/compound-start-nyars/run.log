@@ -1,0 +1,37 @@
+SDK 0.1.0 (release, macos/aarch64) | cases: 150 (docs: 150) | dataset_sha256: d91dcefbdf099677d9ace83a2d75a161833fbe9caece027e48840a57d02aacb2
+
+Variant reader_contextual: cold=2.962ms warm_p50=0.510ms warm_p95=2.168ms mean=0.807ms
+  All      (pos=150, in_dict=54, neg=0): Top-1=51/54 (94.4% in-dict, 34.0% e2e) | Top-3=54/54 (100.0%) | Hit@5=54/54 (100.0%) | Recall=54/54 (100.0%) | Span=51/54 (94.4%) | FP=0/0 (0.0%)
+  Held-out (pos=150, in_dict=54, neg=0): Top-1=51/54 (94.4% in-dict, 34.0% e2e) | Hit@5=54/54 (100.0%) | Recall=54/54 (100.0%) | Span=51/54 (94.4%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=96 wrong_span=3 missing_candidate=0 ranking_error=0
+
+Variant reader_contextual_baseline: cold=2.622ms warm_p50=0.554ms warm_p95=2.350ms mean=0.844ms
+  All      (pos=150, in_dict=54, neg=0): Top-1=52/54 (96.3% in-dict, 34.7% e2e) | Top-3=54/54 (100.0%) | Hit@5=54/54 (100.0%) | Recall=54/54 (100.0%) | Span=52/54 (96.3%) | FP=0/0 (0.0%)
+  Held-out (pos=150, in_dict=54, neg=0): Top-1=52/54 (96.3% in-dict, 34.7% e2e) | Hit@5=54/54 (100.0%) | Recall=54/54 (100.0%) | Span=52/54 (96.3%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=96 wrong_span=2 missing_candidate=0 ranking_error=0
+
+Variant reader_contextual_crossing: cold=2.505ms warm_p50=0.624ms warm_p95=2.502ms mean=0.871ms
+  All      (pos=150, in_dict=54, neg=0): Top-1=51/54 (94.4% in-dict, 34.0% e2e) | Top-3=54/54 (100.0%) | Hit@5=54/54 (100.0%) | Recall=54/54 (100.0%) | Span=51/54 (94.4%) | FP=0/0 (0.0%)
+  Held-out (pos=150, in_dict=54, neg=0): Top-1=51/54 (94.4% in-dict, 34.0% e2e) | Hit@5=54/54 (100.0%) | Recall=54/54 (100.0%) | Span=51/54 (94.4%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=96 wrong_span=3 missing_candidate=0 ranking_error=0
+
+Variant reader_extended: cold=2.942ms warm_p50=0.649ms warm_p95=2.341ms mean=0.827ms
+  All      (pos=150, in_dict=54, neg=0): Top-1=54/54 (100.0% in-dict, 36.0% e2e) | Top-3=54/54 (100.0%) | Hit@5=54/54 (100.0%) | Recall=54/54 (100.0%) | Span=54/54 (100.0%) | FP=0/0 (0.0%)
+  Held-out (pos=150, in_dict=54, neg=0): Top-1=54/54 (100.0% in-dict, 36.0% e2e) | Hit@5=54/54 (100.0%) | Recall=54/54 (100.0%) | Span=54/54 (100.0%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=96 wrong_span=0 missing_candidate=0 ranking_error=0
+
+Variant reader_extended_baseline: cold=2.578ms warm_p50=0.454ms warm_p95=2.136ms mean=0.707ms
+  All      (pos=150, in_dict=54, neg=0): Top-1=54/54 (100.0% in-dict, 36.0% e2e) | Top-3=54/54 (100.0%) | Hit@5=54/54 (100.0%) | Recall=54/54 (100.0%) | Span=54/54 (100.0%) | FP=0/0 (0.0%)
+  Held-out (pos=150, in_dict=54, neg=0): Top-1=54/54 (100.0% in-dict, 36.0% e2e) | Hit@5=54/54 (100.0%) | Recall=54/54 (100.0%) | Span=54/54 (100.0%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=96 wrong_span=0 missing_candidate=0 ranking_error=0
+
+Paired comparisons:
+  reader_extended -> reader_contextual (all, docs=150): ΔTop-1=-5.6% [-13.0%, +0.0%] (+0/-3) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_extended -> reader_contextual (held_out, docs=150): ΔTop-1=-5.6% [-13.0%, +0.0%] (+0/-3) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_extended_baseline -> reader_extended (all, docs=150): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_extended_baseline -> reader_extended (held_out, docs=150): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_contextual_baseline -> reader_contextual (all, docs=150): ΔTop-1=-1.9% [-5.6%, +0.0%] (+0/-1) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_contextual_baseline -> reader_contextual (held_out, docs=150): ΔTop-1=-1.9% [-5.6%, +0.0%] (+0/-1) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_contextual -> reader_contextual_crossing (all, docs=150): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_contextual -> reader_contextual_crossing (held_out, docs=150): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+saved report: /Users/izenkyt/Space/Personal/Data/RustLanguageSDK/jp-dictionary/docs/evaluation/horizon-3/2026-11-03/crossing/compound-start-nyars/report.json
