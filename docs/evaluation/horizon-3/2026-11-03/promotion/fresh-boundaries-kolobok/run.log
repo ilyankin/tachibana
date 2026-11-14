@@ -1,0 +1,37 @@
+SDK 0.1.0 (release, macos/aarch64) | cases: 102 (docs: 102) | dataset_sha256: c57083475763d0eb7e9822f464c2239461f9f258667c5a8349cf46299008ad42
+
+Variant reader_contextual: cold=0.769ms warm_p50=0.574ms warm_p95=1.388ms mean=0.694ms
+  All      (pos=102, in_dict=102, neg=0): Top-1=58/102 (56.9% in-dict, 56.9% e2e) | Top-3=83/102 (81.4%) | Hit@5=91/102 (89.2%) | Recall=95/102 (93.1%) | Span=91/102 (89.2%) | FP=0/0 (0.0%)
+  Held-out (pos=102, in_dict=102, neg=0): Top-1=58/102 (56.9% in-dict, 56.9% e2e) | Hit@5=91/102 (89.2%) | Recall=95/102 (93.1%) | Span=91/102 (89.2%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=0 wrong_span=11 missing_candidate=6 ranking_error=27
+
+Variant reader_contextual_baseline: cold=0.510ms warm_p50=0.552ms warm_p95=1.353ms mean=0.636ms
+  All      (pos=102, in_dict=102, neg=0): Top-1=58/102 (56.9% in-dict, 56.9% e2e) | Top-3=83/102 (81.4%) | Hit@5=91/102 (89.2%) | Recall=95/102 (93.1%) | Span=91/102 (89.2%) | FP=0/0 (0.0%)
+  Held-out (pos=102, in_dict=102, neg=0): Top-1=58/102 (56.9% in-dict, 56.9% e2e) | Hit@5=91/102 (89.2%) | Recall=95/102 (93.1%) | Span=91/102 (89.2%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=0 wrong_span=11 missing_candidate=6 ranking_error=27
+
+Variant reader_contextual_pairs: cold=0.422ms warm_p50=0.533ms warm_p95=1.293ms mean=0.637ms
+  All      (pos=102, in_dict=102, neg=0): Top-1=58/102 (56.9% in-dict, 56.9% e2e) | Top-3=83/102 (81.4%) | Hit@5=91/102 (89.2%) | Recall=95/102 (93.1%) | Span=91/102 (89.2%) | FP=0/0 (0.0%)
+  Held-out (pos=102, in_dict=102, neg=0): Top-1=58/102 (56.9% in-dict, 56.9% e2e) | Hit@5=91/102 (89.2%) | Recall=95/102 (93.1%) | Span=91/102 (89.2%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=0 wrong_span=11 missing_candidate=6 ranking_error=27
+
+Variant reader_extended: cold=3.064ms warm_p50=1.212ms warm_p95=3.620ms mean=1.483ms
+  All      (pos=102, in_dict=102, neg=0): Top-1=51/102 (50.0% in-dict, 50.0% e2e) | Top-3=81/102 (79.4%) | Hit@5=91/102 (89.2%) | Recall=95/102 (93.1%) | Span=87/102 (85.3%) | FP=0/0 (0.0%)
+  Held-out (pos=102, in_dict=102, neg=0): Top-1=51/102 (50.0% in-dict, 50.0% e2e) | Hit@5=91/102 (89.2%) | Recall=95/102 (93.1%) | Span=87/102 (85.3%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=0 wrong_span=15 missing_candidate=6 ranking_error=30
+
+Variant reader_extended_baseline: cold=0.380ms warm_p50=0.488ms warm_p95=1.182ms mean=0.571ms
+  All      (pos=102, in_dict=102, neg=0): Top-1=51/102 (50.0% in-dict, 50.0% e2e) | Top-3=81/102 (79.4%) | Hit@5=91/102 (89.2%) | Recall=95/102 (93.1%) | Span=87/102 (85.3%) | FP=0/0 (0.0%)
+  Held-out (pos=102, in_dict=102, neg=0): Top-1=51/102 (50.0% in-dict, 50.0% e2e) | Hit@5=91/102 (89.2%) | Recall=95/102 (93.1%) | Span=87/102 (85.3%) | FP=0/0 (0.0%)
+  Failure buckets (All): missing_entry=0 wrong_span=15 missing_candidate=6 ranking_error=30
+
+Paired comparisons:
+  reader_extended -> reader_contextual (all, docs=102): ΔTop-1=+6.9% [+1.0%, +12.7%] (+8/-1) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_extended -> reader_contextual (held_out, docs=102): ΔTop-1=+6.9% [+1.0%, +12.7%] (+8/-1) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_extended_baseline -> reader_extended (all, docs=102): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_extended_baseline -> reader_extended (held_out, docs=102): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_contextual_baseline -> reader_contextual (all, docs=102): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_contextual_baseline -> reader_contextual (held_out, docs=102): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_contextual_baseline -> reader_contextual_pairs (all, docs=102): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+  reader_contextual_baseline -> reader_contextual_pairs (held_out, docs=102): ΔTop-1=+0.0% [+0.0%, +0.0%] (+0/-0) | ΔRecall=+0.0% [+0.0%, +0.0%] | ΔFP=+0.0% (+0/-0)
+saved report: /Users/izenkyt/Space/Personal/Data/RustLanguageSDK/jp-dictionary/docs/evaluation/horizon-3/2026-11-03/promotion/fresh-boundaries-kolobok/report.json
