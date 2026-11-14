@@ -17,9 +17,8 @@ use super::{
     reader::reader_card,
 };
 use crate::{
-    AnalyzedToken, ContextAnalyzer, Engine, Error, FormOfOptions, FrequencyDictionary,
-    FrequencyMode, JapaneseLookupHit, LookupAtOptions, LookupSession, SnapshotId,
-    TextCoordinateMap, Utf8Span,
+    AnalyzedToken, ContextAnalyzer, Engine, Error, FormOfOptions, FrequencyMode, JapaneseLookupHit,
+    LookupAtOptions, LookupSession, SnapshotId, TextCoordinateMap, Utf8Span,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -99,11 +98,24 @@ impl HostEngine {
             ));
         }
         if let Some(path) = &config.frequency_dictionary {
-            let frequency =
-                FrequencyDictionary::open_yomitan_with_mode(path, config.frequency_mode)
-                    .map_err(|err| ContractError::from_engine(None, err))?;
-            if let Some(frequency) = frequency {
-                engine = engine.with_frequency_dictionary(Arc::new(frequency));
+            #[cfg(not(feature = "import"))]
+            {
+                let _ = path;
+                return Err(ContractError::from_engine(
+                    None,
+                    Error::InvalidLookupOptions(
+                        "frequency ZIP loading requires the import feature",
+                    ),
+                ));
+            }
+            #[cfg(feature = "import")]
+            {
+                let frequency =
+                    crate::FrequencyDictionary::open_yomitan_with_mode(path, config.frequency_mode)
+                        .map_err(|err| ContractError::from_engine(None, err))?;
+                if let Some(frequency) = frequency {
+                    engine = engine.with_frequency_dictionary(Arc::new(frequency));
+                }
             }
         }
         if let Some(path) = &config.sudachi_dictionary {

@@ -4,6 +4,7 @@
 
 #[path = "catalog.rs"]
 mod catalog;
+#[cfg(feature = "cli")]
 #[path = "cli.rs"]
 mod cli;
 #[path = "common/mod.rs"]

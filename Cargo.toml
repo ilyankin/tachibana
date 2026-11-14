@@ -9,12 +9,12 @@ autotests = false
 description = "Source-preserving Yomitan reader with immutable SQLite installations"
 
 [dependencies]
-clap = { version = "4.6", features = ["derive", "wrap_help", "unicode"] }
+clap = { version = "4.6", features = ["derive", "wrap_help", "unicode"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value", "arbitrary_precision"] }
-zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
-sha2 = "0.10"
-tempfile = "3"
+zip = { version = "9.0.5", default-features = false, features = ["deflate"], optional = true }
+sha2 = { version = "0.10", optional = true }
+tempfile = { version = "3", optional = true }
 uuid = { version = "1", features = ["v4"] }
 unicode-normalization = "0.1"
 # Article bodies are zstd frames. structured-zstd reads them in every build and writes them without the `zstd-c`
@@ -42,7 +42,7 @@ uuid = { version = "1", features = ["v4", "js"] }
 # Cargo.lock cannot pin path dependencies; scripts/zstd-revision.sh --check verifies this checkout and its submodules.
 revision = "cdfeaad8cea22ede46b23a146798e8ce0f5d8f6b"
 
-[dev-dependencies]
+[target.'cfg(not(all(target_family = "wasm", target_os = "unknown")))'.dev-dependencies]
 # One test per row of the Markdown tables in tests/cases/.
 libtest-mimic = "0.8.2"
 
@@ -51,6 +51,27 @@ libtest-mimic = "0.8.2"
 wasm-bindgen-test = "0.3"
 sqlite-wasm-rs = "0.5"
 
+[[bin]]
+name = "jpdict"
+path = "src/bin/jpdict.rs"
+required-features = ["cli"]
+
+[[example]]
+name = "lookup"
+required-features = ["import"]
+
+[[example]]
+name = "horizon3_diagnostics"
+required-features = ["import"]
+
+[[example]]
+name = "horizon3_order_diff"
+required-features = ["import"]
+
+[[example]]
+name = "horizon3_perf"
+required-features = ["import"]
+
 [[example]]
 name = "zstd_compare"
 required-features = ["zstd-c"]
@@ -58,21 +79,27 @@ required-features = ["zstd-c"]
 [[test]]
 name = "it"
 path = "tests/it.rs"
+required-features = ["import"]
 
 [[test]]
 name = "wasm"
 path = "tests/wasm.rs"
+required-features = ["import"]
 
 [[test]]
 name = "cases"
 path = "tests/cases/main.rs"
 harness = false
+required-features = ["import"]
 
 [features]
-default = ["zstd-c"]
+default = ["cli", "zstd-c"]
+cli = ["dep:clap", "import"]
+# ZIP readers, installation management and offline evaluation. Disable defaults for a reader-only library.
+import = ["dep:zip", "dep:sha2", "dep:tempfile"]
 sudachi = ["dep:sudachi"]
 # Train and compress article bodies with C libzstd; without it the import is pure Rust (decision 0024).
-zstd-c = ["dep:zstd"]
+zstd-c = ["import", "dep:zstd"]
 # TypeScript declarations of the shared contract for browser adapters (decision 0031).
 typescript = ["dep:tsify", "dep:wasm-bindgen"]
 

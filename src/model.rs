@@ -265,6 +265,7 @@ pub struct Entry {
 }
 
 impl Entry {
+    #[cfg(feature = "import")]
     pub(crate) fn new(source: SourceLocation, record: TermEntry) -> Self {
         Self {
             source,

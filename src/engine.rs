@@ -7,11 +7,11 @@ use crate::{
     DictionaryInfo, Entry, EntryRef, Error, FormOfLink, FormOfOptions, FormOfResolution,
     FrequencyDictionary, FrequencyMode, LookupAtOptions, LookupAtResults, LookupHit, LookupResults,
     Metadata, SnapshotId, Utf8Offset, Utf16Offset,
-    import::yomitan::validate_path,
     ranking::RankedHit,
     storage::{
         Location, catalog,
         sqlite::{self, Reader},
+        validate_path,
     },
 };
 use rusqlite::TransactionBehavior;

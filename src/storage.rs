@@ -15,6 +15,7 @@ use std::{
 
 /// The lock file of a directory installation, next to the catalog. It is not inside `snapshots`, whose entries
 /// garbage collection takes for snapshots.
+#[cfg(feature = "import")]
 const IMPORT_LOCK: &str = ".import.lock";
 const SNAPSHOT_LOCK: &str = ".snapshots.lock";
 
@@ -22,6 +23,7 @@ const SNAPSHOT_LOCK: &str = ".snapshots.lock";
 /// commits, exclusive for garbage collection. A collector that cannot take it skips its pass, so it never sees a
 /// staging directory or an uncommitted snapshot, in this process or another one. The lock goes away with the value.
 /// A store needs none and holds `None`: it pins its own snapshots (`SnapshotPin`).
+#[cfg(feature = "import")]
 pub(crate) struct DirectoryLock {
     _file: Option<File>,
 }
@@ -96,6 +98,7 @@ impl Location {
         }
     }
 
+    #[cfg(feature = "import")]
     pub(crate) fn exists(&self, name: &str) -> Result<bool, Error> {
         match self {
             Self::Directory(root) => Ok(root.join(name).try_exists()?),
@@ -105,6 +108,7 @@ impl Location {
 
     /// Size of a database in bytes, 0 when it cannot be read. A store is asked through SQLite: the VFS of the browser
     /// tells a file's size only by copying it out.
+    #[cfg(feature = "import")]
     pub(crate) fn size(&self, name: &str) -> u64 {
         match self {
             Self::Directory(root) => {
@@ -124,6 +128,7 @@ impl Location {
 
     /// Removes the files of a snapshot; in a store, a snapshot a session reads loses them when it closes. Best effort:
     /// whatever stays is collected later.
+    #[cfg(feature = "import")]
     pub(crate) fn remove_snapshot(&self, snapshot: &str) {
         match self {
             Self::Directory(root) => {
@@ -144,6 +149,7 @@ impl Location {
 
     /// Whether a session or an import holds the snapshot open; always false in a directory, which uses
     /// [`Self::lock_for_import`] and unix unlink semantics instead.
+    #[cfg(feature = "import")]
     pub(crate) fn is_open(&self, snapshot: &str) -> bool {
         match self {
             Self::Directory(_) => false,
@@ -153,6 +159,7 @@ impl Location {
 
     /// Takes the shared lock that keeps garbage collection away from an import in progress; blocks while a
     /// collector holds the exclusive one, which is short.
+    #[cfg(feature = "import")]
     pub(crate) fn lock_for_import(&self) -> Result<DirectoryLock, Error> {
         match self {
             Self::Directory(root) => {
@@ -166,6 +173,7 @@ impl Location {
 
     /// Takes the exclusive lock for garbage collection, or `None` when an import holds the installation: the
     /// collector then skips its pass and the next `open` collects.
+    #[cfg(feature = "import")]
     pub(crate) fn lock_for_collection(&self) -> Result<Option<DirectoryLock>, Error> {
         match self {
             Self::Directory(root) => {
@@ -181,6 +189,7 @@ impl Location {
     }
 
     /// The entries of the snapshots folder: snapshot IDs and, in a directory, leftovers of interrupted imports.
+    #[cfg(feature = "import")]
     pub(crate) fn snapshot_entries(&self) -> Result<Vec<String>, Error> {
         match self {
             Self::Directory(root) => {
@@ -207,6 +216,7 @@ impl Location {
     }
 }
 
+#[cfg(feature = "import")]
 fn lock_file(root: &Path) -> Result<File, Error> {
     Ok(OpenOptions::new()
         .create(true)
@@ -267,6 +277,7 @@ pub(crate) fn validate(connection: &Connection, app: i64, kind: &'static str) ->
     Ok(())
 }
 
+#[cfg(feature = "import")]
 pub(crate) fn initialize(connection: &Connection, app: i64) -> Result<(), Error> {
     connection.pragma_update(None, "journal_mode", "DELETE")?;
     connection.pragma_update(None, "synchronous", "FULL")?;
@@ -275,6 +286,7 @@ pub(crate) fn initialize(connection: &Connection, app: i64) -> Result<(), Error>
     Ok(())
 }
 
+#[cfg(feature = "import")]
 pub(crate) fn sync_directory(path: &Path) -> Result<(), Error> {
     #[cfg(unix)]
     std::fs::File::open(path)?.sync_all()?;
@@ -283,15 +295,31 @@ pub(crate) fn sync_directory(path: &Path) -> Result<(), Error> {
     Ok(())
 }
 
+#[cfg(feature = "import")]
 pub(crate) fn integer(value: u64) -> Result<i64, Error> {
     i64::try_from(value).map_err(|_| Error::InvalidArchive("integer exceeds storage range".into()))
+}
+
+pub(crate) fn validate_path(name: &str) -> Result<(), Error> {
+    if name.is_empty()
+        || name.contains('\\')
+        || name.contains(':')
+        || name
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == "..")
+    {
+        return Err(Error::InvalidArchive(format!(
+            "unsafe resource path: {name}"
+        )));
+    }
+    Ok(())
 }
 
 pub(crate) fn json_error(source: serde_json::Error) -> Error {
     Error::InvalidStore(format!("invalid stored JSON: {source}"))
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "import"))]
 mod tests {
     use super::*;
 

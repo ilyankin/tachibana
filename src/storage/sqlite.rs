@@ -1,6 +1,8 @@
 use super::{Location, SNAPSHOT_APP, json_error, open_existing, snapshot_name, validate};
+#[cfg(feature = "import")]
 use super::{initialize, integer};
 use crate::InflectionClass;
+#[cfg(feature = "import")]
 use crate::import::yomitan::ArchiveSummary;
 use crate::{
     DictionaryId, DictionaryInfo, DictionaryKind, EntryId, EntryRef, Error, FormOfLink,
@@ -13,6 +15,7 @@ use crate::{
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+#[cfg(feature = "import")]
 use std::path::Path;
 use std::sync::Arc;
 
@@ -21,18 +24,21 @@ pub(crate) const FILE: &str = "dictionary.sqlite3";
 /// `metadata.bodies_codec` of the zstd frames in `bodies.json`.
 const BODY_CODEC: &str = "zstd-dict-1";
 /// Starting values; the import measurements of wave 1 decide the final ones.
+#[cfg(feature = "import")]
 pub(crate) const DICTIONARY_BYTES: usize = 65_536;
+#[cfg(feature = "import")]
 pub(crate) const SAMPLE_ROWS: usize = 4_000;
 /// The zstd level of the import: 3 with C libzstd; 1 with structured-zstd, the encoder of the browser build, where level
 /// 3 made the import of Колобок a fifth longer for a snapshot 4 % smaller (decision 0031).
-#[cfg(feature = "zstd-c")]
+#[cfg(all(feature = "import", feature = "zstd-c"))]
 const COMPRESSION_LEVEL: i32 = 3;
-#[cfg(not(feature = "zstd-c"))]
+#[cfg(all(feature = "import", not(feature = "zstd-c")))]
 const COMPRESSION_LEVEL: i32 = 1;
 /// Largest article body a reader accepts after decompression.
 const MAX_BODY_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Trains the shared dictionary on serialized bodies; too little data gives an empty dictionary.
+#[cfg(feature = "import")]
 pub(crate) fn train_dictionary(samples: &[Vec<u8>]) -> Vec<u8> {
     let total: usize = samples.iter().map(Vec::len).sum();
     if samples.len() < 64 || total < DICTIONARY_BYTES * 2 {
@@ -77,6 +83,7 @@ impl Manifest {
 
 const HAS_FORM_OF_BIT: i64 = 1 << 5;
 
+#[cfg(feature = "import")]
 fn compute_rules_mask(rules: &str, has_form_of: bool) -> i64 {
     let mut mask = if has_form_of { HAS_FORM_OF_BIT } else { 0 };
     for tag in rules.split(|c: char| matches!(c, ' ' | '\t'..='\r')) {
@@ -85,6 +92,7 @@ fn compute_rules_mask(rules: &str, has_form_of: bool) -> i64 {
     mask
 }
 
+#[cfg(feature = "import")]
 pub(crate) struct Writer {
     connection: Connection,
     entries: i64,
@@ -97,6 +105,7 @@ pub(crate) struct Writer {
     json_buf: Vec<u8>,
 }
 
+#[cfg(feature = "import")]
 impl Writer {
     pub fn create(path: &Path, dictionary: &[u8]) -> Result<Self, Error> {
         let connection = Connection::open(path)?;
@@ -352,6 +361,7 @@ pub(crate) struct Reader {
     pub metadata: Metadata,
 }
 
+#[cfg(feature = "import")]
 fn frequency_mode(metadata: &Metadata) -> Option<String> {
     let index: serde_json::Value = serde_json::from_str(metadata.raw_json().get()).ok()?;
     index.get("frequencyMode")?.as_str().map(str::to_owned)

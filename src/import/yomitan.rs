@@ -1,3 +1,5 @@
+use crate::storage::validate_path;
+
 use crate::{
     DictionaryKind, Error, ImportOptions, Metadata, meta,
     model::{SourceLocation, TermEntry},
@@ -460,21 +462,6 @@ fn parse_tags(file: &str, bytes: &[u8]) -> Result<Vec<ArchiveItem<'static>>, Err
             })
         })
         .collect()
-}
-
-pub(crate) fn validate_path(name: &str) -> Result<(), Error> {
-    if name.is_empty()
-        || name.contains('\\')
-        || name.contains(':')
-        || name
-            .split('/')
-            .any(|part| part.is_empty() || part == "." || part == "..")
-    {
-        return Err(Error::InvalidArchive(format!(
-            "unsafe resource path: {name}"
-        )));
-    }
-    Ok(())
 }
 
 fn bank_number(name: &str, prefix: &str) -> Result<Option<u64>, Error> {

@@ -66,6 +66,7 @@ pub(crate) type FxHashSet<T> = HashSet<T, FxBuildHasher>;
 
 const WORDS_PER_BLOCK: usize = 8;
 const BYTES_PER_BLOCK: usize = WORDS_PER_BLOCK * 8;
+#[cfg(any(feature = "import", test))]
 const BITS_PER_KEY: usize = 16;
 
 fn mix64(mut x: u64) -> u64 {
@@ -91,11 +92,13 @@ fn hash64(bytes: &[u8]) -> u64 {
     mix64(state)
 }
 
+#[cfg(any(feature = "import", test))]
 #[derive(Default)]
 pub(crate) struct TermFilterBuilder {
     hashes: Vec<u64>,
 }
 
+#[cfg(any(feature = "import", test))]
 impl TermFilterBuilder {
     pub fn insert(&mut self, key: &str) {
         if !key.is_empty() {

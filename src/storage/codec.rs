@@ -12,6 +12,7 @@ use structured_zstd::decoding::{
 };
 
 /// Trains the shared dictionary of `bytes` on serialized bodies.
+#[cfg(feature = "import")]
 pub(crate) fn train(samples: &[Vec<u8>], bytes: usize, level: i32) -> Option<Vec<u8>> {
     #[cfg(feature = "zstd-c")]
     {
@@ -36,6 +37,7 @@ pub(crate) fn train(samples: &[Vec<u8>], bytes: usize, level: i32) -> Option<Vec
 }
 
 /// Compresses bodies one frame each, with the dictionary when it is not empty.
+#[cfg(feature = "import")]
 pub(crate) struct Compressor {
     #[cfg(feature = "zstd-c")]
     inner: zstd::bulk::Compressor<'static>,
@@ -43,6 +45,7 @@ pub(crate) struct Compressor {
     inner: structured_zstd::encoding::FrameCompressor<&'static [u8], Vec<u8>>,
 }
 
+#[cfg(feature = "import")]
 impl Compressor {
     pub fn new(level: i32, dictionary: &[u8]) -> Result<Self, Error> {
         #[cfg(feature = "zstd-c")]
@@ -117,7 +120,7 @@ impl Decompressor {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "import"))]
 mod tests {
     use super::*;
     use structured_zstd::encoding::{CompressionLevel, FrameCompressor};

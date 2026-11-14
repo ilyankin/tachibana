@@ -1,6 +1,7 @@
 use super::{CATALOG_APP, Location, open_existing, validate};
 use crate::{DictionaryId, Error, SnapshotId};
 use rusqlite::Connection;
+#[cfg(feature = "import")]
 use {
     super::{initialize, open_path, sync_directory},
     rusqlite::{OptionalExtension, params},
@@ -8,6 +9,7 @@ use {
 
 pub(crate) const FILE: &str = "catalog.sqlite3";
 
+#[cfg(feature = "import")]
 const SCHEMA: &str = "
     CREATE TABLE dictionaries(id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL UNIQUE,
                               enabled INTEGER NOT NULL DEFAULT 1) STRICT;
@@ -35,6 +37,7 @@ pub(crate) fn open(location: &Location, writable: bool) -> Result<Connection, Er
 }
 
 /// Publish the initial catalog only after its schema is complete.
+#[cfg(feature = "import")]
 pub(crate) fn create(location: &Location) -> Result<(), Error> {
     match location {
         Location::Directory(root) => create_in_directory(location, root),
@@ -42,6 +45,7 @@ pub(crate) fn create(location: &Location) -> Result<(), Error> {
     }
 }
 
+#[cfg(feature = "import")]
 fn create_in_directory(location: &Location, root: &std::path::Path) -> Result<(), Error> {
     if root.join(FILE).try_exists()? {
         open(location, true)?;
@@ -70,6 +74,7 @@ fn create_in_directory(location: &Location, root: &std::path::Path) -> Result<()
 
 /// A store cannot rename, so the schema and `application_id` commit in one transaction. A creation interrupted
 /// before the commit leaves a file without either, which the next call fills.
+#[cfg(feature = "import")]
 fn create_in_store(location: &Location) -> Result<(), Error> {
     if location.exists(FILE)? {
         let connection = open_path(&location.database(FILE), true)?;
@@ -145,6 +150,7 @@ pub(crate) fn active(
         .collect())
 }
 
+#[cfg(feature = "import")]
 pub(crate) fn contains(connection: &Connection, id: &DictionaryId) -> Result<bool, Error> {
     Ok(connection
         .query_row(
@@ -156,6 +162,7 @@ pub(crate) fn contains(connection: &Connection, id: &DictionaryId) -> Result<boo
         .is_some())
 }
 
+#[cfg(feature = "import")]
 pub(crate) fn publish(
     connection: &Connection,
     dictionary: &DictionaryId,

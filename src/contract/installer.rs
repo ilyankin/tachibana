@@ -4,9 +4,9 @@
 //! [`ImportJob::progress`] from another; sessions opened earlier keep their pinned snapshots.
 
 use crate::{
-    CancellationToken, DictionaryId, DictionaryInfo, DictionaryKind, Error, HostStore,
-    ImportLimits, ImportOptions, ImportPhase, ImportProgress, Importer,
-    contract::{ContractError, ContractErrorCode},
+    CancellationToken, DictionaryId, DictionaryInfo, Error, HostStore, ImportLimits, ImportOptions,
+    ImportPhase, ImportProgress, Importer,
+    contract::{ContractDictionaryKind, ContractError, ContractErrorCode},
     storage::{
         Location,
         catalog::{self, CatalogRow},
@@ -24,28 +24,6 @@ use std::{
         atomic::{AtomicU8, AtomicU64, Ordering},
     },
 };
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
-pub enum ContractDictionaryKind {
-    Terms,
-    Frequency,
-    Pitch,
-    Ipa,
-    Kanji,
-}
-
-impl From<&DictionaryKind> for ContractDictionaryKind {
-    fn from(kind: &DictionaryKind) -> Self {
-        match kind {
-            DictionaryKind::Terms => Self::Terms,
-            DictionaryKind::Frequency => Self::Frequency,
-            DictionaryKind::Pitch => Self::Pitch,
-            DictionaryKind::Ipa => Self::Ipa,
-            DictionaryKind::Kanji => Self::Kanji,
-        }
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]

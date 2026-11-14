@@ -18,6 +18,7 @@ macro_rules! uuid_id {
         #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
         pub struct $name(String);
         impl $name {
+            #[cfg(feature = "import")]
             pub(crate) fn new() -> Self {
                 Self(uuid::Uuid::new_v4().to_string())
             }
@@ -229,12 +230,14 @@ impl HostStore {
         }
     }
 
+    #[cfg(feature = "import")]
     pub(crate) fn is_open(&self, snapshot: &str) -> bool {
         self.open().readers.contains_key(snapshot)
     }
 
     /// Removes the files of a snapshot now or, while it is open, when its last pin is dropped. Best effort: whatever
     /// stays is collected later.
+    #[cfg(feature = "import")]
     pub(crate) fn remove_snapshot(&self, snapshot: &str) {
         {
             let mut open = self.open();

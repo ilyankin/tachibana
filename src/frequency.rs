@@ -1,18 +1,22 @@
 //! Independently loaded, immutable term/reading frequency priors.
 
-use crate::{
-    DictionaryInfo, Error, ImportOptions, Metadata,
-    import::yomitan::{read_file, validate_path},
-};
+use crate::{DictionaryInfo, Error, Metadata};
+#[cfg(feature = "import")]
+use crate::{ImportOptions, import::yomitan::read_file, storage::validate_path};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, value::RawValue};
+use serde_json::Value;
+#[cfg(feature = "import")]
+use serde_json::value::RawValue;
+#[cfg(feature = "import")]
 use sha2::{Digest, Sha256};
+#[cfg(feature = "import")]
 use std::{
     collections::HashSet,
     fs::File,
     io::{Read, Seek},
     path::Path,
 };
+#[cfg(feature = "import")]
 use zip::ZipArchive;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -140,6 +144,7 @@ impl FrequencyBuilder {
         (arena, entries)
     }
 
+    #[cfg(feature = "import")]
     pub(crate) fn encode(self, mode: FrequencyMode) -> Vec<u8> {
         if self.raw_entries.is_empty() {
             return Vec::new();
@@ -182,6 +187,7 @@ pub struct FrequencyDictionary {
 impl FrequencyDictionary {
     /// Load a Yomitan v3 frequency ZIP without installing it as a term dictionary.
     /// A ZIP without `frequencyMode` is an error here; [`Self::open_yomitan_with_mode`] accepts it.
+    #[cfg(feature = "import")]
     pub fn open_yomitan(path: impl AsRef<Path>) -> Result<Self, Error> {
         Self::open_yomitan_with_mode(path, None)?.ok_or_else(|| {
             Error::InvalidArchive(
@@ -193,6 +199,7 @@ impl FrequencyDictionary {
     /// Load a frequency ZIP; an explicit direction overrides the declared `frequencyMode`.
     ///
     /// Returns `Ok(None)` when neither gives a direction: the archive is valid, but its numbers cannot rank.
+    #[cfg(feature = "import")]
     pub fn open_yomitan_with_mode(
         path: impl AsRef<Path>,
         mode: Option<FrequencyMode>,
@@ -204,6 +211,7 @@ impl FrequencyDictionary {
     }
 
     /// An explicit mode is required when index.json has no frequencyMode.
+    #[cfg(feature = "import")]
     pub fn open_yomitan_with_options(
         path: impl AsRef<Path>,
         mode: Option<FrequencyMode>,
@@ -216,6 +224,7 @@ impl FrequencyDictionary {
         })
     }
 
+    #[cfg(feature = "import")]
     fn read_yomitan(
         path: &Path,
         mode: Option<FrequencyMode>,
@@ -514,5 +523,5 @@ impl FrequencyDictionary {
         fallback
     }
 }
-#[cfg(test)]
+#[cfg(all(test, feature = "import"))]
 mod benchmark;

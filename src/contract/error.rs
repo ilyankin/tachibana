@@ -139,6 +139,7 @@ impl ContractError {
             }
             Error::Storage(_) => ContractErrorCode::Storage,
             Error::ContextAnalysis(_) => ContractErrorCode::ContextAnalysis,
+            #[cfg(feature = "import")]
             Error::Zip(_) => ContractErrorCode::InvalidArchive,
             Error::MissingTermBanks | Error::InvalidMeta { .. } | Error::InvalidArchive(_) => {
                 ContractErrorCode::InvalidArchive

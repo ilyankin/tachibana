@@ -231,7 +231,7 @@ impl Importer {
         transaction.commit()?;
         match published {
             Published::Store(mut written) => written.snapshot = None,
-            Published::Directory(lock) => drop(lock),
+            Published::Directory(_lock) => {}
         }
         Ok(info)
     }

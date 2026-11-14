@@ -211,10 +211,12 @@ fn integer(number: &serde_json::Number) -> Option<i64> {
         .or_else(|| number.as_f64().map(|float| float as i64))
 }
 
+#[cfg(any(feature = "import", test))]
 pub(crate) type FrequencyPrior<'a> = (std::borrow::Cow<'a, str>, i64);
 
 /// Validates a `freq` row during import and extracts both the `term_meta.reading` and optional
 /// nonnegative `(reading, number)` candidate for `FrequencyDictionary` without allocating `Value`.
+#[cfg(any(feature = "import", test))]
 pub(crate) fn parse_frequency_for_import<'a>(
     data: &'a RawValue,
 ) -> Result<(String, Option<FrequencyPrior<'a>>), String> {
@@ -263,6 +265,7 @@ pub(crate) fn parse_frequency_for_import<'a>(
     }
 }
 
+#[cfg(any(feature = "import", test))]
 fn validate_frequency_leaf_raw(raw: &str) -> Result<(), String> {
     let raw = raw.trim_start();
     match raw.as_bytes().first().copied() {
@@ -285,6 +288,7 @@ fn validate_frequency_leaf_raw(raw: &str) -> Result<(), String> {
     }
 }
 
+#[cfg(any(feature = "import", test))]
 fn validate_frequency_object_leaf(obj: &RawFrequencyObject<'_>) -> Result<(), String> {
     let has_number = obj
         .value
@@ -426,6 +430,7 @@ fn moras(value: Option<&Value>) -> Vec<u32> {
     }
 }
 
+#[cfg(any(feature = "import", test))]
 #[derive(serde::Deserialize)]
 struct RawPitchData<'a> {
     #[serde(default, borrow, deserialize_with = "some_raw")]
@@ -434,6 +439,7 @@ struct RawPitchData<'a> {
     pitches: Vec<RawPitchAccent<'a>>,
 }
 
+#[cfg(any(feature = "import", test))]
 #[derive(serde::Deserialize)]
 struct RawPitchAccent<'a> {
     #[serde(default, borrow, deserialize_with = "some_raw")]
@@ -441,6 +447,7 @@ struct RawPitchAccent<'a> {
 }
 
 /// Validates a `pitch` row during import and extracts `reading` without allocating `Value` or vectors.
+#[cfg(any(feature = "import", test))]
 pub(crate) fn validate_pitch_reading(data: &RawValue) -> Result<String, String> {
     let parsed: RawPitchData<'_> =
         serde_json::from_str(data.get()).map_err(|error| error.to_string())?;
@@ -477,12 +484,14 @@ pub(crate) fn validate_pitch_reading(data: &RawValue) -> Result<String, String> 
         .into_owned())
 }
 
+#[cfg(any(feature = "import", test))]
 #[derive(serde::Deserialize)]
 struct RawIpaReading<'a> {
     #[serde(default, borrow, deserialize_with = "some_raw")]
     reading: Option<&'a RawValue>,
 }
 
+#[cfg(any(feature = "import", test))]
 pub(crate) fn parse_ipa_reading(data: &RawValue) -> String {
     if !data.get().trim_start().starts_with('{') {
         return String::new();

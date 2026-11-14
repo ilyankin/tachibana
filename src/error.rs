@@ -5,6 +5,7 @@ use std::{fmt, io};
 #[non_exhaustive]
 pub enum Error {
     Io(io::Error),
+    #[cfg(feature = "import")]
     Zip(zip::result::ZipError),
     Json {
         file: String,
@@ -57,6 +58,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(source) => write!(f, "dictionary I/O failed: {source}"),
+            #[cfg(feature = "import")]
             Self::Zip(source) => write!(f, "cannot read dictionary ZIP: {source}"),
             Self::Json { file, source } => write!(f, "invalid {file}: {source}"),
             Self::InvalidEntry { location, source } => {
@@ -108,6 +110,7 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Io(source) => Some(source),
+            #[cfg(feature = "import")]
             Self::Zip(source) => Some(source),
             Self::Json { source, .. } | Self::InvalidEntry { source, .. } => Some(source),
             Self::Storage(source) | Self::ContextAnalysis(source) => Some(source.as_ref()),

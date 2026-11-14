@@ -203,6 +203,7 @@ impl PartialEq for Score {
 }
 impl Eq for Score {}
 
+#[cfg(any(feature = "import", test))]
 pub(crate) fn encode_storage_score(raw: &str) -> Result<(i64, Option<&str>), Error> {
     let raw = raw.trim();
     if let Some(value) = parse_json_i64(raw)

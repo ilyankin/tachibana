@@ -1,7 +1,8 @@
 //! Owned dictionary, article and metadata values exposed to host runtimes.
 
 use super::coordinates::checked_u32_counter;
-use super::{ContractDictionaryKind, ContractError, ContractErrorCode, DualSpan};
+use super::{ContractError, ContractErrorCode, DualSpan};
+use crate::DictionaryKind;
 use crate::model::{GlossaryKind, SourceLocation};
 use crate::{
     DeinflectionStep, DictionaryInfo, Entry, EntryId, EntryRef, FormOfLink, FormOfOutcome,
@@ -9,6 +10,28 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub enum ContractDictionaryKind {
+    Terms,
+    Frequency,
+    Pitch,
+    Ipa,
+    Kanji,
+}
+
+impl From<&DictionaryKind> for ContractDictionaryKind {
+    fn from(kind: &DictionaryKind) -> Self {
+        match kind {
+            DictionaryKind::Terms => Self::Terms,
+            DictionaryKind::Frequency => Self::Frequency,
+            DictionaryKind::Pitch => Self::Pitch,
+            DictionaryKind::Ipa => Self::Ipa,
+            DictionaryKind::Kanji => Self::Kanji,
+        }
+    }
+}
 
 /// FFI-safe identifier of an entry inside a pinned dictionary snapshot.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]

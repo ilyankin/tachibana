@@ -17,6 +17,7 @@ mod analysis;
 mod cancellation;
 mod coordinates;
 mod error;
+#[cfg(feature = "import")]
 mod installer;
 mod model;
 mod reader;
@@ -31,16 +32,17 @@ pub use coordinates::{
     ContractSpan, CoordinateUnit, DualOffset, DualSpan, convert_offset, convert_span,
 };
 pub use error::{ContractError, ContractErrorCode};
+#[cfg(feature = "import")]
 pub use installer::{
-    ContractDictionaryKind, ContractImportPhase, ContractImportProgress,
-    ContractInstalledDictionary, HostInstaller, ImportJob,
+    ContractImportPhase, ContractImportProgress, ContractInstalledDictionary, HostInstaller,
+    ImportJob,
 };
 pub use model::{
-    ContractArticle, ContractDictionaryInfo, ContractEntryRef, ContractFormOfLink,
-    ContractFormOfOutcome, ContractFormOfPath, ContractFormOfStep, ContractFrequency,
-    ContractGlossaryItem, ContractIpa, ContractJapaneseLookupHit, ContractLookupHit,
-    ContractMetadata, ContractPitch, ContractPitchAccent, ContractSourceLocation, ContractTag,
-    ContractTermMeta, ContractTextLookupHit, TermKey,
+    ContractArticle, ContractDictionaryInfo, ContractDictionaryKind, ContractEntryRef,
+    ContractFormOfLink, ContractFormOfOutcome, ContractFormOfPath, ContractFormOfStep,
+    ContractFrequency, ContractGlossaryItem, ContractIpa, ContractJapaneseLookupHit,
+    ContractLookupHit, ContractMetadata, ContractPitch, ContractPitchAccent,
+    ContractSourceLocation, ContractTag, ContractTermMeta, ContractTextLookupHit, TermKey,
 };
 pub use reader::{
     ContractReaderArticle, ContractReaderCard, ContractReaderSection, ContractReaderWord,

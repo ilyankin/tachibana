@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs cargo for wasm32-unknown-unknown without the C libzstd import (feature zstd-c), with what sqlite-wasm-rs needs
-# to compile SQLite: clang with the WebAssembly target and an archiver that keeps wasm objects. The ar of macOS writes
+# Runs cargo for wasm32-unknown-unknown with no default features; tests enable import, builds read installations.
+# Supplies what sqlite-wasm-rs needs to compile SQLite: clang with the WebAssembly target and an archiver that keeps wasm objects. The ar of macOS writes
 # an empty libwsqlite3.a, and the link then misses every sqlite3_* symbol; llvm-ar comes from the rustup component
 # llvm-tools. Tests run under node through wasm-bindgen-test-runner of wasm-bindgen-cli, the version of Cargo.lock.
 #
@@ -27,4 +27,7 @@ export CC_wasm32_unknown_unknown="${CC_wasm32_unknown_unknown:-clang}"
 export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner
 command=$1
 shift
+if [ "$command" = test ]; then
+    set -- --features import "$@"
+fi
 exec cargo "$command" --manifest-path "$crate/Cargo.toml" --target wasm32-unknown-unknown --no-default-features "$@"
