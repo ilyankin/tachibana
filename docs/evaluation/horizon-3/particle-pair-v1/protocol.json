@@ -1,0 +1,123 @@
+{
+  "status": "frozen before the particle-pair policy was evaluated on this set; the list of pairs is derived from the UD training split only; labels are an automatic UD/UniDic conversion, not a manual review",
+  "derivation": {
+    "min_count": 10,
+    "min_joined_share": 0.5,
+    "training_counts": {
+      "かも": {
+        "joined": 21,
+        "apart": 14
+      },
+      "だが": {
+        "joined": 19,
+        "apart": 0
+      },
+      "のだ": {
+        "joined": 19,
+        "apart": 0
+      },
+      "ので": {
+        "joined": 237,
+        "apart": 0
+      },
+      "には": {
+        "joined": 2,
+        "apart": 486
+      },
+      "では": {
+        "joined": 7,
+        "apart": 422
+      },
+      "ては": {
+        "joined": 8,
+        "apart": 153
+      },
+      "でも": {
+        "joined": 25,
+        "apart": 132
+      },
+      "にも": {
+        "joined": 13,
+        "apart": 138
+      },
+      "での": {
+        "joined": 0,
+        "apart": 115
+      },
+      "ても": {
+        "joined": 21,
+        "apart": 90
+      },
+      "とは": {
+        "joined": 4,
+        "apart": 90
+      }
+    }
+  },
+  "listed": [
+    "かも",
+    "だが",
+    "のだ",
+    "ので"
+  ],
+  "guards": [
+    "には",
+    "では",
+    "ては",
+    "でも",
+    "にも",
+    "での",
+    "ても",
+    "とは"
+  ],
+  "selection": "SHA-256 of 'horizon3-particle-pair-v1:<source>:<sentence>:<char offset>', ascending; at most 25 cases per listed pair and 12 per guard pair, one per document",
+  "pool": {
+    "かも": 6,
+    "だが": 2,
+    "のだ": 6,
+    "ので": 39,
+    "には": 46,
+    "では": 46,
+    "ては": 20,
+    "でも": 22,
+    "にも": 8,
+    "での": 11,
+    "ても": 17,
+    "とは": 13
+  },
+  "selected": 130,
+  "skipped": {
+    "seen_in_earlier_dataset": 96,
+    "guard_pair_joined_by_unidic": 9
+  },
+  "files": {
+    "pair-kolobok.jsonl": {
+      "sha256": "99dc28bb558db662ae546ebb6397c71fe3283aa844cead1239d42d453342ce2f",
+      "cases": 130,
+      "with_dictionary_entry": 130
+    },
+    "pair-nyars.jsonl": {
+      "sha256": "24a7785a6f457cf487cead037c436a0761f846150feda5df2cae36fd6e005346",
+      "cases": 130,
+      "with_dictionary_entry": 5
+    }
+  },
+  "sources": {
+    "gsd-dev": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/docs/datasets/UD_Japanese-GSD/ja_gsd-ud-dev.conllu",
+      "sha256": "18d266e29336ef619787a928d89d20f2e64188be70d5b37829e3aadc5bb6b841"
+    },
+    "gsd-test": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/docs/datasets/UD_Japanese-GSD/ja_gsd-ud-test.conllu",
+      "sha256": "5f50ee6ed45c7ebda3787e593eaf5e9a225f25e53f6b4b32df778031862c843f"
+    },
+    "kolobok": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/jp-ru-kolobok-400k-v1.0.1-yomitan.zip",
+      "sha256": "f0e8a6d8823398401994d0c7738aee4dca83b225bf276f9b08282cafbbac68b7"
+    },
+    "nyars": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/nyars_yomitan_20261021.zip",
+      "sha256": "38e10dbe9d3d74462f9ed9157b3076575702af3207f7f259037c39c21fd8df89"
+    }
+  }
+}
