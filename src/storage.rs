@@ -63,11 +63,12 @@ impl Location {
     pub(crate) fn lock_snapshots(&self, exclusive: bool) -> Result<SnapshotLock<'_>, Error> {
         match self {
             Self::Directory(root) => {
-                let file = OpenOptions::new()
-                    .create(true)
-                    .write(true)
-                    .truncate(false)
-                    .open(root.join(SNAPSHOT_LOCK))?;
+                let path = root.join(SNAPSHOT_LOCK);
+                let file = if exclusive {
+                    OpenOptions::new().write(true).open(&path)?
+                } else {
+                    File::open(&path)?
+                };
                 if exclusive {
                     file.lock()?;
                 } else {
@@ -83,6 +84,19 @@ impl Location {
                 _store: Some(store.lock_snapshots()),
             }),
         }
+    }
+
+    /// Create the lifecycle lock before publishing a directory's first catalog. Readers never create or write it.
+    #[cfg(feature = "import")]
+    pub(crate) fn prepare_snapshot_lock(&self) -> Result<(), Error> {
+        if let Self::Directory(root) = self {
+            OpenOptions::new()
+                .create(true)
+                .write(true)
+                .truncate(false)
+                .open(root.join(SNAPSHOT_LOCK))?;
+        }
+        Ok(())
     }
 
     /// An existing directory, canonicalized so that a later change of the working directory does not move it.

@@ -71,6 +71,7 @@ impl Importer {
     pub fn new(root: impl AsRef<Path>) -> Result<Self, Error> {
         fs::create_dir_all(root.as_ref())?;
         let location = Location::directory(root.as_ref())?;
+        location.prepare_snapshot_lock()?;
         catalog::create(&location)?;
         if let Location::Directory(root) = &location {
             fs::create_dir_all(root.join(SNAPSHOTS))?;

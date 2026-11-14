@@ -48,6 +48,84 @@ fn snapshot_file(root: &Path, id: &jp_dictionary::SnapshotId) -> std::path::Path
 }
 
 #[test]
+fn sessions_read_with_a_read_only_snapshot_lock() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let source = temporary.path().join("dictionary.zip");
+    zip(&source, index(), rows(), &[]);
+    Importer::new(&root)
+        .unwrap()
+        .import_yomitan(&source, &ImportOptions::default())
+        .unwrap();
+    let path = root.join(".snapshots.lock");
+    let original = path.metadata().unwrap().permissions();
+    let mut read_only = original.clone();
+    read_only.set_readonly(true);
+    fs::set_permissions(&path, read_only).unwrap();
+    let result = Engine::open(&root).unwrap().session();
+    fs::set_permissions(&path, original).unwrap();
+    let mut session = result.unwrap();
+    assert_eq!(session.lookup_headword("食べる", 1).unwrap().hits.len(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn sessions_read_an_installation_without_write_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+
+    struct RestorePermissions(Vec<(std::path::PathBuf, fs::Permissions)>);
+    impl Drop for RestorePermissions {
+        fn drop(&mut self) {
+            for (path, permissions) in &self.0 {
+                fs::set_permissions(path, permissions.clone()).unwrap();
+            }
+        }
+    }
+    fn collect(path: &Path, saved: &mut RestorePermissions) {
+        let metadata = path.metadata().unwrap();
+        saved.0.push((path.to_owned(), metadata.permissions()));
+        if metadata.is_dir() {
+            for entry in fs::read_dir(path).unwrap() {
+                collect(&entry.unwrap().path(), saved);
+            }
+        }
+    }
+
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    let source = temporary.path().join("dictionary.zip");
+    zip(&source, index(), rows(), &[]);
+    let info = Importer::new(&root)
+        .unwrap()
+        .import_yomitan(&source, &ImportOptions::default())
+        .unwrap();
+    // SQLite recommends DELETE before placing a database on read-only media: WAL needs its sidecar files.
+    Connection::open(root.join("catalog.sqlite3"))
+        .unwrap()
+        .pragma_update(None, "journal_mode", "DELETE")
+        .unwrap();
+    let mut saved = RestorePermissions(Vec::new());
+    collect(&root, &mut saved);
+    for (path, permissions) in saved.0.iter().rev() {
+        fs::set_permissions(
+            path,
+            fs::Permissions::from_mode(permissions.mode() & !0o222),
+        )
+        .unwrap();
+    }
+
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    assert_eq!(
+        session.dictionaries().next().unwrap().snapshot_id,
+        info.snapshot_id
+    );
+    let hit = session.lookup_headword("食べる", 1).unwrap().hits.remove(0);
+    let entry = session.load_article(&hit.entry).unwrap();
+    assert_eq!(entry.term(), "食べる");
+    drop(session);
+}
+
+#[test]
 fn persists_source_records_resources_and_search_without_the_original_zip() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
