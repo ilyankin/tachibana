@@ -2,6 +2,7 @@
 name = "jp-dictionary"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.100"
 publish = false
 # The integration tests are modules of tests/it.rs, so that the library is linked into one test binary, not twenty.
 autotests = false
