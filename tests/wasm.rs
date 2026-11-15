@@ -176,3 +176,149 @@ fn a_dictionary_is_installed_tapped_and_deleted_in_webassembly() {
     assert_eq!(vfs().list(), ["catalog.sqlite3"]);
     assert!(*calls.borrow() > 0);
 }
+
+#[wasm_bindgen_test]
+fn repeated_store_updates_keep_live_sessions_and_collect_unused_snapshots() {
+    vfs().clear_all();
+    let calls = Rc::new(RefCell::new(0));
+    let store = memory_store(calls.clone());
+    let installer = HostInstaller::open_store(store.clone()).unwrap();
+    let archive = zip();
+    let mut dictionaries: Vec<_> = (0..4)
+        .map(|_| {
+            installer
+                .import_reader(Cursor::new(&archive), &ImportJob::new())
+                .unwrap()
+                .dictionary_id
+        })
+        .collect();
+    let engine = HostEngine::open_store_with(store, &HostEngineConfig::default()).unwrap();
+    let held = engine.session().unwrap();
+    let text = "😀パンを食べました";
+    let offset = text.find('食').unwrap();
+    let mut pooled_pages = 0;
+    for round in 0..64 {
+        if round == 16 {
+            pooled_pages = core::arch::wasm32::memory_size(0);
+        }
+        let unit = if round % 2 == 0 {
+            CoordinateUnit::Utf8Bytes
+        } else {
+            CoordinateUnit::Utf16CodeUnits
+        };
+        let position = if unit == CoordinateUnit::Utf8Bytes {
+            offset
+        } else {
+            text[..offset].encode_utf16().count()
+        } as u32;
+        let request = ReaderLookupRequest {
+            request_id: round,
+            text: text.into(),
+            position,
+            unit,
+            ruby: Vec::new(),
+        };
+        for session in [&held, &engine.session().unwrap()] {
+            let result = session.lookup_reader_cards(&request).unwrap();
+            assert_eq!(result.cards[0].word.term, "食べる");
+            assert_eq!(result.cards[0].sections.len(), 4);
+            assert!(
+                result.cards[0]
+                    .sections
+                    .iter()
+                    .all(|section| !section.articles.is_empty())
+            );
+        }
+        let index = round as usize % dictionaries.len();
+        installer.delete(&dictionaries[index]).unwrap();
+        dictionaries[index] = installer
+            .import_reader(Cursor::new(&archive), &ImportJob::new())
+            .unwrap()
+            .dictionary_id;
+        assert!(
+            vfs().list().len() <= 9,
+            "only the original and active snapshots may stay pinned"
+        );
+    }
+    for id in dictionaries {
+        installer.delete(&id).unwrap();
+    }
+    assert_eq!(
+        vfs().list().len(),
+        5,
+        "the original session still pins four snapshots"
+    );
+    drop(held);
+    installer.collect_garbage().unwrap();
+    assert_eq!(vfs().list(), ["catalog.sqlite3"]);
+    assert!(*calls.borrow() > 0);
+    assert!(
+        core::arch::wasm32::memory_size(0) <= pooled_pages + 2,
+        "WASM heap memory must stabilize and not grow across repeated updates and queries"
+    );
+}
+
+#[wasm_bindgen_test]
+fn wasm_checks_integrity_limits_and_preserves_snapshots_without_a_catalog() {
+    use jp_dictionary::contract::{
+        ContractErrorCode, ContractRuby, ContractSpan, MAX_LOOKUP_RUBY_COUNT,
+    };
+    vfs().clear_all();
+    let store = memory_store(Rc::default());
+    let installer = HostInstaller::open_store(store.clone()).unwrap();
+    let installed = installer
+        .import_reader(Cursor::new(zip()), &ImportJob::new())
+        .unwrap();
+    let engine = HostEngine::open_store_with(store.clone(), &HostEngineConfig::default()).unwrap();
+    assert_eq!(engine.verify_integrity().unwrap(), 1);
+    let session = engine.session().unwrap();
+    let request = ReaderLookupRequest {
+        request_id: 99,
+        text: "🍡食べる".into(),
+        position: 2,
+        unit: CoordinateUnit::Utf16CodeUnits,
+        ruby: vec![ContractRuby {
+            base: ContractSpan::new(2, 5),
+            reading: "たべる".into(),
+        }],
+    };
+    assert_eq!(
+        session.lookup_reader_at(&request).unwrap().words[0].term,
+        "食べる"
+    );
+    let mut large = request.clone();
+    large.ruby = vec![
+        ContractRuby {
+            base: ContractSpan::new(0, 0),
+            reading: String::new()
+        };
+        MAX_LOOKUP_RUBY_COUNT as usize + 1
+    ];
+    let error = session.lookup_reader_at(&large).unwrap_err();
+    assert_eq!(error.code, ContractErrorCode::LimitExceeded);
+    assert_eq!(error.request_id, Some(99));
+    drop(session);
+    drop(engine);
+    let name = format!("snapshots/{}/dictionary.sqlite3", installed.snapshot_id);
+    let connection = rusqlite::Connection::open(&name).unwrap();
+    connection
+        .execute("UPDATE codec SET filter=x''", [])
+        .unwrap();
+    drop(connection);
+    let engine = HostEngine::open_store_with(store.clone(), &HostEngineConfig::default()).unwrap();
+    assert_eq!(
+        engine.session().unwrap_err().code,
+        ContractErrorCode::CorruptData
+    );
+    drop(engine);
+    drop(installer);
+    vfs().delete_db("catalog.sqlite3");
+    for _ in 0..2 {
+        assert_eq!(
+            HostInstaller::open_store(store.clone()).err().unwrap().code,
+            ContractErrorCode::CorruptData
+        );
+        assert!(vfs().exists(&name));
+        assert!(!vfs().exists("catalog.sqlite3"));
+    }
+}
