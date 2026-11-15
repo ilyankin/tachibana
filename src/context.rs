@@ -18,7 +18,6 @@ mod katakana;
 mod pos;
 
 pub(crate) use katakana::name_spans as katakana_name_spans;
-pub(crate) use pos::Word;
 
 use crate::{Error, JapaneseLookupHit, Utf8Offset, Utf8Span};
 use boundaries::{Context, extend_explained_tail, extend_negative};
@@ -102,7 +101,8 @@ pub trait ContextAnalyzer: fmt::Debug + Send + Sync {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error>;
 
     /// Existing analyzers have no nested units. Implementations must keep the primary
-    /// tokens in source order and each split inside its stated parent. A reader tap whose word no card spans keeps
+    /// tokens in source order and each split inside its stated parent. Normalization may insert zero-width tokens
+    /// at split boundaries; they never supply a tapped unit. A reader tap whose word no card spans keeps
     /// the fragment cards that are one of these units (国際 of 国際連合) and drops the rest, so an analyzer without
     /// units drops every fragment.
     fn analyze_with_units(&self, text: &str) -> Result<ContextAnalysis, Error> {
@@ -140,8 +140,7 @@ pub(crate) fn unit_spans(
                 .windows(2)
                 .any(|pair| pair[0].span.end() != pair[1].span.start())
             || unit.tokens.iter().any(|token| {
-                token.span.range().is_empty()
-                    || token.span.start() < unit.parent.start()
+                token.span.start() < unit.parent.start()
                     || token.span.end() > unit.parent.end()
                     || text[token.span.range()] != token.surface
             })

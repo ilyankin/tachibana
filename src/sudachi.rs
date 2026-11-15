@@ -137,7 +137,7 @@ impl SudachiAnalyzer {
 }
 
 impl ContextAnalyzer for SudachiAnalyzer {
-    /// Fails for inputs longer than Sudachi's limit (49 149 UTF-8 bytes).
+    /// Fails above 49 149 input UTF-8 bytes or 65 535 UTF-8 bytes after normalization.
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
         Ok(self.analyze_impl(text, false)?.tokens)
     }

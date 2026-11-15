@@ -25,6 +25,113 @@ fn setup(rows: Value) -> (tempfile::TempDir, Engine) {
     (directory, Engine::open(root).unwrap())
 }
 
+#[derive(Debug)]
+struct ZeroWidthUnit {
+    offset: usize,
+    invalid_surface: bool,
+}
+
+impl ContextAnalyzer for ZeroWidthUnit {
+    fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        [(0, 3), (3, 6)]
+            .into_iter()
+            .map(|(start, end)| {
+                let surface = &text[start..end];
+                Ok(AnalyzedToken::new(
+                    surface,
+                    surface,
+                    surface,
+                    vec!["名詞".into()],
+                    Utf8Span::new(text, start..end)?,
+                    false,
+                ))
+            })
+            .collect()
+    }
+
+    fn analyze_with_units(&self, text: &str) -> Result<ContextAnalysis, Error> {
+        let tokens = self.analyze(text)?;
+        let empty = AnalyzedToken::new(
+            if self.invalid_surface { "株" } else { "" },
+            "株",
+            "株",
+            vec!["名詞".into()],
+            Utf8Span::new(text, self.offset..self.offset)?,
+            false,
+        );
+        let mut split = vec![tokens[0].clone()];
+        split.insert(if self.offset == 0 { 0 } else { 1 }, empty);
+        Ok(ContextAnalysis {
+            units: vec![AnalyzedUnit {
+                parent: tokens[0].span,
+                mode: AnalysisMode::A,
+                tokens: split,
+            }],
+            tokens,
+        })
+    }
+}
+
+#[test]
+fn zero_width_nested_tokens_do_not_fail_search_or_supply_tapped_spans() {
+    for offset in [0, 3] {
+        let (_dir, engine) = setup(json!([
+            ["猫", "ねこ", "", "", 0, ["cat"], 1, ""],
+            ["㍿", "かぶしきがいしゃ", "", "", 0, ["company"], 2, ""]
+        ]));
+        let engine = engine.with_context_analyzer(Arc::new(ZeroWidthUnit {
+            offset,
+            invalid_surface: false,
+        }));
+        let mut session = engine.session().unwrap();
+        let text = "㍿猫";
+        let mut options = JapaneseLookupOptions::default();
+        options.context_ranking = true;
+        options.nested_context = true;
+        for (tap, term) in [(0, "㍿"), (3, "猫")] {
+            let found = session
+                .lookup_japanese_at(text, Utf8Offset::new(text, tap).unwrap(), &options)
+                .unwrap();
+            assert!(found.hits.iter().any(|hit| hit.hit.term == term));
+            assert!(found.hits.iter().all(|hit| !hit.span.range().is_empty()));
+        }
+        let host = jp_dictionary::contract::HostEngine::from_engine(engine)
+            .session()
+            .unwrap();
+        for position in [0, 3] {
+            host.lookup_reader_cards(&jp_dictionary::contract::ReaderLookupRequest {
+                request_id: 7,
+                text: text.into(),
+                position,
+                unit: jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+                ruby: vec![],
+            })
+            .unwrap();
+        }
+    }
+}
+
+#[test]
+fn empty_nested_tokens_still_require_the_original_empty_surface() {
+    let (_dir, engine) = setup(json!([["猫", "ねこ", "", "", 0, ["cat"], 1, ""]]));
+    let engine = engine.with_context_analyzer(Arc::new(ZeroWidthUnit {
+        offset: 3,
+        invalid_surface: true,
+    }));
+    let text = "㍿猫";
+    let mut options = JapaneseLookupOptions::default();
+    options.context_ranking = true;
+    options.nested_context = true;
+    assert!(matches!(
+        engine.session().unwrap().lookup_japanese_at(
+            text,
+            Utf8Offset::new(text, 3).unwrap(),
+            &options
+        ),
+        Err(Error::InvalidLookupOptions(_))
+    ));
+}
+
 #[test]
 fn particle_capture_is_ranked_before_the_hit_limit_without_removing_paths() {
     let (_dir, engine) = setup(json!([

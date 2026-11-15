@@ -678,38 +678,6 @@ fn lookup_ranked(
             crate::language::boundary::penalties(text, position, pool.iter().map(|item| &item.0));
         positions.sort_by_key(|span| penalties.contains(span));
     }
-    // Keep the original span slots: lexical preferences must not promote a
-    // different, equally long fragment across a particle or normalization boundary.
-    let mut positions: Vec<_> = pool
-        .iter()
-        .map(|(h, _, _, _)| (h.span.start(), h.span.end()))
-        .collect();
-    if let Some(tap) = position.filter(|_| options.forward_span_chars > 0) {
-        let tap = tap.get();
-        let long_forward = positions.iter().any(|&(start, end)| {
-            start.get() == tap
-                && text[start.get()..end.get()].chars().count() >= options.forward_span_chars
-        });
-        if long_forward {
-            // Stable: the order inside the forward spans and inside the earlier spans does not change.
-            positions.sort_by_key(|&(start, _)| start.get() != tap);
-        }
-    }
-    if !units.is_empty() {
-        positions.sort_by_key(|&(start, end)| {
-            units
-                .iter()
-                .position(|span| span.start() == start && span.end() == end)
-                .unwrap_or(usize::MAX)
-        });
-    }
-    if options.boundary_ranking
-        && let Some(position) = position
-    {
-        let penalties =
-            crate::language::boundary::penalties(text, position, pool.iter().map(|item| &item.0));
-        positions.sort_by_key(|span| penalties.contains(span));
-    }
     if options.rendaku {
         // 連濁 supplies a missing word or another reading of a matched span. A span that only 連濁 reaches goes
         // after every span with a hit as written when one of those has two or more characters: ビラ + に voiced

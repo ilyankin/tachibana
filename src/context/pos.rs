@@ -54,6 +54,45 @@ pub(super) enum Particle {
 }
 
 impl AnalyzedToken {
+    /// Display names derived from the UniDic schema, shared by host token annotations and ranking.
+    pub(crate) fn display_part_of_speech(&self) -> (&str, bool) {
+        match (self.word(), self.level(1), self.level(2)) {
+            (Word::Noun, "固有名詞", "人名") => ("人名", true),
+            (Word::Noun, "固有名詞", "地名") => ("地名", true),
+            (Word::Noun, "固有名詞", _) => ("固有名詞", true),
+            (Word::Noun, "数詞", _) => ("数詞", false),
+            _ => (self.level(0), false),
+        }
+    }
+
+    /// `記号` has no word to show, but ranking keeps treating it as `Other`; moving it to `Symbol`
+    /// changes `literal_token_group` and needs a measurement.
+    pub(crate) fn has_word(&self) -> bool {
+        !matches!(self.word(), Word::Symbol | Word::Blank) && !matches!(self.level(0), "" | "記号")
+    }
+
+    pub(crate) fn conjugation_class(&self) -> Option<&'static str> {
+        if !matches!(self.word(), Word::Verb | Word::Auxiliary) {
+            return None;
+        }
+        let class = self.level(4);
+        if class.contains("一段") {
+            Some("一段")
+        } else if class.contains("五段") {
+            Some("五段")
+        } else if class.contains("サ行変格") || class.contains("サ変") {
+            Some("サ変")
+        } else if class.contains("カ行変格") || class.contains("カ変") {
+            Some("カ変")
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn conjugation_form(&self) -> Option<&str> {
+        self.is_inflected()
+            .then(|| self.level(5).split('-').next().unwrap_or_default())
+    }
     pub(super) fn begin(&self) -> usize {
         self.span.start().get()
     }

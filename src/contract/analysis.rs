@@ -4,7 +4,7 @@
 //! the analyzer's own names (UniDic), a host labels them in its language.
 
 use super::{ContractReaderCard, ContractTag, ContractTokenInfo, DualSpan, reader::merge_tags};
-use crate::{AnalyzedToken, Utf8Span, context::Word, language::kana};
+use crate::{AnalyzedToken, Utf8Span, language::kana};
 
 /// Tag category of the part of speech, the conjugation class of a verb and the subtype of a proper noun.
 const PART_OF_SPEECH: &str = "partOfSpeech";
@@ -15,12 +15,7 @@ const RULE: &str = "rule";
 
 /// Punctuation, symbols and blanks have no word to show.
 pub(super) fn has_word(token: &AnalyzedToken) -> bool {
-    !matches!(token.word(), Word::Symbol | Word::Blank)
-        && !matches!(first_level(token), "" | "記号")
-}
-
-fn first_level(token: &AnalyzedToken) -> &str {
-    token.pos.first().map_or("", String::as_str)
+    token.has_word()
 }
 
 /// The analyzer's reading of the token in hiragana, or the surface when it gives none. It is the reading of the form
@@ -117,39 +112,86 @@ fn tags(token: &AnalyzedToken) -> Vec<ContractTag> {
     if !has_word(token) {
         return Vec::new();
     }
-    let level = |index: usize| token.pos.get(index).map_or("", String::as_str);
-    let pos0 = first_level(token);
-    let (name, category) = match (pos0, level(1), level(2)) {
-        ("名詞", "固有名詞", "人名") => ("人名", NAME),
-        ("名詞", "固有名詞", "地名") => ("地名", NAME),
-        ("名詞", "固有名詞", _) => ("固有名詞", NAME),
-        ("名詞", "数詞", _) => ("数詞", PART_OF_SPEECH),
-        _ => (pos0, PART_OF_SPEECH),
-    };
-    let mut tags = vec![tag(name, category, 0)];
-
-    if matches!(pos0, "動詞" | "助動詞") {
-        let conjugation_type = level(4);
-        let class = if conjugation_type.contains("一段") {
-            Some("一段")
-        } else if conjugation_type.contains("五段") {
-            Some("五段")
-        } else if conjugation_type.contains("サ行変格") || conjugation_type.contains("サ変") {
-            Some("サ変")
-        } else if conjugation_type.contains("カ行変格") || conjugation_type.contains("カ変") {
-            Some("カ変")
-        } else {
-            None
-        };
-        if let Some(class) = class {
-            tags.push(tag(class, PART_OF_SPEECH, 1));
-        }
+    let (name, is_name) = token.display_part_of_speech();
+    let mut tags = vec![tag(name, if is_name { NAME } else { PART_OF_SPEECH }, 0)];
+    if let Some(class) = token.conjugation_class() {
+        tags.push(tag(class, PART_OF_SPEECH, 1));
     }
-
-    // 終止形 and 連体形 are spelled as the dictionary form: only an inflected word has a form to name.
-    if token.is_inflected() {
-        let form = level(5).split('-').next().unwrap_or_default();
+    if let Some(form) = token.conjugation_form() {
         tags.push(tag(form, RULE, 2));
     }
     tags
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unidic_annotations_keep_name_classes_verb_classes_and_forms() {
+        for (pos, expected) in [
+            (
+                ["名詞", "固有名詞", "人名", "*", "*", "*"],
+                vec![("人名", NAME)],
+            ),
+            (
+                ["名詞", "固有名詞", "地名", "*", "*", "*"],
+                vec![("地名", NAME)],
+            ),
+            (
+                ["名詞", "固有名詞", "一般", "*", "*", "*"],
+                vec![("固有名詞", NAME)],
+            ),
+            (
+                ["名詞", "数詞", "*", "*", "*", "*"],
+                vec![("数詞", PART_OF_SPEECH)],
+            ),
+            (
+                ["動詞", "一般", "*", "*", "上一段-カ行", "連用形-一般"],
+                vec![
+                    ("動詞", PART_OF_SPEECH),
+                    ("一段", PART_OF_SPEECH),
+                    ("連用形", RULE),
+                ],
+            ),
+            (
+                ["動詞", "一般", "*", "*", "五段-カ行", "終止形-一般"],
+                vec![("動詞", PART_OF_SPEECH), ("五段", PART_OF_SPEECH)],
+            ),
+            (
+                ["動詞", "一般", "*", "*", "サ行変格", "連体形-一般"],
+                vec![("動詞", PART_OF_SPEECH), ("サ変", PART_OF_SPEECH)],
+            ),
+            (
+                ["助動詞", "*", "*", "*", "カ変", "未然形-一般"],
+                vec![
+                    ("助動詞", PART_OF_SPEECH),
+                    ("カ変", PART_OF_SPEECH),
+                    ("未然形", RULE),
+                ],
+            ),
+            (["記号", "一般", "*", "*", "*", "*"], vec![]),
+            (["補助記号", "一般", "*", "*", "*", "*"], vec![]),
+            (["空白", "*", "*", "*", "*", "*"], vec![]),
+            (
+                ["未知語", "*", "*", "*", "*", "*"],
+                vec![("未知語", PART_OF_SPEECH)],
+            ),
+        ] {
+            let token = AnalyzedToken::new(
+                "語",
+                "語",
+                "語",
+                pos.map(str::to_owned).to_vec(),
+                Utf8Span::new("語", 0..3).unwrap(),
+                false,
+            );
+            let tags = tags(&token);
+            let actual: Vec<_> = tags
+                .iter()
+                .map(|tag| (tag.name.as_str(), tag.category.as_str()))
+                .collect();
+            assert_eq!(actual, expected, "{pos:?}");
+        }
+    }
 }
