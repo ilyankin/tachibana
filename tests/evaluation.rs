@@ -80,7 +80,7 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
         0
     );
     let report = evaluate_reader_profiles_with_name_filter(&engine, &dataset).unwrap();
-    // The experiment is measured against the profile before the decision: the baselines are added.
+    // Experiments are measured against the pre-promotion baseline, so both baselines are included automatically.
     assert_eq!(report.variants.len(), 5);
     for name in ["reader_extended", "reader_contextual"] {
         assert_eq!(

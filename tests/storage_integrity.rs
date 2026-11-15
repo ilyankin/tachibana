@@ -189,8 +189,8 @@ fn an_entry_without_a_body_is_a_damaged_snapshot_not_a_missing_entry() {
     );
 }
 
-/// A session keeps the shared lock of its snapshot between queries (decision 0052): another writer cannot take the
-/// file while the session lives, and gets it again once the session is dropped.
+/// A session holds its snapshot's shared lock across queries (`locking_mode = EXCLUSIVE` on read-only snapshot
+/// connections), blocking concurrent writers until both the session and engine drop.
 #[test]
 fn a_session_holds_the_shared_lock_of_its_snapshot_until_it_is_dropped() {
     let dir = tempfile::tempdir().unwrap();

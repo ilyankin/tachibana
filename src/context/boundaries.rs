@@ -15,7 +15,7 @@ pub(super) struct Context<'t> {
     pub lemmas: Vec<&'t str>,
     /// Selected by containment at construction: an empty token may share this token's start.
     target_index: Option<usize>,
-    /// Rank the entry that has the token's reading after the boundary and lemma tiers (decision 0041).
+    /// Promote the entry whose reading matches the token reading after the boundary and lemma tiers.
     pub reading_ranking: bool,
 }
 
@@ -230,8 +230,11 @@ pub(super) fn starts_at_boundary(candidate: &Candidate, context: &Context) -> bo
     context.start == Some(candidate.span.start) && context.ends.contains(&candidate.span.end)
 }
 
-/// The hit's entry has the analyzer token's reading. A conjugated token says nothing about the readings of entries
-/// (なれ of なる is not the noun 慣れ, かさん of かさむ is not 加算; decision 0013), so only the other tokens count.
+/// True when a hit shares the analyzer token's reading and the token is uninflected.
+///
+/// Conjugated tokens match unrelated reading homonyms (such as `なれ` from `なる` raising `慣れ`, `かさん` raising
+/// `加算`, or `よんだ` raising alternate noun readings), while strict POS filtering would drop bare inflections tagged
+/// by UniDic as pronouns or interjections (`なれ`, `やれ`), so checking `!is_inflected()` filters only safe tokens.
 fn matches_reading(candidate: &Candidate, context: &Context) -> bool {
     let Some(target) = context.target() else {
         return false;

@@ -1,7 +1,8 @@
-//! Ruby readings of a reader tap. The book's ruby says how a base is read, so a card whose reading starts with the
-//! reading of its span confirms the ruby and a card whose reading does not contradicts it. A confirmed card that is not
-//! inflected reaches over the kana that follow the last ruby base while they continue its reading: 皆 with ruby みん and
-//! な after it reads みんな. Decision 0025.
+//! Ruby readings for a reader tap.
+//!
+//! Book ruby establishes how a base is read, so cards whose reading begins with the ruby string sort first and cards
+//! whose reading contradicts it sort behind. Confirmed uninflected cards extend over trailing kana that continue the
+//! same reading (e.g. `皆` with ruby `みん` followed by `な` matches `みんな`).
 
 use std::ops::Range;
 

@@ -33,7 +33,7 @@ jobs:
           path: jp-dictionary
           persist-credentials: false
       - uses: ./jp-dictionary/.github/actions/setup
-      - run: cargo fmt --all -- --check
+      - run: cargo fmt -- --check
       - run: cargo check --all-targets --locked ${{ matrix.args }}
       - run: cargo clippy --all-targets --locked ${{ matrix.args }} -- -D warnings
       - run: cargo test --locked ${{ matrix.args }}

@@ -125,7 +125,8 @@ impl SudachiAnalyzer {
             }
             Ok(ContextAnalysis { tokens, units })
         })();
-        // Drop the lists before returning their input's tokenizer, including on failure.
+        // Drop MorphemeLists before returning the tokenizer: each list holds an Rc to its tokenizer, and capping the
+        // pool at 4 avoids retaining dictionary Arc references inside thread-local storage after dropping the analyzer.
         drop(split);
         drop(morphemes);
         let mut tokenizers = self.tokenizers.lock().unwrap_or_else(|e| e.into_inner());

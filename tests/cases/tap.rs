@@ -1,5 +1,5 @@
-//! `tap.md`: the cards of a tap in a sentence, without the analyzer and with the analysis the row writes down, and the
-//! order of the words that start at the tap (decision 0017).
+//! `tap.md`: sentence-tap cards without the analyzer and with row-recorded analyses, verifying forward ordering of
+//! words starting at the tap.
 
 use crate::{Store, cases, tables};
 use jp_dictionary::CancellationToken;

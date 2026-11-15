@@ -65,8 +65,11 @@ impl Default for MorphologyGroups {
     }
 }
 
-/// Policies that read the text with the session's `ContextAnalyzer`; all are disabled by default, and every one of them
-/// needs a text position. They only reorder or filter hits of the pool (`docs/engine-principles.md`, law 3).
+/// Policies that read surrounding text via `ContextAnalyzer`. All stay disabled by default and require a tap
+/// position.
+///
+/// Context policies preserve candidate recall by only reordering or filtering hits already produced by morphological
+/// lookup.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
@@ -81,18 +84,23 @@ pub struct ContextPolicies {
     pub filter_katakana_names: bool,
     /// Prefer primary C nouns and nested A/B components; requires contextual tapped lookup.
     pub nested_units: bool,
-    /// Among the hits of the analyzer's lemma, put first the entry that has the reading of the tapped token, unless
-    /// the token is in a conjugated form (decision 0041).
+    /// Promote the entry whose reading matches the analyzer token under the tap within the lemma's hits, excluding
+    /// conjugated tokens.
+    ///
+    /// Inflected surface forms create spurious reading homonyms (such as `なれ` from `なる` matching noun `慣れ` or
+    /// `かさん` matching `加算`), so only uninflected tokens trigger this tier.
     pub reading_ranking: bool,
-    /// A tap on the first token of a two-character expression that UniDic reads as one word (ので, のだ, だが, かも)
-    /// asks for the expression, as it does for a longer one that starts on a particle.
-    /// Other pairs (には, では) stay out. The `contextual` reader profile turns it on (decision 0044).
+    /// Promote two-character particle-or-auxiliary expressions (`ので`, `のだ`, `だが`, `かも`) that UniDic reads as a
+    /// single long unit when tapping their first token.
+    ///
+    /// Pairs that usually occur split in corpus data (`には`, `では`) stay out so tapping `に` or `で` still surfaces
+    /// the particle first. Enabled in the `contextual` reader profile.
     pub particle_pairs: bool,
 }
 
-/// Experimental policies: off by default, with no stability guarantee. A new ranking policy enters disabled and moves
-/// into a profile only by a decision after a measurement on data the rule has not seen (`docs/engine-principles.md`,
-/// law 5).
+/// Experimental policies kept disabled by default without stability guarantees.
+///
+/// A policy graduates into a reader profile only after out-of-sample evaluation confirms net gains without regressions.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
@@ -100,8 +108,11 @@ pub struct ContextPolicies {
 pub struct ExperimentalPolicies {
     /// Particle-capture preferences between found spans; never removes candidates.
     pub boundary_ranking: bool,
-    /// 連濁: a tapped span that follows another element of the same word and starts with a voiced
-    /// kana also searches its unvoiced spelling (ガニ → カニ).
+    /// 連濁: when tapping a non-initial element that starts with a voiced kana, also look up its unvoiced spelling
+    /// (`ガニ` -> `カニ`).
+    ///
+    /// Stays opt-in because validation covered only 12 positive tokens without native-speaker annotation, and voiced
+    /// hiragana onsets (`お|ばあさん`) are excluded to limit false positives.
     pub rendaku: bool,
 }
 
@@ -183,9 +194,10 @@ impl JapaneseLookupOptions {
         }
     }
 
-    /// Evaluated context ranking profile with the policies that passed acceptance and need the analyzer: the
-    /// katakana-name filter and nested A/B/C units (decision 0039), the reading tier (decision 0041) and the particle
-    /// pairs (decision 0044). Requires an attached frequency dictionary and context analyzer.
+    /// Evaluated context ranking profile combining the accepted analyzer policies: katakana-name filtering, nested
+    /// A/B/C units, uninflected reading matching, and particle-pair promotion.
+    ///
+    /// Requires both an attached frequency dictionary and a context analyzer.
     pub fn contextual() -> Self {
         Self {
             ranking: JapaneseRanking::FrequencyGuarded,
@@ -203,10 +215,11 @@ impl JapaneseLookupOptions {
         }
     }
 
-    /// Default reader policy: [`Self::contextual`] with a context analyzer, [`Self::extended`] without one, guarded
-    /// frequency ranking and span diversification when a frequency dictionary is attached, lexical ranking when it is
-    /// not, [`READER_LOOKUP_LIMIT`] hits, and WeightedTieBreak for equal candidates (decision 0039).
-    /// [`crate::contract::HostSession::reader_options`] picks it for the session.
+    /// Default reader profile: [`Self::contextual`] when an analyzer is attached, [`Self::extended`] otherwise,
+    /// guarded frequency ranking and span diversification with a frequency prior, lexical ranking without one,
+    /// [`READER_LOOKUP_LIMIT`] hits, and `WeightedTieBreak` for equal candidates.
+    ///
+    /// Selected for sessions via [`crate::contract::HostSession::reader_options`].
     pub fn reader(context: bool, frequency: bool) -> Self {
         Self {
             transformation_ranking: TransformationRanking::WeightedTieBreak,
@@ -214,8 +227,7 @@ impl JapaneseLookupOptions {
         }
     }
 
-    /// The reader policy before the decisions 0039, 0041 and 0044 (without the name filter, nested units, the reading
-    /// tier, the particle pairs and WeightedTieBreak) is `eval::presets::reader_baseline`; this is its common part.
+    /// Common reader shape before applying `WeightedTieBreak` and the promoted contextual policies (`eval::presets::reader_baseline` uses this base).
     pub(crate) fn reader_shape(context: bool, frequency: bool) -> Self {
         let mut options = if context {
             Self::contextual()
@@ -1115,8 +1127,11 @@ fn demote_voiced_back<S, D, F>(
     *positions = front;
 }
 
-/// A span that starts at the tap and is longer than the widest nested unit, which is the primary token: the analyzer
-/// does not know the word (it splits 日本語教育 into 日本語 and 教育), but the dictionary does. Units do not outrank it.
+/// Keep dictionary compounds longer than the analyzer's widest unit ahead of nested units at compound start.
+///
+/// Sudachi Core omits rare full compounds (`日本語教育`) and emits their primary splits (`日本語`, `教育`), so a
+/// dictionary entry starting at the tap and exceeding the widest unit must stay above its parts. Under the same start
+/// offset, components still run long-to-short (`神奈川県` before `神奈川`) while mid-compound taps stay short-first.
 fn outranks_units(
     units: &[Utf8Span],
     tap: Option<Utf8Offset>,

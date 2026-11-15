@@ -1,10 +1,9 @@
-//! zstd frames of article bodies with the shared dictionary of a snapshot (`bodies_codec` `zstd-dict-1`).
+//! zstd frames of article bodies with a snapshot's shared dictionary (`bodies_codec` `zstd-dict-1`).
 //!
-//! Reading is pure Rust (`structured-zstd`) in every build: it decodes the frames of either encoder byte for byte. The
-//! import trains the dictionary and compresses with C libzstd when the `zstd-c` feature is on (the default; about ten
-//! times faster on many small bodies) and with `structured-zstd` without it, which is the build for WebAssembly. Both
-//! write standard zstd frames with the content size in the header, so a snapshot of one build opens in the other.
-//! Measurements and the reasons: `docs/decisions/0024-pure-rust-zstd-reader.md`.
+//! Decoding always uses pure Rust (`structured-zstd`) so every build reads snapshots from any other build byte for byte.
+//! Encoding uses C `zstd` when `zstd-c` is enabled (the default, ~10x faster on small bodies) and falls back to
+//! `structured-zstd` on WebAssembly. Both emit standard zstd frames with content sizes in the frame header, keeping
+//! snapshots portable across native and browser builds without changing the schema.
 
 use crate::Error;
 use structured_zstd::decoding::{

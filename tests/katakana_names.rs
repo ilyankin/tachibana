@@ -251,7 +251,7 @@ fn reader_config_follows_the_profile_can_turn_the_filter_off_and_recall_preserve
     };
     let old_config: ReaderLookupConfig =
         serde_json::from_value(json!({"profile": "Contextual", "limit": 16})).unwrap();
-    // Decision 0039: the contextual profile includes the filter, so a config that says nothing filters the name.
+    // The contextual profile enables the katakana-name filter by default, so an unset config still filters names.
     assert_eq!(old_config.filter_katakana_names, None);
     assert!(
         session

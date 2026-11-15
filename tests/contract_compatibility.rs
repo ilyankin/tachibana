@@ -53,6 +53,7 @@ fn serialized_codes_are_explicit_and_match_the_v1_contract() {
         }};
     }
     variants!(CoordinateUnit: Utf8Bytes, Utf16CodeUnits);
+    variants!(ContextPromotion: DictionaryExpressionAtStart, NestedUnitsAtTap);
     variants!(ReaderLookupProfile: Automatic, Extended, Contextual, Recall);
     variants!(JapaneseRanking: SourceOrder, Lexical, Frequency, FrequencyGuarded);
     variants!(TransformationRanking: PathLength, WeightedTieBreak);

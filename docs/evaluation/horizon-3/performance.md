@@ -2,7 +2,7 @@
 
 Отчёт о замере 2026-11-01 для владельца и для рецензента приёмки 3.1–3.4. Он закрывает native-часть пункта
 «прогрев каждого текста, чередование вариантов, раздельные открытие/холодный/прогретый запрос и память»
-из [остатка работ](../../horizon-3-remaining.md). Варианты `*_weighted_early` измерены до удаления `WeightedEarly` ([решение 0036](../../decisions/0036-remove-weighted-early.md))
+из [остатка работ](../../horizon-3-remaining.md). Варианты `*_weighted_early` измерены до удаления `WeightedEarly`
 и остаются в таблицах как результат замера. Файл не оценивает качество ответов: оно описано
 в [отчёте ранжирования](ranking-experiments.md) и ждёт ручной разметки. Он не измеряет WebAssembly и
 не решает, какие политики войдут в профиль. Числа взяты из JSON в `2026-11-01/perf/`, ничего не оценено на глаз.
@@ -155,7 +155,7 @@ Load average хоста во время прогонов 2.8–5.2.
 
 ## Настройки SQLite для чтения снимка (2026-11-15)
 
-Замер для [решения 0052](../../decisions/0052-snapshot-connections-hold-their-shared-lock.md). Тот же драйвер
+Замер удержания разделяемой блокировки снимков (`PRAGMA locking_mode = EXCLUSIVE` в `Reader::open`, `src/storage/sqlite.rs`). Тот же драйвер
 `scripts/horizon3-perf.py` и `examples/horizon3_perf.rs`, `--only reader_extended,reader_contextual`, Колобок
 (копия `data/kolobok`), 360 текстов `sdk-eval-v1`, частоты Jiten, SudachiDict small 20261015, release с features
 `sudachi` и `zstd-c`, rustc 1.100.0, macOS arm64, коммит `ccac3b6` с незакоммиченными правками. Каждый вариант прогнан

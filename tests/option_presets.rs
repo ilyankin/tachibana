@@ -1,6 +1,6 @@
-//! The option presets are measured profiles (decisions 0039, 0041, 0044): a change of any value is a change of what
-//! readers and evaluation reports see, so it must be deliberate. `fixtures/option-presets.json` holds every preset as
-//! serialized; its values were frozen before the flags were grouped into `morphology`, `context` and `experimental`.
+//! Measured option presets frozen in `fixtures/option-presets.json`. Changing any value shifts reader and evaluation
+//! output, so changes must be deliberate. Values were recorded before flags were grouped into `morphology`, `context`,
+//! and `experimental`.
 
 use jp_dictionary::{JapaneseLookupOptions, eval::presets};
 use serde_json::{Map, Value};
@@ -40,7 +40,7 @@ fn presets_keep_their_frozen_values() {
     }
 }
 
-/// Spot checks written by hand from decisions 0039, 0041 and 0044, independent of the fixture.
+/// Independent spot checks of the promoted contextual and extended profiles outside the JSON fixture.
 #[test]
 fn contextual_turns_on_the_four_analyzer_policies_and_extended_none() {
     let contextual = JapaneseLookupOptions::contextual();

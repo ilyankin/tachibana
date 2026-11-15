@@ -6,11 +6,12 @@ use super::{
     pos::Word,
 };
 
-/// Two-character expressions that start on a particle or an auxiliary and that UniDic reads as one long unit, so a tap
-/// on the first token asks for the expression (decision 0043). The list is derived from the training split of UD
-/// Japanese GSD: pairs with at least 10 adjacent occurrences next to a dictionary headword, at least half of them one
-/// long unit (`docs/evaluation/horizon-3/particle-pair-v1/protocol.json`). には and では are mostly apart there, so a tap
-/// on に or で keeps asking for the particle.
+/// Two-character expressions starting on a particle or auxiliary that UniDic reads as one long unit, so tapping
+/// their first token targets the full expression.
+///
+/// Derived from UD Japanese GSD training pairs with at least 10 adjacent occurrences next to a dictionary headword
+/// where at least half form a single long unit (`docs/evaluation/horizon-3/particle-pair-v1/protocol.json`). `には` and
+/// `では` appear mostly split there and keep particle priority on tap.
 const PARTICLE_PAIRS: [&str; 4] = ["かも", "だが", "のだ", "ので"];
 
 /// An exact dictionary key spanning complete analyzer tokens. The unchanged prefix and a lemma in the inflection chain

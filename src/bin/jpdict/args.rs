@@ -128,7 +128,7 @@ pub(crate) enum Command {
     /// Несколько экспериментальных флагов включают политики одновременно;
     /// в eval эксперименты сравниваются по отдельности.
     #[command(
-        after_long_help = "Примеры:\n  jpdict search-at data/kolobok 0 '食べなかった。'\n  jpdict search-at data/kolobok --utf16 2 '🍡猫'\n  jpdict search-at data/kolobok --weighted-costs --boundary-ranking 3 'はやめて'\n  jpdict search-at data/kolobok --context system.dic --filter-katakana-names 0 'トム'\n  jpdict search-at data/kolobok --context system.dic --nested-context 6 '国家公務員'\n\n[EXPERIMENTAL] — флаг включает политику в search-at. Фильтр личных имён, вложенные единицы и взвешенную стоимость решение 0039 перенесло в читательские профили (jpdict reader); остальные политики проходят оценку качества и могут измениться.\nСборка с анализатором: cargo build --bin jpdict --features sudachi."
+        after_long_help = "Примеры:\n  jpdict search-at data/kolobok 0 '食べなかった。'\n  jpdict search-at data/kolobok --utf16 2 '🍡猫'\n  jpdict search-at data/kolobok --weighted-costs --boundary-ranking 3 'はやめて'\n  jpdict search-at data/kolobok --context system.dic --filter-katakana-names 0 'トム'\n  jpdict search-at data/kolobok --context system.dic --nested-context 6 '国家公務員'\n\n[EXPERIMENTAL] включает политику в search-at. Фильтр личных имён, вложенные единицы и взвешенная стоимость уже включены в читательские профили (jpdict reader), а остальные политики проходят оценку качества и могут измениться.\nСборка с анализатором: cargo build --bin jpdict --features sudachi."
     )]
     SearchAt {
         /// Каталог SQLite-установки.
@@ -227,6 +227,8 @@ pub(crate) enum Command {
     ///
     /// По умолчанию оцениваются исторические A/B/C и их абляции.
     /// С --reader-profiles сравниваются действующие читательские профили.
+    // `clap_derive` uses `///` comments verbatim in `--help`, including literal `[EXPERIMENTAL]` tags.
+    #[allow(rustdoc::broken_intra_doc_links)]
     #[command(
         after_long_help = "Примеры:\n  jpdict eval data/kolobok dataset.jsonl --output report.json\n  jpdict eval data/kolobok dataset.jsonl --reader-profiles --transformation-costs\n  jpdict eval data/kolobok dataset.jsonl --reader-profiles --context system.dic --frequency frequency.zip --filter-katakana-names --transformation-costs --boundary-ranking --nested-context --output report.json\n\nЭкспериментальные флаги добавляют отдельные варианты с неизменённым контролем,\nа не складывают политики. Они выключены по умолчанию и помечены [EXPERIMENTAL].\nОтчёт различает recall основного списка и отдельного диагностического поиска.\nРезультат на известном v1 — регрессионная проверка, не независимая приёмка качества."
     )]
@@ -277,14 +279,14 @@ pub(crate) enum Command {
         transformation_costs: bool,
         /// Добавить варианты reader_extended_baseline и reader_contextual_baseline.
         ///
-        /// Это читательские профили до решения 0039, без фильтра имён, вложенных единиц и
-        /// WeightedTieBreak. Любой экспериментальный флаг добавляет их сам. Требует --reader-profiles.
+        /// Базовые читательские профили без фильтра имён, вложенных единиц и WeightedTieBreak.
+        /// Любой экспериментальный флаг добавляет их сам. Требует --reader-profiles.
         #[arg(long, requires = "reader_profiles")]
         baseline: bool,
         /// [EXPERIMENTAL] Добавить вариант с предпочтениями границ.
         ///
         /// Добавляет reader_extended_boundaries с признаками захвата частиц.
-        /// Требует --reader-profiles; анализатор не обязателен. По умолчанию выключено.
+        /// Требует --reader-profiles, анализатор не обязателен. По умолчанию выключено.
         #[arg(
             long,
             requires = "reader_profiles",
@@ -304,7 +306,7 @@ pub(crate) enum Command {
         /// [EXPERIMENTAL] Добавить варианты без катаканного перевода для коротких хирагана-фрагментов.
         ///
         /// Добавляет reader_extended_hira_min и, при наличии --context, reader_contextual_hira_min:
-        /// HiraganaToKatakana не применяется к фрагментам короче 4 знаков (решение 0051).
+        /// HiraganaToKatakana не применяется к фрагментам короче 4 знаков.
         /// Требует --reader-profiles. По умолчанию выключено.
         #[arg(
             long,
@@ -322,15 +324,15 @@ pub(crate) enum Command {
         /// [EXPERIMENTAL] Добавить вариант с тиром чтения.
         ///
         /// Добавляет reader_contextual_reading: базовый профиль плюс тир, который ставит первой запись
-        /// с чтением токена анализатора среди хитов его леммы (решение 0041). Тир уже входит в
-        /// Contextual; вариант нужен, чтобы замерить его отдельно. Требует --reader-profiles и --context.
+        /// с чтением токена анализатора среди хитов его леммы. Тир уже входит в
+        /// Contextual, а вариант нужен для отдельного замера. Требует --reader-profiles и --context.
         #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
         reading_ranking: bool,
         /// [EXPERIMENTAL] Добавить вариант, где пары ので, のだ, だが, かも ведут свой тап.
         ///
         /// Добавляет reader_contextual_pairs: базовый профиль плюс политика, по которой тап на первый токен
-        /// двухсимвольного выражения из списка, которое UniDic читает одним словом, просит выражение целиком
-        /// (решения 0043 и 0044). Политика уже входит в Contextual; вариант нужен, чтобы замерить её отдельно.
+        /// двухсимвольного выражения из списка, которое UniDic читает одним словом, просит выражение целиком.
+        /// Политика уже входит в Contextual, вариант нужен для отдельного замера.
         /// Пары には, では остаются частицей. Требует --reader-profiles и --context.
         #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
         particle_pairs: bool,
@@ -402,16 +404,16 @@ pub(crate) struct ReaderOptions {
     /// Ruby подтверждает карточки с таким чтением и ставит их перед противоречащими.
     #[arg(long = "ruby", value_name = "START..END=READING")]
     pub ruby: Vec<String>,
-    /// Фильтр личных имён катаканой; без флага следует профилю.
+    /// Фильтр личных имён катаканой. Без флага следует профилю.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub filter_katakana_names: Option<bool>,
-    /// Вложенные A/B-единицы; без флага следует профилю.
+    /// Вложенные A/B-единицы. Без флага следует профилю.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub nested_context: Option<bool>,
-    /// Тир чтения (решение 0041); без флага следует профилю.
+    /// Тир чтения для неизменённых токенов. Без флага следует профилю.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub reading_ranking: Option<bool>,
-    /// Пары ので, のだ, だが, かも ведут свой тап (решения 0043 и 0044); без флага следует профилю.
+    /// Пары ので, のだ, だが, かも ведут свой тап. Без флага следует профилю.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub particle_pairs: Option<bool>,
 }
@@ -426,6 +428,8 @@ impl ReaderOptions {
     }
 }
 
+// `clap_derive` uses `///` comments verbatim in `--help`, including literal `[EXPERIMENTAL]` tags.
+#[allow(rustdoc::broken_intra_doc_links)]
 #[derive(Args, Default)]
 pub(crate) struct PositionOptions {
     /// Считать OFFSET и печатать текстовые диапазоны в кодовых единицах UTF-16 вместо байтов UTF-8. JSON содержит обе единицы.

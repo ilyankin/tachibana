@@ -326,8 +326,8 @@ fn reader_tap_groups_hits_into_cards_and_highlights_the_first_card() {
     assert_eq!(nothing.highlight, None);
 }
 
-/// The ruby of the book picks the reading: 皆 with the ruby みん and な after it is 皆【みんな】 over 皆な, although
-/// the engine ranks 皆【みな】 first without the ruby (decision 0025).
+/// Book ruby overrides default ranking when it selects a reading: `皆` with ruby `みん` followed by `な` puts
+/// `皆【みんな】` ahead of `皆【みな】`, even though plain lookup ranks `皆【みな】` first.
 #[test]
 fn reader_tap_puts_the_card_the_ruby_confirms_first_and_covers_its_okurigana() {
     let temporary = tempfile::tempdir().unwrap();
@@ -411,7 +411,7 @@ fn reader_options_follow_the_attached_context_analyzer_and_frequency_dictionary(
                 word_hits: READER_WORD_HITS,
                 ranking,
                 diversify_spans,
-                // Decision 0039: equal candidates are ordered by cost in the reader profiles.
+                // Reader profiles break equal-candidate ties by weighted transformation cost.
                 transformation_ranking: jp_dictionary::TransformationRanking::WeightedTieBreak,
                 ..profile
             },

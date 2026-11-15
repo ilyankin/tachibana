@@ -50,7 +50,7 @@ pub struct ReaderLookupConfig {
     pub nested_units: Option<bool>,
     /// Entry with the analyzer token's reading first among the lemma's hits; `None` follows the profile.
     pub reading_ranking: Option<bool>,
-    /// Two-character expressions that UniDic reads as one word lead their tap; `None` follows the profile (on in `contextual`, decision 0044).
+    /// Two-character expressions read as one word by UniDic lead their tap. `None` follows the profile (`contextual` enables it).
     pub particle_pairs: Option<bool>,
     /// Experiments, off by default; applied to every profile but `Recall`.
     pub experimental: ExperimentalPolicies,
@@ -217,8 +217,9 @@ pub struct ContractReaderSection {
     pub snapshot_id: String,
     pub dictionary_id: String,
     pub title: String,
-    /// The definitions, from the tag bank of this dictionary, of the names in the `definition_tags` of the articles
-    /// below, each name once in the order of first use (decision 0050). A name the bank lacks keeps empty fields.
+    /// Unique definitions from this dictionary's tag bank for names in `definition_tags` below, ordered by first use.
+    ///
+    /// Scoped per section because tag meanings differ across dictionaries. Names missing from the bank carry empty fields.
     pub tags: Vec<ContractTag>,
     pub articles: Vec<ContractArticle>,
 }
@@ -242,8 +243,11 @@ pub struct ReaderCardsResponse {
     pub token: Option<ContractTokenInfo>,
 }
 
-/// The analyzer's tokens of a text, for a sentence furigana or an export. A tap does not carry them: the list grows
-/// with the text, while the cards do not (decision 0048).
+/// All analyzer tokens for a sentence furigana pass or card export.
+///
+/// Kept out of `ReaderCardsResponse` because the token list scales linearly with input text length (~46 JSON bytes per
+/// UTF-8 byte, exceeding card payloads around 4 KB). `LookupSession` caches the last analyzed text so calling both RPCs
+/// analyzes once.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
@@ -325,8 +329,9 @@ pub(crate) fn merge_tags(
     tags.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.name.cmp(&b.name)));
 }
 
-/// Words the ruby confirms come before words it contradicts, each taking the place of one of them in turn; words the
-/// ruby says nothing about keep their places. A confirmed word covers the okurigana after its ruby (decision 0025).
+/// Order confirmed words ahead of contradicted ones pairwise, leaving unjudged words in place.
+///
+/// Confirmed uninflected words extend their span over trailing okurigana that continue the ruby reading.
 fn by_ruby(
     mut words: Vec<ContractReaderWord>,
     text: &str,

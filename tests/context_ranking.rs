@@ -118,7 +118,7 @@ fn context_options() -> JapaneseLookupOptions {
     options
 }
 
-/// Context ranking with the reading tier (decision 0041).
+/// Context ranking with the uninflected reading tier enabled.
 fn reading_options() -> JapaneseLookupOptions {
     let mut options = context_options();
     options.context.reading_ranking = true;

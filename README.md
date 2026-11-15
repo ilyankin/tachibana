@@ -173,9 +173,8 @@ fn main() -> Result<(), jp_dictionary::Error> {
 JSON-отчёт фиксирует commit SDK, наличие локальных изменений, версию rustc, target,
 профиль и опции сборки, включённые features и `query_options` каждого варианта, включая A/B/C.
 Параметры отчёта и выполняемых запросов берутся из одной конфигурации. Старые опубликованные
-числа остаются историческими; условия и известное расхождение `eval-0082` записаны в
-[EVALUATION.md](../docs/EVALUATION.md), решение по нему — в
-[0051](docs/decisions/0051-hiragana-to-katakana-capture-is-a-known-error.md).
+числа остаются историческими, а известное расхождение `eval-0082` (перехват коротких хирагана-фрагментов катаканным преобразованием) записано в
+[EVALUATION.md](../docs/EVALUATION.md) и контролируется опцией `NormalizationOptions::hiragana_to_katakana_min_chars`.
 
 Если `cargo` уже в PATH, префикс `mise exec rust@1.100.0 --` не нужен.
 Импорт не изменяет ZIP. Ошибка или отмена до публикации оставляет активную версию
@@ -586,7 +585,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 поэтому 5462 таких символа превышают второй лимит уже при 16 386 исходных байтах.
 Для контекста передавайте предложение или абзац. Tokenizer кэшируется в самом анализаторе,
 поэтому удаление анализатора освобождает словарь даже при живых worker-потоках
-([решение 0046](docs/decisions/0046-analysis-fallback-and-resource-lifetimes.md)). В CLI, при сборке с `--features sudachi`:
+(`SudachiAnalyzer` в `src/sudachi.rs`). В CLI, при сборке с `--features sudachi`:
 `jpdict search-at <store> --diverse-spans --frequency <zip> --context <system.dic> <offset> <text>`.
 Выбор вариантов, проверка на 1330 запросах и цена — в
 [решении 0010](../docs/decisions/0010-context-ranking-in-sdk.md).
@@ -752,16 +751,14 @@ FormOfDepth, FormOfLinks, FormOfTargets;
   с `request_id` до построения карты координат и копирования текста. Ruby используют
   одну карту `TextCoordinateMap` на запрос; каждое преобразование занимает $O(\log N)$.
 - `ContractArticle::score` сохраняет точное число строкой, `score_f64` служит приближённым представлением.
-- `ContractArticle` не несёт строку записи целиком: содержимое статьи лежит в `glossary` один раз ([0049](docs/decisions/0049-article-without-raw-json.md)).
-  Адаптеры должны сохранять точное значение, если клиент использует исходные оценки.
+- `ContractArticle` не несёт строку записи целиком: содержимое статьи лежит в `glossary` один раз.
+  Адаптеры должны сохранять точное значение `score`, если клиент использует исходные оценки.
 - Варианты `ContractGlossaryItem` и `ContractFormOfOutcome` сериализуются с полем `type` (`{"type": "Text", "text": "cat"}`),
   `rules`, `term_tags` и `definition_tags` статьи — списками строк, источник частоты, тона и IPA — `ContractMetaSource`.
-  У `term_meta`, `tags` и `articles` свои пары Request/Response, как у остальных вызовов
-  ([0053](docs/decisions/0053-contract-v1-redefined-before-release.md)).
+  У `term_meta`, `tags` и `articles` свои пары Request/Response, как у остальных вызовов.
 - Подробное описание и сравнение с референсами — в [0006](../docs/decisions/0006-host-contract-and-utf16.md).
 
-Запросы контракта принимают те же `JapaneseLookupOptions`, `LookupAtOptions` и `FormOfOptions`, что и `LookupSession`
-([решение 0053](docs/decisions/0053-contract-v1-redefined-before-release.md)). Флаги сгруппированы:
+Запросы контракта принимают те же `JapaneseLookupOptions`, `LookupAtOptions` и `FormOfOptions`, что и `LookupSession` (версия контракта `CONTRACT_SCHEMA_VERSION = 1`). Флаги сгруппированы:
 `morphology` (`extended`, `stem`, `connective`, `auxiliary`, `kansai`), `context` (`rerank`, `filter_katakana_names`,
 `nested_units`, `reading_ranking`, `particle_pairs`) и `experimental` (`boundary_ranking`, `rendaku`). Поле, которого нет
 в JSON, получает значение по умолчанию. `JapaneseLookupOptions::extended()` включает все группы морфологии, кроме
@@ -773,8 +770,8 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 
 `JapaneseLookupOptions::contextual()` повторяет проверенный профиль. Ему нужны
 частотный словарь и анализатор Sudachi. Частоты хост ставит импортом, как любой словарь, и выбирает
-полем `HostEngineConfig.frequency` (ниже); частотный ZIP конфигурация не принимает
-(решение 0047). Путь к Sudachi хост передаёт полем `sudachi_dictionary` в
+полем `HostEngineConfig.frequency` (ниже), а частотный ZIP конфигурация хоста не принимает
+для исключения накладных расходов разбора на старте. Путь к Sudachi хост передаёт полем `sudachi_dictionary` в
 `HostEngine::open(root, &HostEngineConfig { .. })` или `HostEngine::open_store(store, &config)`.
 С `HostEngineConfig::default()` установка открывается без анализатора и частот, и тогда `context.rerank`
 возвращает `InvalidLookupOptions`. Без установленного частотного словаря `FrequencyGuarded` возвращает
@@ -805,8 +802,8 @@ release, 9 запусков, медиана) открытие занимает �
 `HostSession::lookup_reader_cards` делает тот же тап и сразу собирает карточки
 `ContractReaderCard`: слово, его частоты, pitch и IPA, теги терминов и статьи хитов по
 секциям словарей в порядке сессии, с тегами из `tag_bank` каждого словаря. Читалка
-показывает ответ как есть; двухфазные `lookup_reader_at` и `articles` остались для хостов,
-которые грузят статьи по требованию ([0030](docs/decisions/0030-reader-cards-from-the-engine.md)).
+показывает ответ как есть, а двухфазные `lookup_reader_at` и `articles` остались для хостов,
+которые грузят статьи по требованию.
 
 Теги карточки строятся как в Yomitan: имя берётся из статьи без изменений, а категорию,
 порядок, примечание и score даёт только `tag_bank` словаря (тега нет в банке — поля пусты).
@@ -817,7 +814,7 @@ release, 9 запусков, медиана) открытие занимает �
 Теги определений статьи (`definition_tags`) карточка не разворачивает на каждую статью: статья несёт только имена,
 а секция словаря (`ContractReaderSection::tags`) один раз определяет каждое имя по `tag_bank` своего словаря, в порядке
 первого употребления. Имя, которого нет в банке, остаётся с пустыми полями. Хост ищет определение по имени среди тегов
-секции ([0050](docs/decisions/0050-definition-tags-once-per-section.md)).
+секции.
 
 С анализатором и профилем, который ранжирует по контексту (`Automatic` с анализатором и `Contextual`; `Extended` и `Recall` карточки словарей не трогают и `token` не дают), `lookup_reader_cards` смотрит на слово под пальцем. На местоимении, частице,
 союзе, междометии и определении карточки, существующие только как изменённая форма,
@@ -842,23 +839,22 @@ release, 9 запусков, медиана) открытие занимает �
 принимает `AnalyzeTextRequest { request_id, text }` и возвращает `AnalyzeTextResponse` со списком
 `ContractTokenInfo` в порядке текста, каждый с диапазоном UTF-8 и UTF-16 и чтением. Вызов использует тот же
 разбор, что тап по этому тексту, поэтому тап и следом `analyze_text` анализируют текст один раз. Без анализатора
-список пуст; сбой анализатора (в том числе текст длиннее предела Sudachi в 49 149 байт) даёт `ContextAnalysis`.
-Профили `Extended` и `Recall` анализатор при тапе не вызывают ([0048](docs/decisions/0048-tokens-leave-the-tap-response.md)).
+список пуст, а сбой анализатора (в том числе текст длиннее предела Sudachi в 49 149 байт) даёт `ContextAnalysis`.
+Профили `Extended` и `Recall` анализатор при тапе не вызывают.
 
 Для другого клиентского сценария доступны `ReaderLookupConfig { profile, limit }`,
 `reader_options_with`, `lookup_reader_at_with` и `lookup_reader_cards_with`.
-Профиль `Automatic` выбирает контекст по наличию анализатора; `Extended` отключает
+Профиль `Automatic` выбирает контекст по наличию анализатора, `Extended` отключает
 контекст, `Contextual` требует анализатор, `Recall` собирает морфологические кандидаты
-в порядке источника. `limit` ограничивает хиты до объединения в карточки; после выбора хитов
+в порядке источника. `limit` ограничивает хиты до объединения в карточки. После выбора хитов
 профили читалки (кроме `Recall`) дополняют слова, уже попавшие в ответ, оставшимися хитами
 тех словарей, у которых нет хита этого слова, до `READER_WORD_HITS` (16) хитов на слово
-(`word_hits`): по рангу внутри словаря, то есть сначала лучший хит каждого такого словаря, потом вторые, и так далее.
+(`word_hits`) по рангу внутри словаря: сначала лучший хит каждого такого словаря, потом вторые и далее.
 Если у слова таких хитов больше, чем бюджет, лишние отбрасываются, а в `limits_reached` отмечается
 `WordHits`.
 `ReaderLookupConfig::word_hits` меняет этот предел (`None` следует профилю, `Some(0)` выключает добор). Порядок первых `limit`
 хитов от этого не меняется. Старые методы
-сохраняют `Automatic` и `READER_LOOKUP_LIMIT`; структура `ReaderLookupRequest` не изменилась.
-Общие основания этих решений описаны в [0035](docs/decisions/0035-portable-contract-and-cli-output.md).
+сохраняют `Automatic` и `READER_LOOKUP_LIMIT`, а структура `ReaderLookupRequest` не изменилась.
 `recall()` находит всё, до чего доходит морфология, в порядке источника и без
 контекста: по нему инструмент разметки собирает пулы кандидатов.
 
@@ -874,33 +870,29 @@ release, 9 запусков, медиана) открытие занимает �
 наличии профиля и сохраняет `Lexical`, если профиль недоступен.
 
 Политики Горизонта 3 прошли приёмку на автоматических и модельных метках и входят в читательские профили
-([решение 0039](docs/decisions/0039-promote-policies-into-reader-profiles.md),
-[отчёт](docs/evaluation/horizon-3/promotion.md)): `contextual` включает фильтр личных имён (`context.filter_katakana_names`),
-вложенные A/B/C-единицы (`context.nested_units`), тир чтения (`context.reading_ranking`, [решение 0041](docs/decisions/0041-reading-tier-for-uninflected-tokens.md))
-и пары частиц (`context.particle_pairs`: тап на первый токен `ので`, `のだ`, `だが`, `かも` просит выражение целиком,
-[решения 0043](docs/decisions/0043-particle-pairs.md) и [0044](docs/decisions/0044-promote-particle-pairs-remove-crossing.md)),
+([отчёт](docs/evaluation/horizon-3/promotion.md)): `contextual` включает фильтр личных имён (`context.filter_katakana_names`),
+вложенные A/B/C-единицы (`context.nested_units`), тир чтения (`context.reading_ranking`)
+и пары частиц (`context.particle_pairs`: тап на первый токен `ので`, `のだ`, `だが`, `かも` просит выражение целиком),
 а оба профиля `reader()` включают `transformation_ranking: WeightedTieBreak`. В `JapaneseLookupOptions::default()`
 все эти политики выключены.
 В `ReaderLookupConfig` эти пять полей имеют тип `Option`: `None` следует профилю, `Some(false)` или `Some(PathLength)`
-выключает политику. Профиль до решений возвращает `eval::presets::reader_baseline`.
+выключает политику. Базовый профиль до переноса этих политик возвращает `eval::presets::reader_baseline`.
 Остальные эксперименты Горизонта 3 доступны отдельно от профилей: группа `experimental` (`boundary_ranking` и
-`rendaku`) в `JapaneseLookupOptions` и `ReaderLookupConfig`. Они выключены по умолчанию;
+`rendaku`) в `JapaneseLookupOptions` и `ReaderLookupConfig`. Они выключены по умолчанию,
 `Recall` сохраняет прежние настройки. `search-at --weighted-costs` выбирает `WeightedTieBreak`,
 `--boundary-ranking` включает предпочтения границ, `--nested-context --context <system.dic>` —
 вложенные A/B/C-единицы. Для независимых ablation-вариантов evaluator принимает
-`--reader-profiles --baseline --transformation-costs --boundary-ranking --nested-context --reading-ranking --particle-pairs --rendaku --hiragana-min --context <system.dic>`;
-`reader_extended` и `reader_contextual` в отчётах — профили, `reader_*_baseline` — профили до решений 0039, 0041 и 0044,
-остальные варианты — базовый профиль плюс одна политика (`reader_contextual_reading` — только тир чтения, `reader_contextual_pairs` — только пары частиц).
+`--reader-profiles --baseline --transformation-costs --boundary-ranking --nested-context --reading-ranking --particle-pairs --rendaku --hiragana-min --context <system.dic>`.
+В отчётах `reader_extended` и `reader_contextual` означают действующие профили, `reader_*_baseline` — базовые профили до продвижения политик,
+а остальные варианты добавляют ровно одну политику (`reader_contextual_reading` — только тир чтения, `reader_contextual_pairs` — только пары частиц).
 `--hiragana-min` добавляет варианты `reader_extended_hira_min` и `reader_contextual_hira_min`: базовый профиль плюс
-`hiragana_to_katakana_min_chars = 4` (хирагана-фрагмент короче четырёх знаков не даёт катаканного варианта; опция в
-`NormalizationOptions`, по умолчанию 0, в профили не входит, [решение 0051](docs/decisions/0051-hiragana-to-katakana-capture-is-a-known-error.md)).
+`hiragana_to_katakana_min_chars = 4` (хирагана-фрагмент короче четырёх знаков не даёт катаканного варианта, опция в
+`NormalizationOptions` по умолчанию равна 0 и в профили не входит).
 `rendaku` (CLI `--rendaku`, опция `rendaku` в native/contract options и `ReaderLookupConfig`) сводит озвонченное начало
-второго элемента составного слова к глухому (`ガニ` → `カニ` → `蟹`); выключен по умолчанию
-([решение 0038](docs/decisions/0038-add-rendaku-experiment.md), [отчёт](docs/evaluation/horizon-3/rendaku.md)).
-Ранний порядок `WeightedEarly` ухудшил v1 и удалён ([решение 0036](docs/decisions/0036-remove-weighted-early.md)).
+второго элемента составного слова к глухому (`ガニ` → `カニ` → `蟹`) и выключен по умолчанию ([отчёт](docs/evaluation/horizon-3/rendaku.md)).
+Ранний порядок `WeightedEarly` ухудшил v1 и удалён целиком.
 Результаты и границы применения:
 [ранжирование](docs/evaluation/horizon-3/ranking-experiments.md),
-[пилот WSD](docs/evaluation/horizon-3/wsd-pilot.md),
 [сравнение FST](docs/evaluation/horizon-3/frequency-fst.md).
 
 ## Сохранение источника
@@ -1119,3 +1111,13 @@ CLI экранирует управляющие символы в текстов
 в другом словаре не меняет этого результата. `DepthLimit`/`LinkLimit`/`TargetLimit`
 означают неполное разрешение: увеличьте соответствующий бюджет в Rust API.
 `Cycle` показывает замкнувшийся путь; исходная статья и шаги остаются доступны.
+
+## Лицензия
+
+Код `jp-dictionary` распространяется по двойной лицензии `MIT OR Apache-2.0`
+([`LICENSE-MIT`](LICENSE-MIT), [`LICENSE-APACHE`](LICENSE-APACHE)).
+
+Сведения об использованных сторонних данных, патчах к `sudachi.rs` и зависимостях
+собраны в [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) и каталоге
+[`third_party/`](third_party).
+

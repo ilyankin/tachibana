@@ -41,7 +41,7 @@ impl InflectionClass {
 }
 
 impl InflectionClass {
-    /// Every class, in the order of its [`rule_bit`](Self::rule_bit).
+    /// Every class, in internal rule-bit order.
     pub const ALL: [Self; 6] = [
         Self::Ichidan,
         Self::Godan,

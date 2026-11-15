@@ -61,6 +61,11 @@ impl fmt::Debug for Location {
 }
 
 impl Location {
+    /// Coordinate snapshot reads and unlinks across processes and sessions.
+    ///
+    /// Readers hold a shared lock while resolving catalog paths and opening SQLite connections. Importers take an
+    /// exclusive lock before deleting snapshot files so SQLite WAL visibility on `catalog.sqlite3` never outlives an
+    /// unlinked snapshot file.
     pub(crate) fn lock_snapshots(&self, exclusive: bool) -> Result<SnapshotLock<'_>, Error> {
         match self {
             Self::Directory(root) => {

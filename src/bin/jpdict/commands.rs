@@ -532,9 +532,11 @@ fn search_session(
     Ok((session, options))
 }
 
-/// Opens the installation and attaches what the command line names. A frequency ZIP is parsed on every run, or read
-/// from the installation when the same archive is installed there (`Engine::open_frequency_archive`); a host library
-/// takes an installed frequency dictionary instead (decision 0047). The flag reports whether a prior is attached.
+/// Opens the installation and attaches the frequency source and optional Sudachi analyzer from CLI flags.
+///
+/// A frequency ZIP path is parsed per CLI invocation or reused when already installed (`Engine::open_frequency_archive`).
+/// Host libraries restrict to installed frequency snapshots to avoid ~470 ms / 100 MiB startup parsing overhead. The
+/// boolean reports whether a frequency prior is attached.
 fn open_engine(
     store: &str,
     frequency: Option<&str>,

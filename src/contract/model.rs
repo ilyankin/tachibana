@@ -464,6 +464,8 @@ pub enum ContractGlossaryItem {
 }
 
 /// Phase-2 full dictionary article DTO loaded by [`ContractEntryRef`].
+///
+/// Omits raw source JSON because `glossary` already preserves structured term data, cutting reader card payloads by ~47%.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]

@@ -14,8 +14,8 @@ use jp_dictionary::{
 };
 use serde_json::json;
 
-/// `reader_extended` and `reader_contextual` are the profiles of decision 0039; the `_baseline` variants are the
-/// profiles before it, and every other variant is the baseline plus one policy.
+/// `reader_extended` and `reader_contextual` are the current reader profiles. The `_baseline` variants hold the
+/// pre-promotion profiles, and every other variant is that baseline plus a single policy.
 const VARIANTS: [&str; 12] = [
     "reader_extended",
     "reader_contextual",

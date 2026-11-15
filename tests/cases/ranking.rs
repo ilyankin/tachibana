@@ -1,5 +1,5 @@
-//! `ranking.md`: the first card by frequency alone and with the guard that keeps a simple inflection before an extra
-//! auxiliary step (decision 0009).
+//! `ranking.md`: top card order by raw frequency versus `FrequencyGuarded`, which keeps a simpler inflection ahead
+//! of an extra auxiliary step.
 
 use crate::{Store, cases, forms::chain, tables};
 use jp_dictionary::CancellationToken;

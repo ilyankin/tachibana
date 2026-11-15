@@ -16,9 +16,11 @@ pub struct NormalizationOptions {
     #[serde(default)]
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub hiragana_to_katakana: bool,
-    /// Leave `hiragana_to_katakana` off for kana fragments shorter than this many characters; 0 applies it to every
-    /// fragment. A short hiragana fragment is far more often a particle, an ending or a piece of a longer word than a
-    /// loanword (`ないん` → `ナイン`, decision 0051). Disabled by default.
+    /// Skip `hiragana_to_katakana` for fragments shorter than this character count, or apply to all lengths when 0.
+    ///
+    /// Candidate sorting ranks span length ahead of conversion rules, so short hiragana captures (`ないん` ->
+    /// `ナイン`) can outrank literal shorter hits (`ない`). Leaving `hiragana_to_katakana` on by default preserves
+    /// katakana-headed entries while allowing callers to filter short spans (e.g. 4 in evaluation). Disabled by default.
     #[serde(default)]
     #[cfg_attr(feature = "uniffi", uniffi(default = 0))]
     pub hiragana_to_katakana_min_chars: u32,

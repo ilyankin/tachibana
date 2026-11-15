@@ -14,11 +14,13 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum TransformationRanking {
-    /// Fewer transformation steps first, then fewer normalization steps. The library default; named
-    /// `Legacy` before decision 0037.
+    /// Fewer transformation steps first, then fewer normalization steps. Remains the library default.
     #[default]
     PathLength,
-    /// Replace path-length tie-breakers, after score and frequency.
+    /// Weighted step cost used as a tie-breaker only after score and frequency match.
+    ///
+    /// Comparing step costs before score and frequency (`WeightedEarly`) degraded regression Top-1 and recall on forms
+    /// such as `グレた`, `ツカレタ`, and `いこー`, so score and frequency stay invariant above transformation cost.
     WeightedTieBreak,
 }
 

@@ -28,8 +28,8 @@ const BODY_CODEC: &str = "zstd-dict-1";
 pub(crate) const DICTIONARY_BYTES: usize = 65_536;
 #[cfg(feature = "import")]
 pub(crate) const SAMPLE_ROWS: usize = 4_000;
-/// The zstd level of the import: 3 with C libzstd; 1 with structured-zstd, the encoder of the browser build, where level
-/// 3 made the import of Колобок a fifth longer for a snapshot 4 % smaller (decision 0031).
+/// Compression level during import: 3 with C libzstd, and 1 with `structured-zstd` (browser builds), where level 3
+/// slowed Kolobok import by ~20% for only a 4% smaller snapshot.
 #[cfg(all(feature = "import", feature = "zstd-c"))]
 const COMPRESSION_LEVEL: i32 = 3;
 #[cfg(all(feature = "import", not(feature = "zstd-c")))]
@@ -495,8 +495,10 @@ impl Reader {
     ) -> Result<Self, Error> {
         let pin = location.pin(snapshot.as_str());
         let connection = open_existing(location, &snapshot_name(snapshot), false)?;
-        // Snapshots are never written, so the connection keeps its shared lock instead of taking and
-        // releasing it for every statement (decision 0052).
+        // Snapshot files are immutable after creation, so keeping `locking_mode = EXCLUSIVE` on read-only connections
+        // retains the shared file lock across statements instead of reacquiring it per query. This cuts warm lookup p50
+        // latency by 6-9% while still returning `SQLITE_BUSY` if another writer opens the file, avoiding `immutable=1`
+        // silent corruption risk.
         connection.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
         validate(&connection, SNAPSHOT_APP, "snapshot")?;
         connection.create_collation("jp_score", compare_scores)?;

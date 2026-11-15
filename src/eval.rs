@@ -17,8 +17,9 @@ use std::{
 };
 use unicode_normalization::UnicodeNormalization;
 
-/// Option presets of the historical evaluation variants and of the pre-decision reader profile. Public profiles are on
-/// [`JapaneseLookupOptions`]; these exist so that reports can be reproduced and compared.
+/// Option presets for historical evaluation variants and the pre-promotion reader baseline.
+///
+/// Public profiles live on [`JapaneseLookupOptions`]. These presets reproduce historical reports for comparison.
 pub mod presets {
     use crate::{
         FormOfOptions, JapaneseLookupOptions, JapaneseRanking, MorphologyGroups,
@@ -66,9 +67,8 @@ pub mod presets {
         options
     }
 
-    /// The reader policy before decisions 0039, 0041 and 0044: [`JapaneseLookupOptions::reader`] without the name
-    /// filter, nested units, the reading tier, the particle pairs and WeightedTieBreak. Evaluation reports compare it
-    /// with the current profile.
+    /// Pre-promotion reader policy: [`JapaneseLookupOptions::reader`] without the name filter, nested units,
+    /// reading tier, particle pairs, and `WeightedTieBreak`. Evaluation reports compare current profiles against this baseline.
     pub fn reader_baseline(context: bool, frequency: bool) -> JapaneseLookupOptions {
         let mut options = JapaneseLookupOptions {
             transformation_ranking: TransformationRanking::PathLength,
@@ -226,13 +226,13 @@ pub enum EvalVariant {
     /// Current reader policy without a context analyzer, with the reader's hit limit.
     #[serde(rename = "reader_extended")]
     ReaderExtended,
-    /// The extended reader profile before decisions 0039 and 0041: without the promoted policies.
+    /// Pre-promotion extended reader profile without promoted policies.
     #[serde(rename = "reader_extended_baseline")]
     ReaderExtendedBaseline,
     /// Current reader policy with an attached context analyzer.
     #[serde(rename = "reader_contextual")]
     ReaderContextual,
-    /// The contextual reader profile before decisions 0039 and 0041: without the promoted policies.
+    /// Pre-promotion contextual reader profile without promoted policies.
     #[serde(rename = "reader_contextual_baseline")]
     ReaderContextualBaseline,
     #[serde(rename = "reader_contextual_name_filtered")]
@@ -245,17 +245,17 @@ pub enum EvalVariant {
     ReaderExtendedBoundaries,
     #[serde(rename = "reader_contextual_nested")]
     ReaderContextualNested,
-    /// The baseline with the reading tier alone (decision 0041).
+    /// Baseline profile plus the uninflected reading tier alone.
     #[serde(rename = "reader_contextual_reading")]
     ReaderContextualReading,
-    /// The baseline contextual profile plus `particle_pairs` alone (decisions 0043 and 0044).
+    /// Baseline contextual profile plus `particle_pairs` alone.
     #[serde(rename = "reader_contextual_pairs")]
     ReaderContextualPairs,
     #[serde(rename = "reader_extended_rendaku")]
     ReaderExtendedRendaku,
     #[serde(rename = "reader_contextual_rendaku")]
     ReaderContextualRendaku,
-    /// The baseline extended profile plus `hiragana_to_katakana_min_chars` (decision 0051).
+    /// Baseline extended profile plus `hiragana_to_katakana_min_chars`.
     #[serde(rename = "reader_extended_hira_min")]
     ReaderExtendedHiraMin,
     #[serde(rename = "reader_contextual_hira_min")]
@@ -762,7 +762,7 @@ pub fn evaluate_reader_profiles_with_name_filter(
 /// Independent ablations; requested policies are never silently stacked.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ReaderExperiments {
-    /// Add the profiles as they were before decisions 0039 and 0041; any experiment adds them too.
+    /// Include the pre-promotion baseline profiles explicitly. Any experimental flag adds them automatically.
     pub baseline: bool,
     pub name_filter: bool,
     pub transformation_costs: bool,
@@ -777,7 +777,7 @@ pub struct ReaderExperiments {
     pub hiragana_min: bool,
 }
 
-/// The fragment length measured by the `hira_min` variants (decision 0051).
+/// Minimum hiragana fragment length tested by the `hira_min` evaluation variants.
 pub const HIRAGANA_TO_KATAKANA_MIN_CHARS: u32 = 4;
 
 pub fn evaluate_reader_experiments(
@@ -810,7 +810,7 @@ pub fn evaluate_reader_experiments(
         || experiments.rendaku
         || experiments.hiragana_min;
     if experiments.baseline || experimental {
-        // Policies are measured against the profile as it was before the decision, not the one that includes them.
+        // Ablations compare against the pre-promotion baseline rather than the profile that already enables them.
         variants.push(EvalVariant::ReaderExtendedBaseline);
         if contextual {
             variants.push(EvalVariant::ReaderContextualBaseline);
@@ -1173,8 +1173,8 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<JapaneseLooku
             | ReaderContextualRendaku
             | ReaderContextualHiraMin
     );
-    // The two profiles are the real reader policy. Every other variant is the baseline, the profile as it was
-    // before decision 0039, plus the one policy it names.
+    // The two reader variants use the current reader profile. Every ablation starts from the pre-promotion baseline
+    // and enables only the single policy it measures.
     let mut options = match variant {
         ReaderExtended | ReaderContextual => {
             return Some(JapaneseLookupOptions::reader(contextual, frequency));

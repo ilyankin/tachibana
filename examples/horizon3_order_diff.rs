@@ -3,8 +3,8 @@
 //! Runs every tap of a dataset twice, with the profile as it is and with one policy added, and compares the whole
 //! returned list: which articles are returned and in what order, not only the first hit. Prints one JSON line.
 //!
-//! The control is the reader profile before decision 0039. The policy `profile` adds all promoted policies, that is,
-//! it compares the old profile with the current one.
+//! The control is the pre-promotion reader baseline, and `profile` enables every promoted policy so the run compares
+//! the old profile against the current one.
 //!
 //! Arguments: profile (`extended` | `contextual`), policy (`profile` | `weighted_tie` | `name_filter` | `nested`
 //! | `boundaries` | `rendaku`), store, dataset, frequency (`-` for none), context (`-` for none).
