@@ -9,7 +9,7 @@ use std::ffi::OsString;
     max_term_width = 100,
     after_help = "Подробная справка: jpdict <command> --help или jpdict help <command>.\nЭкспериментальные опции выделены в Experimental options и выключены по умолчанию.\nРазделитель -- позволяет искать буквальные строки: jpdict lookup data/kolobok -- --help.",
 )]
-pub struct Cli {
+pub(crate) struct Cli {
     #[command(flatten)]
     pub output: OutputOptions,
     #[command(subcommand)]
@@ -17,7 +17,7 @@ pub struct Cli {
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, ValueEnum)]
-pub enum Format {
+pub(crate) enum Format {
     #[default]
     Text,
     Json,
@@ -39,7 +39,7 @@ impl From<FrequencyDirection> for jp_dictionary::FrequencyMode {
 }
 
 #[derive(Args, Clone, Copy, Default)]
-pub struct OutputOptions {
+pub(crate) struct OutputOptions {
     /// Формат stdout: текст или JSON.
     ///
     /// JSON содержит schema_version, command и result. Ошибки идут в stderr
@@ -57,7 +57,7 @@ pub struct OutputOptions {
 }
 
 #[derive(Subcommand)]
-pub enum Command {
+pub(crate) enum Command {
     /// Проверить SQLite, фильтры и тела статей всех активных снимков, включая выключенные словари.
     ///
     /// Полное сканирование может занять длительное время. При повреждении возвращает ошибку.
@@ -369,7 +369,7 @@ impl From<ReaderProfile> for jp_dictionary::contract::ReaderLookupProfile {
 }
 
 #[derive(Args, Default)]
-pub struct ReaderOptions {
+pub(crate) struct ReaderOptions {
     /// Считать OFFSET и печатать текстовые диапазоны в кодовых единицах UTF-16 вместо байтов UTF-8. JSON содержит обе единицы.
     ///
     /// По умолчанию выключено. OFFSET и диапазоны --ruby задаются в тех же единицах.
@@ -417,7 +417,7 @@ pub struct ReaderOptions {
 }
 
 impl ReaderOptions {
-    pub fn unit(&self) -> CoordinateUnit {
+    pub(crate) fn unit(&self) -> CoordinateUnit {
         if self.utf16 {
             CoordinateUnit::Utf16CodeUnits
         } else {
@@ -427,7 +427,7 @@ impl ReaderOptions {
 }
 
 #[derive(Args, Default)]
-pub struct PositionOptions {
+pub(crate) struct PositionOptions {
     /// Считать OFFSET и печатать текстовые диапазоны в кодовых единицах UTF-16 вместо байтов UTF-8. JSON содержит обе единицы.
     ///
     /// По умолчанию выключено. OFFSET начинается с нуля и должен указывать на начало
@@ -493,7 +493,7 @@ pub struct PositionOptions {
 }
 
 impl PositionOptions {
-    pub fn unit(&self) -> CoordinateUnit {
+    pub(crate) fn unit(&self) -> CoordinateUnit {
         if self.utf16 {
             CoordinateUnit::Utf16CodeUnits
         } else {
@@ -503,7 +503,7 @@ impl PositionOptions {
 }
 
 impl Command {
-    pub fn coordinate_unit(&self) -> CoordinateUnit {
+    pub(crate) fn coordinate_unit(&self) -> CoordinateUnit {
         match self {
             Self::At { utf16: true, .. } => CoordinateUnit::Utf16CodeUnits,
             Self::SearchAt { options, .. } => options.unit(),
@@ -512,7 +512,7 @@ impl Command {
         }
     }
 
-    pub fn name(&self) -> &'static str {
+    pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::Verify { .. } => "verify",
             Self::Import { .. } => "import",
@@ -531,7 +531,7 @@ impl Command {
 
 /// Recover output preferences when clap returns help, version or a parse error instead of a Cli.
 /// Command parsing and validation always belong to clap; `--` still protects literal queries.
-pub fn error_output(args: &[OsString]) -> (OutputOptions, Option<String>) {
+pub(crate) fn error_output(args: &[OsString]) -> (OutputOptions, Option<String>) {
     let mut output = OutputOptions::default();
     let mut command = None;
     let mut format_seen = false;

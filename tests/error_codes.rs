@@ -2,6 +2,7 @@ use jp_dictionary::{
     Error,
     contract::{ContractError, ContractErrorCode},
 };
+use std::assert_matches;
 use std::io;
 
 fn code(error: Error) -> ContractErrorCode {
@@ -26,12 +27,10 @@ fn archive_problems_map_to_invalid_archive() {
         }),
         ContractErrorCode::InvalidArchive
     );
-    assert_eq!(
-        code(Error::Zip(zip::result::ZipError::InvalidArchive(
-            "broken".into()
-        ))),
-        ContractErrorCode::InvalidArchive
-    );
+    // `ZipError` is opaque, so the error comes from reading something that is not a ZIP.
+    let broken = jp_dictionary::Dictionary::from_reader(io::Cursor::new(b"not a ZIP")).unwrap_err();
+    assert_matches!(broken, Error::Zip(_));
+    assert_eq!(code(broken), ContractErrorCode::InvalidArchive);
 }
 
 #[test]

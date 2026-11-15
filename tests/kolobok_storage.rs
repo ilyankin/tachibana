@@ -1,3 +1,4 @@
+use jp_dictionary::CancellationToken;
 use jp_dictionary::{
     Engine, FormOfOptions, FormOfOutcome, ImportOptions, Importer, JapaneseLookupOptions,
     NormalizationOptions, Utf8Offset,
@@ -27,7 +28,7 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
         "f0e8a6d8823398401994d0c7738aee4dca83b225bf276f9b08282cafbbac68b7"
     );
     assert_eq!(info.uninterpreted_banks, ["tag_bank_1.json"]);
-    let mut session = Engine::open(temporary.path()).unwrap().session().unwrap();
+    let session = Engine::open(temporary.path()).unwrap().session().unwrap();
     let mut archive = ZipArchive::new(File::open(source).unwrap()).unwrap();
     let index: Value = serde_json::from_reader(archive.by_name("index.json").unwrap()).unwrap();
     assert_eq!(
@@ -67,7 +68,11 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
             .remove(0);
         let original = session.load_article(&source.entry).unwrap();
         let resolved = session
-            .resolve_form_of(&source.entry, &FormOfOptions::default())
+            .resolve_form_of(
+                &source.entry,
+                &FormOfOptions::default(),
+                &CancellationToken::default(),
+            )
             .unwrap();
         assert!(!resolved.truncated());
         assert_eq!(resolved.source, source.entry);
@@ -125,7 +130,11 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
         ("行った", "行く"),
     ] {
         let found = session
-            .lookup_japanese(surface, &JapaneseLookupOptions::default())
+            .lookup_japanese(
+                surface,
+                &JapaneseLookupOptions::default(),
+                &CancellationToken::default(),
+            )
             .unwrap();
         assert!(!found.truncated());
         let hit = found.hits.iter().find(|hit| hit.hit.term == lemma).unwrap();
@@ -146,7 +155,9 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
     let mut with_norm = JapaneseLookupOptions::default();
     with_norm.normalization = Some(NormalizationOptions::default());
     for (surface, lemma) in [("ｶｷﾏｼﾀ", "書く"), ("たかーい", "高い")] {
-        let found = session.lookup_japanese(surface, &with_norm).unwrap();
+        let found = session
+            .lookup_japanese(surface, &with_norm, &CancellationToken::default())
+            .unwrap();
         assert!(!found.truncated());
         let hit = found.hits.iter().find(|hit| hit.hit.term == lemma).unwrap();
         assert_eq!(hit.span.range(), 0..surface.len());
@@ -158,6 +169,7 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
             text,
             Utf8Offset::new(text, 7).unwrap(),
             &JapaneseLookupOptions::default(),
+            &CancellationToken::default(),
         )
         .unwrap();
     assert!(
@@ -169,7 +181,7 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
     let mut with_form_of = JapaneseLookupOptions::default();
     with_form_of.form_of = Some(FormOfOptions::default());
     let variant = session
-        .lookup_japanese("喰べました", &with_form_of)
+        .lookup_japanese("喰べました", &with_form_of, &CancellationToken::default())
         .unwrap();
     assert!(!variant.truncated());
     let variant_hit = variant
@@ -188,7 +200,11 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
     for surface in ["行いた", "猫ました"] {
         assert!(
             session
-                .lookup_japanese(surface, &JapaneseLookupOptions::default())
+                .lookup_japanese(
+                    surface,
+                    &JapaneseLookupOptions::default(),
+                    &CancellationToken::default()
+                )
                 .unwrap()
                 .hits
                 .is_empty(),
@@ -199,7 +215,11 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
     // rejecting a regularized analysis must never censor an original entry.
     let literal = session.lookup_exact("あらない", 20).unwrap();
     let analyzed = session
-        .lookup_japanese("あらない", &JapaneseLookupOptions::default())
+        .lookup_japanese(
+            "あらない",
+            &JapaneseLookupOptions::default(),
+            &CancellationToken::default(),
+        )
         .unwrap();
     assert!(!literal.hits.is_empty());
     assert_eq!(

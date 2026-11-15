@@ -71,6 +71,7 @@ impl EntryRef {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum MatchKind {
     Term,
     Reading,
@@ -115,6 +116,7 @@ pub struct DictionaryInfo {
 /// What an installed dictionary contains, in canonical order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum DictionaryKind {
     Terms,
     Frequency,
@@ -142,33 +144,16 @@ pub trait FileStore: fmt::Debug + file_store_threading::Bounds {
 // A single-threaded browser store can own JavaScript handles. Native and threaded WebAssembly stores still need
 // Send + Sync because their engine handles may cross host threads.
 mod file_store_threading {
-    #[cfg(not(all(
-        target_family = "wasm",
-        target_os = "unknown",
-        not(target_feature = "atomics")
-    )))]
-    pub trait Bounds: Send + Sync {}
-
-    #[cfg(not(all(
-        target_family = "wasm",
-        target_os = "unknown",
-        not(target_feature = "atomics")
-    )))]
-    impl<T: Send + Sync + ?Sized> Bounds for T {}
-
-    #[cfg(all(
-        target_family = "wasm",
-        target_os = "unknown",
-        not(target_feature = "atomics")
-    ))]
-    pub trait Bounds {}
-
-    #[cfg(all(
-        target_family = "wasm",
-        target_os = "unknown",
-        not(target_feature = "atomics")
-    ))]
-    impl<T: ?Sized> Bounds for T {}
+    cfg_select! {
+        all(target_family = "wasm", target_os = "unknown", not(target_feature = "atomics")) => {
+            pub trait Bounds {}
+            impl<T: ?Sized> Bounds for T {}
+        }
+        _ => {
+            pub trait Bounds: Send + Sync {}
+            impl<T: Send + Sync + ?Sized> Bounds for T {}
+        }
+    }
 }
 
 /// An installation in a [`FileStore`], the handle its installer and engines share.

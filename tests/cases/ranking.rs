@@ -2,6 +2,7 @@
 //! auxiliary step (decision 0009).
 
 use crate::{Store, cases, forms::chain, tables};
+use jp_dictionary::CancellationToken;
 use jp_dictionary::{Engine, JapaneseLookupOptions, JapaneseRanking};
 use libtest_mimic::Trial;
 use std::sync::Arc;
@@ -10,16 +11,20 @@ use std::sync::Arc;
 fn ranked(store: &Store, row: &cases::Row) -> Result<(), String> {
     let query = row.value("Запрос");
     let frequency = store.frequency.clone().expect("a «Частота» column");
-    let mut session = Engine::open(&store.root)
+    let session = Engine::open(&store.root)
         .unwrap()
-        .with_frequency_dictionary(frequency)
+        .with_frequency(jp_dictionary::FrequencySource::Archive(frequency))
         .session()
         .unwrap();
     let mut options = JapaneseLookupOptions::default();
     options.ranking = JapaneseRanking::Frequency;
-    let plain = session.lookup_japanese(query, &options).unwrap();
+    let plain = session
+        .lookup_japanese(query, &options, &CancellationToken::default())
+        .unwrap();
     options.ranking = JapaneseRanking::FrequencyGuarded;
-    let guarded = session.lookup_japanese(query, &options).unwrap();
+    let guarded = session
+        .lookup_japanese(query, &options, &CancellationToken::default())
+        .unwrap();
     if let Some(also) = row.get("Тоже в списке")
         && !guarded.hits.iter().any(|hit| hit.hit.term == also)
     {
@@ -42,7 +47,7 @@ fn ranked(store: &Store, row: &cases::Row) -> Result<(), String> {
     )
 }
 
-pub fn trials() -> Vec<Trial> {
+pub(crate) fn trials() -> Vec<Trial> {
     let tables = tables("ranking.md");
     let dictionaries: Vec<_> = tables.iter().filter(|t| t.section == "Словарь").collect();
     let store = Store::new(&dictionaries);

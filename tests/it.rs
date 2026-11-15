@@ -2,6 +2,9 @@
 //! `tests/` would otherwise be linked against the library on its own (`autotests = false` in `Cargo.toml`). Run one
 //! file with `cargo test --test it context_ranking::`. The tables of `tests/cases/` have their own binary, `cases`.
 
+// Options are plain data with a `Default`: a test starts from the default and sets the fields it is about.
+#![allow(clippy::field_reassign_with_default)]
+
 #[path = "catalog.rs"]
 mod catalog;
 #[cfg(feature = "cli")]
@@ -49,10 +52,14 @@ mod kolobok;
 mod kolobok_storage;
 #[path = "lookup_at.rs"]
 mod lookup_at;
+#[path = "option_presets.rs"]
+mod option_presets;
 #[path = "paradigms.rs"]
 mod paradigms;
 #[path = "promoted_policies.rs"]
 mod promoted_policies;
+#[path = "reader_cancellation.rs"]
+mod reader_cancellation;
 #[path = "reader_cards.rs"]
 mod reader_cards;
 #[path = "rendaku.rs"]

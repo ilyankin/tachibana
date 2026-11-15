@@ -6,11 +6,10 @@
 
 use std::{path::PathBuf, sync::Arc, time::Instant};
 
+use jp_dictionary::JapaneseLookupOptions;
 use jp_dictionary::{
-    Engine, FrequencyDictionary,
-    contract::{
-        ContractJapaneseLookupOptions, CoordinateUnit, HostEngine, JapanesePositionLookupRequest,
-    },
+    Engine, FrequencyDictionary, FrequencySource,
+    contract::{CoordinateUnit, HostEngine, JapanesePositionLookupRequest},
     eval::load_dataset_jsonl,
 };
 use serde_json::json;
@@ -32,24 +31,26 @@ const VARIANTS: [&str; 12] = [
     "reader_contextual_rendaku",
 ];
 
-fn options(variant: &str, frequency: bool) -> Result<ContractJapaneseLookupOptions, String> {
+fn options(variant: &str, frequency: bool) -> Result<JapaneseLookupOptions, String> {
     use jp_dictionary::TransformationRanking::WeightedTieBreak;
     let context = variant.starts_with("reader_contextual");
     if matches!(variant, "reader_extended" | "reader_contextual") {
-        return Ok(ContractJapaneseLookupOptions::reader(context, frequency));
+        return Ok(JapaneseLookupOptions::reader(context, frequency));
     }
-    let mut options = ContractJapaneseLookupOptions::reader_baseline(context, frequency);
+    let mut options = jp_dictionary::eval::presets::reader_baseline(context, frequency);
     match variant {
         "reader_extended_baseline" | "reader_contextual_baseline" => {}
-        "reader_contextual_name_filtered" => options.filter_katakana_names = true,
+        "reader_contextual_name_filtered" => options.context.filter_katakana_names = true,
         "reader_extended_weighted_tie" | "reader_contextual_weighted_tie" => {
             options.transformation_ranking = WeightedTieBreak;
         }
         "reader_extended_boundaries" | "reader_contextual_boundaries" => {
-            options.boundary_ranking = true;
+            options.experimental.boundary_ranking = true;
         }
-        "reader_contextual_nested" => options.nested_context = true,
-        "reader_extended_rendaku" | "reader_contextual_rendaku" => options.rendaku = true,
+        "reader_contextual_nested" => options.context.nested_units = true,
+        "reader_extended_rendaku" | "reader_contextual_rendaku" => {
+            options.experimental.rendaku = true
+        }
         other => {
             return Err(format!(
                 "unknown variant {other}; expected one of {VARIANTS:?}"
@@ -97,8 +98,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut engine = Engine::open(&store)?;
     let use_frequency = frequency != "-";
     if use_frequency {
-        engine = engine
-            .with_frequency_dictionary(Arc::new(FrequencyDictionary::open_yomitan(&frequency)?));
+        engine = engine.with_frequency(FrequencySource::Archive(Arc::new(
+            FrequencyDictionary::open_yomitan(&frequency, None)?
+                .ok_or("the frequency ZIP declares no direction")?,
+        )));
     }
     let needs_analyzer = variant.starts_with("reader_contextual");
     if needs_analyzer {
@@ -146,8 +149,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         samples.sort_by(f64::total_cmp);
         per_text_ms.push(samples[samples.len() / 2]);
         let response = last.expect("repeats is positive");
-        candidates += u64::from(response.candidates_generated);
-        searched += u64::from(response.candidates_searched);
+        candidates += u64::from(response.stats.candidates_generated);
+        searched += u64::from(response.stats.candidates_searched);
         hits += response.hits.len() as u64;
         limited += u64::from(!response.limits_reached.is_empty());
     }

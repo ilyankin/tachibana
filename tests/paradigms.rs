@@ -1,6 +1,7 @@
 //! Independently sourced word forms; expected answers never come from the deinflection rules.
 
 use crate::common;
+use jp_dictionary::CancellationToken;
 use jp_dictionary::{
     Engine, ImportOptions, Importer, InflectionClass, JapaneseLookupOptions, Utf8Offset,
 };
@@ -141,7 +142,7 @@ fn check_forms(lexemes: &BTreeMap<String, InflectionClass>, cases: Vec<(&str, &s
         .unwrap()
         .import_yomitan(&archive, &ImportOptions::default())
         .unwrap();
-    let mut session = Engine::open(root).unwrap().session().unwrap();
+    let session = Engine::open(root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
     options.limit = 1000;
     let mut failures = Vec::new();
@@ -151,7 +152,9 @@ fn check_forms(lexemes: &BTreeMap<String, InflectionClass>, cases: Vec<(&str, &s
         if !forms.insert((lemma, form)) {
             continue;
         }
-        let result = session.lookup_japanese(form, &options).unwrap();
+        let result = session
+            .lookup_japanese(form, &options, &CancellationToken::default())
+            .unwrap();
         assert!(
             !result.truncated(),
             "{lemma}: {form}: {:?}",
@@ -177,7 +180,9 @@ fn check_forms(lexemes: &BTreeMap<String, InflectionClass>, cases: Vec<(&str, &s
                     offset.to_utf16(&text).unwrap().get(),
                     2 + form[..byte].encode_utf16().count()
                 );
-                let at = session.lookup_japanese_at(&text, offset, &options).unwrap();
+                let at = session
+                    .lookup_japanese_at(&text, offset, &options, &CancellationToken::default())
+                    .unwrap();
                 assert!(
                     at.hits.iter().any(|hit| hit.hit.term == lemma
                         && hit.span.range() == ("🙂".len().."🙂".len() + form.len())),

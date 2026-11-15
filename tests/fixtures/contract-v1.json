@@ -1,6 +1,6 @@
 {
   "article": {
-    "definition_tags": null,
+    "definition_tags": [],
     "effective_reading": "ねこ",
     "entry": {
       "entry_id": 1,
@@ -8,29 +8,25 @@
     },
     "glossary": [
       {
-        "Text": {
-          "text": "cat"
-        }
+        "type": "Text",
+        "text": "cat"
       },
       {
-        "StructuredContent": {
-          "raw_json": "{\"content\":{\"content\":[\"猫\",{\"content\":\"ねこ\",\"tag\":\"rt\"}],\"tag\":\"ruby\"},\"type\":\"structured-content\"}"
-        }
+        "type": "StructuredContent",
+        "raw_json": "{\"content\":{\"content\":[\"猫\",{\"content\":\"ねこ\",\"tag\":\"rt\"}],\"tag\":\"ruby\"},\"type\":\"structured-content\"}"
       },
       {
-        "Image": {
-          "path": "cat.png",
-          "raw_json": "{\"path\":\"cat.png\",\"title\":\"cat image\",\"type\":\"image\"}"
-        }
+        "type": "Image",
+        "path": "cat.png",
+        "raw_json": "{\"path\":\"cat.png\",\"title\":\"cat image\",\"type\":\"image\"}"
       },
       {
-        "Unknown": {
-          "raw_json": "{\"content\":\"preserved\",\"type\":\"future\"}"
-        }
+        "type": "Unknown",
+        "raw_json": "{\"content\":\"preserved\",\"type\":\"future\"}"
       }
     ],
     "reading": "ねこ",
-    "rules": "",
+    "rules": [],
     "score": "9007199254740993",
     "score_f64": 9007199254740992.0,
     "sequence": 42,
@@ -39,7 +35,9 @@
       "row": 1
     },
     "term": "猫",
-    "term_tags": "common"
+    "term_tags": [
+      "common"
+    ]
   },
   "error": {
     "code": "InvalidPosition",
@@ -61,7 +59,7 @@
             "tags": [],
             "articles": [
               {
-                "definition_tags": null,
+                "definition_tags": [],
                 "effective_reading": "ねこ",
                 "entry": {
                   "entry_id": 1,
@@ -69,29 +67,25 @@
                 },
                 "glossary": [
                   {
-                    "Text": {
-                      "text": "cat"
-                    }
+                    "type": "Text",
+                    "text": "cat"
                   },
                   {
-                    "StructuredContent": {
-                      "raw_json": "{\"content\":{\"content\":[\"猫\",{\"content\":\"ねこ\",\"tag\":\"rt\"}],\"tag\":\"ruby\"},\"type\":\"structured-content\"}"
-                    }
+                    "type": "StructuredContent",
+                    "raw_json": "{\"content\":{\"content\":[\"猫\",{\"content\":\"ねこ\",\"tag\":\"rt\"}],\"tag\":\"ruby\"},\"type\":\"structured-content\"}"
                   },
                   {
-                    "Image": {
-                      "path": "cat.png",
-                      "raw_json": "{\"path\":\"cat.png\",\"title\":\"cat image\",\"type\":\"image\"}"
-                    }
+                    "type": "Image",
+                    "path": "cat.png",
+                    "raw_json": "{\"path\":\"cat.png\",\"title\":\"cat image\",\"type\":\"image\"}"
                   },
                   {
-                    "Unknown": {
-                      "raw_json": "{\"content\":\"preserved\",\"type\":\"future\"}"
-                    }
+                    "type": "Unknown",
+                    "raw_json": "{\"content\":\"preserved\",\"type\":\"future\"}"
                   }
                 ],
                 "reading": "ねこ",
-                "rules": "",
+                "rules": [],
                 "score": "9007199254740993",
                 "score_f64": 9007199254740992.0,
                 "sequence": 42,
@@ -100,7 +94,9 @@
                   "row": 1
                 },
                 "term": "猫",
-                "term_tags": "common"
+                "term_tags": [
+                  "common"
+                ]
               }
             ],
             "dictionary_id": "00000000-0000-4000-8000-000000000001",
@@ -122,7 +118,9 @@
             {
               "form_of": [
                 {
-                  "outcome": "Terminal",
+                  "outcome": {
+                    "type": "Terminal"
+                  },
                   "steps": []
                 }
               ],
@@ -185,8 +183,7 @@
     "resolved_position": {
       "utf16": 2,
       "utf8": 4
-    },
-    "truncated": false
+    }
   },
   "schema_version": 1,
   "source_row": [
@@ -276,19 +273,25 @@
           "ranking": "FrequencyGuarded",
           "transformation_ranking": "WeightedTieBreak",
           "diversify_spans": true,
-          "extended_morphology": true,
-          "stem_morphology": true,
-          "connective_morphology": true,
-          "auxiliary_morphology": true,
-          "kansai_morphology": true,
+          "morphology": {
+            "extended": true,
+            "stem": true,
+            "connective": true,
+            "auxiliary": true,
+            "kansai": true
+          },
           "forward_span_chars": 2,
-          "context_ranking": true,
-          "filter_katakana_names": true,
-          "nested_context": true,
-          "boundary_ranking": true,
-          "rendaku": true,
-          "reading_ranking": true,
-          "particle_pairs": true,
+          "context": {
+            "rerank": true,
+            "filter_katakana_names": true,
+            "nested_units": true,
+            "reading_ranking": true,
+            "particle_pairs": true
+          },
+          "experimental": {
+            "boundary_ranking": true,
+            "rendaku": true
+          },
           "word_hits": 8
         }
       },
@@ -308,19 +311,25 @@
           "ranking": "Lexical",
           "transformation_ranking": "PathLength",
           "diversify_spans": false,
-          "extended_morphology": true,
-          "stem_morphology": true,
-          "connective_morphology": true,
-          "auxiliary_morphology": true,
-          "kansai_morphology": false,
+          "morphology": {
+            "extended": true,
+            "stem": true,
+            "connective": true,
+            "auxiliary": true,
+            "kansai": false
+          },
           "forward_span_chars": 0,
-          "context_ranking": false,
-          "filter_katakana_names": false,
-          "nested_context": false,
-          "boundary_ranking": false,
-          "rendaku": false,
-          "reading_ranking": false,
-          "particle_pairs": false,
+          "context": {
+            "rerank": false,
+            "filter_katakana_names": false,
+            "nested_units": false,
+            "reading_ranking": false,
+            "particle_pairs": false
+          },
+          "experimental": {
+            "boundary_ranking": false,
+            "rendaku": false
+          },
           "word_hits": 0
         }
       },
@@ -369,17 +378,17 @@
       }
     },
     "options": {
-      "ContractLookupAtOptions": {
+      "LookupAtOptions": {
         "limit": 20,
         "max_word_chars": 32,
         "max_candidates": 1024
       },
-      "ContractFormOfOptions": {
+      "FormOfOptions": {
         "max_depth": 8,
         "max_links": 64,
         "max_targets": 128
       },
-      "ContractJapaneseLookupOptions": {
+      "JapaneseLookupOptions": {
         "limit": 20,
         "max_word_chars": 32,
         "max_source_candidates": 1024,
@@ -390,19 +399,25 @@
         "ranking": "Lexical",
         "transformation_ranking": "PathLength",
         "diversify_spans": false,
-        "extended_morphology": true,
-        "stem_morphology": true,
-        "connective_morphology": true,
-        "auxiliary_morphology": true,
-        "kansai_morphology": false,
+        "morphology": {
+          "extended": true,
+          "stem": true,
+          "connective": true,
+          "auxiliary": true,
+          "kansai": false
+        },
         "forward_span_chars": 0,
-        "context_ranking": false,
-        "filter_katakana_names": false,
-        "nested_context": false,
-        "boundary_ranking": false,
-        "rendaku": false,
-        "reading_ranking": false,
-        "particle_pairs": false,
+        "context": {
+          "rerank": false,
+          "filter_katakana_names": false,
+          "nested_units": false,
+          "reading_ranking": false,
+          "particle_pairs": false
+        },
+        "experimental": {
+          "boundary_ranking": false,
+          "rendaku": false
+        },
         "word_hits": 0
       },
       "ReaderLookupConfig": {
@@ -411,11 +426,13 @@
         "word_hits": null,
         "filter_katakana_names": null,
         "transformation_ranking": null,
-        "nested_context": null,
+        "nested_units": null,
         "reading_ranking": null,
         "particle_pairs": null,
-        "boundary_ranking": false,
-        "rendaku": false
+        "experimental": {
+          "boundary_ranking": false,
+          "rendaku": false
+        }
       },
       "ReaderLookupConfigCustom": {
         "profile": "Contextual",
@@ -423,17 +440,27 @@
         "word_hits": 8,
         "filter_katakana_names": true,
         "transformation_ranking": "WeightedTieBreak",
-        "nested_context": true,
+        "nested_units": true,
         "reading_ranking": true,
         "particle_pairs": true,
-        "boundary_ranking": true,
-        "rendaku": true
+        "experimental": {
+          "boundary_ranking": true,
+          "rendaku": true
+        }
       },
       "HostEngineConfig": {
-        "sudachi_dictionary": null
+        "sudachi_dictionary": null,
+        "frequency": {
+          "type": "Off"
+        }
       },
       "HostEngineConfigCustom": {
-        "sudachi_dictionary": "system.dic"
+        "sudachi_dictionary": "system.dic",
+        "frequency": {
+          "type": "Installed",
+          "preferred": "00000000-0000-4000-8000-000000000001",
+          "mode": "rank-based"
+        }
       }
     },
     "analyze_text_response": {

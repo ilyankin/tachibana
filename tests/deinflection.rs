@@ -1,3 +1,4 @@
+use jp_dictionary::CancellationToken;
 use jp_dictionary::{
     Engine, Error, FormOfOptions, FormOfOutcome, ImportOptions, Importer, Inflection,
     InflectionClass, JapaneseLookupLimit, JapaneseLookupOptions, JapaneseLookupResults,
@@ -5,6 +6,7 @@ use jp_dictionary::{
     TransformationRanking, Utf8Offset,
 };
 use serde_json::{Value, json};
+use std::assert_matches;
 use std::{fs::File, io::Write, path::Path};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -74,9 +76,13 @@ fn install(
         )
         .unwrap()
 }
-fn lookup(session: &mut LookupSession, query: &str) -> JapaneseLookupResults {
+fn lookup(session: &LookupSession, query: &str) -> JapaneseLookupResults {
     session
-        .lookup_japanese(query, &JapaneseLookupOptions::default())
+        .lookup_japanese(
+            query,
+            &JapaneseLookupOptions::default(),
+            &CancellationToken::default(),
+        )
         .unwrap()
 }
 
@@ -95,7 +101,7 @@ fn variation_selectors_preserve_whole_words_inflections_and_original_spans() {
         ]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
     options.normalization = Some(NormalizationOptions::default());
     for selector in ['\u{fe00}', '\u{fe0f}', '\u{e0100}', '\u{e01ef}'] {
@@ -116,6 +122,7 @@ fn variation_selectors_preserve_whole_words_inflections_and_original_spans() {
                         &text,
                         Utf8Offset::new(&text, 4 + relative).unwrap(),
                         &options,
+                        &CancellationToken::default(),
                     )
                     .unwrap();
                 let hit = found.hits.first().expect("the whole word must be found");
@@ -135,7 +142,7 @@ fn variation_selectors_preserve_whole_words_inflections_and_original_spans() {
             options.normalization.as_mut().unwrap().variation_selectors = false;
             assert!(
                 session
-                    .lookup_japanese(&surface, &options)
+                    .lookup_japanese(&surface, &options, &CancellationToken::default())
                     .unwrap()
                     .hits
                     .is_empty()
@@ -155,13 +162,18 @@ fn literal_variation_sequences_are_preferred_and_never_split_at_the_selector() {
         json!([row("食", "しょく", ""), row(source, "しょく", "")]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     for normalization in [None, Some(NormalizationOptions::default())] {
         let mut options = JapaneseLookupOptions::default();
         options.normalization = normalization;
         for (byte, _) in source.char_indices() {
             let found = session
-                .lookup_japanese_at(source, Utf8Offset::new(source, byte).unwrap(), &options)
+                .lookup_japanese_at(
+                    source,
+                    Utf8Offset::new(source, byte).unwrap(),
+                    &options,
+                    &CancellationToken::default(),
+                )
                 .unwrap();
             assert_eq!(found.hits[0].hit.term, source);
             assert!(found.hits[0].normalizations.is_empty());
@@ -189,7 +201,7 @@ fn a_kana_counterpart_is_found_from_every_tapped_character_and_only_with_its_fla
         ]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
     options.normalization = Some(NormalizationOptions::default());
     for (surface, term) in [
@@ -205,6 +217,7 @@ fn a_kana_counterpart_is_found_from_every_tapped_character_and_only_with_its_fla
                     &text,
                     Utf8Offset::new(&text, 4 + relative).unwrap(),
                     &options,
+                    &CancellationToken::default(),
                 )
                 .unwrap();
             let hit = result
@@ -220,7 +233,7 @@ fn a_kana_counterpart_is_found_from_every_tapped_character_and_only_with_its_fla
         options.normalization.as_mut().unwrap().hiragana_to_katakana = false;
         assert!(
             session
-                .lookup_japanese(surface, &options)
+                .lookup_japanese(surface, &options, &CancellationToken::default())
                 .unwrap()
                 .hits
                 .is_empty()
@@ -241,15 +254,15 @@ fn a_minimum_length_keeps_short_hiragana_from_becoming_katakana_words() {
         ]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
     options.normalization = Some(NormalizationOptions::default());
-    let found = |session: &mut jp_dictionary::LookupSession,
+    let found = |session: &jp_dictionary::LookupSession,
                  options: &JapaneseLookupOptions,
                  surface: &str,
                  term: &str| {
         session
-            .lookup_japanese(surface, options)
+            .lookup_japanese(surface, options, &CancellationToken::default())
             .unwrap()
             .hits
             .iter()
@@ -261,7 +274,7 @@ fn a_minimum_length_keeps_short_hiragana_from_becoming_katakana_words() {
         ("ばらんす", "バランス"),
         ("ないん", "ナイン"),
     ] {
-        assert!(found(&mut session, &options, surface, term), "{surface}");
+        assert!(found(&session, &options, surface, term), "{surface}");
     }
     // At four characters the three-character fragments stay as written; the longer one is still found.
     options
@@ -269,9 +282,9 @@ fn a_minimum_length_keeps_short_hiragana_from_becoming_katakana_words() {
         .as_mut()
         .unwrap()
         .hiragana_to_katakana_min_chars = 4;
-    assert!(!found(&mut session, &options, "たいぷ", "タイプ"));
-    assert!(!found(&mut session, &options, "ないん", "ナイン"));
-    assert!(found(&mut session, &options, "ばらんす", "バランス"));
+    assert!(!found(&session, &options, "たいぷ", "タイプ"));
+    assert!(!found(&session, &options, "ないん", "ナイン"));
+    assert!(found(&session, &options, "ばらんす", "バランス"));
     // The default leaves the behaviour unchanged.
     assert_eq!(
         NormalizationOptions::default().hiragana_to_katakana_min_chars,
@@ -288,18 +301,18 @@ fn span_diversification_retains_short_ranges_before_truncation_and_preserves_the
         .collect();
     entries.push(row("猫", "ねこ", ""));
     install(&root, json!(entries), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let text = "🍡あねこ。";
     let position = Utf8Offset::new(text, 7).unwrap();
     let mut options = JapaneseLookupOptions::default();
     options.limit = 3;
     let original = session
-        .lookup_japanese_at(text, position, &options)
+        .lookup_japanese_at(text, position, &options, &CancellationToken::default())
         .unwrap();
     assert!(original.hits.iter().all(|h| h.hit.term != "猫"));
     options.diversify_spans = true;
     let diverse = session
-        .lookup_japanese_at(text, position, &options)
+        .lookup_japanese_at(text, position, &options, &CancellationToken::default())
         .unwrap();
     assert_eq!(diverse.hits.len(), 3);
     assert_eq!(diverse.hits[0].hit.entry, original.hits[0].hit.entry);
@@ -318,7 +331,7 @@ fn span_diversification_retains_short_ranges_before_truncation_and_preserves_the
         .collect();
     for _ in 0..3 {
         let result = session
-            .lookup_japanese_at(text, position, &options)
+            .lookup_japanese_at(text, position, &options, &CancellationToken::default())
             .unwrap();
         assert_eq!(
             result
@@ -332,7 +345,7 @@ fn span_diversification_retains_short_ranges_before_truncation_and_preserves_the
     options.limit = 1;
     assert_eq!(
         session
-            .lookup_japanese_at(text, position, &options)
+            .lookup_japanese_at(text, position, &options, &CancellationToken::default())
             .unwrap()
             .hits[0]
             .hit
@@ -341,11 +354,11 @@ fn span_diversification_retains_short_ranges_before_truncation_and_preserves_the
     );
     options.limit = 100;
     let all = session
-        .lookup_japanese_at(text, position, &options)
+        .lookup_japanese_at(text, position, &options, &CancellationToken::default())
         .unwrap();
     options.diversify_spans = false;
     let standard = session
-        .lookup_japanese_at(text, position, &options)
+        .lookup_japanese_at(text, position, &options, &CancellationToken::default())
         .unwrap();
     let keys = |result: JapaneseLookupResults| {
         result
@@ -357,10 +370,10 @@ fn span_diversification_retains_short_ranges_before_truncation_and_preserves_the
     assert_eq!(keys(all), keys(standard));
     options.diversify_spans = true;
     options.ranking = JapaneseRanking::SourceOrder;
-    assert!(matches!(
-        session.lookup_japanese_at(text, position, &options),
+    assert_matches!(
+        session.lookup_japanese_at(text, position, &options, &CancellationToken::default()),
         Err(Error::InvalidLookupOptions(_))
-    ));
+    );
 }
 
 #[test]
@@ -372,16 +385,18 @@ fn extended_morphology_obeys_depth_and_dictionary_class_constraints() {
         json!([row("食べる", "たべる", "v1"), row("猫", "ねこ", "")]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let query = "食べたがらなかっただろう";
     let mut shallow = JapaneseLookupOptions::default();
     shallow.max_depth = 4;
-    let bounded = session.lookup_japanese(query, &shallow).unwrap();
+    let bounded = session
+        .lookup_japanese(query, &shallow, &CancellationToken::default())
+        .unwrap();
     assert!(bounded.hits.is_empty());
     assert!(bounded.limits_reached.contains(&JapaneseLookupLimit::Depth));
     // The default depth of six explains the five steps.
     assert!(
-        lookup(&mut session, query)
+        lookup(&session, query)
             .hits
             .iter()
             .any(|h| h.hit.term == "食べる")
@@ -390,13 +405,13 @@ fn extended_morphology_obeys_depth_and_dictionary_class_constraints() {
     options.max_depth = 8;
     assert!(
         session
-            .lookup_japanese(query, &options)
+            .lookup_japanese(query, &options, &CancellationToken::default())
             .unwrap()
             .hits
             .iter()
             .any(|h| h.hit.term == "食べる")
     );
-    assert!(lookup(&mut session, "猫だろう").hits.is_empty());
+    assert!(lookup(&session, "猫だろう").hits.is_empty());
 }
 
 #[test]
@@ -404,9 +419,9 @@ fn the_past_of_a_te_iru_form_is_not_read_as_the_contracted_te_ku() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(&root, json!([row("深める", "ふかめる", "v1")]), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     for query in ["深めていた", "深めていて"] {
-        let hits = lookup(&mut session, query).hits;
+        let hits = lookup(&session, query).hits;
         assert!(hits.iter().any(|h| h.hit.term == "深める"), "{query}");
         // 深めていた is the past of 深めている; the i-onbin past of a く-verb would make it 深めてく.
         assert!(
@@ -434,14 +449,18 @@ fn lexical_ranking_finds_late_high_scores_before_the_result_limit() {
         .collect();
     entries.push(scored_row("電車", "でんしゃ", "", "200"));
     install(&root, json!(entries), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
     options.limit = 1;
-    let ranked = session.lookup_japanese("でんしゃ", &options).unwrap();
+    let ranked = session
+        .lookup_japanese("でんしゃ", &options, &CancellationToken::default())
+        .unwrap();
     assert_eq!(ranked.hits[0].hit.term, "電車");
     assert_eq!(ranked.limits_reached, [JapaneseLookupLimit::Results]);
     options.max_candidates = 1;
-    let bounded = session.lookup_japanese("でんしゃ", &options).unwrap();
+    let bounded = session
+        .lookup_japanese("でんしゃ", &options, &CancellationToken::default())
+        .unwrap();
     assert_eq!(bounded.hits[0].hit.term, "電車");
     assert_eq!(
         bounded.limits_reached,
@@ -454,7 +473,10 @@ fn lexical_ranking_finds_late_high_scores_before_the_result_limit() {
     );
     options.ranking = JapaneseRanking::SourceOrder;
     assert_eq!(
-        session.lookup_japanese("でんしゃ", &options).unwrap().hits[0]
+        session
+            .lookup_japanese("でんしゃ", &options, &CancellationToken::default())
+            .unwrap()
+            .hits[0]
             .hit
             .term,
         "旧語0"
@@ -475,16 +497,21 @@ fn lexical_sql_order_preserves_integer_precision_and_prefers_exact_spelling() {
         ]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
     options.limit = 1;
     assert_eq!(
-        session.lookup_japanese("せい", &options).unwrap().hits[0]
+        session
+            .lookup_japanese("せい", &options, &CancellationToken::default())
+            .unwrap()
+            .hits[0]
             .hit
             .term,
         "新"
     );
-    let exact = session.lookup_japanese("ため", &options).unwrap();
+    let exact = session
+        .lookup_japanese("ため", &options, &CancellationToken::default())
+        .unwrap();
     assert_eq!(exact.hits[0].hit.term, "ため");
     assert_eq!(exact.hits[0].hit.matched_as, MatchKind::Both);
 }
@@ -501,12 +528,17 @@ fn lexical_ranking_compares_direct_and_derived_articles_on_the_same_source_span(
         ]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let text = "🍡出来た。";
     let mut options = JapaneseLookupOptions::default();
     options.limit = 1;
     let found = session
-        .lookup_japanese_at(text, Utf8Offset::new(text, 7).unwrap(), &options)
+        .lookup_japanese_at(
+            text,
+            Utf8Offset::new(text, 7).unwrap(),
+            &options,
+            &CancellationToken::default(),
+        )
         .unwrap();
     assert_eq!(found.hits[0].hit.term, "出来る");
     assert_eq!(found.hits[0].span.range(), 4..13);
@@ -517,7 +549,12 @@ fn lexical_ranking_compares_direct_and_derived_articles_on_the_same_source_span(
     options.ranking = JapaneseRanking::SourceOrder;
     assert_eq!(
         session
-            .lookup_japanese_at(text, Utf8Offset::new(text, 7).unwrap(), &options)
+            .lookup_japanese_at(
+                text,
+                Utf8Offset::new(text, 7).unwrap(),
+                &options,
+                &CancellationToken::default()
+            )
             .unwrap()
             .hits[0]
             .hit
@@ -538,13 +575,18 @@ fn lexical_preferences_do_not_promote_a_different_normalized_span() {
         ]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
     // Without the script boundary, いｼｬ still reaches 医者 as a lower alternative.
-    options.normalization = Some(NormalizationOptions::context_retrieval_v3());
+    options.normalization = Some(jp_dictionary::eval::presets::context_retrieval_v3());
     let text = "白いｼｬﾂを着る。";
     let found = session
-        .lookup_japanese_at(text, Utf8Offset::new(text, 6).unwrap(), &options)
+        .lookup_japanese_at(
+            text,
+            Utf8Offset::new(text, 6).unwrap(),
+            &options,
+            &CancellationToken::default(),
+        )
         .unwrap();
     assert_eq!(found.hits[0].hit.term, "シャツ");
     assert_eq!(found.hits[0].span.range(), 6..15);
@@ -565,34 +607,44 @@ fn a_tap_keeps_the_normalized_characters_inside_the_span_and_stops_at_a_script_b
         ]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
     options.normalization = Some(NormalizationOptions::default());
 
     // Tap lookup keeps 〜 and ㍿ inside the source span once they normalize to word text.
     for (text, term) in [("すご〜いね", "すごい"), ("㍿の", "株式会社")] {
         let found = session
-            .lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &options)
+            .lookup_japanese_at(
+                text,
+                Utf8Offset::new(text, 0).unwrap(),
+                &options,
+                &CancellationToken::default(),
+            )
             .unwrap();
         assert_eq!(found.hits[0].hit.term, term, "{text}: {found:?}");
     }
 
     // 急いで|ﾀｸｼｰ: the katakana word is not read as hiragana after the te-form.
     let text = "急いでﾀｸｼｰ";
-    let at = |options: &JapaneseLookupOptions, session: &mut jp_dictionary::LookupSession| {
+    let at = |options: &JapaneseLookupOptions, session: &jp_dictionary::LookupSession| {
         session
-            .lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), options)
+            .lookup_japanese_at(
+                text,
+                Utf8Offset::new(text, 0).unwrap(),
+                options,
+                &CancellationToken::default(),
+            )
             .unwrap()
             .hits
             .iter()
             .filter(|h| h.span.end().get() > "急いで".len())
             .count()
     };
-    assert_eq!(at(&options, &mut session), 0);
+    assert_eq!(at(&options, &session), 0);
     let mut legacy = options.clone();
-    legacy.normalization = Some(NormalizationOptions::context_retrieval_v3());
+    legacy.normalization = Some(jp_dictionary::eval::presets::context_retrieval_v3());
     assert!(
-        at(&legacy, &mut session) > 0,
+        at(&legacy, &session) > 0,
         "the v3 profile crossed the boundary"
     );
 }
@@ -606,13 +658,17 @@ fn lexical_pool_exhaustion_is_explicit_and_dictionary_scores_do_not_cross_instal
         json!([scored_row("ねこ", "ねこ", "", "1000000")]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
-    let found = session.lookup_japanese("ねこ", &options).unwrap();
+    let found = session
+        .lookup_japanese("ねこ", &options, &CancellationToken::default())
+        .unwrap();
     assert_eq!(found.hits[0].hit.term, "旧");
     assert!(!found.truncated());
     options.max_candidates = 1;
-    let bounded = session.lookup_japanese("ねこ", &options).unwrap();
+    let bounded = session
+        .lookup_japanese("ねこ", &options, &CancellationToken::default())
+        .unwrap();
     assert_eq!(bounded.hits[0].hit.term, "旧");
     assert_eq!(
         bounded.limits_reached,
@@ -631,10 +687,12 @@ fn rejects_wrong_missing_and_prefix_only_rule_tags_before_applying_the_result_li
     entries.push(row("食べる", "たべる", ""));
     entries.push(row("食べる", "たべる", " v5\tv1\nextra\r\u{000b}\u{000c}"));
     let info = install(&root, json!(entries), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
     options.limit = 1;
-    let found = session.lookup_japanese("食べました", &options).unwrap();
+    let found = session
+        .lookup_japanese("食べました", &options, &CancellationToken::default())
+        .unwrap();
     assert_eq!(found.hits.len(), 1);
     assert!(!found.truncated());
     assert_eq!(found.hits[0].hit.source.row, 33);
@@ -643,7 +701,7 @@ fn rejects_wrong_missing_and_prefix_only_rule_tags_before_applying_the_result_li
     // The same POS filter applies to effective readings, not just written terms.
     assert_eq!(
         session
-            .lookup_japanese("たべました", &options)
+            .lookup_japanese("たべました", &options, &CancellationToken::default())
             .unwrap()
             .hits[0]
             .hit
@@ -658,7 +716,7 @@ fn preserves_original_spans_at_every_character_after_emoji_including_auxiliary_e
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(&root, rows(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let surface = "食べなかったです";
     let text = format!("🧑‍💻{surface}。");
     let start = "🧑‍💻".len();
@@ -668,6 +726,7 @@ fn preserves_original_spans_at_every_character_after_emoji_including_auxiliary_e
                 &text,
                 Utf8Offset::new(&text, start + relative).unwrap(),
                 &JapaneseLookupOptions::default(),
+                &CancellationToken::default(),
             )
             .unwrap();
         assert_eq!(found.hits[0].hit.term, "食べる");
@@ -686,25 +745,32 @@ fn preserves_original_spans_at_every_character_after_emoji_including_auxiliary_e
             .lookup_japanese_at(
                 &text,
                 Utf8Offset::new(&text, 0).unwrap(),
-                &JapaneseLookupOptions::default()
+                &JapaneseLookupOptions::default(),
+                &CancellationToken::default()
             )
             .unwrap()
             .hits
             .is_empty()
     );
     let stale_offset = Utf8Offset::new("ascii", 1).unwrap();
-    assert!(matches!(
-        session.lookup_japanese_at("猫", stale_offset, &JapaneseLookupOptions::default()),
+    assert_matches!(
+        session.lookup_japanese_at(
+            "猫",
+            stale_offset,
+            &JapaneseLookupOptions::default(),
+            &CancellationToken::default()
+        ),
         Err(Error::InvalidPosition { .. })
-    ));
-    assert!(matches!(
+    );
+    assert_matches!(
         session.lookup_japanese_at(
             "猫",
             Utf8Offset::new("猫", 3).unwrap(),
-            &JapaneseLookupOptions::default()
+            &JapaneseLookupOptions::default(),
+            &CancellationToken::default()
         ),
         Err(Error::InvalidPosition { .. })
-    ));
+    );
 }
 
 #[test]
@@ -722,16 +788,16 @@ fn prefers_direct_hits_and_keeps_distinct_ranges_in_a_reproducible_order() {
         .unwrap()
         .push(row("かえる", "", "v1 v5"));
     install(&root, entries, None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    let direct = lookup(&mut session, "食べました");
+    let session = Engine::open(&root).unwrap().session().unwrap();
+    let direct = lookup(&session, "食べました");
     assert!(direct.hits[0].transformations.is_empty());
     assert_eq!(direct.hits[0].hit.term, "食べました");
     let query = "かえった";
-    let found = lookup(&mut session, query);
+    let found = lookup(&session, query);
     assert!(found.hits.iter().any(|hit| hit.hit.term == "かえる"));
     assert!(found.hits.iter().filter(|hit|hit.hit.term=="かえる").all(|hit|hit.transformations.last().unwrap().required_class==InflectionClass::Godan));
     for _ in 0..5 {
-        let again = lookup(&mut session, query);
+        let again = lookup(&session, query);
         assert_eq!(format!("{:?}", found), format!("{:?}", again));
     }
     let text = "あああ";
@@ -741,12 +807,13 @@ fn prefers_direct_hits_and_keeps_distinct_ranges_in_a_reproducible_order() {
         json!([row("ああ", "", ""), row("あ", "", "")]),
         None,
     );
-    let mut repeated = Engine::open(extra).unwrap().session().unwrap();
+    let repeated = Engine::open(extra).unwrap().session().unwrap();
     let hits = repeated
         .lookup_japanese_at(
             text,
             Utf8Offset::new(text, 3).unwrap(),
             &JapaneseLookupOptions::default(),
+            &CancellationToken::default(),
         )
         .unwrap();
     assert_eq!(
@@ -764,35 +831,43 @@ fn distinguishes_depth_generation_source_length_and_result_limits() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(&root, rows(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
     options.max_depth = 0;
-    let stopped = session.lookup_japanese("食べました", &options).unwrap();
+    let stopped = session
+        .lookup_japanese("食べました", &options, &CancellationToken::default())
+        .unwrap();
     assert!(stopped.hits.is_empty());
     assert_eq!(stopped.limits_reached, [JapaneseLookupLimit::Depth]);
     options.max_depth = 1;
     assert!(
         session
-            .lookup_japanese("食べました", &options)
+            .lookup_japanese("食べました", &options, &CancellationToken::default())
             .unwrap()
             .hits
             .iter()
             .any(|hit| hit.hit.term == "食べる")
     );
-    let stopped = session.lookup_japanese("食べなかった", &options).unwrap();
+    let stopped = session
+        .lookup_japanese("食べなかった", &options, &CancellationToken::default())
+        .unwrap();
     assert!(stopped.hits.iter().all(|hit| hit.hit.term != "食べる"));
     assert!(stopped.limits_reached.contains(&JapaneseLookupLimit::Depth));
     options.max_depth = 3;
     options.max_candidates = 1;
-    let stopped = session.lookup_japanese("食べました", &options).unwrap();
-    assert_eq!(stopped.candidates_generated, 1);
+    let stopped = session
+        .lookup_japanese("食べました", &options, &CancellationToken::default())
+        .unwrap();
+    assert_eq!(stopped.stats.candidates_generated, 1);
     assert_eq!(stopped.limits_reached, [JapaneseLookupLimit::Candidates]);
     options.max_candidates = 4096;
-    let complete = session.lookup_japanese("食べました", &options).unwrap();
-    options.max_candidates = complete.candidates_generated;
+    let complete = session
+        .lookup_japanese("食べました", &options, &CancellationToken::default())
+        .unwrap();
+    options.max_candidates = complete.stats.candidates_generated;
     assert!(
         !session
-            .lookup_japanese("食べました", &options)
+            .lookup_japanese("食べました", &options, &CancellationToken::default())
             .unwrap()
             .truncated()
     );
@@ -800,7 +875,12 @@ fn distinguishes_depth_generation_source_length_and_result_limits() {
     options.max_source_candidates = 1;
     let text = "未知猫";
     let stopped = session
-        .lookup_japanese_at(text, Utf8Offset::new(text, 6).unwrap(), &options)
+        .lookup_japanese_at(
+            text,
+            Utf8Offset::new(text, 6).unwrap(),
+            &options,
+            &CancellationToken::default(),
+        )
         .unwrap();
     assert!(stopped.hits.is_empty());
     assert!(
@@ -811,21 +891,23 @@ fn distinguishes_depth_generation_source_length_and_result_limits() {
     options.max_word_chars = 2;
     assert_eq!(
         session
-            .lookup_japanese("食べました", &options)
+            .lookup_japanese("食べました", &options, &CancellationToken::default())
             .unwrap()
             .limits_reached,
         [JapaneseLookupLimit::WordLength]
     );
     options.max_word_chars = 32;
     options.limit = 1;
-    let found = session.lookup_japanese("食べました", &options).unwrap();
+    let found = session
+        .lookup_japanese("食べました", &options, &CancellationToken::default())
+        .unwrap();
     assert_eq!(found.hits.len(), 1);
     assert!(!found.truncated());
     install(&root, json!([row("食べる", "", "v1")]), None);
-    let mut multiple = Engine::open(&root).unwrap().session().unwrap();
+    let multiple = Engine::open(&root).unwrap().session().unwrap();
     assert_eq!(
         multiple
-            .lookup_japanese("食べました", &options)
+            .lookup_japanese("食べました", &options, &CancellationToken::default())
             .unwrap()
             .limits_reached,
         [JapaneseLookupLimit::Results]
@@ -837,48 +919,53 @@ fn validates_options_and_cancellation_without_changing_exact_search_behavior() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(&root, rows(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
-    for limit in [0, usize::MAX] {
+    for limit in [0, u32::MAX] {
         options.limit = limit;
-        assert!(matches!(
-            session.lookup_japanese("食べました", &options),
+        assert_matches!(
+            session.lookup_japanese("食べました", &options, &CancellationToken::default()),
             Err(Error::InvalidLimit)
-        ));
+        );
     }
     options.limit = 20;
-    for invalid in [0, 65537, usize::MAX] {
+    for invalid in [0, 65537, u32::MAX] {
         options.max_candidates = invalid;
-        assert!(matches!(
-            session.lookup_japanese("食べました", &options),
+        assert_matches!(
+            session.lookup_japanese("食べました", &options, &CancellationToken::default()),
             Err(Error::InvalidLookupOptions(_))
-        ));
+        );
     }
     options.max_candidates = 4096;
-    for invalid in [0, 65537, usize::MAX] {
+    for invalid in [0, 65537, u32::MAX] {
         options.max_source_candidates = invalid;
-        assert!(matches!(
-            session.lookup_japanese("食べました", &options),
+        assert_matches!(
+            session.lookup_japanese("食べました", &options, &CancellationToken::default()),
             Err(Error::InvalidLookupOptions(_))
-        ));
+        );
     }
     options.max_source_candidates = 1024;
-    for invalid in [0, 257, usize::MAX] {
+    for invalid in [0, 257, u32::MAX] {
         options.max_word_chars = invalid;
-        assert!(matches!(
-            session.lookup_japanese("食べました", &options),
+        assert_matches!(
+            session.lookup_japanese("食べました", &options, &CancellationToken::default()),
             Err(Error::InvalidLookupOptions(_))
-        ));
+        );
     }
     options.max_word_chars = 32;
     options.max_depth = 9;
-    assert!(session.lookup_japanese("食べました", &options).is_err());
+    assert!(
+        session
+            .lookup_japanese("食べました", &options, &CancellationToken::default())
+            .is_err()
+    );
     options.max_depth = 3;
-    options.cancellation.cancel();
-    assert!(matches!(
-        session.lookup_japanese("食べました", &options),
+    let cancelled = CancellationToken::default();
+    cancelled.cancel();
+    assert_matches!(
+        session.lookup_japanese("食べました", &options, &cancelled),
         Err(Error::Cancelled)
-    ));
+    );
     assert!(
         session
             .lookup_exact("食べました", 20)
@@ -891,24 +978,26 @@ fn validates_options_and_cancellation_without_changing_exact_search_behavior() {
             .lookup_at(
                 "食べました",
                 Utf8Offset::new("食べました", 0).unwrap(),
-                &LookupAtOptions::default()
+                &LookupAtOptions::default(),
+                &CancellationToken::default()
             )
             .unwrap()
             .hits
             .is_empty()
     );
-    assert!(lookup(&mut session, "").hits.is_empty());
+    assert!(lookup(&session, "").hits.is_empty());
     let text = "未".repeat(1_000_000);
     let bounded = session
         .lookup_japanese_at(
             &text,
             Utf8Offset::new(&text, 1_500_000).unwrap(),
             &JapaneseLookupOptions::default(),
+            &CancellationToken::default(),
         )
         .unwrap();
-    assert_eq!(bounded.source_candidates, 528);
+    assert_eq!(bounded.stats.source_candidates, 528);
     // Each all-kanji span is also tried as an Ichidan stem.
-    assert_eq!(bounded.candidates_generated, 1056);
+    assert_eq!(bounded.stats.candidates_generated, 1056);
     assert_eq!(bounded.limits_reached, [JapaneseLookupLimit::WordLength]);
 }
 
@@ -926,8 +1015,8 @@ fn remains_header_only_and_uses_the_sessions_old_rules_after_replacement() {
     .unwrap()
     .execute("UPDATE bodies SET json='broken-json'", [])
     .unwrap();
-    let mut old = Engine::open(&root).unwrap().session().unwrap();
-    let found = lookup(&mut old, "食べました");
+    let old = Engine::open(&root).unwrap().session().unwrap();
+    let found = lookup(&old, "食べました");
     assert_eq!(found.hits[0].hit.term, "食べる");
     assert!(old.load_article(&found.hits[0].hit.entry).is_err());
     install(
@@ -936,11 +1025,11 @@ fn remains_header_only_and_uses_the_sessions_old_rules_after_replacement() {
         Some(info.dictionary_id),
     );
     assert_eq!(
-        lookup(&mut old, "食べました").hits[0].hit.entry.snapshot(),
+        lookup(&old, "食べました").hits[0].hit.entry.snapshot(),
         &info.snapshot_id
     );
-    let mut new = Engine::open(&root).unwrap().session().unwrap();
-    assert!(lookup(&mut new, "食べました").hits.is_empty());
+    let new = Engine::open(&root).unwrap().session().unwrap();
+    assert!(lookup(&new, "食べました").hits.is_empty());
     assert_eq!(new.lookup_exact("食べる", 20).unwrap().hits.len(), 1);
 }
 
@@ -973,53 +1062,60 @@ fn can_explicitly_or_inline_resolve_a_deinflected_entry_with_shared_budgets() {
         json!([alias, second_alias, row("食べる", "たべる", "v1")]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    let found = lookup(&mut session, "喰べました");
+    let session = Engine::open(&root).unwrap().session().unwrap();
+    let found = lookup(&session, "喰べました");
     assert!(found.hits[0].form_of.is_empty());
-    assert_eq!(found.form_of_links_read, 0);
-    assert_eq!(found.form_of_targets_followed, 0);
+    assert_eq!(found.stats.form_of_links_read, 0);
+    assert_eq!(found.stats.form_of_targets_followed, 0);
     let hit = &found.hits[0];
     let resolved = session
-        .resolve_form_of(&hit.hit.entry, &FormOfOptions::default())
+        .resolve_form_of(
+            &hit.hit.entry,
+            &FormOfOptions::default(),
+            &CancellationToken::default(),
+        )
         .unwrap();
-    assert!(matches!(resolved.paths[0].outcome, FormOfOutcome::Terminal));
+    assert_matches!(resolved.paths[0].outcome, FormOfOutcome::Terminal);
     assert_eq!(resolved.paths[0].steps[0].target.term, "食べる");
     assert_eq!(hit.span.range(), 0.."喰べました".len());
     assert_eq!(hit.transformations[0].from, "喰べました");
 
     let mut options = JapaneseLookupOptions::default();
     options.form_of = Some(FormOfOptions::default());
-    let inline = session.lookup_japanese("喰べました", &options).unwrap();
+    let inline = session
+        .lookup_japanese("喰べました", &options, &CancellationToken::default())
+        .unwrap();
     assert!(!inline.truncated());
-    assert_eq!(inline.form_of_links_read, 2);
-    assert_eq!(inline.form_of_targets_followed, 2);
+    assert_eq!(inline.stats.form_of_links_read, 2);
+    assert_eq!(inline.stats.form_of_targets_followed, 2);
     assert_eq!(inline.hits[0].span.range(), 0.."喰べました".len());
     assert_eq!(inline.hits[0].form_of[0].steps[0].target.term, "食べる");
-    assert!(matches!(
-        inline.hits[0].form_of[0].outcome,
-        FormOfOutcome::Terminal
-    ));
+    assert_matches!(inline.hits[0].form_of[0].outcome, FormOfOutcome::Terminal);
 
     // The FormOf budget is shared across all hits of the request, not reset per hit.
     let mut link_limited = FormOfOptions::default();
     link_limited.max_links = 1;
     options.form_of = Some(link_limited);
-    let truncated_links = session.lookup_japanese("喰べました", &options).unwrap();
+    let truncated_links = session
+        .lookup_japanese("喰べました", &options, &CancellationToken::default())
+        .unwrap();
     assert!(truncated_links.truncated());
     assert_eq!(
         truncated_links.limits_reached,
         [JapaneseLookupLimit::FormOfLinks]
     );
-    assert_eq!(truncated_links.form_of_links_read, 1);
-    assert!(matches!(
+    assert_eq!(truncated_links.stats.form_of_links_read, 1);
+    assert_matches!(
         truncated_links.hits[1].form_of[0].outcome,
         FormOfOutcome::LinkLimit(_)
-    ));
+    );
 
     let mut depth_limited = FormOfOptions::default();
     depth_limited.max_depth = 0;
     options.form_of = Some(depth_limited);
-    let truncated_depth = session.lookup_japanese("喰べました", &options).unwrap();
+    let truncated_depth = session
+        .lookup_japanese("喰べました", &options, &CancellationToken::default())
+        .unwrap();
     assert_eq!(
         truncated_depth.limits_reached,
         [JapaneseLookupLimit::FormOfDepth]
@@ -1028,10 +1124,10 @@ fn can_explicitly_or_inline_resolve_a_deinflected_entry_with_shared_budgets() {
     let mut invalid_form_of = FormOfOptions::default();
     invalid_form_of.max_links = 0;
     options.form_of = Some(invalid_form_of);
-    assert!(matches!(
-        session.lookup_japanese("喰べました", &options),
+    assert_matches!(
+        session.lookup_japanese("喰べました", &options, &CancellationToken::default()),
         Err(Error::InvalidLookupOptions(_))
-    ));
+    );
 }
 
 #[test]
@@ -1094,7 +1190,7 @@ fn long_vowel_alternatives_keep_original_tap_spans_and_obey_the_option() {
         ]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     for ranking in [
         TransformationRanking::PathLength,
         TransformationRanking::WeightedTieBreak,
@@ -1116,6 +1212,7 @@ fn long_vowel_alternatives_keep_original_tap_spans_and_obey_the_option() {
                         &text,
                         Utf8Offset::new(&text, 4 + relative).unwrap(),
                         &options,
+                        &CancellationToken::default(),
                     )
                     .unwrap();
                 let hit = found.hits.first().unwrap();
@@ -1136,7 +1233,7 @@ fn long_vowel_alternatives_keep_original_tap_spans_and_obey_the_option() {
             options.normalization.as_mut().unwrap().prolonged_sound = false;
             assert!(
                 session
-                    .lookup_japanese(source, &options)
+                    .lookup_japanese(source, &options, &CancellationToken::default())
                     .unwrap()
                     .hits
                     .is_empty()
@@ -1151,21 +1248,27 @@ fn long_vowel_alternatives_share_the_candidate_budget_and_report_truncation() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(&root, json!([row("大きい", "おおきい", "adj-i")]), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
     options.normalization = Some(NormalizationOptions::default());
     options.max_depth = 0;
-    let complete = session.lookup_japanese("おーきい", &options).unwrap();
+    let complete = session
+        .lookup_japanese("おーきい", &options, &CancellationToken::default())
+        .unwrap();
     assert!(complete.hits.iter().any(|hit| hit.hit.term == "大きい"));
-    options.max_candidates = complete.candidates_generated;
-    let exact = session.lookup_japanese("おーきい", &options).unwrap();
+    options.max_candidates = complete.stats.candidates_generated;
+    let exact = session
+        .lookup_japanese("おーきい", &options, &CancellationToken::default())
+        .unwrap();
     assert!(
         !exact
             .limits_reached
             .contains(&JapaneseLookupLimit::Candidates)
     );
     options.max_candidates -= 1;
-    let short = session.lookup_japanese("おーきい", &options).unwrap();
+    let short = session
+        .lookup_japanese("おーきい", &options, &CancellationToken::default())
+        .unwrap();
     assert!(
         short
             .limits_reached
@@ -1175,9 +1278,9 @@ fn long_vowel_alternatives_share_the_candidate_budget_and_report_truncation() {
     options.max_word_chars = 256;
     options.max_candidates = 8;
     let many = session
-        .lookup_japanese(&"おー".repeat(128), &options)
+        .lookup_japanese(&"おー".repeat(128), &options, &CancellationToken::default())
         .unwrap();
-    assert_eq!(many.candidates_generated, 8);
+    assert_eq!(many.stats.candidates_generated, 8);
     assert!(
         many.limits_reached
             .contains(&JapaneseLookupLimit::Candidates)
@@ -1194,14 +1297,19 @@ fn a_halfwidth_form_at_a_tap_keeps_its_original_bytes_and_a_flag_switches_its_ru
         .unwrap()
         .push(row("すごい", "すごい", "adj-i"));
     install(&root, custom_rows, None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut with_norm = JapaneseLookupOptions::default();
     with_norm.normalization = Some(NormalizationOptions::default());
 
     // "ｵﾖｷﾞﾏｼﾀ。" has 7 halfwidth chars before '。' (21 UTF-8 bytes) collapsing into 6 kana chars.
     let hw_text = "🍡ｵﾖｷﾞﾏｼﾀ。";
     let hw_found = session
-        .lookup_japanese_at(hw_text, Utf8Offset::new(hw_text, 4).unwrap(), &with_norm)
+        .lookup_japanese_at(
+            hw_text,
+            Utf8Offset::new(hw_text, 4).unwrap(),
+            &with_norm,
+            &CancellationToken::default(),
+        )
         .unwrap();
     assert!(!hw_found.truncated());
     let oyogu = hw_found
@@ -1219,7 +1327,7 @@ fn a_halfwidth_form_at_a_tap_keeps_its_original_bytes_and_a_flag_switches_its_ru
     no_prolonged.normalization = Some(norm_opts);
     assert!(
         session
-            .lookup_japanese("すごーい", &no_prolonged)
+            .lookup_japanese("すごーい", &no_prolonged, &CancellationToken::default())
             .unwrap()
             .hits
             .is_empty()
@@ -1235,7 +1343,7 @@ fn ambiguous_paths_preserve_distinct_entries_snapshots_and_source_spans() {
         None,
     );
     let second = install(&root, json!([row("食べる", "たべる", "v1")]), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let text = "🍡食べられる。";
     for ranking in [
         TransformationRanking::PathLength,
@@ -1244,7 +1352,12 @@ fn ambiguous_paths_preserve_distinct_entries_snapshots_and_source_spans() {
         let mut options = JapaneseLookupOptions::default();
         options.transformation_ranking = ranking;
         let found = session
-            .lookup_japanese_at(text, Utf8Offset::new(text, 4).unwrap(), &options)
+            .lookup_japanese_at(
+                text,
+                Utf8Offset::new(text, 4).unwrap(),
+                &options,
+                &CancellationToken::default(),
+            )
             .unwrap();
         assert!(!found.truncated(), "{ranking:?}: {found:?}");
         for span in [4..4 + "食べられる".len(), 4..4 + "食べ".len()] {
@@ -1292,11 +1405,16 @@ fn batched_lookup_preserves_distinct_spans_multi_dictionary_order_and_early_stop
         ]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let text = "食べました食べました";
     let tap = Utf8Offset::new(text, "食べました".len()).unwrap();
     let full = session
-        .lookup_japanese_at(text, tap, &JapaneseLookupOptions::default())
+        .lookup_japanese_at(
+            text,
+            tap,
+            &JapaneseLookupOptions::default(),
+            &CancellationToken::default(),
+        )
         .unwrap();
     assert!(!full.truncated());
     let taberu_hits: Vec<_> = full
@@ -1316,11 +1434,13 @@ fn batched_lookup_preserves_distinct_spans_multi_dictionary_order_and_early_stop
     let mut options = JapaneseLookupOptions::default();
     options.ranking = JapaneseRanking::SourceOrder;
     options.limit = 1;
-    let limited = session.lookup_japanese_at(text, tap, &options).unwrap();
+    let limited = session
+        .lookup_japanese_at(text, tap, &options, &CancellationToken::default())
+        .unwrap();
     assert_eq!(limited.hits.len(), 1);
     assert_eq!(limited.hits[0].hit.entry.snapshot(), &first.snapshot_id);
     assert_eq!(limited.limits_reached, [JapaneseLookupLimit::Results]);
-    assert!(limited.candidates_searched < full.candidates_searched);
+    assert!(limited.stats.candidates_searched < full.stats.candidates_searched);
 }
 
 // The forms themselves are in tests/cases/forms.md (tests/forms.rs); these check what a table cannot show.
@@ -1330,8 +1450,8 @@ fn a_trace_names_the_conjugation_class_and_a_kana_form_matches_the_reading() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(&root, rows(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    let found = lookup(&mut session, "食べなかった");
+    let session = Engine::open(&root).unwrap().session().unwrap();
+    let found = lookup(&session, "食べなかった");
     let hit = found
         .hits
         .iter()
@@ -1350,22 +1470,22 @@ fn a_trace_names_the_conjugation_class_and_a_kana_form_matches_the_reading() {
             .is_empty()
     );
     assert_eq!(
-        lookup(&mut session, "たべました").hits[0].hit.matched_as,
+        lookup(&session, "たべました").hits[0].hit.matched_as,
         MatchKind::Reading
     );
 }
 
 #[test]
 fn kansai_forms_are_opt_in_and_a_te_form_is_not_a_continuative_stem() {
-    assert!(!JapaneseLookupOptions::default().kansai_morphology);
+    assert!(!JapaneseLookupOptions::default().morphology.kansai);
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(&root, rows(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     // -てい is not read as a -ている stem, and -て stays a te-form only.
     for query in ["食べてい", "食べて"] {
         assert!(
-            lookup(&mut session, query).hits.iter().all(|h| !h
+            lookup(&session, query).hits.iter().all(|h| !h
                 .transformations
                 .iter()
                 .any(|s| s.inflection == Inflection::Continuative)),
@@ -1379,13 +1499,14 @@ fn a_form_at_a_tap_after_an_emoji_keeps_its_span() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(&root, rows(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let text = "🍡食べたがった。";
     let found = session
         .lookup_japanese_at(
             text,
             Utf8Offset::new(text, 7).unwrap(),
             &JapaneseLookupOptions::default(),
+            &CancellationToken::default(),
         )
         .unwrap();
     let hit = found.hits.iter().find(|h| h.hit.term == "食べる").unwrap();
@@ -1420,7 +1541,7 @@ fn zuru_forms_keep_the_dictionary_class_and_original_tap_spans() {
         ]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     for ranking in [
         TransformationRanking::PathLength,
         TransformationRanking::WeightedTieBreak,
@@ -1434,13 +1555,20 @@ fn zuru_forms_keep_the_dictionary_class_and_original_tap_spans() {
             "論ぜられた",
             "論じさせられなかった",
         ] {
-            let whole = session.lookup_japanese(surface, &options).unwrap();
+            let whole = session
+                .lookup_japanese(surface, &options, &CancellationToken::default())
+                .unwrap();
             assert!(!whole.truncated(), "{surface}: {:?}", whole.limits_reached);
             assert!(whole.hits.iter().all(|hit| hit.hit.term != "論"));
             let text = format!("🍡{surface}。");
             for (byte, _) in surface.char_indices() {
                 let found = session
-                    .lookup_japanese_at(&text, Utf8Offset::new(&text, 4 + byte).unwrap(), &options)
+                    .lookup_japanese_at(
+                        &text,
+                        Utf8Offset::new(&text, 4 + byte).unwrap(),
+                        &options,
+                        &CancellationToken::default(),
+                    )
                     .unwrap();
                 let hit = found
                     .hits
@@ -1465,7 +1593,9 @@ fn zuru_forms_keep_the_dictionary_class_and_original_tap_spans() {
                 );
             }
         }
-        let shared = session.lookup_japanese("論じた", &options).unwrap();
+        let shared = session
+            .lookup_japanese("論じた", &options, &CancellationToken::default())
+            .unwrap();
         for (term, class) in [
             ("論じる", InflectionClass::Ichidan),
             ("論ずる", InflectionClass::Zuru),
@@ -1506,7 +1636,7 @@ fn zuru_tag_filter_precedes_limit() {
     assert_eq!(masks[count - 2], 1 << 5, "FormOf keeps its reserved bit");
     assert_eq!(masks[count - 1], 1 << 6, "vz has a separate bit");
     drop(connection);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     for ranking in [JapaneseRanking::SourceOrder, JapaneseRanking::Lexical] {
         for transformation_ranking in [
             TransformationRanking::PathLength,
@@ -1522,7 +1652,9 @@ fn zuru_tag_filter_precedes_limit() {
             options.ranking = ranking;
             options.transformation_ranking = transformation_ranking;
             for form in ["論じました", "ろんじました"] {
-                let found = session.lookup_japanese(form, &options).unwrap();
+                let found = session
+                    .lookup_japanese(form, &options, &CancellationToken::default())
+                    .unwrap();
                 assert!(
                     !found.truncated(),
                     "{ranking:?}, {form}: {:?}",

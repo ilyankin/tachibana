@@ -3,6 +3,7 @@
 //! Without it a particle before the tapped word joins the word that follows: `ふとうしろ` gives `とうしろ`
 //! before `うしろ`, and the twelve results of a phone are used up before the right word is reached.
 
+use jp_dictionary::CancellationToken;
 use jp_dictionary::{
     Engine, ImportOptions, Importer, JapaneseLookupOptions, LookupSession, Utf8Offset,
 };
@@ -51,18 +52,18 @@ fn install(root: &Path, terms: &[(&str, &str)]) {
 }
 
 fn terms_at(
-    session: &mut LookupSession,
+    session: &LookupSession,
     text: &str,
     tap: &str,
-    forward_span_chars: usize,
-    limit: usize,
+    forward_span_chars: u32,
+    limit: u32,
 ) -> Vec<String> {
     let mut options = JapaneseLookupOptions::default();
     options.forward_span_chars = forward_span_chars;
     options.limit = limit;
     let position = Utf8Offset::new(text, text.find(tap).unwrap()).unwrap();
     session
-        .lookup_japanese_at(text, position, &options)
+        .lookup_japanese_at(text, position, &options, &CancellationToken::default())
         .unwrap()
         .hits
         .into_iter()
@@ -88,10 +89,10 @@ fn the_result_limit_is_spent_on_words_that_start_at_the_tap_first() {
         .map(|(t, r)| (t.as_str(), r.as_str()))
         .collect();
     terms.push(("うしろ", "うしろ"));
-    let (_keep, mut session) = session(&terms);
+    let (_keep, session) = session(&terms);
 
-    let off = terms_at(&mut session, "ふとうしろ", "う", 0, 4);
-    let on = terms_at(&mut session, "ふとうしろ", "う", 2, 4);
+    let off = terms_at(&session, "ふとうしろ", "う", 0, 4);
+    let on = terms_at(&session, "ふとうしろ", "う", 2, 4);
 
     assert!(
         !off.contains(&"うしろ".to_string()),

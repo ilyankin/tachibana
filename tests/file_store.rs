@@ -70,9 +70,11 @@ fn zip_bytes(directory: &Path, title: &str, rows: usize) -> Vec<u8> {
 
 fn add(installer: &HostInstaller, directory: &Path, title: &str, rows: usize) -> String {
     installer
-        .import_reader(
+        .import(
             Cursor::new(zip_bytes(directory, title, rows)),
+            &jp_dictionary::contract::ImportRequest::default(),
             &ImportJob::new(),
+            |_| {},
         )
         .unwrap()
         .dictionary_id
@@ -104,7 +106,7 @@ fn imported_bytes_are_found_and_read_from_the_store() {
     );
     assert_eq!(snapshot_files(&store), [name]);
 
-    let mut session = Engine::open_store(host.clone()).unwrap().session().unwrap();
+    let session = Engine::open_store(host.clone()).unwrap().session().unwrap();
     let hits = session.lookup_exact("語3", 10).unwrap().hits;
     assert_eq!(hits.len(), 1);
     assert_eq!(session.load_article(&hits[0].entry).unwrap().term(), "語3");
@@ -131,7 +133,7 @@ fn a_deleted_dictionary_stays_readable_until_its_last_session_closes() {
     let a = add(&installer, dir.path(), "a", 3);
     add(&installer, dir.path(), "b", 3);
     let engine = Engine::open_store(host.clone()).unwrap();
-    let mut pinned = engine.session().unwrap();
+    let pinned = engine.session().unwrap();
     let second = engine.session().unwrap();
 
     installer.delete(&a).unwrap();
@@ -167,7 +169,7 @@ fn garbage_collection_spares_a_deleted_snapshot_an_open_session_reads() {
     let (store, host) = store(dir.path());
     let installer = HostInstaller::open_store(host.clone()).unwrap();
     let a = add(&installer, dir.path(), "a", 3);
-    let mut session = Engine::open_store(host.clone()).unwrap().session().unwrap();
+    let session = Engine::open_store(host.clone()).unwrap().session().unwrap();
     installer.delete(&a).unwrap();
 
     // A second installer, as after a reload of the worker that kept the handle, collects garbage on opening.
@@ -186,7 +188,7 @@ fn replaced_snapshots_leave_the_catalog_and_the_last_session_releases_their_file
     let installer = HostInstaller::open_store(host.clone()).unwrap();
     let id = add(&installer, dir.path(), "a", 3);
     let engine = Engine::open_store(host.clone()).unwrap();
-    let mut old = engine.session().unwrap();
+    let old = engine.session().unwrap();
     let hit = old.lookup_exact("語1", 10).unwrap().hits.remove(0);
     let first = old.dictionaries().next().unwrap().snapshot_id.clone();
     let second = Importer::with_store(host.clone())
@@ -278,7 +280,12 @@ fn a_failed_import_leaves_no_snapshot() {
     );
     let job = ImportJob::new();
     installer
-        .import_reader(Cursor::new(fs::read(zip).unwrap()), &job)
+        .import(
+            Cursor::new(fs::read(zip).unwrap()),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &job,
+            |_| {},
+        )
         .unwrap_err();
     assert!(
         job.progress().entries > 0,
@@ -335,7 +342,7 @@ fn the_host_engine_taps_an_installation_in_the_store() {
     let (_, host) = store(dir.path());
     let installer = HostInstaller::open_store(host.clone()).unwrap();
     add(&installer, dir.path(), "a", 5);
-    let engine = HostEngine::open_store_with(host.clone(), &HostEngineConfig::default()).unwrap();
+    let engine = HostEngine::open_store(host.clone(), &HostEngineConfig::default()).unwrap();
     let session = engine.session().unwrap();
     let response = session
         .lookup_reader_at(&jp_dictionary::contract::ReaderLookupRequest {
@@ -360,26 +367,30 @@ fn concurrent_imports_in_store_succeed() {
     let bytes3 = zip_bytes(dir.path(), "dict3", 5);
 
     let payloads = [bytes1, bytes2, bytes3];
-    let installed =
-        std::thread::scope(|scope| {
-            let mut handles = Vec::new();
-            for bytes in &payloads {
-                handles.push(scope.spawn(|| {
-                    installer.import_reader(Cursor::new(bytes.clone()), &ImportJob::new())
-                }));
-            }
-            handles
-                .into_iter()
-                .map(|h| h.join().unwrap())
-                .collect::<Result<Vec<_>, _>>()
-                .unwrap()
-        });
+    let installed = std::thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for bytes in &payloads {
+            handles.push(scope.spawn(|| {
+                installer.import(
+                    Cursor::new(bytes.clone()),
+                    &jp_dictionary::contract::ImportRequest::default(),
+                    &ImportJob::new(),
+                    |_| {},
+                )
+            }));
+        }
+        handles
+            .into_iter()
+            .map(|h| h.join().unwrap())
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap()
+    });
 
     assert_eq!(installed.len(), 3);
     assert_eq!(installer.list().unwrap().len(), 3);
 
     let engine = Engine::open_store(host).unwrap();
-    let mut session = engine.session().unwrap();
+    let session = engine.session().unwrap();
     assert_eq!(session.dictionaries().count(), 3);
     let hits = session.lookup_exact("語1", 10).unwrap().hits;
     assert_eq!(hits.len(), 3);
@@ -426,8 +437,7 @@ fn whole_missing_pages_of_a_store_snapshot_fail_when_a_session_opens() {
             .unwrap()
             .set_len(len - pages * 4096)
             .unwrap();
-        let engine =
-            HostEngine::open_store_with(host.clone(), &HostEngineConfig::default()).unwrap();
+        let engine = HostEngine::open_store(host.clone(), &HostEngineConfig::default()).unwrap();
         let error = engine.session().unwrap_err();
         assert_eq!(
             error.code,

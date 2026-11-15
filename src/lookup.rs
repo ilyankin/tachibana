@@ -8,15 +8,17 @@ const SQL_BATCH_CANDIDATES: usize = 64;
 
 /// Budgets for direct source-text lookup. Lengths count Unicode scalar values,
 /// not UTF-8 bytes or grapheme clusters. Always direct-only; use
-/// `JapaneseLookupOptions` for the separate morphological pipeline.
-#[derive(Debug, Clone)]
-#[non_exhaustive]
+/// `JapaneseLookupOptions` for the separate morphological pipeline. The same type is the serialized contract option;
+/// a missing field takes its default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[serde(default)]
 pub struct LookupAtOptions {
-    pub limit: usize,
+    pub limit: u32,
     /// Maximum candidate length; supported range is 1..=256.
-    pub max_word_chars: usize,
-    pub max_candidates: usize,
-    pub cancellation: CancellationToken,
+    pub max_word_chars: u32,
+    pub max_candidates: u32,
 }
 
 impl Default for LookupAtOptions {
@@ -25,21 +27,18 @@ impl Default for LookupAtOptions {
             limit: 20,
             max_word_chars: 32,
             max_candidates: 1024,
-            cancellation: CancellationToken::default(),
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum LookupAtLimit {
     /// The contiguous word-character run permits candidates longer than allowed.
-    #[serde(rename = "WordLength")]
     WordLength,
-    #[serde(rename = "Candidates")]
     Candidates,
-    #[serde(rename = "Results")]
     Results,
 }
 
@@ -65,7 +64,7 @@ pub struct LookupAtResults {
     pub hits: Vec<TextLookupHit>,
     /// A bounded miss does not prove absence outside the explored candidates.
     pub limits_reached: Vec<LookupAtLimit>,
-    pub candidates_searched: usize,
+    pub candidates_searched: u32,
 }
 
 impl LookupAtResults {
@@ -75,17 +74,19 @@ impl LookupAtResults {
 }
 
 pub(crate) fn lookup_at(
-    session: &mut LookupSession,
+    session: &LookupSession,
     text: &str,
     position: Utf8Offset,
     options: &LookupAtOptions,
+    cancellation: &CancellationToken,
 ) -> Result<LookupAtResults, Error> {
+    // The limit plus one is the probe row of the search; checked in u32, so that 32-bit targets agree.
     options
         .limit
         .checked_add(1)
-        .filter(|&value| i64::try_from(value).is_ok())
         .filter(|_| options.limit > 0)
         .ok_or(Error::InvalidLimit)?;
+    let limit = options.limit as usize;
     if !(1..=256).contains(&options.max_word_chars) {
         return Err(Error::InvalidLookupOptions(
             "max_word_chars must be in 1..=256",
@@ -96,14 +97,14 @@ pub(crate) fn lookup_at(
             "max_candidates must be positive",
         ));
     }
-    options.cancellation.check()?;
+    cancellation.check()?;
     let candidates = japanese::candidates(
         text,
         position,
-        options.max_word_chars,
-        options.max_candidates,
+        options.max_word_chars as usize,
+        options.max_candidates as usize,
         false,
-        &options.cancellation,
+        cancellation,
     )?;
     let mut result = LookupAtResults {
         hits: Vec::new(),
@@ -116,7 +117,7 @@ pub(crate) fn lookup_at(
     if candidates.candidate_limited {
         result.limits_reached.push(LookupAtLimit::Candidates);
     }
-    let initial_remaining = options.limit.max(1);
+    let initial_remaining = limit.max(1);
     let mut cache: FxHashMap<&str, Vec<LookupHit>> = FxHashMap::default();
     let mut new_keys: Vec<(&str, Option<crate::InflectionClass>)> = Vec::new();
     for spans in candidates.spans.chunks(SQL_BATCH_CANDIDATES) {
@@ -128,15 +129,15 @@ pub(crate) fn lookup_at(
             }
         }
         if !new_keys.is_empty() {
-            options.cancellation.check()?;
+            cancellation.check()?;
             let batch = session.lookup_conditioned_batch(&new_keys, initial_remaining)?;
             for ((key, _), hits) in new_keys.iter().zip(batch) {
                 cache.insert(key, hits);
             }
         }
         for &span in spans {
-            options.cancellation.check()?;
-            let remaining = options.limit - result.hits.len();
+            cancellation.check()?;
+            let remaining = limit - result.hits.len();
             let hits = cache
                 .get(&text[span.range()])
                 .map_or(&[][..], Vec::as_slice);
@@ -154,7 +155,7 @@ pub(crate) fn lookup_at(
             }
         }
     }
-    options.cancellation.check()?;
-    result.hits.truncate(options.limit);
+    cancellation.check()?;
+    result.hits.truncate(limit);
     Ok(result)
 }

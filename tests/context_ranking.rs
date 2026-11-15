@@ -1,12 +1,11 @@
+use jp_dictionary::CancellationToken;
 use jp_dictionary::{
-    AnalyzedToken, ContextAnalyzer, ContextFallback, ContextPromotion, Engine, Error,
-    FrequencyDictionary, ImportOptions, Importer, JapaneseLookupOptions, LookupSession, Utf8Offset,
-    Utf8Span,
-    contract::{
-        ContractJapaneseLookupOptions, CoordinateUnit, HostEngine, JapanesePositionLookupRequest,
-    },
+    AnalyzedToken, ContextAnalyzer, ContextFallback, ContextPolicies, ContextPromotion, Engine,
+    Error, ImportOptions, Importer, JapaneseLookupOptions, LookupSession, Utf8Offset, Utf8Span,
+    contract::{CoordinateUnit, HostEngine, JapanesePositionLookupRequest},
 };
 use serde_json::json;
+use std::assert_matches;
 use std::{fs::File, io::Write, path::Path, sync::Arc};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -115,21 +114,21 @@ fn session(dir: &Path, analyzer: Option<Arc<dyn ContextAnalyzer>>) -> LookupSess
 
 fn context_options() -> JapaneseLookupOptions {
     let mut options = JapaneseLookupOptions::default();
-    options.context_ranking = true;
+    options.context.rerank = true;
     options
 }
 
 /// Context ranking with the reading tier (decision 0041).
 fn reading_options() -> JapaneseLookupOptions {
     let mut options = context_options();
-    options.reading_ranking = true;
+    options.context.reading_ranking = true;
     options
 }
 
-fn terms(session: &mut LookupSession, options: &JapaneseLookupOptions) -> Vec<String> {
+fn terms(session: &LookupSession, options: &JapaneseLookupOptions) -> Vec<String> {
     let position = Utf8Offset::new(TEXT, TAP).unwrap();
     session
-        .lookup_japanese_at(TEXT, position, options)
+        .lookup_japanese_at(TEXT, position, options, &CancellationToken::default())
         .unwrap()
         .hits
         .into_iter()
@@ -145,14 +144,19 @@ fn analyzer_token_boundary_promotes_the_tapped_word() {
         ("本", "名詞", false),
         ("語", "名詞", false),
     ]);
-    let mut session = session(dir.path(), Some(Arc::new(analyzer)));
+    let session = session(dir.path(), Some(Arc::new(analyzer)));
     assert_eq!(
-        terms(&mut session, &JapaneseLookupOptions::default()),
+        terms(&session, &JapaneseLookupOptions::default()),
         ["日本", "本"]
     );
     let position = Utf8Offset::new(TEXT, TAP).unwrap();
     let result = session
-        .lookup_japanese_at(TEXT, position, &context_options())
+        .lookup_japanese_at(
+            TEXT,
+            position,
+            &context_options(),
+            &CancellationToken::default(),
+        )
         .unwrap();
     let found: Vec<_> = result
         .hits
@@ -206,28 +210,40 @@ fn a_tail_explained_by_the_hit_keeps_the_whole_inflected_word() {
             tokens.insert(0, ("", "名詞", "一般"));
         }
         let analyzer = Pos2(tokens);
-        let mut session = Engine::open(&store)
+        let session = Engine::open(&store)
             .unwrap()
             .with_context_analyzer(Arc::new(analyzer))
             .session()
             .unwrap();
         let position = Utf8Offset::new(text, 0).unwrap();
         let native = session
-            .lookup_japanese_at(text, position, &JapaneseLookupOptions::default())
+            .lookup_japanese_at(
+                text,
+                position,
+                &JapaneseLookupOptions::default(),
+                &CancellationToken::default(),
+            )
             .unwrap();
         let spans: Vec<_> = native.hits.iter().map(|f| f.span.range()).collect();
         assert_eq!(spans[0], 0..9, "書けば (-ば) first");
         assert!(spans.contains(&(0..6)), "書け is also a hit");
         let result = session
-            .lookup_japanese_at(text, position, &context_options())
+            .lookup_japanese_at(
+                text,
+                position,
+                &context_options(),
+                &CancellationToken::default(),
+            )
             .unwrap();
         assert_eq!(result.hits[0].span.range(), 0..9);
         assert!(!result.context.unwrap().reordered);
 
         // Without the explaining inflection the analyzer boundary still wins.
         let mut legacy = context_options();
-        legacy.connective_morphology = false;
-        let result = session.lookup_japanese_at(text, position, &legacy).unwrap();
+        legacy.morphology.connective = false;
+        let result = session
+            .lookup_japanese_at(text, position, &legacy, &CancellationToken::default())
+            .unwrap();
         assert_eq!(result.hits[0].span.range(), 0..6);
     }
 }
@@ -301,9 +317,14 @@ fn a_gap_in_the_analysis_does_not_confirm_an_expression() {
     let mut tokens = seeing_tokens(text);
     tokens.remove(1);
     let dir = tempfile::tempdir().unwrap();
-    let mut session = expression_session(dir.path(), tokens, json!([]));
+    let session = expression_session(dir.path(), tokens, json!([]));
     let found = session
-        .lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &context_options())
+        .lookup_japanese_at(
+            text,
+            Utf8Offset::new(text, 0).unwrap(),
+            &context_options(),
+            &CancellationToken::default(),
+        )
         .unwrap();
     assert_eq!(found.hits[0].hit.term, "見る");
     assert!(
@@ -346,7 +367,7 @@ fn the_confirmed_phrase_leads_the_cards_of_its_span_over_an_inflected_homophone(
         ],
     );
     let dir = tempfile::tempdir().unwrap();
-    let frequency = FrequencyDictionary::open_yomitan(frequency_archive(
+    let frequency = crate::common::open_frequency(frequency_archive(
         dir.path(),
         json!([
             ["似つく", "freq", 100],
@@ -363,16 +384,18 @@ fn the_confirmed_phrase_leads_the_cards_of_its_span_over_an_inflected_homophone(
             ["に", "に", null, "", 0, ["at"], 7, ""],
         ]),
     );
-    let mut session = Engine::open(root)
+    let session = Engine::open(root)
         .unwrap()
-        .with_frequency_dictionary(Arc::new(frequency))
+        .with_frequency(jp_dictionary::FrequencySource::Archive(Arc::new(frequency)))
         .with_context_analyzer(Arc::new(Tokens(tokens)))
         .session()
         .unwrap();
     let tap = Utf8Offset::new(text, text.find("に").unwrap()).unwrap();
-    let mut plain = JapaneseLookupOptions::contextual();
-    plain.context_ranking = false;
-    let before = session.lookup_japanese_at(text, tap, &plain).unwrap();
+    let mut plain = jp_dictionary::eval::presets::contextual_core();
+    plain.context.rerank = false;
+    let before = session
+        .lookup_japanese_at(text, tap, &plain, &CancellationToken::default())
+        .unwrap();
     let span: Vec<_> = before
         .hits
         .iter()
@@ -385,7 +408,12 @@ fn the_confirmed_phrase_leads_the_cards_of_its_span_over_an_inflected_homophone(
         "the frequency order starts with the homophone: {span:?}"
     );
     let found = session
-        .lookup_japanese_at(text, tap, &JapaneseLookupOptions::contextual())
+        .lookup_japanese_at(
+            text,
+            tap,
+            &jp_dictionary::eval::presets::contextual_core(),
+            &CancellationToken::default(),
+        )
         .unwrap();
     assert_eq!(found.hits[0].hit.term, "に付け");
     assert!(
@@ -418,10 +446,15 @@ fn guards_keep_the_lexical_order() {
         ),
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let mut session = session(dir.path(), Some(Arc::new(Fixed(tokens))));
+        let session = session(dir.path(), Some(Arc::new(Fixed(tokens))));
         let position = Utf8Offset::new(TEXT, TAP).unwrap();
         let result = session
-            .lookup_japanese_at(TEXT, position, &context_options())
+            .lookup_japanese_at(
+                TEXT,
+                position,
+                &context_options(),
+                &CancellationToken::default(),
+            )
             .unwrap();
         let found: Vec<_> = result.hits.iter().map(|f| f.hit.term.as_str()).collect();
         assert_eq!(found, ["日本", "本"]);
@@ -460,12 +493,13 @@ fn empty_tokens_do_not_supply_the_tapped_tokens_oov_or_part_of_speech() {
             ("本", tapped_pos, tapped_oov),
             ("語", "名詞", false),
         ]);
-        let mut session = session(dir.path(), Some(Arc::new(analyzer)));
+        let session = session(dir.path(), Some(Arc::new(analyzer)));
         let found = session
             .lookup_japanese_at(
                 TEXT,
                 Utf8Offset::new(TEXT, TAP).unwrap(),
                 &context_options(),
+                &CancellationToken::default(),
             )
             .unwrap();
         let terms: Vec<_> = found.hits.iter().map(|hit| hit.hit.term.as_str()).collect();
@@ -482,65 +516,85 @@ fn empty_tokens_do_not_supply_the_tapped_tokens_oov_or_part_of_speech() {
 #[test]
 fn tap_outside_analyzer_tokens_keeps_the_order() {
     let dir = tempfile::tempdir().unwrap();
-    let mut session = session(
+    let session = session(
         dir.path(),
         Some(Arc::new(Fixed(vec![("日", "名詞", false)]))),
     );
-    assert_eq!(terms(&mut session, &context_options()), ["日本", "本"]);
+    assert_eq!(terms(&session, &context_options()), ["日本", "本"]);
 }
 
 #[test]
 fn context_ranking_is_opt_in_and_validated() {
     let dir = tempfile::tempdir().unwrap();
-    let mut without = session(dir.path(), None);
+    let without = session(dir.path(), None);
     let position = Utf8Offset::new(TEXT, TAP).unwrap();
     assert!(
         without
-            .lookup_japanese_at(TEXT, position, &JapaneseLookupOptions::default())
+            .lookup_japanese_at(
+                TEXT,
+                position,
+                &JapaneseLookupOptions::default(),
+                &CancellationToken::default()
+            )
             .unwrap()
             .context
             .is_none()
     );
-    assert!(matches!(
-        without.lookup_japanese_at(TEXT, position, &context_options()),
+    assert_matches!(
+        without.lookup_japanese_at(
+            TEXT,
+            position,
+            &context_options(),
+            &CancellationToken::default()
+        ),
         Err(Error::InvalidLookupOptions(_))
-    ));
+    );
 
     let dir = tempfile::tempdir().unwrap();
-    let mut session = session(dir.path(), Some(Arc::new(Fixed(Vec::new()))));
-    assert!(matches!(
-        session.lookup_japanese(TEXT, &context_options()),
+    let session = session(dir.path(), Some(Arc::new(Fixed(Vec::new()))));
+    assert_matches!(
+        session.lookup_japanese(TEXT, &context_options(), &CancellationToken::default()),
         Err(Error::InvalidLookupOptions(_))
-    ));
+    );
 }
 
 #[test]
 fn analyzer_failures_keep_dictionary_hits_and_foreign_spans_are_reported() {
     let dir = tempfile::tempdir().unwrap();
     let position = Utf8Offset::new(TEXT, TAP).unwrap();
-    let mut failing = session(dir.path(), Some(Arc::new(Failing)));
+    let failing = session(dir.path(), Some(Arc::new(Failing)));
     let mut options = context_options();
-    options.filter_katakana_names = true;
-    options.nested_context = true;
-    options.reading_ranking = true;
-    options.particle_pairs = true;
+    options.context.filter_katakana_names = true;
+    options.context.nested_units = true;
+    options.context.reading_ranking = true;
+    options.context.particle_pairs = true;
     let result = failing
-        .lookup_japanese_at(TEXT, position, &options)
+        .lookup_japanese_at(TEXT, position, &options, &CancellationToken::default())
         .unwrap();
     assert_eq!(result.hits[0].hit.term, "日本");
     assert!(result.context.is_none());
     let dir = tempfile::tempdir().unwrap();
-    let mut foreign = session(dir.path(), Some(Arc::new(OutOfText)));
-    assert!(matches!(
-        foreign.lookup_japanese_at(TEXT, position, &context_options()),
+    let foreign = session(dir.path(), Some(Arc::new(OutOfText)));
+    assert_matches!(
+        foreign.lookup_japanese_at(
+            TEXT,
+            position,
+            &context_options(),
+            &CancellationToken::default()
+        ),
         Err(Error::InvalidSpan { start: 9, end: 15 })
-    ));
+    );
     let dir = tempfile::tempdir().unwrap();
-    let mut cancelled = session(dir.path(), Some(Arc::new(CancelledAnalyzer)));
-    assert!(matches!(
-        cancelled.lookup_japanese_at(TEXT, position, &context_options()),
+    let cancelled = session(dir.path(), Some(Arc::new(CancelledAnalyzer)));
+    assert_matches!(
+        cancelled.lookup_japanese_at(
+            TEXT,
+            position,
+            &context_options(),
+            &CancellationToken::default()
+        ),
         Err(Error::Cancelled)
-    ));
+    );
 }
 
 #[test]
@@ -559,8 +613,11 @@ fn host_contract_carries_context_ranking() {
         text: TEXT.to_owned(),
         position: 1,
         unit: CoordinateUnit::Utf16CodeUnits,
-        options: ContractJapaneseLookupOptions {
-            context_ranking: true,
+        options: JapaneseLookupOptions {
+            context: ContextPolicies {
+                rerank: true,
+                ..Default::default()
+            },
             ..Default::default()
         },
     };
@@ -573,12 +630,12 @@ fn host_contract_carries_context_ranking() {
         json!({"reordered": true, "fallbacks": [], "promotions": []})
     );
 
-    let options: ContractJapaneseLookupOptions = serde_json::from_value(json!({
+    let options: JapaneseLookupOptions = serde_json::from_value(json!({
         "limit": 20, "max_word_chars": 32, "max_source_candidates": 1024,
         "max_candidates": 4096, "max_depth": 4, "normalization": null, "form_of": null
     }))
     .unwrap();
-    assert!(!options.context_ranking);
+    assert!(!options.context.rerank);
 
     let dir = tempfile::tempdir().unwrap();
     let engine = Engine::open(install(dir.path()))
@@ -589,7 +646,7 @@ fn host_contract_carries_context_ranking() {
     let fallback = session.lookup_japanese_at(&request).unwrap();
     assert_eq!(fallback.request_id, 8);
     assert!(fallback.context.is_none());
-    request.options.context_ranking = false;
+    request.options.context.rerank = false;
     assert_eq!(fallback, session.lookup_japanese_at(&request).unwrap());
 }
 
@@ -614,16 +671,26 @@ fn a_transient_analyzer_failure_is_retried_on_the_next_request() {
     }
     let dir = tempfile::tempdir().unwrap();
     let calls = Arc::new(AtomicUsize::new(0));
-    let mut session = session(dir.path(), Some(Arc::new(Flaky(calls.clone()))));
+    let session = session(dir.path(), Some(Arc::new(Flaky(calls.clone()))));
     let position = Utf8Offset::new(TEXT, TAP).unwrap();
     let fallback = session
-        .lookup_japanese_at(TEXT, position, &context_options())
+        .lookup_japanese_at(
+            TEXT,
+            position,
+            &context_options(),
+            &CancellationToken::default(),
+        )
         .unwrap();
     assert_eq!(fallback.hits[0].hit.term, "日本");
     assert!(fallback.context.is_none());
     for _ in 0..2 {
         let recovered = session
-            .lookup_japanese_at(TEXT, position, &context_options())
+            .lookup_japanese_at(
+                TEXT,
+                position,
+                &context_options(),
+                &CancellationToken::default(),
+            )
             .unwrap();
         assert_eq!(recovered.hits[0].hit.term, "本");
         assert!(recovered.context.is_some());
@@ -643,7 +710,7 @@ fn a_transient_analyzer_failure_is_retried_on_the_next_request() {
 #[test]
 #[ignore = "requires Kolobok/NYARS installations, Jiten frequencies and SudachiDict small"]
 fn replays_frozen_context_boundaries_v2_pools() {
-    use jp_dictionary::{FrequencyDictionary, SudachiAnalyzer};
+    use jp_dictionary::SudachiAnalyzer;
     use serde_json::Value;
     use sha2::{Digest, Sha256};
     use std::time::Instant;
@@ -671,21 +738,19 @@ fn replays_frozen_context_boundaries_v2_pools() {
 
     let analyzer: Arc<dyn ContextAnalyzer> = Arc::new(SudachiAnalyzer::open(&dictionary).unwrap());
     let frequency = Arc::new(
-        FrequencyDictionary::open_yomitan(
-            datasets.join("jiten-frequency/jiten-global-2026-10-21.zip"),
-        )
-        .unwrap(),
+        crate::common::open_frequency(datasets.join("jiten-frequency/jiten-global-2026-10-21.zip"))
+            .unwrap(),
     );
     // The frozen orders predate the optional morphology groups of ADR 0011-0013
     // and the orthographic normalizations of ADR 0014.
-    let mut contextual = JapaneseLookupOptions::contextual();
-    contextual.stem_morphology = false;
-    contextual.connective_morphology = false;
-    contextual.auxiliary_morphology = false;
-    contextual.kansai_morphology = false;
-    contextual.normalization = Some(jp_dictionary::NormalizationOptions::context_retrieval_v3());
+    let mut contextual = jp_dictionary::eval::presets::contextual_core();
+    contextual.morphology.stem = false;
+    contextual.morphology.connective = false;
+    contextual.morphology.auxiliary = false;
+    contextual.morphology.kansai = false;
+    contextual.normalization = Some(jp_dictionary::eval::presets::context_retrieval_v3());
     let mut native = contextual.clone();
-    native.context_ranking = false;
+    native.context.rerank = false;
     let key = |bank: &Value, row: &Value, term: &Value, reading: &Value, span: Value| {
         json!([bank, row, term, reading, span])
     };
@@ -703,9 +768,11 @@ fn replays_frozen_context_boundaries_v2_pools() {
         "human-nyars",
     ] {
         let store = root.join("data").join(name.split('-').nth(1).unwrap());
-        let mut session = Engine::open(store)
+        let session = Engine::open(store)
             .unwrap()
-            .with_frequency_dictionary(Arc::clone(&frequency))
+            .with_frequency(jp_dictionary::FrequencySource::Archive(Arc::clone(
+                &frequency,
+            )))
             .with_context_analyzer(Arc::clone(&analyzer))
             .session()
             .unwrap();
@@ -744,9 +811,11 @@ fn replays_frozen_context_boundaries_v2_pools() {
                 .iter()
                 .map(|i| saved[i.as_u64().unwrap() as usize].clone())
                 .collect();
-            let mut run = |options: &JapaneseLookupOptions, times: &mut Vec<f64>| {
+            let run = |options: &JapaneseLookupOptions, times: &mut Vec<f64>| {
                 let started = Instant::now();
-                let result = session.lookup_japanese_at(text, position, options).unwrap();
+                let result = session
+                    .lookup_japanese_at(text, position, options, &CancellationToken::default())
+                    .unwrap();
                 times.push(started.elapsed().as_secs_f64() * 1000.0);
                 let hits: Vec<Value> = result
                     .hits
@@ -829,18 +898,22 @@ fn session_caches_context_analysis_for_repeated_taps_in_the_same_text() {
 
     let dir = tempfile::tempdir().unwrap();
     let count = Arc::new(AtomicUsize::new(0));
-    let mut session = session(dir.path(), Some(Arc::new(CountingAnalyzer(count.clone()))));
+    let session = session(dir.path(), Some(Arc::new(CountingAnalyzer(count.clone()))));
     let options = context_options();
 
     for offset in [0, 3, 0] {
         let pos = Utf8Offset::new(TEXT, offset).unwrap();
-        session.lookup_japanese_at(TEXT, pos, &options).unwrap();
+        session
+            .lookup_japanese_at(TEXT, pos, &options, &CancellationToken::default())
+            .unwrap();
     }
     assert_eq!(count.load(Ordering::SeqCst), 1);
 
     let other = "日本";
     let pos = Utf8Offset::new(other, 0).unwrap();
-    session.lookup_japanese_at(other, pos, &options).unwrap();
+    session
+        .lookup_japanese_at(other, pos, &options, &CancellationToken::default())
+        .unwrap();
     assert_eq!(count.load(Ordering::SeqCst), 2);
 }
 
@@ -896,7 +969,7 @@ fn a_pronoun_token_keeps_the_conjugated_homophone_below_it() {
         }
     }
 
-    let mut session = Engine::open(&root)
+    let session = Engine::open(&root)
         .unwrap()
         .with_context_analyzer(Arc::new(PronounAnalyzer))
         .session()
@@ -905,7 +978,7 @@ fn a_pronoun_token_keeps_the_conjugated_homophone_below_it() {
     let text = "これは";
     let pos = Utf8Offset::new(text, 0).unwrap();
     let results = session
-        .lookup_japanese_at(text, pos, &context_options())
+        .lookup_japanese_at(text, pos, &context_options(), &CancellationToken::default())
         .unwrap();
     assert!(!results.hits.is_empty());
     assert_eq!(results.hits[0].hit.term, "これ");
@@ -966,7 +1039,7 @@ fn analyzer_reading_disambiguates_readings() {
     }
 
     for empty_before in [false, true] {
-        let mut session = Engine::open(&root)
+        let session = Engine::open(&root)
             .unwrap()
             .with_context_analyzer(Arc::new(CornerAnalyzer { empty_before }))
             .session()
@@ -975,14 +1048,14 @@ fn analyzer_reading_disambiguates_readings() {
         let text = "角";
         let pos = Utf8Offset::new(text, 0).unwrap();
         let results = session
-            .lookup_japanese_at(text, pos, &reading_options())
+            .lookup_japanese_at(text, pos, &reading_options(), &CancellationToken::default())
             .unwrap();
         assert!(!results.hits.is_empty());
         // Even though "つの" has higher score (10 vs 5), analyzer reading "カド" promotes "かど":
         assert_eq!(results.hits[0].hit.reading, "かど");
         // The tier is a policy: context ranking alone leaves the order of the dictionary.
         let plain = session
-            .lookup_japanese_at(text, pos, &context_options())
+            .lookup_japanese_at(text, pos, &context_options(), &CancellationToken::default())
             .unwrap();
         assert_eq!(plain.hits[0].hit.reading, "つの");
     }
@@ -1006,7 +1079,7 @@ fn sudachi_empty_token_does_not_replace_the_tapped_reading() {
             ["角", "かく", null, "", 5, ["angle"], 2, ""],
         ]),
     );
-    let mut session = Engine::open(root)
+    let session = Engine::open(root)
         .unwrap()
         .with_context_analyzer(analyzer.clone())
         .session()
@@ -1023,11 +1096,21 @@ fn sudachi_empty_token_does_not_replace_the_tapped_reading() {
         );
         let offset = Utf8Offset::new(&text, tap).unwrap();
         let plain = session
-            .lookup_japanese_at(&text, offset, &context_options())
+            .lookup_japanese_at(
+                &text,
+                offset,
+                &context_options(),
+                &CancellationToken::default(),
+            )
             .unwrap();
         assert_eq!(plain.hits[0].hit.reading, "つの");
         let found = session
-            .lookup_japanese_at(&text, offset, &reading_options())
+            .lookup_japanese_at(
+                &text,
+                offset,
+                &reading_options(),
+                &CancellationToken::default(),
+            )
             .unwrap();
         assert_eq!(found.hits[0].hit.reading, "かく");
         assert_eq!(found.hits[0].span.range(), tap..text.len());
@@ -1068,7 +1151,7 @@ fn the_reading_of_a_conjugated_token_does_not_pick_an_entry_of_its_lemma() {
     }
 
     let first_reading = |reading: &'static str| {
-        let mut session = Engine::open(&root)
+        let session = Engine::open(&root)
             .unwrap()
             .with_context_analyzer(Arc::new(PastAnalyzer(reading)))
             .session()
@@ -1076,7 +1159,7 @@ fn the_reading_of_a_conjugated_token_does_not_pick_an_entry_of_its_lemma() {
         let text = "よんだ";
         let pos = Utf8Offset::new(text, 0).unwrap();
         let results = session
-            .lookup_japanese_at(text, pos, &reading_options())
+            .lookup_japanese_at(text, pos, &reading_options(), &CancellationToken::default())
             .unwrap();
         results.hits[0].hit.reading.clone()
     };
@@ -1099,9 +1182,10 @@ fn the_word_of_the_analyzer_is_given_for_unknown_words_with_sudachi() {
 
     let config = jp_dictionary::contract::HostEngineConfig {
         sudachi_dictionary: Some(system_dic.to_str().unwrap().to_owned()),
+        ..Default::default()
     };
 
-    let engine = jp_dictionary::contract::HostEngine::open_with(&root, &config).unwrap();
+    let engine = jp_dictionary::contract::HostEngine::open(&root, &config).unwrap();
     let session = engine.session().unwrap();
 
     let request = jp_dictionary::contract::ReaderLookupRequest {
@@ -1144,9 +1228,10 @@ fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
 
     let config = jp_dictionary::contract::HostEngineConfig {
         sudachi_dictionary: Some(system_dic.to_str().unwrap().to_owned()),
+        ..Default::default()
     };
 
-    let engine = jp_dictionary::contract::HostEngine::open_with(&root, &config).unwrap();
+    let engine = jp_dictionary::contract::HostEngine::open(&root, &config).unwrap();
     let session = engine.session().unwrap();
 
     // 1. Tapping 'これ' in 'これは猫です' must NOT return 'こ' (child)

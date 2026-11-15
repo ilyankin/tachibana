@@ -1,17 +1,37 @@
 use crate::{
-    DictionaryId, DictionaryInfo, Error, HostStore, ImportOptions, ImportPhase, ImportProgress,
-    SnapshotId,
+    DictionaryId, DictionaryInfo, DictionaryKind, Error, FrequencyDictionary, FrequencyMode,
+    HostStore, ImportOptions, ImportPhase, ImportProgress, SnapshotId,
     import::yomitan::{self, ArchiveItem},
     installation::SnapshotPin,
     storage::{DirectoryLock, Location, SNAPSHOTS, catalog, snapshot_name, sqlite, sync_directory},
 };
-use rusqlite::TransactionBehavior;
+use rusqlite::{TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashSet,
     fs::{self, File},
     io::{Read, Seek},
+    mem::DropGuard,
     path::{Path, PathBuf},
 };
+
+/// An installed dictionary with the version it has active.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InstalledDictionary {
+    pub dictionary_id: DictionaryId,
+    pub snapshot_id: SnapshotId,
+    pub title: String,
+    pub revision: String,
+    pub kinds: Vec<DictionaryKind>,
+    pub entry_count: u64,
+    pub meta_count: u64,
+    pub enabled: bool,
+    /// The direction the frequency dictionary declared at import; anything but the two Yomitan values is `None`.
+    pub frequency_mode: Option<FrequencyMode>,
+    pub attribution: String,
+    pub size_bytes: u64,
+    pub source_sha256: String,
+}
 
 /// Installs independent versions and switches the active snapshot transactionally.
 pub struct Importer {
@@ -31,15 +51,13 @@ enum Staging {
     Store(StoreSnapshot),
 }
 
-/// A staging directory that is removed on drop unless it was renamed away before.
-struct StagingDir {
-    path: PathBuf,
-}
+/// A staging directory that is removed on drop; after the rename to the snapshot's directory nothing is left to remove.
+type StagingDir = DropGuard<PathBuf, fn(PathBuf)>;
 
-impl Drop for StagingDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
+fn staging_dir(path: PathBuf) -> StagingDir {
+    DropGuard::new(path, |path| {
+        let _ = fs::remove_dir_all(path);
+    })
 }
 
 /// What a published snapshot needs until the catalog commits it.
@@ -51,20 +69,21 @@ enum Published {
 }
 
 /// A snapshot written under its final name in a file store. It stays open, so that garbage collection does not take
-/// it, and is removed again unless the catalog commits it.
-struct StoreSnapshot {
+/// it, and is removed again unless the catalog commits it: the commit dismisses the guard.
+struct WrittenSnapshot {
     location: Location,
-    snapshot: Option<String>,
+    snapshot: String,
     pin: Option<SnapshotPin>,
 }
 
-impl Drop for StoreSnapshot {
-    fn drop(&mut self) {
-        self.pin = None;
-        if let Some(snapshot) = &self.snapshot {
-            self.location.remove_snapshot(snapshot);
-        }
-    }
+type StoreSnapshot = DropGuard<WrittenSnapshot, fn(WrittenSnapshot)>;
+
+fn store_snapshot(written: WrittenSnapshot) -> StoreSnapshot {
+    DropGuard::new(written, |written| {
+        // The store removes the files of a pinned snapshot only when the pin goes.
+        drop(written.pin);
+        written.location.remove_snapshot(&written.snapshot);
+    })
 }
 
 impl Importer {
@@ -86,8 +105,155 @@ impl Importer {
         Ok(Self { location })
     }
 
-    pub(crate) fn location(&self) -> &Location {
-        &self.location
+    /// The installed dictionaries in installation order, with the version each one has active.
+    pub fn list(&self) -> Result<Vec<InstalledDictionary>, Error> {
+        let _snapshots = self.location.lock_snapshots(false)?;
+        let connection = catalog::open(&self.location, false)?;
+        let mut result = Vec::new();
+        for row in catalog::rows(&connection)? {
+            let (info, metadata) =
+                sqlite::read_info(&self.location, &row.dictionary, &row.snapshot)?;
+            result.push(InstalledDictionary {
+                size_bytes: self.location.size(&snapshot_name(&row.snapshot)),
+                dictionary_id: row.dictionary,
+                snapshot_id: row.snapshot,
+                title: info.title.clone(),
+                revision: info.revision.clone(),
+                kinds: info.kinds.clone(),
+                entry_count: info.entry_count,
+                meta_count: info.meta_count,
+                enabled: row.enabled,
+                frequency_mode: FrequencyDictionary::declared_mode(&info),
+                attribution: metadata.attribution().to_owned(),
+                source_sha256: info.source_sha256.clone(),
+            });
+        }
+        Ok(result)
+    }
+
+    /// `ids` must list every installed dictionary exactly once; the first becomes the first in results.
+    pub fn set_order(&self, ids: &[DictionaryId]) -> Result<(), Error> {
+        let mut connection = catalog::open(&self.location, true)?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let installed: Vec<DictionaryId> = catalog::rows(&transaction)?
+            .into_iter()
+            .map(|row| row.dictionary)
+            .collect();
+        let mut seen = HashSet::new();
+        for id in ids {
+            if !installed.contains(id) {
+                return Err(Error::UnknownDictionary(id.to_string()));
+            }
+            if !seen.insert(id) {
+                return Err(Error::InvalidId(format!("duplicate id in order: {id}")));
+            }
+        }
+        if ids.len() != installed.len() {
+            return Err(Error::InvalidId(
+                "the order must list every installed dictionary".into(),
+            ));
+        }
+        // `ordinal` is UNIQUE: move everything out of the way before assigning the final values.
+        transaction.execute("UPDATE dictionaries SET ordinal = -ordinal - 1", [])?;
+        for (index, id) in ids.iter().enumerate() {
+            transaction.execute(
+                "UPDATE dictionaries SET ordinal = ?1 WHERE id = ?2",
+                params![index as i64 + 1, id.as_str()],
+            )?;
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn set_enabled(&self, id: &DictionaryId, enabled: bool) -> Result<(), Error> {
+        let connection = catalog::open(&self.location, true)?;
+        let changed = connection.execute(
+            "UPDATE dictionaries SET enabled = ?1 WHERE id = ?2",
+            params![enabled as i64, id.as_str()],
+        )?;
+        if changed == 0 {
+            return Err(Error::UnknownDictionary(id.to_string()));
+        }
+        Ok(())
+    }
+
+    /// Removes the dictionary from the catalog, then its snapshot files. Open sessions keep reading; in a file store
+    /// the files go when the last of them closes.
+    pub fn delete(&self, id: &DictionaryId) -> Result<(), Error> {
+        let _snapshots = self.location.lock_snapshots(true)?;
+        let mut connection = catalog::open(&self.location, true)?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let snapshots: Vec<String> = {
+            let mut statement =
+                transaction.prepare("SELECT id FROM snapshots WHERE dictionary_id = ?1")?;
+            let rows = statement.query_map([id.as_str()], |row| row.get(0))?;
+            rows.collect::<Result<_, _>>()?
+        };
+        if snapshots.is_empty() {
+            return Err(Error::UnknownDictionary(id.to_string()));
+        }
+        transaction.execute("DELETE FROM active WHERE dictionary_id = ?1", [id.as_str()])?;
+        transaction.execute(
+            "DELETE FROM snapshots WHERE dictionary_id = ?1",
+            [id.as_str()],
+        )?;
+        transaction.execute("DELETE FROM dictionaries WHERE id = ?1", [id.as_str()])?;
+        transaction.commit()?;
+        // Files go after the commit; whatever fails here is collected by the next `open`. A store cannot keep a removed
+        // file readable, so there the files of a snapshot a session reads go when it closes.
+        for snapshot in snapshots {
+            self.location.remove_snapshot(&snapshot);
+        }
+        Ok(())
+    }
+
+    /// Removes replaced snapshots from the catalog, then their files and leftovers of interrupted imports. Open
+    /// directory sessions keep reading unlinked files; a store removes replaced files after their last session closes.
+    pub fn collect_garbage(&self) -> Result<(), Error> {
+        // A directory is collected under an exclusive lock that an import in progress holds shared, so a pass during an
+        // import is skipped. A store has no such lock and pins its snapshots, and an import drops its pin only after
+        // the catalog commit: `known` is therefore read after every `is_open` check, because a snapshot found closed
+        // is then either committed already or abandoned. Reading it first would let a commit land in between.
+        let Some(_lock) = self.location.lock_for_collection()? else {
+            return Ok(());
+        };
+        let _snapshots = self.location.lock_snapshots(true)?;
+        let mut candidates = Vec::new();
+        for name in self.location.snapshot_entries()? {
+            if !self.location.is_open(&name) {
+                candidates.push(name);
+            }
+        }
+        let mut connection = catalog::open(&self.location, true)?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut garbage: HashSet<String> = {
+            let mut statement = transaction.prepare(
+                "SELECT id FROM snapshots WHERE id NOT IN (SELECT snapshot_id FROM active)",
+            )?;
+            let rows = statement.query_map([], |row| row.get(0))?;
+            rows.collect::<Result<_, _>>()?
+        };
+        transaction.execute(
+            "DELETE FROM snapshots WHERE id NOT IN (SELECT snapshot_id FROM active)",
+            [],
+        )?;
+        let known: HashSet<String> = {
+            let mut statement = transaction.prepare("SELECT id FROM snapshots")?;
+            let rows = statement.query_map([], |row| row.get(0))?;
+            rows.collect::<Result<_, _>>()?
+        };
+        transaction.commit()?;
+        // Store snapshots may still be pinned by an existing session. Mark them deleted now so their last pin
+        // removes the files; the remaining candidates are abandoned imports or previously deleted dictionaries.
+        garbage.extend(
+            candidates
+                .into_iter()
+                .filter(|name| name.starts_with(".staging-") || !known.contains(name)),
+        );
+        for snapshot in garbage {
+            self.location.remove_snapshot(&snapshot);
+        }
+        Ok(())
     }
 
     pub fn import_yomitan(
@@ -129,7 +295,7 @@ impl Importer {
         source.rewind()?;
         let source_hash = checksum(&mut source, options)?;
         source.rewind()?;
-        let mut archive = zip::ZipArchive::new(&mut source).map_err(Error::Zip)?;
+        let mut archive = zip::ZipArchive::new(&mut source).map_err(Error::zip)?;
         let body_dictionary = sqlite::train_dictionary(&yomitan::sample_bodies(
             &mut archive,
             options,
@@ -205,7 +371,7 @@ impl Importer {
         let info = writer.finish(&summary, &dictionary, &snapshot, source_hash)?;
         if let Staging::Directory { dir, .. } = &staging {
             File::open(&path)?.sync_all()?;
-            sync_directory(&dir.path)?;
+            sync_directory(dir)?;
         }
         progress(ImportProgress {
             phase: ImportPhase::ReadyToPublish,
@@ -231,7 +397,7 @@ impl Importer {
         options.cancellation.check()?;
         transaction.commit()?;
         match published {
-            Published::Store(mut written) => written.snapshot = None,
+            Published::Store(written) => drop(DropGuard::dismiss(written)),
             Published::Directory(_lock) => {}
         }
         Ok(info)
@@ -249,7 +415,7 @@ impl Importer {
                 let file = path.join(sqlite::FILE);
                 Ok((
                     Staging::Directory {
-                        dir: StagingDir { path },
+                        dir: staging_dir(path),
                         lock,
                         snapshots,
                     },
@@ -263,11 +429,11 @@ impl Importer {
                         "snapshot destination already exists".into(),
                     ));
                 }
-                let staging = Staging::Store(StoreSnapshot {
+                let staging = Staging::Store(store_snapshot(WrittenSnapshot {
                     location: self.location.clone(),
-                    snapshot: Some(snapshot.to_string()),
+                    snapshot: snapshot.to_string(),
                     pin: self.location.pin(snapshot.as_str()),
-                });
+                }));
                 Ok((staging, self.location.database(&name)))
             }
         }
@@ -298,7 +464,7 @@ fn publish(staging: Staging, snapshot: &SnapshotId) -> Result<Published, Error> 
                     "snapshot destination already exists".into(),
                 ));
             }
-            fs::rename(&dir.path, &published)?;
+            fs::rename(&*dir, &published)?;
             sync_directory(&snapshots)?;
             Ok(Published::Directory(lock))
         }

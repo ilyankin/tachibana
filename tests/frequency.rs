@@ -1,12 +1,12 @@
+use jp_dictionary::CancellationToken;
 use jp_dictionary::{
     Engine, Error, FrequencyDictionary, FrequencyMode, ImportOptions, Importer,
     JapaneseLookupLimit, JapaneseLookupOptions, JapaneseRanking,
-    contract::{
-        ContractJapaneseLookupOptions, HostEngine, HostInstaller, JapaneseQueryLookupRequest,
-    },
+    contract::{HostEngine, HostInstaller, JapaneseQueryLookupRequest},
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use std::assert_matches;
 use std::{
     fs::File,
     io::Write,
@@ -60,7 +60,7 @@ fn frequencies_keep_readings_separate_and_respect_the_declared_direction() {
                 ["猫", "pitch", []]
             ]),
         );
-        let dictionary = FrequencyDictionary::open_yomitan(&path).unwrap();
+        let dictionary = crate::common::open_frequency(&path).unwrap();
         assert_eq!(dictionary.order_key("生", "せい"), Some(expected));
         assert_eq!(dictionary.order_key("生", "セイ"), Some(expected));
         assert_eq!(
@@ -97,16 +97,13 @@ fn frequency_loader_requires_an_explicit_direction_and_rejects_ambiguous_numbers
         json!({"title":"Legacy", "revision":"1", "format":3}),
         json!([["猫", "freq", 3]]),
     );
-    assert!(matches!(
-        FrequencyDictionary::open_yomitan(&path),
+    assert_matches!(
+        crate::common::open_frequency(&path),
         Err(Error::InvalidArchive(_))
-    ));
-    let loaded = FrequencyDictionary::open_yomitan_with_options(
-        &path,
-        Some(FrequencyMode::Occurrence),
-        &ImportOptions::default(),
-    )
-    .unwrap();
+    );
+    let loaded = FrequencyDictionary::open_yomitan(&path, Some(FrequencyMode::Occurrence))
+        .unwrap()
+        .unwrap();
     assert_eq!(loaded.order_key("猫", ""), Some(-3));
     for value in [
         json!(0),
@@ -123,7 +120,7 @@ fn frequency_loader_requires_an_explicit_direction_and_rejects_ambiguous_numbers
             json!([["猫", "freq", value]]),
         );
         assert!(
-            FrequencyDictionary::open_yomitan(path).is_err(),
+            crate::common::open_frequency(path).is_err(),
             "accepted {value}"
         );
     }
@@ -134,7 +131,7 @@ fn frequency_loader_requires_an_explicit_direction_and_rejects_ambiguous_numbers
         json!([["猫", "freq", 0]]),
     );
     assert_eq!(
-        FrequencyDictionary::open_yomitan(path)
+        crate::common::open_frequency(path)
             .unwrap()
             .order_key("猫", ""),
         Some(0)
@@ -152,7 +149,7 @@ fn an_undirected_zip_loads_without_a_prior_and_an_explicit_direction_replaces_th
         json!([["猫", "freq", 3]]),
     );
     assert!(
-        FrequencyDictionary::open_yomitan_with_mode(&legacy, None)
+        FrequencyDictionary::open_yomitan(&legacy, None)
             .unwrap()
             .is_none()
     );
@@ -164,14 +161,14 @@ fn an_undirected_zip_loads_without_a_prior_and_an_explicit_direction_replaces_th
         json!({"title":"Broken", "revision":"1", "format":2}),
         json!([]),
     );
-    assert!(FrequencyDictionary::open_yomitan_with_mode(&broken, None).is_err());
+    assert!(FrequencyDictionary::open_yomitan(&broken, None).is_err());
     let counts = profile(
         temporary.path(),
         "counts.zip",
         "occurrence-based",
         json!([["猫", "freq", 0], ["犬", "freq", 7]]),
     );
-    let ranked = FrequencyDictionary::open_yomitan_with_mode(&counts, Some(FrequencyMode::Rank))
+    let ranked = FrequencyDictionary::open_yomitan(&counts, Some(FrequencyMode::Rank))
         .unwrap()
         .unwrap();
     assert_eq!(ranked.order_key("猫", ""), None);
@@ -182,9 +179,9 @@ fn an_undirected_zip_loads_without_a_prior_and_an_explicit_direction_replaces_th
         "unknown",
         json!([["猫", "freq", 3]]),
     );
-    assert!(FrequencyDictionary::open_yomitan_with_mode(&invalid, None).is_err());
+    assert!(FrequencyDictionary::open_yomitan(&invalid, None).is_err());
     assert_eq!(
-        FrequencyDictionary::open_yomitan_with_mode(&invalid, Some(FrequencyMode::Occurrence))
+        FrequencyDictionary::open_yomitan(&invalid, Some(FrequencyMode::Occurrence))
             .unwrap()
             .unwrap()
             .order_key("猫", ""),
@@ -193,37 +190,8 @@ fn an_undirected_zip_loads_without_a_prior_and_an_explicit_direction_replaces_th
 }
 
 #[test]
-fn frequency_loading_obeys_cancellation_and_resource_budgets() {
+fn frequency_loading_rejects_unsafe_paths() {
     let temporary = tempfile::tempdir().unwrap();
-    let path = profile(
-        temporary.path(),
-        "frequency.zip",
-        "rank-based",
-        json!([["猫", "freq", 1], ["犬", "freq", 2]]),
-    );
-    let options = ImportOptions::default();
-    options.cancellation.cancel();
-    assert!(matches!(
-        FrequencyDictionary::open_yomitan_with_options(&path, None, &options),
-        Err(Error::Cancelled)
-    ));
-    for budget in 0..5 {
-        let mut options = ImportOptions::default();
-        match budget {
-            0 => options.limits.max_entries = 1,
-            1 => options.limits.max_row_bytes = 1,
-            2 => options.limits.max_files = 1,
-            3 => options.limits.max_file_bytes = 1,
-            _ => options.limits.max_total_bytes = 1,
-        }
-        assert!(
-            matches!(
-                FrequencyDictionary::open_yomitan_with_options(&path, None, &options),
-                Err(Error::LimitExceeded { .. })
-            ),
-            "budget {budget}"
-        );
-    }
     let path = archive(
         temporary.path(),
         "bad-path.zip",
@@ -231,10 +199,10 @@ fn frequency_loading_obeys_cancellation_and_resource_budgets() {
         json!({}),
         json!([]),
     );
-    assert!(matches!(
-        FrequencyDictionary::open_yomitan(path),
+    assert_matches!(
+        crate::common::open_frequency(path),
         Err(Error::InvalidArchive(_))
-    ));
+    );
 }
 
 #[test]
@@ -251,7 +219,7 @@ fn frequency_ranking_precedes_sql_limits_and_is_explicit_and_session_local() {
             ["猫","freq",10000], ["犬","freq",1]
         ]),
     );
-    let frequency = Arc::new(FrequencyDictionary::open_yomitan(&path).unwrap());
+    let frequency = Arc::new(crate::common::open_frequency(&path).unwrap());
     let source = archive(
         temporary.path(),
         "terms.zip",
@@ -272,15 +240,18 @@ fn frequency_ranking_precedes_sql_limits_and_is_explicit_and_session_local() {
         .import_yomitan(source, &ImportOptions::default())
         .unwrap();
     let engine = Engine::open(&store).unwrap();
-    let mut unconfigured = engine.session().unwrap();
-    let mut configured = engine
-        .with_frequency_dictionary(frequency.clone())
+    let unconfigured = engine.session().unwrap();
+    let configured = engine
+        .with_frequency(jp_dictionary::FrequencySource::Archive(frequency.clone()))
         .session()
         .unwrap();
     let mut options = JapaneseLookupOptions::default();
     options.limit = 1;
     assert_eq!(
-        configured.lookup_japanese("みる", &options).unwrap().hits[0]
+        configured
+            .lookup_japanese("みる", &options, &CancellationToken::default())
+            .unwrap()
+            .hits[0]
             .hit
             .term,
         "看る"
@@ -291,27 +262,32 @@ fn frequency_ranking_precedes_sql_limits_and_is_explicit_and_session_local() {
     ] {
         options.ranking = ranking;
         options.max_candidates = 1;
-        let result = configured.lookup_japanese("みる", &options).unwrap();
+        let result = configured
+            .lookup_japanese("みる", &options, &CancellationToken::default())
+            .unwrap();
         assert_eq!(result.hits[0].hit.term, "見る");
         assert!(
             result
                 .limits_reached
                 .contains(&JapaneseLookupLimit::RankingCandidates)
         );
-        assert!(matches!(
-            unconfigured.lookup_japanese("みる", &options),
+        assert_matches!(
+            unconfigured.lookup_japanese("みる", &options, &CancellationToken::default()),
             Err(Error::InvalidLookupOptions(_))
-        ));
+        );
     }
     assert_eq!(
-        configured.lookup_japanese("ため", &options).unwrap().hits[0]
+        configured
+            .lookup_japanese("ため", &options, &CancellationToken::default())
+            .unwrap()
+            .hits[0]
             .hit
             .term,
         "ため"
     );
     assert_eq!(
         configured
-            .lookup_japanese("どうぶつ", &options)
+            .lookup_japanese("どうぶつ", &options, &CancellationToken::default())
             .unwrap()
             .hits[0]
             .hit
@@ -324,21 +300,27 @@ fn frequency_ranking_precedes_sql_limits_and_is_explicit_and_session_local() {
         "rank-based",
         json!([["看る", "freq", 1], ["見る", "freq", 100]]),
     );
-    let mut other = Engine::open(&store)
+    let other = Engine::open(&store)
         .unwrap()
-        .with_frequency_dictionary(Arc::new(
-            FrequencyDictionary::open_yomitan(opposite).unwrap(),
-        ))
+        .with_frequency(jp_dictionary::FrequencySource::Archive(Arc::new(
+            crate::common::open_frequency(opposite).unwrap(),
+        )))
         .session()
         .unwrap();
     assert_eq!(
-        other.lookup_japanese("みる", &options).unwrap().hits[0]
+        other
+            .lookup_japanese("みる", &options, &CancellationToken::default())
+            .unwrap()
+            .hits[0]
             .hit
             .term,
         "看る"
     );
     assert_eq!(
-        configured.lookup_japanese("みる", &options).unwrap().hits[0]
+        configured
+            .lookup_japanese("みる", &options, &CancellationToken::default())
+            .unwrap()
+            .hits[0]
             .hit
             .term,
         "見る"
@@ -350,9 +332,9 @@ fn frequency_ranking_precedes_sql_limits_and_is_explicit_and_session_local() {
     let host = HostEngine::from_engine(
         Engine::open(&store)
             .unwrap()
-            .with_frequency_dictionary(frequency),
+            .with_frequency(jp_dictionary::FrequencySource::Archive(frequency)),
     );
-    let mut options = ContractJapaneseLookupOptions::extended();
+    let mut options = JapaneseLookupOptions::extended();
     options.ranking = JapaneseRanking::FrequencyGuarded;
     let response = host
         .session()
@@ -434,10 +416,10 @@ fn hit_terms(engine: Engine, prior: Arc<FrequencyDictionary>, query: &str) -> Ve
     let mut options = JapaneseLookupOptions::default();
     options.ranking = JapaneseRanking::FrequencyGuarded;
     engine
-        .with_frequency_dictionary(prior)
+        .with_frequency(jp_dictionary::FrequencySource::Archive(prior))
         .session()
         .unwrap()
-        .lookup_japanese(query, &options)
+        .lookup_japanese(query, &options, &CancellationToken::default())
         .unwrap()
         .hits
         .into_iter()
@@ -458,7 +440,7 @@ fn an_installed_frequency_zip_is_read_from_the_index_and_ranks_like_the_parsed_a
         let root = tempfile::tempdir_in(temporary.path()).unwrap();
         let path = profile(root.path(), "frequency.zip", declared, routed_rows());
         let (engine, _) = routed_store(root.path(), &path);
-        let parsed = FrequencyDictionary::open_yomitan_with_mode(&path, explicit)
+        let parsed = FrequencyDictionary::open_yomitan(&path, explicit)
             .unwrap()
             .unwrap();
         let routed = engine
@@ -481,7 +463,7 @@ fn an_installed_frequency_zip_is_read_from_the_index_and_ranks_like_the_parsed_a
                 hit_terms(
                     engine.clone(),
                     Arc::new(
-                        FrequencyDictionary::open_yomitan_with_mode(&path, explicit)
+                        FrequencyDictionary::open_yomitan(&path, explicit)
                             .unwrap()
                             .unwrap()
                     ),
@@ -516,7 +498,7 @@ fn a_frequency_zip_is_parsed_unless_the_same_archive_is_installed_with_a_usable_
     ));
     assert_same_prior(
         &disabled,
-        &FrequencyDictionary::open_yomitan_with_mode(&path, None)
+        &FrequencyDictionary::open_yomitan(&path, None)
             .unwrap()
             .unwrap(),
     );
@@ -541,14 +523,14 @@ fn a_frequency_zip_is_parsed_unless_the_same_archive_is_installed_with_a_usable_
     assert_eq!(first.info().revision, "2");
     assert_ne!(
         first.info().source_sha256,
-        FrequencyDictionary::open_yomitan(&path)
+        crate::common::open_frequency(&path)
             .unwrap()
             .info()
             .source_sha256
     );
     assert_same_prior(
         &first,
-        &FrequencyDictionary::open_yomitan_with_mode(&other, None)
+        &FrequencyDictionary::open_yomitan(&other, None)
             .unwrap()
             .unwrap(),
     );
@@ -689,7 +671,7 @@ fn a_null_format_falls_back_to_version_like_the_dictionary_index() {
         json!({"title":"F", "revision":"1", "format":null, "version":3, "frequencyMode":"rank-based"}),
         rows.clone(),
     );
-    assert!(FrequencyDictionary::open_yomitan(&accepted).is_ok());
+    assert!(crate::common::open_frequency(&accepted).is_ok());
     let rejected = archive(
         temporary.path(),
         "null-both.zip",
@@ -697,5 +679,5 @@ fn a_null_format_falls_back_to_version_like_the_dictionary_index() {
         json!({"title":"F", "revision":"1", "format":null, "frequencyMode":"rank-based"}),
         rows,
     );
-    assert!(FrequencyDictionary::open_yomitan(&rejected).is_err());
+    assert!(crate::common::open_frequency(&rejected).is_err());
 }

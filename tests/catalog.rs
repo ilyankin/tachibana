@@ -32,7 +32,7 @@ fn has_enabled_column(root: &Path) -> bool {
 fn empty_installation_opens_with_an_empty_session() {
     let dir = tempfile::tempdir().unwrap();
     Importer::new(dir.path()).unwrap();
-    let mut session = Engine::open(dir.path()).unwrap().session().unwrap();
+    let session = Engine::open(dir.path()).unwrap().session().unwrap();
     assert!(session.lookup_exact("語0", 10).unwrap().hits.is_empty());
     assert_eq!(session.dictionaries().len(), 0);
 }

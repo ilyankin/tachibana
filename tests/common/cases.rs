@@ -11,14 +11,14 @@ use std::{
     sync::Mutex,
 };
 
-pub struct Table {
+pub(crate) struct Table {
     pub section: String,
     pub headers: Vec<String>,
     pub rows: Vec<Row>,
 }
 
 #[derive(Clone)]
-pub struct Row {
+pub(crate) struct Row {
     /// `file:line`, for failure messages and test names.
     pub at: String,
     path: PathBuf,
@@ -27,14 +27,14 @@ pub struct Row {
 }
 
 impl Table {
-    pub fn has(&self, header: &str) -> bool {
+    pub(crate) fn has(&self, header: &str) -> bool {
         self.headers.iter().any(|h| h == header)
     }
 }
 
 impl Row {
     /// The cell under `header`; `None` when it is empty or `—`. Panics when the table has no such column.
-    pub fn get(&self, header: &str) -> Option<&str> {
+    pub(crate) fn get(&self, header: &str) -> Option<&str> {
         let (_, value) = self
             .cells
             .iter()
@@ -44,13 +44,13 @@ impl Row {
     }
 
     /// The cell under `header`, which must not be empty.
-    pub fn value(&self, header: &str) -> &str {
+    pub(crate) fn value(&self, header: &str) -> &str {
         self.get(header)
             .unwrap_or_else(|| panic!("{}: empty «{header}»", self.at))
     }
 
     /// A test name: `file:line` and the first cell.
-    pub fn name(&self) -> String {
+    pub(crate) fn name(&self) -> String {
         format!("{} {}", self.at, self.cells[0].1)
     }
 
@@ -78,7 +78,7 @@ fn cells(line: &str) -> Vec<String> {
         .collect()
 }
 
-pub fn read(path: &Path) -> Vec<Table> {
+pub(crate) fn read(path: &Path) -> Vec<Table> {
     let text = fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let name = path.file_name().unwrap().to_string_lossy().into_owned();
     let mut tables: Vec<Table> = Vec::new();
@@ -136,7 +136,7 @@ fn updating() -> bool {
 }
 
 /// Compares the engine's answer, column by column, with the row. `?` cells take the answer (see the module comment).
-pub fn compare(row: &Row, answers: &[(&str, String)]) -> Result<(), String> {
+pub(crate) fn compare(row: &Row, answers: &[(&str, String)]) -> Result<(), String> {
     let asked = answers
         .iter()
         .any(|(column, _)| row.get(column) == Some("?"));
@@ -166,7 +166,7 @@ pub fn compare(row: &Row, answers: &[(&str, String)]) -> Result<(), String> {
 }
 
 /// Writes the answers that [`compare`] collected under `CASES_UPDATE=1` into their files.
-pub fn write_answers() {
+pub(crate) fn write_answers() {
     let answers = std::mem::take(&mut *ANSWERS.lock().unwrap());
     let mut files: Vec<&PathBuf> = answers.iter().map(|(path, _, _)| path).collect();
     files.sort();

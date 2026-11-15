@@ -2,6 +2,9 @@
 //! `CASES_UPDATE=1 cargo test --test cases` writes the engine's answers into `?` cells. How to read the tables is in
 //! `tests/README.md`.
 
+// Options are plain data with a `Default`: a test starts from the default and sets the fields it is about.
+#![allow(clippy::field_reassign_with_default)]
+
 #[path = "../common/mod.rs"]
 mod common;
 
@@ -90,7 +93,7 @@ impl Store {
                 json!({"title": "cases", "revision": "1", "format": 3, "frequencyMode": "rank-based"}),
                 &[("term_meta_bank_1.json", serde_json::to_vec(&ranks).unwrap())],
             );
-            Arc::new(FrequencyDictionary::open_yomitan(path).unwrap())
+            Arc::new(crate::common::open_frequency(path).unwrap())
         });
         Arc::new(Self {
             _dir: dir,

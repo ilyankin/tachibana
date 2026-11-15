@@ -1,8 +1,10 @@
+use jp_dictionary::CancellationToken;
 use jp_dictionary::{
     Engine, Error, FormOfLimit, FormOfOptions, FormOfOutcome, FormOfResolution, ImportOptions,
     Importer, LookupAtOptions, LookupSession, MatchKind, Utf8Offset,
 };
 use serde_json::{Value, json};
+use std::assert_matches;
 use std::{fs::File, io::Write, path::Path};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -45,9 +47,11 @@ fn install(
         .unwrap()
 }
 
-fn resolve(session: &mut LookupSession, term: &str, options: &FormOfOptions) -> FormOfResolution {
+fn resolve(session: &LookupSession, term: &str, options: &FormOfOptions) -> FormOfResolution {
     let hit = session.lookup_exact(term, 20).unwrap().hits.remove(0);
-    session.resolve_form_of(&hit.entry, options).unwrap()
+    session
+        .resolve_form_of(&hit.entry, options, &CancellationToken::default())
+        .unwrap()
 }
 
 fn chain() -> Value {
@@ -76,13 +80,14 @@ fn resolves_dictionary_form_preserving_rules_source_and_original_text_span() {
         json!([original, row("食べる", "たべる", json!(["есть"]))]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let text = "🍡食べました。";
     let hits = session
         .lookup_at(
             text,
             Utf8Offset::new(text, 7).unwrap(),
             &LookupAtOptions::default(),
+            &CancellationToken::default(),
         )
         .unwrap();
     let source = hits
@@ -91,7 +96,11 @@ fn resolves_dictionary_form_preserving_rules_source_and_original_text_span() {
         .find(|hit| hit.hit.term == "食べました")
         .unwrap();
     let result = session
-        .resolve_form_of(&source.hit.entry, &FormOfOptions::default())
+        .resolve_form_of(
+            &source.hit.entry,
+            &FormOfOptions::default(),
+            &CancellationToken::default(),
+        )
         .unwrap();
     assert_eq!(source.span.range(), 4..19);
     assert_eq!(&text[source.span.range()], "食べました");
@@ -100,7 +109,7 @@ fn resolves_dictionary_form_preserving_rules_source_and_original_text_span() {
     assert!(!result.truncated());
     assert_eq!(result.paths.len(), 1);
     let path = &result.paths[0];
-    assert!(matches!(path.outcome, FormOfOutcome::Terminal));
+    assert_matches!(path.outcome, FormOfOutcome::Terminal);
     assert_eq!(path.steps.len(), 1);
     let step = &path.steps[0];
     assert_eq!(step.link.source, result.source);
@@ -130,10 +139,10 @@ fn follows_multiple_links_without_claiming_that_a_terminal_has_a_translation() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(&root, chain(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    let result = resolve(&mut session, "A", &FormOfOptions::default());
+    let session = Engine::open(&root).unwrap().session().unwrap();
+    let result = resolve(&session, "A", &FormOfOptions::default());
     let path = &result.paths[0];
-    assert!(matches!(path.outcome, FormOfOutcome::Terminal));
+    assert_matches!(path.outcome, FormOfOutcome::Terminal);
     assert_eq!(
         path.steps
             .iter()
@@ -159,10 +168,10 @@ fn follows_multiple_links_without_claiming_that_a_terminal_has_a_translation() {
             .unwrap()
             .is_empty()
     );
-    let leaf = resolve(&mut session, "C", &FormOfOptions::default());
+    let leaf = resolve(&session, "C", &FormOfOptions::default());
     assert_eq!(leaf.paths.len(), 1);
     assert!(leaf.paths[0].steps.is_empty());
-    assert!(matches!(leaf.paths[0].outcome, FormOfOutcome::Terminal));
+    assert_matches!(leaf.paths[0].outcome, FormOfOutcome::Terminal);
     assert!(!leaf.truncated());
 }
 
@@ -188,18 +197,14 @@ fn preserves_missing_empty_and_duplicate_links_in_source_order() {
         ]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    let result = resolve(&mut session, "A", &FormOfOptions::default());
+    let session = Engine::open(&root).unwrap().session().unwrap();
+    let result = resolve(&session, "A", &FormOfOptions::default());
     assert_eq!(result.paths.len(), 4);
     assert!(!result.truncated());
-    assert!(matches!(result.paths[0].outcome, FormOfOutcome::Terminal));
-    assert!(
-        matches!(&result.paths[1].outcome, FormOfOutcome::MissingTarget(link) if link.position == 1 && link.form.term.is_empty())
-    );
-    assert!(
-        matches!(&result.paths[2].outcome, FormOfOutcome::MissingTarget(link) if link.position == 2 && link.form.rules == ["unknown rule"])
-    );
-    assert!(matches!(result.paths[3].outcome, FormOfOutcome::Terminal));
+    assert_matches!(result.paths[0].outcome, FormOfOutcome::Terminal);
+    assert_matches!(&result.paths[1].outcome, FormOfOutcome::MissingTarget(link) if link.position == 1 && link.form.term.is_empty());
+    assert_matches!(&result.paths[2].outcome, FormOfOutcome::MissingTarget(link) if link.position == 2 && link.form.rules == ["unknown rule"]);
+    assert_matches!(result.paths[3].outcome, FormOfOutcome::Terminal);
     assert_eq!(
         result.paths[0].steps[0].target.entry,
         result.paths[3].steps[0].target.entry
@@ -231,8 +236,8 @@ fn keeps_homographs_and_reading_matches_as_separate_target_paths() {
         ]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    let result = resolve(&mut session, "A", &FormOfOptions::default());
+    let session = Engine::open(&root).unwrap().session().unwrap();
+    let result = resolve(&session, "A", &FormOfOptions::default());
     assert_eq!(result.paths.len(), 4);
     let targets: Vec<_> = result
         .paths
@@ -252,7 +257,7 @@ fn keeps_homographs_and_reading_matches_as_separate_target_paths() {
     assert_eq!(targets[2].matched_as, MatchKind::Reading);
     assert_eq!(targets[3].term, "性");
     for _ in 0..3 {
-        let repeated = resolve(&mut session, "A", &FormOfOptions::default());
+        let repeated = resolve(&session, "A", &FormOfOptions::default());
         assert_eq!(
             repeated
                 .paths
@@ -284,11 +289,11 @@ fn detects_self_and_multi_entry_cycles_without_suppressing_diamond_paths() {
         ]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     for (term, length) in [("self", 1), ("X", 2)] {
-        let result = resolve(&mut session, term, &FormOfOptions::default());
+        let result = resolve(&session, term, &FormOfOptions::default());
         assert_eq!(result.paths.len(), 1);
-        assert!(matches!(result.paths[0].outcome, FormOfOutcome::Cycle));
+        assert_matches!(result.paths[0].outcome, FormOfOutcome::Cycle);
         assert_eq!(result.paths[0].steps.len(), length);
         assert_eq!(
             result.paths[0].steps.last().unwrap().target.entry,
@@ -296,7 +301,7 @@ fn detects_self_and_multi_entry_cycles_without_suppressing_diamond_paths() {
         );
         assert!(!result.truncated());
     }
-    let diamond = resolve(&mut session, "A", &FormOfOptions::default());
+    let diamond = resolve(&session, "A", &FormOfOptions::default());
     assert_eq!(diamond.paths.len(), 2);
     assert!(
         diamond
@@ -325,40 +330,42 @@ fn stays_in_the_sources_pinned_snapshot_and_rejects_a_reference_from_another_ses
         None,
     );
     let engine = Engine::open(&root).unwrap();
-    let mut old = engine.session().unwrap();
-    let old_result = resolve(&mut old, "A", &FormOfOptions::default());
-    assert!(matches!(
-        old_result.paths[0].outcome,
-        FormOfOutcome::MissingTarget(_)
-    ));
+    let old = engine.session().unwrap();
+    let old_result = resolve(&old, "A", &FormOfOptions::default());
+    assert_matches!(old_result.paths[0].outcome, FormOfOutcome::MissingTarget(_));
     let next = install(
         &root,
         json!([rows[0], row("B", "", json!(["replacement"]))]),
         Some(first.dictionary_id),
     );
-    assert!(matches!(
-        old.resolve_form_of(&old_result.source, &FormOfOptions::default())
-            .unwrap()
-            .paths[0]
+    assert_matches!(
+        old.resolve_form_of(
+            &old_result.source,
+            &FormOfOptions::default(),
+            &CancellationToken::default()
+        )
+        .unwrap()
+        .paths[0]
             .outcome,
         FormOfOutcome::MissingTarget(_)
-    ));
-    let mut new = engine.session().unwrap();
-    let new_result = resolve(&mut new, "A", &FormOfOptions::default());
-    assert!(matches!(
-        new_result.paths[0].outcome,
-        FormOfOutcome::Terminal
-    ));
+    );
+    let new = engine.session().unwrap();
+    let new_result = resolve(&new, "A", &FormOfOptions::default());
+    assert_matches!(new_result.paths[0].outcome, FormOfOutcome::Terminal);
     let target = &new_result.paths[0].steps[0].target;
     assert_eq!(target.entry.snapshot(), &next.snapshot_id);
     assert_eq!(
         new.load_article(&target.entry).unwrap().meanings().unwrap(),
         ["replacement"]
     );
-    assert!(matches!(
-        new.resolve_form_of(&old_result.source, &FormOfOptions::default()),
+    assert_matches!(
+        new.resolve_form_of(
+            &old_result.source,
+            &FormOfOptions::default(),
+            &CancellationToken::default()
+        ),
         Err(Error::SnapshotUnavailable(_))
-    ));
+    );
 }
 
 #[test]
@@ -366,19 +373,17 @@ fn reports_depth_limit_with_the_unfollowed_link_and_does_not_mark_an_exact_bound
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(&root, chain(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = FormOfOptions::default();
     for depth in [0, 1] {
         options.max_depth = depth;
-        let result = resolve(&mut session, "A", &options);
+        let result = resolve(&session, "A", &options);
         assert_eq!(result.limits_reached, [FormOfLimit::Depth]);
-        assert_eq!(result.paths[0].steps.len(), depth);
-        assert!(
-            matches!(&result.paths[0].outcome, FormOfOutcome::DepthLimit(link) if link.form.term == if depth == 0 { "B" } else { "C" })
-        );
+        assert_eq!(result.paths[0].steps.len(), depth as usize);
+        assert_matches!(&result.paths[0].outcome, FormOfOutcome::DepthLimit(link) if link.form.term == if depth == 0 { "B" } else { "C" });
     }
     options.max_depth = 2;
-    let result = resolve(&mut session, "A", &options);
+    let result = resolve(&session, "A", &options);
     assert!(!result.truncated());
     assert_eq!(result.paths[0].steps.len(), 2);
 }
@@ -397,30 +402,25 @@ fn bounds_global_link_reads_without_reporting_unexamined_entries_as_terminal() {
         ]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = FormOfOptions::default();
     options.max_links = 2;
-    let result = resolve(&mut session, "A", &options);
+    let result = resolve(&session, "A", &options);
     assert_eq!(result.links_read, 2);
     assert_eq!(result.paths.len(), 3);
     assert_eq!(result.limits_reached, [FormOfLimit::Links]);
-    assert!(
-        matches!(&result.paths[2].outcome, FormOfOutcome::LinkLimit(entry) if entry == &result.source)
-    );
+    assert_matches!(&result.paths[2].outcome, FormOfOutcome::LinkLimit(entry) if entry == &result.source);
     options.max_links = 3;
-    assert!(!resolve(&mut session, "A", &options).truncated());
+    assert!(!resolve(&session, "A", &options).truncated());
     install(&temporary.path().join("chain"), chain(), None);
-    let mut chain_session = Engine::open(temporary.path().join("chain"))
+    let chain_session = Engine::open(temporary.path().join("chain"))
         .unwrap()
         .session()
         .unwrap();
     options.max_links = 1;
-    let stopped = resolve(&mut chain_session, "A", &options);
+    let stopped = resolve(&chain_session, "A", &options);
     assert_eq!(stopped.paths[0].steps.len(), 1);
-    assert!(matches!(
-        stopped.paths[0].outcome,
-        FormOfOutcome::LinkLimit(_)
-    ));
+    assert_matches!(stopped.paths[0].outcome, FormOfOutcome::LinkLimit(_));
 }
 
 #[test]
@@ -443,25 +443,19 @@ fn bounds_targets_across_all_links_and_distinguishes_missing_from_unexplored_tar
         ]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = FormOfOptions::default();
     options.max_targets = 2;
-    let result = resolve(&mut session, "A", &options);
+    let result = resolve(&session, "A", &options);
     assert_eq!(result.targets_followed, 2);
     assert_eq!(result.paths.len(), 3);
     assert_eq!(result.limits_reached, [FormOfLimit::Targets]);
-    assert!(matches!(
-        result.paths[2].outcome,
-        FormOfOutcome::TargetLimit(_)
-    ));
+    assert_matches!(result.paths[2].outcome, FormOfOutcome::TargetLimit(_));
     options.max_targets = 3;
-    assert!(!resolve(&mut session, "A", &options).truncated());
+    assert!(!resolve(&session, "A", &options).truncated());
     options.max_targets = 1;
-    let missing = resolve(&mut session, "missing-after-full-budget", &options);
-    assert!(matches!(
-        missing.paths[1].outcome,
-        FormOfOutcome::MissingTarget(_)
-    ));
+    let missing = resolve(&session, "missing-after-full-budget", &options);
+    assert_matches!(missing.paths[1].outcome, FormOfOutcome::MissingTarget(_));
     assert!(!missing.truncated());
 }
 
@@ -480,11 +474,11 @@ fn wide_graphs_share_budgets_instead_of_resetting_them_for_each_branch() {
         ]),
         None,
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = FormOfOptions::default();
     options.max_links = 10;
     options.max_targets = 7;
-    let result = resolve(&mut session, "A", &options);
+    let result = resolve(&session, "A", &options);
     assert_eq!(result.links_read, 10);
     assert_eq!(result.targets_followed, 7);
     assert!(result.limits_reached.contains(&FormOfLimit::Links));
@@ -513,19 +507,23 @@ fn reads_link_metadata_without_hydrating_bodies_and_propagates_corrupt_links() {
     connection
         .execute("UPDATE bodies SET json='broken-json'", [])
         .unwrap();
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    let result = resolve(&mut session, "A", &FormOfOptions::default());
-    assert!(matches!(result.paths[0].outcome, FormOfOutcome::Terminal));
+    let session = Engine::open(&root).unwrap().session().unwrap();
+    let result = resolve(&session, "A", &FormOfOptions::default());
+    assert_matches!(result.paths[0].outcome, FormOfOutcome::Terminal);
     assert!(session.load_article(&result.source).is_err());
     // A session keeps its snapshot locked against writers, so the links are damaged after it is dropped.
     drop(session);
     connection
         .execute("UPDATE form_of SET rules_json='broken-json'", [])
         .unwrap();
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     assert!(
         session
-            .resolve_form_of(&result.source, &FormOfOptions::default())
+            .resolve_form_of(
+                &result.source,
+                &FormOfOptions::default(),
+                &CancellationToken::default()
+            )
             .is_err()
     );
 }
@@ -535,34 +533,35 @@ fn validates_budgets_checks_cancellation_and_rejects_a_missing_source_entry() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     let info = install(&root, chain(), None);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let source = session.lookup_exact("A", 20).unwrap().hits.remove(0).entry;
     let mut options = FormOfOptions::default();
-    for budget in [0, usize::MAX] {
+    for budget in [0, u32::MAX] {
         options.max_links = budget;
-        assert!(matches!(
-            session.resolve_form_of(&source, &options),
+        assert_matches!(
+            session.resolve_form_of(&source, &options, &CancellationToken::default()),
             Err(Error::InvalidLookupOptions(_))
-        ));
+        );
         options.max_links = 64;
         options.max_targets = budget;
-        assert!(matches!(
-            session.resolve_form_of(&source, &options),
+        assert_matches!(
+            session.resolve_form_of(&source, &options, &CancellationToken::default()),
             Err(Error::InvalidLookupOptions(_))
-        ));
+        );
         options.max_targets = 128;
     }
     options.max_depth = 65;
-    assert!(matches!(
-        session.resolve_form_of(&source, &options),
+    assert_matches!(
+        session.resolve_form_of(&source, &options, &CancellationToken::default()),
         Err(Error::InvalidLookupOptions(_))
-    ));
+    );
     options.max_depth = 8;
-    options.cancellation.cancel();
-    assert!(matches!(
-        session.resolve_form_of(&source, &options),
+    let cancelled = CancellationToken::default();
+    cancelled.cancel();
+    assert_matches!(
+        session.resolve_form_of(&source, &options, &cancelled),
         Err(Error::Cancelled)
-    ));
+    );
     // A session keeps its snapshot locked against writers, so the entries are deleted after it is dropped.
     drop(session);
     let connection = rusqlite::Connection::open(
@@ -574,11 +573,15 @@ fn validates_budgets_checks_cancellation_and_rejects_a_missing_source_entry() {
     connection
         .execute_batch("PRAGMA foreign_keys=OFF; DELETE FROM entries")
         .unwrap();
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    assert!(matches!(
-        session.resolve_form_of(&source, &FormOfOptions::default()),
+    let session = Engine::open(&root).unwrap().session().unwrap();
+    assert_matches!(
+        session.resolve_form_of(
+            &source,
+            &FormOfOptions::default(),
+            &CancellationToken::default()
+        ),
         Err(Error::EntryNotFound(_))
-    ));
+    );
 }
 
 #[test]

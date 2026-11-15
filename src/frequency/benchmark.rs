@@ -8,7 +8,9 @@ fn export_frequency_probe_fixture() {
     use std::io::Write;
     let input = std::env::var_os("JPDICT_FREQUENCY_PROBE_INPUT").expect("input ZIP path");
     let output = std::env::var_os("JPDICT_FREQUENCY_PROBE_OUTPUT").expect("new output JPFI path");
-    let dictionary = FrequencyDictionary::open_yomitan(Path::new(&input)).unwrap();
+    let dictionary = FrequencyDictionary::open_yomitan(Path::new(&input), None)
+        .unwrap()
+        .expect("the fixture declares its direction");
     let mut builder = FrequencyBuilder::default();
     for entry in &dictionary.entries {
         let number = match dictionary.info.mode {

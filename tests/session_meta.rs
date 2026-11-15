@@ -1,10 +1,68 @@
 use crate::common;
 
 use jp_dictionary::contract::{
-    ContractErrorCode, ExactLookupRequest, HostEngine, HostInstaller, HostSession, ImportJob,
-    TermKey,
+    ArticlesRequest, ContractArticle, ContractEntryRef, ContractError, ContractErrorCode,
+    ContractTag, ContractTermMeta, ExactLookupRequest, HostEngine, HostInstaller, HostSession,
+    ImportJob, TagsRequest, TermKey, TermMetaRequest,
 };
 use serde_json::json;
+
+/// The batch calls of a session by their old shapes: a request id and the payload.
+trait Batches {
+    fn term_meta_batch(
+        &self,
+        request_id: u64,
+        keys: &[TermKey],
+    ) -> Result<Vec<ContractTermMeta>, ContractError>;
+    fn tags_of(
+        &self,
+        request_id: u64,
+        snapshot_id: &str,
+    ) -> Result<Vec<ContractTag>, ContractError>;
+    fn articles_of(
+        &self,
+        request_id: u64,
+        entries: &[ContractEntryRef],
+    ) -> Result<Vec<ContractArticle>, ContractError>;
+}
+
+impl Batches for HostSession {
+    fn term_meta_batch(
+        &self,
+        request_id: u64,
+        keys: &[TermKey],
+    ) -> Result<Vec<ContractTermMeta>, ContractError> {
+        self.term_meta(&TermMetaRequest {
+            request_id,
+            keys: keys.to_vec(),
+        })
+        .map(|response| response.items)
+    }
+
+    fn tags_of(
+        &self,
+        request_id: u64,
+        snapshot_id: &str,
+    ) -> Result<Vec<ContractTag>, ContractError> {
+        self.tags(&TagsRequest {
+            request_id,
+            snapshot_id: snapshot_id.to_owned(),
+        })
+        .map(|response| response.tags)
+    }
+
+    fn articles_of(
+        &self,
+        request_id: u64,
+        entries: &[ContractEntryRef],
+    ) -> Result<Vec<ContractArticle>, ContractError> {
+        self.articles(&ArticlesRequest {
+            request_id,
+            entries: entries.to_vec(),
+        })
+        .map(|response| response.articles)
+    }
+}
 use std::path::{Path, PathBuf};
 
 fn collection(path: &str) -> PathBuf {
@@ -14,13 +72,21 @@ fn collection(path: &str) -> PathBuf {
 fn install(root: &Path, zip: &Path) -> String {
     HostInstaller::open(root)
         .unwrap()
-        .import(zip, &ImportJob::new())
+        .import(
+            std::fs::File::open(zip).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
         .unwrap()
         .snapshot_id
 }
 
 fn session(root: &Path) -> HostSession {
-    HostEngine::open(root).unwrap().session().unwrap()
+    HostEngine::open(root, &jp_dictionary::contract::HostEngineConfig::default())
+        .unwrap()
+        .session()
+        .unwrap()
 }
 
 fn key(term: &str, reading: &str) -> TermKey {
@@ -54,7 +120,7 @@ fn frequency_lookup_returns_value_and_display_for_no() {
         (frequency.value, frequency.display.as_str()),
         (Some(1), "1㋕")
     );
-    assert_eq!(frequency.dictionary_title, "Jiten");
+    assert_eq!(frequency.source.title, "Jiten");
     assert!(meta[0].pitches.is_empty());
 }
 
@@ -124,7 +190,7 @@ fn tags_return_category_and_notes() {
         dir.path(),
         &synthetic(dir.path(), "tagged", &[("tag_bank_1.json", bank)]),
     );
-    let tags = session(dir.path()).tags(1, &snapshot).unwrap();
+    let tags = session(dir.path()).tags_of(1, &snapshot).unwrap();
     assert_eq!(tags.len(), 1);
     assert_eq!(
         (
@@ -156,10 +222,10 @@ fn articles_batch_matches_single_loads_and_keeps_order() {
                 .clone()
         })
         .collect();
-    let batch = session.articles(2, &refs).unwrap();
+    let batch = session.articles_of(2, &refs).unwrap();
     let terms: Vec<_> = batch.iter().map(|article| article.term.as_str()).collect();
     assert_eq!(terms, ["語2", "語0", "語4"]);
-    assert!(session.articles(3, &[]).unwrap().is_empty());
+    assert!(session.articles_of(3, &[]).unwrap().is_empty());
 }
 
 #[test]
@@ -169,9 +235,9 @@ fn all_calls_on_an_empty_installation_return_empty_results() {
     let session = session(dir.path());
     let meta = session.term_meta_batch(1, &[key("語", "ご")]).unwrap();
     assert!(meta[0].frequencies.is_empty() && meta[0].pitches.is_empty() && meta[0].ipa.is_empty());
-    assert!(session.articles(2, &[]).unwrap().is_empty());
+    assert!(session.articles_of(2, &[]).unwrap().is_empty());
     let error = session
-        .tags(3, "00000000-0000-4000-8000-000000000000")
+        .tags_of(3, "00000000-0000-4000-8000-000000000000")
         .unwrap_err();
     assert_eq!(error.code, ContractErrorCode::SnapshotUnavailable);
 }
@@ -184,7 +250,7 @@ fn dictionaries_without_metadata_and_tags_return_empty_results() {
     let snapshot = session.dictionaries()[0].snapshot_id.clone();
     let meta = session.term_meta_batch(1, &[key("語0", "ご0")]).unwrap();
     assert!(meta[0].frequencies.is_empty() && meta[0].pitches.is_empty() && meta[0].ipa.is_empty());
-    assert!(session.tags(2, &snapshot).unwrap().is_empty());
+    assert!(session.tags_of(2, &snapshot).unwrap().is_empty());
 }
 
 #[test]
@@ -227,12 +293,29 @@ fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
     );
     let installer = HostInstaller::open(&root).unwrap();
     let a = installer
-        .import(&dictionary("A", "n x", "P"), &ImportJob::new())
+        .import(
+            std::fs::File::open(dictionary("A", "n x", "P")).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
         .unwrap();
     let b = installer
-        .import(&dictionary("B", "n", "P"), &ImportJob::new())
+        .import(
+            std::fs::File::open(dictionary("B", "n", "P")).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
         .unwrap();
-    installer.import(&frequency, &ImportJob::new()).unwrap();
+    installer
+        .import(
+            std::fs::File::open(&frequency).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
+        .unwrap();
     let order: Vec<String> = installer
         .list()
         .unwrap()
@@ -267,10 +350,7 @@ fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
     assert_eq!(titles, ["B", "A"]);
     assert_eq!(card.sections[0].dictionary_id, b.dictionary_id);
     assert_eq!(card.sections[1].snapshot_id, a.snapshot_id);
-    assert_eq!(
-        card.sections[1].articles[0].definition_tags.as_deref(),
-        Some("n x")
-    );
+    assert_eq!(card.sections[1].articles[0].definition_tags, ["n", "x"]);
     let tags: Vec<(&str, &str)> = card.sections[1]
         .tags
         .iter()
@@ -388,8 +468,22 @@ fn reader_cards_interleave_multiple_dictionaries_and_prevent_starvation() {
     );
 
     let installer = HostInstaller::open(&root).unwrap();
-    installer.import(&zip_a, &ImportJob::new()).unwrap();
-    installer.import(&zip_b, &ImportJob::new()).unwrap();
+    installer
+        .import(
+            std::fs::File::open(&zip_a).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
+        .unwrap();
+    installer
+        .import(
+            std::fs::File::open(&zip_b).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
+        .unwrap();
 
     let response = session(&root)
         .lookup_reader_cards(&ReaderLookupRequest {

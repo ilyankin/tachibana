@@ -14,25 +14,25 @@ use structured_zstd::decoding::{
 /// Trains the shared dictionary of `bytes` on serialized bodies.
 #[cfg(feature = "import")]
 pub(crate) fn train(samples: &[Vec<u8>], bytes: usize, level: i32) -> Option<Vec<u8>> {
-    #[cfg(feature = "zstd-c")]
-    {
-        let _ = level;
-        zstd::dict::from_samples(samples, bytes).ok()
-    }
-    #[cfg(not(feature = "zstd-c"))]
-    {
-        use structured_zstd::dictionary::{
-            FastCoverOptions, FinalizeOptions, optimize_fastcover_dict,
-        };
-        let flat = samples.concat();
-        let sizes: Vec<usize> = samples.iter().map(Vec::len).collect();
-        let finalize = FinalizeOptions {
-            level,
-            ..FinalizeOptions::default()
-        };
-        optimize_fastcover_dict(&flat, &sizes, bytes, &FastCoverOptions::default(), finalize)
-            .ok()
-            .map(|(dictionary, _)| dictionary)
+    cfg_select! {
+        feature = "zstd-c" => {
+            let _ = level;
+            zstd::dict::from_samples(samples, bytes).ok()
+        }
+        _ => {
+            use structured_zstd::dictionary::{
+                FastCoverOptions, FinalizeOptions, optimize_fastcover_dict,
+            };
+            let flat = samples.concat();
+            let sizes: Vec<usize> = samples.iter().map(Vec::len).collect();
+            let finalize = FinalizeOptions {
+                level,
+                ..FinalizeOptions::default()
+            };
+            optimize_fastcover_dict(&flat, &sizes, bytes, &FastCoverOptions::default(), finalize)
+                .ok()
+                .map(|(dictionary, _)| dictionary)
+        }
     }
 }
 
@@ -47,31 +47,31 @@ pub(crate) struct Compressor {
 
 #[cfg(feature = "import")]
 impl Compressor {
-    pub fn new(level: i32, dictionary: &[u8]) -> Result<Self, Error> {
-        #[cfg(feature = "zstd-c")]
-        let inner = if dictionary.is_empty() {
-            zstd::bulk::Compressor::new(level)
-        } else {
-            zstd::bulk::Compressor::with_dictionary(level, dictionary)
-        }
-        .map_err(Error::Io)?;
-        #[cfg(not(feature = "zstd-c"))]
-        let inner = {
-            use structured_zstd::encoding::{CompressionLevel, FrameCompressor};
-            let mut inner = FrameCompressor::new(CompressionLevel::Level(level));
-            inner
-                .set_dictionary_from_bytes(dictionary)
-                .map_err(|error| Error::InvalidStore(format!("zstd dictionary: {error}")))?;
-            inner
+    pub(crate) fn new(level: i32, dictionary: &[u8]) -> Result<Self, Error> {
+        let inner = cfg_select! {
+            feature = "zstd-c" => if dictionary.is_empty() {
+                zstd::bulk::Compressor::new(level)
+            } else {
+                zstd::bulk::Compressor::with_dictionary(level, dictionary)
+            }
+            .map_err(Error::Io)?,
+            _ => {{
+                use structured_zstd::encoding::{CompressionLevel, FrameCompressor};
+                let mut inner = FrameCompressor::new(CompressionLevel::Level(level));
+                inner
+                    .set_dictionary_from_bytes(dictionary)
+                    .map_err(|error| Error::InvalidStore(format!("zstd dictionary: {error}")))?;
+                inner
+            }}
         };
         Ok(Self { inner })
     }
 
-    pub fn compress(&mut self, body: &[u8]) -> Result<Vec<u8>, Error> {
-        #[cfg(feature = "zstd-c")]
-        return self.inner.compress(body).map_err(Error::Io);
-        #[cfg(not(feature = "zstd-c"))]
-        return Ok(self.inner.compress_independent_frame(body));
+    pub(crate) fn compress(&mut self, body: &[u8]) -> Result<Vec<u8>, Error> {
+        cfg_select! {
+            feature = "zstd-c" => self.inner.compress(body).map_err(Error::Io),
+            _ => Ok(self.inner.compress_independent_frame(body)),
+        }
     }
 }
 
@@ -82,7 +82,7 @@ pub(crate) struct Decompressor {
 }
 
 impl Decompressor {
-    pub fn new(dictionary: &[u8]) -> Result<Self, Error> {
+    pub(crate) fn new(dictionary: &[u8]) -> Result<Self, Error> {
         let dictionary = if dictionary.is_empty() {
             None
         } else {
@@ -98,7 +98,7 @@ impl Decompressor {
     }
 
     /// The body of `frame`; a frame without a declared size, a size above `max_bytes` or broken data is an error.
-    pub fn decompress(&mut self, frame: &[u8], max_bytes: u64) -> Result<Vec<u8>, String> {
+    pub(crate) fn decompress(&mut self, frame: &[u8], max_bytes: u64) -> Result<Vec<u8>, String> {
         let size = match read_frame_content_size(frame) {
             Ok(FrameContentSize::Known(size)) if size <= max_bytes => size as usize,
             _ => return Err("article body frame has no valid size".into()),
@@ -139,18 +139,18 @@ mod tests {
 
     /// A frame of C libzstd, when the build has it.
     fn c_frame(dictionary: &[u8], body: &[u8]) -> Option<Vec<u8>> {
-        #[cfg(feature = "zstd-c")]
-        return Some(
-            zstd::bulk::Compressor::with_dictionary(3, dictionary)
-                .unwrap()
-                .compress(body)
-                .unwrap(),
-        );
-        #[cfg(not(feature = "zstd-c"))]
-        return {
-            let _ = (dictionary, body);
-            None
-        };
+        cfg_select! {
+            feature = "zstd-c" => Some(
+                zstd::bulk::Compressor::with_dictionary(3, dictionary)
+                    .unwrap()
+                    .compress(body)
+                    .unwrap(),
+            ),
+            _ => {
+                let _ = (dictionary, body);
+                None
+            }
+        }
     }
 
     /// Frames of the build's encoder and of the other one decode the same with one decompressor.

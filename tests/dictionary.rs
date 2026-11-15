@@ -1,3 +1,4 @@
+use std::assert_matches;
 use std::io::{Cursor, Write};
 
 use jp_dictionary::{Dictionary, Error};
@@ -236,14 +237,14 @@ fn reads_all_banks_in_numeric_order_and_ignores_other_files() {
 fn reports_unsupported_format_and_missing_term_banks() {
     let mut index = metadata();
     index["format"] = json!(2);
-    assert!(matches!(
+    assert_matches!(
         Dictionary::from_reader(archive(index, &[])),
         Err(Error::UnsupportedFormat(2))
-    ));
-    assert!(matches!(
+    );
+    assert_matches!(
         Dictionary::from_reader(archive(metadata(), &[])),
         Err(Error::MissingTermBanks)
-    ));
+    );
 }
 
 #[test]
@@ -267,17 +268,17 @@ fn accepts_the_old_version_synonym_of_format_and_prefers_format() {
     let mut format_two = metadata();
     format_two["format"] = json!(2);
     format_two["version"] = json!(3);
-    assert!(matches!(
+    assert_matches!(
         Dictionary::from_reader(archive(format_two, &banks)),
         Err(Error::UnsupportedFormat(2))
-    ));
+    );
 
     let mut neither = metadata();
     neither.as_object_mut().unwrap().remove("format");
-    assert!(matches!(
+    assert_matches!(
         Dictionary::from_reader(archive(neither, &banks)),
         Err(Error::Json { .. })
-    ));
+    );
 }
 
 #[test]
@@ -286,9 +287,7 @@ fn rejects_malformed_rows_with_the_bank_name() {
         metadata(),
         &[("term_bank_2.json", json!([["incomplete row"]]))],
     ));
-    assert!(
-        matches!(result, Err(Error::InvalidEntry { location, .. }) if location.bank == 2 && location.row == 1)
-    );
+    assert_matches!(result, Err(Error::InvalidEntry { location, .. }) if location.bank == 2 && location.row == 1);
 }
 
 #[test]
@@ -297,21 +296,19 @@ fn rejects_unknown_glossary_shapes_with_row_context() {
         metadata(),
         &[("term_bank_1.json", json!([row("語", "ご", json!([42]), 1)]))],
     ));
-    assert!(
-        matches!(result, Err(Error::InvalidEntry { location, .. }) if location.bank == 1 && location.row == 1)
-    );
+    assert_matches!(result, Err(Error::InvalidEntry { location, .. }) if location.bank == 1 && location.row == 1);
 }
 
 #[test]
 fn rejects_invalid_zip_and_missing_index() {
-    assert!(matches!(
+    assert_matches!(
         Dictionary::from_reader(Cursor::new(b"not a ZIP")),
         Err(Error::Zip(_))
-    ));
+    );
     let writer = ZipWriter::new(Cursor::new(Vec::new()));
     let mut data = writer.finish().unwrap();
     data.set_position(0);
-    assert!(matches!(Dictionary::from_reader(data), Err(Error::Zip(_))));
+    assert_matches!(Dictionary::from_reader(data), Err(Error::Zip(_)));
 }
 
 #[test]
@@ -357,14 +354,9 @@ fn preserves_complete_source_records_metadata_and_form_of_chains() {
     let form = entry.form_of().next().unwrap();
     assert_eq!(form.term, "食べる");
     assert_eq!(form.rules, ["вежливая форма", "прошедшее время"]);
-    assert!(matches!(
-        record.glossary[1].kind(),
-        GlossaryKind::StructuredContent
-    ));
-    assert!(
-        matches!(record.glossary[2].kind(), GlossaryKind::Image { path } if path == "media/test.svg")
-    );
-    assert!(matches!(record.glossary[4].kind(), GlossaryKind::Unknown));
+    assert_matches!(record.glossary[1].kind(), GlossaryKind::StructuredContent);
+    assert_matches!(record.glossary[2].kind(), GlossaryKind::Image { path } if path == "media/test.svg");
+    assert_matches!(record.glossary[4].kind(), GlossaryKind::Unknown);
     assert_eq!(
         record.glossary[1].json().unwrap()["content"][1]["content"],
         "пример сохраняется"
@@ -442,9 +434,7 @@ fn rejects_malformed_known_glossaries_with_bank_and_row_context() {
         let error = result.unwrap_err();
         assert!(error.to_string().contains("term_bank_10.json, row 2"));
         assert!(std::error::Error::source(&error).is_some());
-        assert!(
-            matches!(error, Error::InvalidEntry { location, .. } if location.bank == 10 && location.row == 2)
-        );
+        assert_matches!(error, Error::InvalidEntry { location, .. } if location.bank == 10 && location.row == 2);
     }
 }
 

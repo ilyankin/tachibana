@@ -108,7 +108,12 @@ fn a_rust_trained_dictionary_compresses_and_reads_articles_in_webassembly() {
     let store = memory_store(Rc::default());
     let installer = HostInstaller::open_store(store.clone()).unwrap();
     let installed = installer
-        .import_reader(Cursor::new(zip_rows(json!(rows))), &ImportJob::new())
+        .import(
+            Cursor::new(zip_rows(json!(rows))),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
         .unwrap();
     assert_eq!(installed.entry_count, 256);
 
@@ -127,7 +132,7 @@ fn a_rust_trained_dictionary_compresses_and_reads_articles_in_webassembly() {
     structured_zstd::decoding::DictionaryHandle::decode_dict(&dictionary).unwrap();
     drop(connection);
 
-    let mut session = Engine::open_store(store).unwrap().session().unwrap();
+    let session = Engine::open_store(store).unwrap().session().unwrap();
     for index in 0..256 {
         let hits = session
             .lookup_headword(&format!("語{index}"), 1)
@@ -146,12 +151,17 @@ fn a_dictionary_is_installed_tapped_and_deleted_in_webassembly() {
     let store = memory_store(calls.clone());
     let installer = HostInstaller::open_store(store.clone()).unwrap();
     let installed = installer
-        .import_reader(Cursor::new(zip()), &ImportJob::new())
+        .import(
+            Cursor::new(zip()),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
         .unwrap();
     assert_eq!(installed.entry_count, 2);
     assert!(installed.size_bytes > 0);
 
-    let engine = HostEngine::open_store_with(store.clone(), &HostEngineConfig::default()).unwrap();
+    let engine = HostEngine::open_store(store.clone(), &HostEngineConfig::default()).unwrap();
     let session = engine.session().unwrap();
     let text = "パンを食べました";
     let response = session
@@ -187,12 +197,17 @@ fn repeated_store_updates_keep_live_sessions_and_collect_unused_snapshots() {
     let mut dictionaries: Vec<_> = (0..4)
         .map(|_| {
             installer
-                .import_reader(Cursor::new(&archive), &ImportJob::new())
+                .import(
+                    Cursor::new(&archive),
+                    &jp_dictionary::contract::ImportRequest::default(),
+                    &ImportJob::new(),
+                    |_| {},
+                )
                 .unwrap()
                 .dictionary_id
         })
         .collect();
-    let engine = HostEngine::open_store_with(store, &HostEngineConfig::default()).unwrap();
+    let engine = HostEngine::open_store(store, &HostEngineConfig::default()).unwrap();
     let held = engine.session().unwrap();
     let text = "😀パンを食べました";
     let offset = text.find('食').unwrap();
@@ -232,7 +247,12 @@ fn repeated_store_updates_keep_live_sessions_and_collect_unused_snapshots() {
         let index = round as usize % dictionaries.len();
         installer.delete(&dictionaries[index]).unwrap();
         dictionaries[index] = installer
-            .import_reader(Cursor::new(&archive), &ImportJob::new())
+            .import(
+                Cursor::new(&archive),
+                &jp_dictionary::contract::ImportRequest::default(),
+                &ImportJob::new(),
+                |_| {},
+            )
             .unwrap()
             .dictionary_id;
         assert!(
@@ -267,9 +287,14 @@ fn wasm_checks_integrity_limits_and_preserves_snapshots_without_a_catalog() {
     let store = memory_store(Rc::default());
     let installer = HostInstaller::open_store(store.clone()).unwrap();
     let installed = installer
-        .import_reader(Cursor::new(zip()), &ImportJob::new())
+        .import(
+            Cursor::new(zip()),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
         .unwrap();
-    let engine = HostEngine::open_store_with(store.clone(), &HostEngineConfig::default()).unwrap();
+    let engine = HostEngine::open_store(store.clone(), &HostEngineConfig::default()).unwrap();
     assert_eq!(engine.verify_integrity().unwrap(), 1);
     let session = engine.session().unwrap();
     let request = ReaderLookupRequest {
@@ -305,7 +330,7 @@ fn wasm_checks_integrity_limits_and_preserves_snapshots_without_a_catalog() {
         .execute("UPDATE codec SET filter=x''", [])
         .unwrap();
     drop(connection);
-    let engine = HostEngine::open_store_with(store.clone(), &HostEngineConfig::default()).unwrap();
+    let engine = HostEngine::open_store(store.clone(), &HostEngineConfig::default()).unwrap();
     assert_eq!(
         engine.session().unwrap_err().code,
         ContractErrorCode::CorruptData

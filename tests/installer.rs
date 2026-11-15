@@ -3,6 +3,7 @@ use crate::common;
 use jp_dictionary::Engine;
 use jp_dictionary::contract::{
     ContractDictionaryKind, ContractErrorCode, ContractImportPhase, HostInstaller, ImportJob,
+    ImportRequest,
 };
 use std::path::Path;
 
@@ -10,7 +11,12 @@ fn add(installer: &HostInstaller, root: &Path, title: &str, rows: usize) -> Stri
     let zip = root.join(format!("{title}.zip"));
     common::synthetic_zip(&zip, title, rows);
     installer
-        .import(&zip, &ImportJob::new())
+        .import(
+            std::fs::File::open(&zip).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
         .unwrap()
         .dictionary_id
 }
@@ -34,7 +40,14 @@ fn import_reports_done_phase_counts_and_terms_kind() {
     let zip = dir.path().join("a.zip");
     common::synthetic_zip(&zip, "a", 5);
     let job = ImportJob::new();
-    let installed = installer.import(&zip, &job).unwrap();
+    let installed = installer
+        .import(
+            std::fs::File::open(&zip).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &job,
+            |_| {},
+        )
+        .unwrap();
     assert_eq!(installed.title, "a");
     assert_eq!(installed.entry_count, 5);
     assert_eq!(installed.kinds, [ContractDictionaryKind::Terms]);
@@ -51,7 +64,14 @@ fn cancelled_job_leaves_the_installation_unchanged() {
     common::synthetic_zip(&zip, "a", 5);
     let job = ImportJob::new();
     job.cancel();
-    let error = installer.import(&zip, &job).unwrap_err();
+    let error = installer
+        .import(
+            std::fs::File::open(&zip).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &job,
+            |_| {},
+        )
+        .unwrap_err();
     assert_eq!(error.code, ContractErrorCode::Cancelled);
     assert!(installer.list().unwrap().is_empty());
 }
@@ -100,12 +120,29 @@ fn malformed_archive_json_and_term_rows_are_invalid_archives_on_every_import_ent
         );
         let input = std::fs::read(&zip).unwrap();
         let errors = [
-            installer.import(&zip, &ImportJob::new()).unwrap_err(),
             installer
-                .import_reader(std::io::Cursor::new(&input), &ImportJob::new())
+                .import(
+                    std::fs::File::open(&zip).unwrap(),
+                    &jp_dictionary::contract::ImportRequest::default(),
+                    &ImportJob::new(),
+                    |_| {},
+                )
                 .unwrap_err(),
             installer
-                .import_reader_observed(std::io::Cursor::new(&input), &ImportJob::new(), |_| {})
+                .import(
+                    std::io::Cursor::new(&input),
+                    &jp_dictionary::contract::ImportRequest::default(),
+                    &ImportJob::new(),
+                    |_| {},
+                )
+                .unwrap_err(),
+            installer
+                .import(
+                    std::io::Cursor::new(&input),
+                    &jp_dictionary::contract::ImportRequest::default(),
+                    &ImportJob::new(),
+                    |_| {},
+                )
                 .unwrap_err(),
         ];
         for error in errors {
@@ -202,7 +239,7 @@ fn delete_keeps_an_open_session_working_and_hides_the_dictionary_from_new_ones()
         .join("snapshots")
         .join(installer.list().unwrap()[0].snapshot_id.clone());
     assert!(snapshot_dir.is_dir());
-    let mut old_session = Engine::open(dir.path()).unwrap().session().unwrap();
+    let old_session = Engine::open(dir.path()).unwrap().session().unwrap();
     installer.delete(&a).unwrap();
     assert!(!old_session.lookup_exact("語0", 10).unwrap().hits.is_empty());
     assert_eq!(titles(dir.path()), ["b"]);
@@ -293,10 +330,16 @@ fn concurrent_imports_of_multiple_dictionary_types_succeed() {
     let archives = [&zip1, &zip2, &zip3, &zip4, &zip5];
     let installed = std::thread::scope(|scope| {
         let mut handles = Vec::new();
+        let installer = &installer;
         for zip in &archives {
-            handles.push(scope.spawn(|| {
+            handles.push(scope.spawn(move || {
                 let job = ImportJob::new();
-                installer.import(zip, &job)
+                installer.import(
+                    std::fs::File::open(zip).unwrap(),
+                    &jp_dictionary::contract::ImportRequest::default(),
+                    &job,
+                    |_| {},
+                )
             }));
         }
         handles
@@ -311,7 +354,7 @@ fn concurrent_imports_of_multiple_dictionary_types_succeed() {
     assert_eq!(list.len(), 5);
 
     let engine = Engine::open(dir.path()).unwrap();
-    let mut session = engine.session().unwrap();
+    let session = engine.session().unwrap();
     assert_eq!(session.dictionaries().count(), 5);
 
     let hit1 = session.lookup_exact("語0", 10).unwrap();
@@ -358,7 +401,14 @@ fn garbage_collection_during_imports_keeps_their_snapshots() {
                 let installer = &installer;
                 scope.spawn(move || {
                     for zip in chunk {
-                        installer.import(zip, &ImportJob::new()).unwrap();
+                        installer
+                            .import(
+                                std::fs::File::open(zip).unwrap(),
+                                &jp_dictionary::contract::ImportRequest::default(),
+                                &ImportJob::new(),
+                                |_| {},
+                            )
+                            .unwrap();
                     }
                 })
             })
@@ -431,8 +481,52 @@ fn entries_without_lookup_keys_are_rejected_before_publication() {
             common::index("empty keys"),
             &[(bank, serde_json::to_vec(&row).unwrap())],
         );
-        let error = installer.import(&archive, &ImportJob::new()).unwrap_err();
+        let error = installer
+            .import(
+                std::fs::File::open(&archive).unwrap(),
+                &jp_dictionary::contract::ImportRequest::default(),
+                &ImportJob::new(),
+                |_| {},
+            )
+            .unwrap_err();
         assert_eq!(error.code, ContractErrorCode::InvalidArchive);
         assert!(installer.list().unwrap().is_empty());
     }
+}
+
+#[test]
+fn an_import_request_can_replace_an_installed_dictionary_and_reports_progress() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    let id = add(&installer, dir.path(), "A", 2);
+    let before = installer.list().unwrap();
+    let zip = dir.path().join("A2.zip");
+    common::synthetic_zip(&zip, "A", 3);
+    let mut seen = Vec::new();
+    let replaced = installer
+        .import(
+            std::fs::File::open(&zip).unwrap(),
+            &ImportRequest {
+                replace: Some(id.clone()),
+            },
+            &ImportJob::new(),
+            |progress| seen.push(progress.phase),
+        )
+        .unwrap();
+    assert_eq!(replaced.dictionary_id, id);
+    assert_ne!(replaced.snapshot_id, before[0].snapshot_id);
+    assert_eq!(replaced.entry_count, 3);
+    assert_eq!(installer.list().unwrap().len(), 1);
+    assert_eq!(seen.last(), Some(&ContractImportPhase::Done));
+    let unknown = installer
+        .import(
+            std::fs::File::open(&zip).unwrap(),
+            &ImportRequest {
+                replace: Some("00000000-0000-4000-8000-0000000000aa".into()),
+            },
+            &ImportJob::new(),
+            |_| {},
+        )
+        .unwrap_err();
+    assert_eq!(unknown.code, ContractErrorCode::UnknownDictionary);
 }

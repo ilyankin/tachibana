@@ -100,13 +100,13 @@ pub(crate) struct TermFilterBuilder {
 
 #[cfg(any(feature = "import", test))]
 impl TermFilterBuilder {
-    pub fn insert(&mut self, key: &str) {
+    pub(crate) fn insert(&mut self, key: &str) {
         if !key.is_empty() {
             self.hashes.push(hash64(key.as_bytes()));
         }
     }
 
-    pub fn finish(mut self) -> Vec<u8> {
+    pub(crate) fn finish(mut self) -> Vec<u8> {
         if self.hashes.is_empty() {
             return Vec::new();
         }
@@ -138,7 +138,7 @@ pub(crate) struct TermFilter {
 }
 
 impl TermFilter {
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
+    pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
         if !bytes.len().is_multiple_of(BYTES_PER_BLOCK) {
             return Err(Error::InvalidStore("invalid term filter size".into()));
         }
@@ -154,7 +154,7 @@ impl TermFilter {
         })
     }
 
-    pub fn contains(&self, key: &str) -> bool {
+    pub(crate) fn contains(&self, key: &str) -> bool {
         if self.words.is_empty() || key.is_empty() {
             return false;
         }

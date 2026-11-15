@@ -15,19 +15,14 @@ use rules::cached_rules;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum InflectionClass {
-    #[serde(rename = "Ichidan")]
     Ichidan,
-    #[serde(rename = "Godan")]
     Godan,
-    #[serde(rename = "Suru")]
     Suru,
-    #[serde(rename = "Kuru")]
     Kuru,
-    #[serde(rename = "IAdjective")]
     IAdjective,
-    #[serde(rename = "Zuru")]
     Zuru,
 }
 
@@ -90,154 +85,100 @@ impl InflectionClass {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum Inflection {
-    #[serde(rename = "Polite")]
     Polite,
-    #[serde(rename = "PolitePast")]
     PolitePast,
-    #[serde(rename = "PoliteNegative")]
     PoliteNegative,
-    #[serde(rename = "PoliteNegativePast")]
     PoliteNegativePast,
     /// Polite volitional -ましょう: 食べましょう.
-    #[serde(rename = "PoliteVolitional")]
     PoliteVolitional,
     /// Polite te-form -まして: 食べまして.
-    #[serde(rename = "PoliteTe")]
     PoliteTe,
-    #[serde(rename = "Past")]
     Past,
-    #[serde(rename = "Te")]
     Te,
-    #[serde(rename = "Negative")]
     Negative,
-    #[serde(rename = "AdjectivePolite")]
     AdjectivePolite,
-    #[serde(rename = "Potential")]
     Potential,
-    #[serde(rename = "Passive")]
     Passive,
-    #[serde(rename = "Causative")]
     Causative,
-    #[serde(rename = "CausativePassive")]
     CausativePassive,
-    #[serde(rename = "Desiderative")]
     Desiderative,
-    #[serde(rename = "Volitional")]
     Volitional,
-    #[serde(rename = "Imperative")]
     Imperative,
-    #[serde(rename = "Progressive")]
     Progressive,
-    #[serde(rename = "Completion")]
     Completion,
-    #[serde(rename = "Preparation")]
     Preparation,
     /// Plain predicate + だろう / でしょう.
-    #[serde(rename = "Conjectural")]
     Conjectural,
     /// -たがる, followed by the existing -たい analysis.
-    #[serde(rename = "ApparentDesire")]
     ApparentDesire,
     /// Bare 連用形 stem: 書き, 食べ, 勉強し.
-    #[serde(rename = "Continuative")]
     Continuative,
     /// Adverbial -く of an i-adjective: 強く, 食べたく.
-    #[serde(rename = "Adverbial")]
     Adverbial,
     /// Negative continuative -ず: 書かず, せず.
-    #[serde(rename = "NegativeContinuative")]
     NegativeContinuative,
     /// Classical attributive -き of an i-adjective: 白き.
-    #[serde(rename = "Attributive")]
     Attributive,
     /// Appearance -そう after a 連用形 or adjective stem: 降りそう, 強そう.
-    #[serde(rename = "Appearance")]
     Appearance,
     /// Conditional -ば: 書けば, 食べれば, 高ければ.
-    #[serde(rename = "Conditional")]
     Conditional,
     /// Contracted conditional -ゃ: 見りゃ, 書きゃ, 高けりゃ, 行かなきゃ.
-    #[serde(rename = "ContractedConditional")]
     ContractedConditional,
     /// Past conditional -たら: 食べたら, 高かったら.
-    #[serde(rename = "PastConditional")]
     PastConditional,
     /// Representative -たり: 食べたり, 遊んだり.
-    #[serde(rename = "Representative")]
     Representative,
     /// Contracted -ては/-では: 食べちゃ, 読んじゃ, 高くちゃ, 書かなくちゃ.
-    #[serde(rename = "ContractedTeWa")]
     ContractedTeWa,
     /// Simultaneous -ながら after a 連用形: 書きながら.
-    #[serde(rename = "Simultaneous")]
     Simultaneous,
     /// Auxiliary -すぎる/-過ぎる after a 連用形 or adjective stem: 食べすぎる, 高すぎる.
-    #[serde(rename = "Excessive")]
     Excessive,
     /// Short causative -aす/-さす, conjugating as Godan: 使わす, 浴びさす.
-    #[serde(rename = "ShortCausative")]
     ShortCausative,
     /// Polite imperative -なさい after a 連用形: 食べなさい.
-    #[serde(rename = "PoliteImperative")]
     PoliteImperative,
     /// Classical negative -ぬ/-ざる: 知らぬ, 知らざる.
-    #[serde(rename = "ClassicalNegative")]
     ClassicalNegative,
     /// Negative volitional -まい: 行くまい, 食べまい.
-    #[serde(rename = "NegativeVolitional")]
     NegativeVolitional,
     /// Noun from an i-adjective stem with -さ: 高さ.
-    #[serde(rename = "Nominalized")]
     Nominalized,
     /// Appearance -げ after an i-adjective stem: 寂しげ.
-    #[serde(rename = "Seeming")]
     Seeming,
     /// Contemptuous -やがる after a 連用形, conjugating as Godan: 食べやがる.
-    #[serde(rename = "Contemptuous")]
     Contemptuous,
     /// Request -てください/-て下さい: 食べてください.
-    #[serde(rename = "PoliteRequest")]
     PoliteRequest,
     /// Negative request -ないでください/-ないで下さい: 食べないでください.
-    #[serde(rename = "NegativeRequest")]
     NegativeRequest,
     /// Attempt -てみる/-て見る, conjugating as Ichidan: 食べてみた.
-    #[serde(rename = "Attempt")]
     Attempt,
     /// Direction away -ていく/-て行く, conjugating as Godan: 食べていった.
-    #[serde(rename = "DirectionalAway")]
     DirectionalAway,
     /// Direction toward -てくる/-て来る, conjugating as kuru: 買ってきた.
-    #[serde(rename = "DirectionalToward")]
     DirectionalToward,
     /// Favor for someone -てあげる/-てやる: 書いてあげた, 読んでやる.
-    #[serde(rename = "Benefactive")]
     Benefactive,
     /// Favor done for the speaker -てくれる/-てくださる: 書いてくれた, 書いてくださった.
-    #[serde(rename = "FavorReceived")]
     FavorReceived,
     /// Favor the speaker gets done -てもらう/-ていただく: 読んでもらった, 書いていただく.
-    #[serde(rename = "FavorAsked")]
     FavorAsked,
     /// State left by an action -てある, conjugating as Godan: 書いてある.
-    #[serde(rename = "Resultative")]
     Resultative,
     /// Emphatic negative -やしない after a 連用形, conjugating as an i-adjective: 来やしない.
-    #[serde(rename = "EmphaticNegative")]
     EmphaticNegative,
     /// Colloquial prohibitive -んな of a る-verb: 忘れんな, すんな.
-    #[serde(rename = "Prohibitive")]
     Prohibitive,
     /// Colloquial sound change of an i-adjective ending: 知らねえ → 知らない, すげえ → すごい.
-    #[serde(rename = "SoundChange")]
     SoundChange,
     /// Colloquial ん for ら/れ/り before な: 分かんない → 分からない, 帰んなさい → 帰りなさい.
-    #[serde(rename = "NContraction")]
     NContraction,
     /// Kansai negative -へん/-ひん: 行かへん, 食べへん.
-    #[serde(rename = "KansaiNegative")]
     KansaiNegative,
 }
 
@@ -441,6 +382,7 @@ const _: () = assert!((Inflection::KansaiNegative as u8) < 64);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct DeinflectionStep {
     pub from: String,
     pub to: String,

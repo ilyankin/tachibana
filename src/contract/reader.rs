@@ -2,11 +2,14 @@
 
 use super::{
     ContractArticle, ContractDictionaryInfo, ContractEntryRef, ContractError,
-    ContractJapaneseLookupHit, ContractJapaneseLookupOptions, ContractSpan, ContractTag,
-    ContractTermMeta, CoordinateUnit, DualOffset, DualSpan, JapaneseLookupResponse, convert_span,
+    ContractJapaneseLookupHit, ContractSpan, ContractTag, ContractTermMeta, CoordinateUnit,
+    DualOffset, DualSpan, JapanesePositionLookupResponse, convert_span,
 };
 use super::{coordinates::checked_u32_span, ruby};
-use crate::{ContextRanking, JapaneseLookupLimit};
+use crate::{
+    ContextRanking, ExperimentalPolicies, JapaneseLookupLimit, JapaneseLookupOptions,
+    READER_LOOKUP_LIMIT,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -14,6 +17,7 @@ use std::collections::HashMap;
 /// If an attached analyzer fails, every profile keeps its dictionary results without analyzer annotations.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum ReaderLookupProfile {
     /// Select context ranking when an analyzer is attached, extended morphology otherwise.
     #[default]
@@ -27,6 +31,7 @@ pub enum ReaderLookupProfile {
 /// Client-configurable reader policy. Existing reader methods use this configuration's defaults.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[serde(default)]
 pub struct ReaderLookupConfig {
     pub profile: ReaderLookupProfile,
@@ -42,66 +47,57 @@ pub struct ReaderLookupConfig {
     /// Order of equal candidates; `None` follows the profile.
     pub transformation_ranking: Option<crate::TransformationRanking>,
     /// Nested A/B/C units; `None` follows the profile.
-    pub nested_context: Option<bool>,
+    pub nested_units: Option<bool>,
     /// Entry with the analyzer token's reading first among the lemma's hits; `None` follows the profile.
     pub reading_ranking: Option<bool>,
     /// Two-character expressions that UniDic reads as one word lead their tap; `None` follows the profile (on in `contextual`, decision 0044).
     pub particle_pairs: Option<bool>,
-    pub boundary_ranking: bool,
-    /// Experimental 連濁 spelling search; see `JapaneseLookupOptions::rendaku`.
-    pub rendaku: bool,
+    /// Experiments, off by default; applied to every profile but `Recall`.
+    pub experimental: ExperimentalPolicies,
 }
 
 impl Default for ReaderLookupConfig {
     fn default() -> Self {
         Self {
             profile: ReaderLookupProfile::Automatic,
-            limit: super::READER_LOOKUP_LIMIT,
+            limit: READER_LOOKUP_LIMIT,
             word_hits: None,
             filter_katakana_names: None,
             transformation_ranking: None,
-            nested_context: None,
+            nested_units: None,
             reading_ranking: None,
             particle_pairs: None,
-            boundary_ranking: false,
-            rendaku: false,
+            experimental: ExperimentalPolicies::default(),
         }
     }
 }
 
 impl ReaderLookupConfig {
-    pub(super) fn options(&self, context: bool, frequency: bool) -> ContractJapaneseLookupOptions {
+    pub(super) fn options(&self, context: bool, frequency: bool) -> JapaneseLookupOptions {
         let mut options = match self.profile {
-            ReaderLookupProfile::Automatic => {
-                ContractJapaneseLookupOptions::reader(context, frequency)
-            }
-            ReaderLookupProfile::Extended => {
-                ContractJapaneseLookupOptions::reader(false, frequency)
-            }
-            ReaderLookupProfile::Contextual => {
-                ContractJapaneseLookupOptions::reader(true, frequency)
-            }
-            ReaderLookupProfile::Recall => ContractJapaneseLookupOptions::recall(),
+            ReaderLookupProfile::Automatic => JapaneseLookupOptions::reader(context, frequency),
+            ReaderLookupProfile::Extended => JapaneseLookupOptions::reader(false, frequency),
+            ReaderLookupProfile::Contextual => JapaneseLookupOptions::reader(true, frequency),
+            ReaderLookupProfile::Recall => JapaneseLookupOptions::recall(),
         };
         options.limit = self.limit;
         if self.profile != ReaderLookupProfile::Recall {
             if let Some(filter) = self.filter_katakana_names {
-                options.filter_katakana_names = filter;
+                options.context.filter_katakana_names = filter;
             }
             if let Some(ranking) = self.transformation_ranking {
                 options.transformation_ranking = ranking;
             }
-            if let Some(nested) = self.nested_context {
-                options.nested_context = nested;
+            if let Some(nested) = self.nested_units {
+                options.context.nested_units = nested;
             }
             if let Some(reading) = self.reading_ranking {
-                options.reading_ranking = reading;
+                options.context.reading_ranking = reading;
             }
             if let Some(pairs) = self.particle_pairs {
-                options.particle_pairs = pairs;
+                options.context.particle_pairs = pairs;
             }
-            options.boundary_ranking = self.boundary_ranking;
-            options.rendaku = self.rendaku;
+            options.experimental = self.experimental;
         }
         // The size of the response, not a policy: every profile takes it, `Recall` included.
         if let Some(word_hits) = self.word_hits {
@@ -114,6 +110,7 @@ impl ReaderLookupConfig {
 /// A tap in the reader; the session picks the options with [`super::HostSession::reader_options`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ReaderLookupRequest {
     pub request_id: u64,
     pub text: String,
@@ -121,6 +118,7 @@ pub struct ReaderLookupRequest {
     pub unit: CoordinateUnit,
     /// The ruby of the book inside `text`, which the text itself leaves out.
     #[serde(default)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = []))]
     pub ruby: Vec<ContractRuby>,
 }
 
@@ -128,6 +126,7 @@ pub struct ReaderLookupRequest {
 /// Empty bases are ignored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractRuby {
     pub base: ContractSpan,
     pub reading: String,
@@ -137,6 +136,7 @@ pub struct ContractRuby {
 /// gives the span and the chain of forms the card shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractReaderWord {
     pub term: String,
     pub reading: String,
@@ -147,6 +147,7 @@ pub struct ContractReaderWord {
 /// What a reader tap shows: the cards in order and the text to highlight.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ReaderLookupResponse {
     pub request_id: u64,
     pub resolved_position: DualOffset,
@@ -154,15 +155,13 @@ pub struct ReaderLookupResponse {
     pub highlight: Option<DualSpan>,
     pub words: Vec<ContractReaderWord>,
     pub limits_reached: Vec<JapaneseLookupLimit>,
-    pub truncated: bool,
     /// Present when the session has a context analyzer.
     pub context: Option<ContextRanking>,
 }
 
 impl ReaderLookupResponse {
     pub(super) fn from_lookup(
-        response: JapaneseLookupResponse,
-        resolved_position: DualOffset,
+        response: JapanesePositionLookupResponse,
         text: &str,
         ruby: &[(DualSpan, &str)],
     ) -> Result<Self, ContractError> {
@@ -186,11 +185,10 @@ impl ReaderLookupResponse {
         }
         Ok(Self {
             request_id: response.request_id,
-            resolved_position,
+            resolved_position: response.resolved_position,
             highlight: words.first().map(|word| word.span),
             words,
             limits_reached: response.limits_reached,
-            truncated: response.truncated,
             context: response.context,
         })
     }
@@ -200,6 +198,7 @@ impl ReaderLookupResponse {
 /// articles of its hits grouped by dictionary.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractReaderCard {
     pub word: ContractReaderWord,
     /// Frequencies (one per dictionary, value and display), pitch accents and IPA of `word.term` and `word.reading`.
@@ -213,6 +212,7 @@ pub struct ContractReaderCard {
 /// The articles of one dictionary in a [`ContractReaderCard`], in the order of the card's hits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractReaderSection {
     pub snapshot_id: String,
     pub dictionary_id: String,
@@ -226,6 +226,7 @@ pub struct ContractReaderSection {
 /// [`ReaderLookupResponse`] with the cards built: what a reader shows for a tap, in one call.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ReaderCardsResponse {
     pub request_id: u64,
     pub resolved_position: DualOffset,
@@ -233,11 +234,11 @@ pub struct ReaderCardsResponse {
     pub highlight: Option<DualSpan>,
     pub cards: Vec<ContractReaderCard>,
     pub limits_reached: Vec<JapaneseLookupLimit>,
-    pub truncated: bool,
     pub context: Option<ContextRanking>,
     /// The analyzer's word under the tap, whether or not a dictionary has it; `None` without an analyzer, on a symbol
     /// and outside every token.
     #[serde(default)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub token: Option<ContractTokenInfo>,
 }
 
@@ -245,6 +246,7 @@ pub struct ReaderCardsResponse {
 /// with the text, while the cards do not (decision 0048).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct AnalyzeTextRequest {
     pub request_id: u64,
     pub text: String,
@@ -253,6 +255,7 @@ pub struct AnalyzeTextRequest {
 /// Every analyzer token of the request text, in order, each with its reading. Empty without an analyzer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct AnalyzeTextResponse {
     pub request_id: u64,
     pub tokens: Vec<ContractTokenInfo>,
@@ -262,6 +265,7 @@ pub struct AnalyzeTextResponse {
 /// show the cards.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractTokenInfo {
     /// The token in the text of the request.
     pub span: DualSpan,
@@ -269,6 +273,7 @@ pub struct ContractTokenInfo {
     pub lemma: String,
     /// The analyzer's reading of the surface form in hiragana; empty when the analyzer gives none.
     #[serde(default)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = ""))]
     pub reading: String,
     /// The part of speech (`partOfSpeech`), the subtype of a proper noun (`name`) and, for an inflected word, the
     /// conjugation class (`partOfSpeech`) and form (`rule`), sorted by `order`.
@@ -277,19 +282,18 @@ pub struct ContractTokenInfo {
     pub oov: bool,
 }
 
-/// Tag names of an article (`definition_tags`, `term_tags`: separated by whitespace) with the definitions of the tag
+/// Tag names of an article (`definition_tags`, `term_tags`) with the definitions of the tag
 /// bank; a name the bank lacks keeps empty fields. The bank alone gives a tag its category, order, notes and score, as
 /// in Yomitan: the tag of a dictionary keeps its name, and the host styles it by category.
-fn tag_chips(names: Option<&str>, bank: &[ContractTag]) -> Vec<ContractTag> {
+fn tag_chips(names: &[String], bank: &[ContractTag]) -> Vec<ContractTag> {
     names
-        .unwrap_or_default()
-        .split_whitespace()
+        .iter()
         .map(|name| {
             bank.iter()
-                .find(|tag| tag.name == name)
+                .find(|tag| tag.name == *name)
                 .cloned()
                 .unwrap_or_else(|| ContractTag {
-                    name: name.to_owned(),
+                    name: name.clone(),
                     category: String::new(),
                     order: 0,
                     notes: String::new(),
@@ -397,7 +401,7 @@ pub(super) fn reader_card(
         let article = &articles[&hit.hit.entry];
         merge_tags(
             &mut term_tags,
-            tag_chips(Some(&article.term_tags), bank(&hit.hit.entry.snapshot_id)),
+            tag_chips(&article.term_tags, bank(&hit.hit.entry.snapshot_id)),
         );
     }
     // Dictionaries in the session's order; a snapshot the session does not list (none today) goes last.
@@ -424,7 +428,7 @@ pub(super) fn reader_card(
             }
             let mut tags: Vec<ContractTag> = Vec::new();
             for article in &articles {
-                for tag in tag_chips(article.definition_tags.as_deref(), bank(snapshot)) {
+                for tag in tag_chips(&article.definition_tags, bank(snapshot)) {
                     if !tags.iter().any(|known| known.name == tag.name) {
                         tags.push(tag);
                     }

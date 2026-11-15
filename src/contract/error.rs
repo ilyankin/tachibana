@@ -7,41 +7,26 @@ use std::fmt;
 /// Stable error category shared by native bindings, WebAssembly and CLI clients.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[non_exhaustive]
 pub enum ContractErrorCode {
-    #[serde(rename = "InvalidPosition")]
     InvalidPosition,
-    #[serde(rename = "InvalidSpan")]
     InvalidSpan,
-    #[serde(rename = "InvalidLimit")]
     InvalidLimit,
-    #[serde(rename = "InvalidLookupOptions")]
     InvalidLookupOptions,
-    #[serde(rename = "InvalidId")]
     InvalidId,
-    #[serde(rename = "SnapshotUnavailable")]
     SnapshotUnavailable,
-    #[serde(rename = "EntryNotFound")]
     EntryNotFound,
-    #[serde(rename = "UnknownDictionary")]
     UnknownDictionary,
-    #[serde(rename = "Cancelled")]
     Cancelled,
-    #[serde(rename = "CorruptData")]
     CorruptData,
-    #[serde(rename = "Storage")]
     Storage,
-    #[serde(rename = "Io")]
     Io,
-    #[serde(rename = "ContextAnalysis")]
     ContextAnalysis,
     /// The file is not a usable Yomitan archive (not a ZIP, no banks, a broken metadata row).
-    #[serde(rename = "InvalidArchive")]
     InvalidArchive,
-    #[serde(rename = "UnsupportedFormat")]
     UnsupportedFormat,
-    #[serde(rename = "LimitExceeded")]
     LimitExceeded,
-    #[serde(rename = "DiskFull")]
     DiskFull,
 }
 
@@ -74,6 +59,7 @@ impl ContractErrorCode {
 /// and optional `request_id` correlation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractError {
     pub code: ContractErrorCode,
     pub message: String,
@@ -130,26 +116,20 @@ impl ContractError {
             }
             Error::Io(_) => ContractErrorCode::Io,
             Error::Storage(ref source)
-                if source
+                if let Some(code) = source
                     .downcast_ref::<rusqlite::Error>()
-                    .and_then(rusqlite::Error::sqlite_error_code)
-                    == Some(rusqlite::ErrorCode::DiskFull) =>
+                    .and_then(rusqlite::Error::sqlite_error_code) =>
             {
-                ContractErrorCode::DiskFull
-            }
-            Error::Storage(ref source)
-                if matches!(
-                    source
-                        .downcast_ref::<rusqlite::Error>()
-                        .and_then(rusqlite::Error::sqlite_error_code),
-                    Some(rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase)
-                ) =>
-            {
-                ContractErrorCode::CorruptData
+                match code {
+                    rusqlite::ErrorCode::DiskFull => ContractErrorCode::DiskFull,
+                    rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase => {
+                        ContractErrorCode::CorruptData
+                    }
+                    _ => ContractErrorCode::Storage,
+                }
             }
             Error::Storage(_) => ContractErrorCode::Storage,
             Error::ContextAnalysis(_) => ContractErrorCode::ContextAnalysis,
-            #[cfg(feature = "import")]
             Error::Zip(_) => ContractErrorCode::InvalidArchive,
             Error::MissingTermBanks | Error::InvalidMeta { .. } | Error::InvalidArchive(_) => {
                 ContractErrorCode::InvalidArchive

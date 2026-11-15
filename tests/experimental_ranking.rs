@@ -1,9 +1,11 @@
 use crate::common;
+use jp_dictionary::CancellationToken;
 use jp_dictionary::{
     AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Engine, Error,
     ImportOptions, Importer, JapaneseLookupOptions, NormalizationOptions, Utf8Offset, Utf8Span,
 };
 use serde_json::{Value, json};
+use std::assert_matches;
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -83,14 +85,19 @@ fn zero_width_nested_tokens_do_not_fail_search_or_supply_tapped_spans() {
             offset,
             invalid_surface: false,
         }));
-        let mut session = engine.session().unwrap();
+        let session = engine.session().unwrap();
         let text = "㍿猫";
         let mut options = JapaneseLookupOptions::default();
-        options.context_ranking = true;
-        options.nested_context = true;
+        options.context.rerank = true;
+        options.context.nested_units = true;
         for (tap, term) in [(0, "㍿"), (3, "猫")] {
             let found = session
-                .lookup_japanese_at(text, Utf8Offset::new(text, tap).unwrap(), &options)
+                .lookup_japanese_at(
+                    text,
+                    Utf8Offset::new(text, tap).unwrap(),
+                    &options,
+                    &CancellationToken::default(),
+                )
                 .unwrap();
             assert!(found.hits.iter().any(|hit| hit.hit.term == term));
             assert!(found.hits.iter().all(|hit| !hit.span.range().is_empty()));
@@ -120,16 +127,17 @@ fn empty_nested_tokens_still_require_the_original_empty_surface() {
     }));
     let text = "㍿猫";
     let mut options = JapaneseLookupOptions::default();
-    options.context_ranking = true;
-    options.nested_context = true;
-    assert!(matches!(
+    options.context.rerank = true;
+    options.context.nested_units = true;
+    assert_matches!(
         engine.session().unwrap().lookup_japanese_at(
             text,
             Utf8Offset::new(text, 3).unwrap(),
-            &options
+            &options,
+            &CancellationToken::default()
         ),
         Err(Error::InvalidLookupOptions(_))
-    ));
+    );
 }
 
 #[test]
@@ -140,7 +148,7 @@ fn particle_capture_is_ranked_before_the_hit_limit_without_removing_paths() {
         ["すごいの", "すごいの", "", "", 0, ["captured tail"], 3, ""],
         ["すごい", "すごい", "", "adj-i", 0, ["great"], 4, ""]
     ]));
-    let mut session = engine.session().unwrap();
+    let session = engine.session().unwrap();
     for (text, tap, expected) in [
         ("😀はやめて", 7, "止める"),
         ("はやめて", 3, "止める"),
@@ -150,12 +158,12 @@ fn particle_capture_is_ranked_before_the_hit_limit_without_removing_paths() {
         options.normalization = Some(NormalizationOptions::default());
         let position = Utf8Offset::new(text, tap).unwrap();
         let before = session
-            .lookup_japanese_at(text, position, &options)
+            .lookup_japanese_at(text, position, &options, &CancellationToken::default())
             .unwrap();
         assert_ne!(before.hits[0].hit.term, expected);
-        options.boundary_ranking = true;
+        options.experimental.boundary_ranking = true;
         let after = session
-            .lookup_japanese_at(text, position, &options)
+            .lookup_japanese_at(text, position, &options, &CancellationToken::default())
             .unwrap();
         assert_eq!(after.hits[0].hit.term, expected);
         let identities = |hits: &[jp_dictionary::JapaneseLookupHit]| {
@@ -177,7 +185,7 @@ fn particle_capture_is_ranked_before_the_hit_limit_without_removing_paths() {
         assert_eq!(identities(&before.hits), identities(&after.hits));
         options.limit = 1;
         let limited = session
-            .lookup_japanese_at(text, position, &options)
+            .lookup_japanese_at(text, position, &options, &CancellationToken::default())
             .unwrap();
         assert_eq!(limited.hits[0].hit.term, expected);
         assert!(limited.truncated());
@@ -197,19 +205,19 @@ fn literal_expressions_technical_equivalence_and_predicate_chains_are_protected(
         ["国", "くに", "", "", 0, ["country"], 8, ""],
         ["食べる", "たべる", "", "v1", 0, ["eat"], 9, ""]
     ]));
-    let mut session = engine.session().unwrap();
+    let session = engine.session().unwrap();
     let mut options = JapaneseLookupOptions::default();
     options.normalization = Some(NormalizationOptions::default());
     for text in ["と金", "目の前", "火の粉", "國の", "食べていた"] {
         for (tap, _) in text.char_indices() {
             let position = Utf8Offset::new(text, tap).unwrap();
-            options.boundary_ranking = false;
+            options.experimental.boundary_ranking = false;
             let before = session
-                .lookup_japanese_at(text, position, &options)
+                .lookup_japanese_at(text, position, &options, &CancellationToken::default())
                 .unwrap();
-            options.boundary_ranking = true;
+            options.experimental.boundary_ranking = true;
             let after = session
-                .lookup_japanese_at(text, position, &options)
+                .lookup_japanese_at(text, position, &options, &CancellationToken::default())
                 .unwrap();
             assert_eq!(
                 before.hits.first().map(|h| (&h.hit.term, h.span)),
@@ -327,11 +335,11 @@ fn nested_components_and_whole_word_survive_small_hit_limits_and_repeated_taps()
         calls: calls.clone(),
         invalid: false,
     }));
-    let mut session = engine.session().unwrap();
+    let session = engine.session().unwrap();
     let text = "😀国家公務員です";
     let mut options = JapaneseLookupOptions::default();
-    options.context_ranking = true;
-    options.nested_context = true;
+    options.context.rerank = true;
+    options.context.nested_units = true;
     for (tap, expected) in [(4, ["国家公務員", "国家"]), (10, ["公務", "国家公務員"])]
     {
         for diversify in [false, true] {
@@ -339,7 +347,12 @@ fn nested_components_and_whole_word_survive_small_hit_limits_and_repeated_taps()
             for limit in [1, 2, 8] {
                 options.limit = limit;
                 let found = session
-                    .lookup_japanese_at(text, Utf8Offset::new(text, tap).unwrap(), &options)
+                    .lookup_japanese_at(
+                        text,
+                        Utf8Offset::new(text, tap).unwrap(),
+                        &options,
+                        &CancellationToken::default(),
+                    )
                     .unwrap();
                 let terms: Vec<_> = found
                     .hits
@@ -347,7 +360,11 @@ fn nested_components_and_whole_word_survive_small_hit_limits_and_repeated_taps()
                     .take(2)
                     .map(|hit| hit.hit.term.as_str())
                     .collect();
-                assert_eq!(terms, expected[..limit.min(2)], "{tap}:{limit}:{diversify}");
+                assert_eq!(
+                    terms,
+                    expected[..limit.min(2) as usize],
+                    "{tap}:{limit}:{diversify}"
+                );
             }
         }
     }
@@ -357,7 +374,7 @@ fn nested_components_and_whole_word_survive_small_hit_limits_and_repeated_taps()
         .session()
         .unwrap();
     let config = jp_dictionary::contract::ReaderLookupConfig {
-        nested_context: Some(true),
+        nested_units: Some(true),
         limit: 2,
         ..Default::default()
     };
@@ -394,10 +411,10 @@ fn malformed_nested_units_are_errors_and_source_budgets_remain_bounded() {
     ]]));
     let text = "国家公務員";
     let mut options = JapaneseLookupOptions::default();
-    options.context_ranking = true;
-    options.nested_context = true;
+    options.context.rerank = true;
+    options.context.nested_units = true;
     for invalid in [true, false] {
-        let mut session = engine
+        let session = engine
             .clone()
             .with_context_analyzer(Arc::new(Compound {
                 calls: Arc::default(),
@@ -407,12 +424,17 @@ fn malformed_nested_units_are_errors_and_source_budgets_remain_bounded() {
             .unwrap();
         options.max_source_candidates = 1;
         options.max_candidates = 1;
-        let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &options);
+        let found = session.lookup_japanese_at(
+            text,
+            Utf8Offset::new(text, 0).unwrap(),
+            &options,
+            &CancellationToken::default(),
+        );
         if invalid {
             assert!(found.is_err());
         } else {
             let found = found.unwrap();
-            assert!(found.source_candidates <= 1 && found.candidates_generated <= 1);
+            assert!(found.stats.source_candidates <= 1 && found.stats.candidates_generated <= 1);
             assert!(found.truncated());
         }
     }
@@ -468,20 +490,25 @@ fn a_dictionary_word_longer_than_the_primary_token_stays_first_at_its_start() {
         ["日本語", "にほんご", "", "", 0, ["language"], 2, ""],
         ["日本", "にほん", "", "", 0, ["Japan"], 3, ""]
     ]));
-    let mut session = engine
+    let session = engine
         .with_context_analyzer(Arc::new(SplitHead))
         .session()
         .unwrap();
     let text = "日本語教育について";
     let mut options = JapaneseLookupOptions::default();
-    options.context_ranking = true;
-    options.nested_context = true;
+    options.context.rerank = true;
+    options.context.nested_units = true;
     for diversify in [false, true] {
         options.diversify_spans = diversify;
         for limit in [1, 2, 8] {
             options.limit = limit;
             let found = session
-                .lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &options)
+                .lookup_japanese_at(
+                    text,
+                    Utf8Offset::new(text, 0).unwrap(),
+                    &options,
+                    &CancellationToken::default(),
+                )
                 .unwrap();
             let terms: Vec<_> = found
                 .hits
@@ -490,7 +517,11 @@ fn a_dictionary_word_longer_than_the_primary_token_stays_first_at_its_start() {
                 .map(|hit| hit.hit.term.as_str())
                 .collect();
             let expected = ["日本語教育", "日本語", "日本"];
-            assert_eq!(terms, expected[..limit.min(3)], "{limit}:{diversify}");
+            assert_eq!(
+                terms,
+                expected[..limit.min(3) as usize],
+                "{limit}:{diversify}"
+            );
         }
     }
 }
@@ -551,18 +582,23 @@ fn at_the_start_of_a_compound_the_longest_dictionary_component_comes_first() {
         ],
         ["横浜市", "よこはまし", "", "", 0, ["Yokohama"], 3, ""]
     ]));
-    let mut session = engine
+    let session = engine
         .with_context_analyzer(Arc::new(Prefecture))
         .session()
         .unwrap();
     let text = "神奈川県横浜市に所在する";
     let mut options = JapaneseLookupOptions::default();
-    options.context_ranking = true;
-    options.nested_context = true;
+    options.context.rerank = true;
+    options.context.nested_units = true;
     for limit in [1, 2, 8] {
         options.limit = limit;
         let found = session
-            .lookup_japanese_at(text, Utf8Offset::new(text, 0).unwrap(), &options)
+            .lookup_japanese_at(
+                text,
+                Utf8Offset::new(text, 0).unwrap(),
+                &options,
+                &CancellationToken::default(),
+            )
             .unwrap();
         let terms: Vec<_> = found
             .hits
@@ -571,6 +607,6 @@ fn at_the_start_of_a_compound_the_longest_dictionary_component_comes_first() {
             .map(|hit| hit.hit.term.as_str())
             .collect();
         let expected = ["神奈川県", "神奈川"];
-        assert_eq!(terms, expected[..limit.min(2)], "{limit}");
+        assert_eq!(terms, expected[..limit.min(2) as usize], "{limit}");
     }
 }

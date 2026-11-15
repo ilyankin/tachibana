@@ -2,6 +2,7 @@
 //! order of the words that start at the tap (decision 0017).
 
 use crate::{Store, cases, tables};
+use jp_dictionary::CancellationToken;
 use jp_dictionary::{
     AnalyzedToken, ContextAnalyzer, ContextPromotion, Engine, Error, JapaneseLookupHit,
     JapaneseLookupOptions, Utf8Offset, Utf8Span,
@@ -82,18 +83,23 @@ fn analyzed(store: &Store, row: &cases::Row) -> Result<(), String> {
     let (text, position) = marked(row)?;
     let analyzer =
         Written(tokens(&text, row.value("Разбор")).map_err(|e| format!("{}: {e}", row.at))?);
-    let mut session = Engine::open(&store.root)
+    let session = Engine::open(&store.root)
         .unwrap()
         .with_context_analyzer(Arc::new(analyzer))
         .session()
         .unwrap();
     let plain = session
-        .lookup_japanese_at(&text, position, &JapaneseLookupOptions::default())
+        .lookup_japanese_at(
+            &text,
+            position,
+            &JapaneseLookupOptions::default(),
+            &CancellationToken::default(),
+        )
         .unwrap();
     let mut options = JapaneseLookupOptions::default();
-    options.context_ranking = true;
+    options.context.rerank = true;
     let ranked = session
-        .lookup_japanese_at(&text, position, &options)
+        .lookup_japanese_at(&text, position, &options, &CancellationToken::default())
         .unwrap();
     // The analyzer only reorders the cards: the same hits with the same spans and steps come back.
     let keys = |hits: &[JapaneseLookupHit]| {
@@ -126,14 +132,14 @@ fn analyzed(store: &Store, row: &cases::Row) -> Result<(), String> {
 /// «Текст | Карточки | Карточки с правилом 0017»: every card in order, without the analyzer.
 fn forward(store: &Store, row: &cases::Row) -> Result<(), String> {
     let (text, position) = marked(row)?;
-    let mut session = Engine::open(&store.root).unwrap().session().unwrap();
+    let session = Engine::open(&store.root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
     let by_length = session
-        .lookup_japanese_at(&text, position, &options)
+        .lookup_japanese_at(&text, position, &options, &CancellationToken::default())
         .unwrap();
     options.forward_span_chars = 2;
     let forward = session
-        .lookup_japanese_at(&text, position, &options)
+        .lookup_japanese_at(&text, position, &options, &CancellationToken::default())
         .unwrap();
     cases::compare(
         row,
@@ -152,20 +158,20 @@ fn pairs(store: &Store, row: &cases::Row) -> Result<(), String> {
     let (text, position) = marked(row)?;
     let analyzer =
         Written(tokens(&text, row.value("Разбор")).map_err(|e| format!("{}: {e}", row.at))?);
-    let mut session = Engine::open(&store.root)
+    let session = Engine::open(&store.root)
         .unwrap()
         .with_context_analyzer(Arc::new(analyzer))
         .session()
         .unwrap();
     let mut options = JapaneseLookupOptions::default();
-    options.context_ranking = true;
+    options.context.rerank = true;
     options.forward_span_chars = 0;
     let before = session
-        .lookup_japanese_at(&text, position, &options)
+        .lookup_japanese_at(&text, position, &options, &CancellationToken::default())
         .unwrap();
-    options.particle_pairs = true;
+    options.context.particle_pairs = true;
     let after = session
-        .lookup_japanese_at(&text, position, &options)
+        .lookup_japanese_at(&text, position, &options, &CancellationToken::default())
         .unwrap();
     let keys = |hits: &[JapaneseLookupHit]| {
         let mut keys: Vec<_> = hits.iter().map(|h| format!("{h:?}")).collect();
@@ -187,7 +193,7 @@ fn pairs(store: &Store, row: &cases::Row) -> Result<(), String> {
     )
 }
 
-pub fn trials() -> Vec<Trial> {
+pub(crate) fn trials() -> Vec<Trial> {
     let tables = tables("tap.md");
     let shared: Vec<_> = tables
         .iter()

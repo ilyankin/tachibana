@@ -1,11 +1,10 @@
 //! Reproducible quality and latency evaluation harness (see `docs/EVALUATION.md`).
 
 use crate::{
-    DictionaryInfo, Engine, Error, FormOfOptions, FormOfPath, FrequencyDictionary, FrequencyInfo,
-    JapaneseLookupLimit, JapaneseLookupOptions, JapaneseRanking, LookupAtLimit, LookupAtOptions,
-    LookupHit, LookupSession, NormalizationOptions, Utf8Offset, Utf8Span,
-    contract::{ContractFormOfOptions, ContractJapaneseLookupOptions, ContractLookupAtOptions},
-    form_of,
+    CancellationToken, DictionaryInfo, Engine, Error, FormOfOptions, FormOfPath,
+    FrequencyDictionary, FrequencyInfo, FrequencySource, JapaneseLookupLimit,
+    JapaneseLookupOptions, JapaneseRanking, LookupAtLimit, LookupAtOptions, LookupHit,
+    LookupSession, MorphologyGroups, Utf8Offset, Utf8Span, form_of,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -18,9 +17,87 @@ use std::{
 };
 use unicode_normalization::UnicodeNormalization;
 
+/// Option presets of the historical evaluation variants and of the pre-decision reader profile. Public profiles are on
+/// [`JapaneseLookupOptions`]; these exist so that reports can be reproduced and compared.
+pub mod presets {
+    use crate::{
+        FormOfOptions, JapaneseLookupOptions, JapaneseRanking, MorphologyGroups,
+        NormalizationOptions, TransformationRanking,
+    };
+
+    /// Preset corresponding to `Variant C` in `docs/EVALUATION.md`
+    /// (bounded deinflection + character-level normalization + inline `FormOf`).
+    pub fn variant_c() -> JapaneseLookupOptions {
+        JapaneseLookupOptions {
+            normalization: Some(NormalizationOptions::default()),
+            form_of: Some(FormOfOptions::default()),
+            ranking: JapaneseRanking::SourceOrder,
+            morphology: MorphologyGroups {
+                extended: false,
+                stem: false,
+                connective: false,
+                auxiliary: false,
+                kansai: false,
+            },
+            ..JapaneseLookupOptions::default()
+        }
+    }
+
+    /// Variant C transformations with lexical article ranking enabled.
+    pub fn variant_c_lexical() -> JapaneseLookupOptions {
+        JapaneseLookupOptions {
+            ranking: JapaneseRanking::Lexical,
+            ..variant_c()
+        }
+    }
+
+    /// The profile on which context ranking was first evaluated: Top-20, normalization, FormOf, `FrequencyGuarded`,
+    /// span diversification and context ranking, with the default morphology groups. Requires an attached frequency
+    /// dictionary and context analyzer.
+    pub fn contextual_core() -> JapaneseLookupOptions {
+        let mut options = JapaneseLookupOptions {
+            normalization: Some(NormalizationOptions::default()),
+            form_of: Some(FormOfOptions::default()),
+            ranking: JapaneseRanking::FrequencyGuarded,
+            diversify_spans: true,
+            ..JapaneseLookupOptions::default()
+        };
+        options.context.rerank = true;
+        options
+    }
+
+    /// The reader policy before decisions 0039, 0041 and 0044: [`JapaneseLookupOptions::reader`] without the name
+    /// filter, nested units, the reading tier, the particle pairs and WeightedTieBreak. Evaluation reports compare it
+    /// with the current profile.
+    pub fn reader_baseline(context: bool, frequency: bool) -> JapaneseLookupOptions {
+        let mut options = JapaneseLookupOptions {
+            transformation_ranking: TransformationRanking::PathLength,
+            ..JapaneseLookupOptions::reader_shape(context, frequency)
+        };
+        options.context.filter_katakana_names = false;
+        options.context.nested_units = false;
+        options.context.reading_ranking = false;
+        options.context.particle_pairs = false;
+        options
+    }
+
+    /// The profile of the saved context-retrieval-v3 pools, before the orthographic additions of ADR 0014: no script
+    /// boundary, emphatic, NFKC, kanji-variant or variation-selector steps.
+    pub fn context_retrieval_v3() -> NormalizationOptions {
+        NormalizationOptions {
+            kana_script_boundary: false,
+            emphatic_sequences: false,
+            nfkc: false,
+            kanji_variants: false,
+            variation_selectors: false,
+            ..NormalizationOptions::default()
+        }
+    }
+}
+
 pub const DEFAULT_BOOTSTRAP_ITERATIONS: usize = 2000;
 pub const DEFAULT_BOOTSTRAP_SEED: u64 = 0x5EED_2026_1021;
-const RECALL_PROBE_LIMIT: usize = 1000;
+const RECALL_PROBE_LIMIT: u32 = 1000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -337,7 +414,7 @@ pub struct VariantReport {
     pub variant: EvalVariant,
     /// Exact reader options; historical A/B/C configurations retain their original definitions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reader_options: Option<ContractJapaneseLookupOptions>,
+    pub reader_options: Option<JapaneseLookupOptions>,
     /// The same primary query options used by execute_query, including historical A/B/C variants.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub query_options: Option<EvalQueryOptions>,
@@ -353,11 +430,11 @@ pub struct VariantReport {
 #[serde(tag = "pipeline", rename_all = "snake_case")]
 pub enum EvalQueryOptions {
     SourceText {
-        lookup: ContractLookupAtOptions,
-        form_of: ContractFormOfOptions,
+        lookup: LookupAtOptions,
+        form_of: FormOfOptions,
     },
     Japanese {
-        lookup: ContractJapaneseLookupOptions,
+        lookup: JapaneseLookupOptions,
     },
 }
 
@@ -649,7 +726,7 @@ pub fn evaluate_store_with_frequency(
     let mut engine = Engine::open(store_path)?;
     let frequency_info = frequency.as_ref().map(|f| f.info().clone());
     if let Some(frequency) = frequency {
-        engine = engine.with_frequency_dictionary(frequency);
+        engine = engine.with_frequency(FrequencySource::Archive(frequency));
     }
     let variants: Vec<_> = EvalVariant::ALL
         .into_iter()
@@ -701,7 +778,7 @@ pub struct ReaderExperiments {
 }
 
 /// The fragment length measured by the `hira_min` variants (decision 0051).
-pub const HIRAGANA_TO_KATAKANA_MIN_CHARS: usize = 4;
+pub const HIRAGANA_TO_KATAKANA_MIN_CHARS: u32 = 4;
 
 pub fn evaluate_reader_experiments(
     engine: &Engine,
@@ -816,7 +893,7 @@ fn evaluate_engine(
 
     for variant in variants.iter().copied() {
         let start = Instant::now();
-        let mut session = engine.session()?;
+        let session = engine.session()?;
         let session_open_ms = start.elapsed().as_secs_f64() * 1000.0;
         if session
             .dictionaries()
@@ -828,13 +905,13 @@ fn evaluate_engine(
                 "dictionary snapshots changed during evaluation".into(),
             ));
         }
-        let (outcomes, latency) = run_variant(&mut session, &dataset.cases, variant)?;
+        let (outcomes, latency) = run_variant(&session, &dataset.cases, variant)?;
         let mut report = build_variant_report(variant, latency, &dataset.cases, &outcomes);
         report.reader_options = reader_options(variant, frequency_info.is_some());
         let limit = report
             .reader_options
             .as_ref()
-            .map_or(defaults.limit, |options| options.limit as usize);
+            .map_or(defaults.limit, |options| options.limit);
         report.query_options = Some(query_options(variant, frequency_info.is_some(), limit));
         report.session_open_ms = session_open_ms;
         variant_reports.insert(variant.code().to_owned(), report);
@@ -988,12 +1065,12 @@ fn evaluate_engine(
             bootstrap_iterations: DEFAULT_BOOTSTRAP_ITERATIONS,
             bootstrap_seed: DEFAULT_BOOTSTRAP_SEED,
             result_limit: reader_options(variants[0], frequency_info.is_some())
-                .map_or(defaults.limit, |options| options.limit as usize),
-            max_word_chars: defaults.max_word_chars,
-            max_source_candidates: defaults.max_source_candidates,
-            max_candidates: defaults.max_candidates,
-            max_depth: defaults.max_depth,
-            recall_probe_limit: RECALL_PROBE_LIMIT,
+                .map_or(defaults.limit as usize, |options| options.limit as usize),
+            max_word_chars: defaults.max_word_chars as usize,
+            max_source_candidates: defaults.max_source_candidates as usize,
+            max_candidates: defaults.max_candidates as usize,
+            max_depth: defaults.max_depth as usize,
+            recall_probe_limit: RECALL_PROBE_LIMIT as usize,
             dictionaries,
             frequency: frequency_info,
             has_context_analyzer,
@@ -1082,7 +1159,7 @@ struct RawQueryResult {
     results_truncated: bool,
 }
 
-fn reader_options(variant: EvalVariant, frequency: bool) -> Option<ContractJapaneseLookupOptions> {
+fn reader_options(variant: EvalVariant, frequency: bool) -> Option<JapaneseLookupOptions> {
     use EvalVariant::*;
     let contextual = matches!(
         variant,
@@ -1100,7 +1177,7 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<ContractJapan
     // before decision 0039, plus the one policy it names.
     let mut options = match variant {
         ReaderExtended | ReaderContextual => {
-            return Some(ContractJapaneseLookupOptions::reader(contextual, frequency));
+            return Some(JapaneseLookupOptions::reader(contextual, frequency));
         }
         ReaderExtendedBaseline
         | ReaderContextualBaseline
@@ -1114,17 +1191,16 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<ContractJapan
         | ReaderExtendedRendaku
         | ReaderContextualRendaku
         | ReaderExtendedHiraMin
-        | ReaderContextualHiraMin => {
-            ContractJapaneseLookupOptions::reader_baseline(contextual, frequency)
-        }
+        | ReaderContextualHiraMin => presets::reader_baseline(contextual, frequency),
         _ => return None,
     };
-    options.filter_katakana_names = variant == ReaderContextualNameFiltered;
-    options.boundary_ranking = variant == ReaderExtendedBoundaries;
-    options.nested_context = variant == ReaderContextualNested;
-    options.reading_ranking = variant == ReaderContextualReading;
-    options.particle_pairs = variant == ReaderContextualPairs;
-    options.rendaku = matches!(variant, ReaderExtendedRendaku | ReaderContextualRendaku);
+    options.context.filter_katakana_names = variant == ReaderContextualNameFiltered;
+    options.experimental.boundary_ranking = variant == ReaderExtendedBoundaries;
+    options.context.nested_units = variant == ReaderContextualNested;
+    options.context.reading_ranking = variant == ReaderContextualReading;
+    options.context.particle_pairs = variant == ReaderContextualPairs;
+    options.experimental.rendaku =
+        matches!(variant, ReaderExtendedRendaku | ReaderContextualRendaku);
     if matches!(variant, ReaderExtendedHiraMin | ReaderContextualHiraMin)
         && let Some(normalization) = options.normalization.as_mut()
     {
@@ -1139,85 +1215,73 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<ContractJapan
     Some(options)
 }
 
-fn query_options(variant: EvalVariant, frequency: bool, limit: usize) -> EvalQueryOptions {
+fn query_options(variant: EvalVariant, frequency: bool, limit: u32) -> EvalQueryOptions {
     if variant == EvalVariant::VariantA {
         return EvalQueryOptions::SourceText {
-            lookup: ContractLookupAtOptions {
-                limit: limit as u32,
+            lookup: LookupAtOptions {
+                limit,
                 ..Default::default()
             },
-            form_of: ContractFormOfOptions::default(),
+            form_of: FormOfOptions::default(),
         };
     }
-    let mut lookup =
-        reader_options(variant, frequency).unwrap_or_else(|| ContractJapaneseLookupOptions {
-            normalization: (variant != EvalVariant::VariantB)
-                .then(NormalizationOptions::context_retrieval_v3),
-            ranking: if matches!(
-                variant,
-                EvalVariant::VariantCFrequencyGuarded
-                    | EvalVariant::VariantCMorphologyFrequencyGuarded
-            ) {
-                JapaneseRanking::FrequencyGuarded
-            } else if variant.uses_frequency() {
-                JapaneseRanking::Frequency
-            } else if matches!(
-                variant,
-                EvalVariant::VariantCLexical | EvalVariant::VariantCMorphology
-            ) {
-                JapaneseRanking::Lexical
-            } else {
-                JapaneseRanking::SourceOrder
-            },
-            form_of: Some(ContractFormOfOptions::default()),
-            extended_morphology: variant.uses_extended_morphology(),
-            stem_morphology: false,
-            connective_morphology: false,
-            auxiliary_morphology: false,
-            kansai_morphology: false,
-            ..Default::default()
-        });
-    lookup.limit = limit as u32;
+    let mut lookup = reader_options(variant, frequency).unwrap_or_else(|| JapaneseLookupOptions {
+        normalization: (variant != EvalVariant::VariantB).then(presets::context_retrieval_v3),
+        ranking: if matches!(
+            variant,
+            EvalVariant::VariantCFrequencyGuarded | EvalVariant::VariantCMorphologyFrequencyGuarded
+        ) {
+            JapaneseRanking::FrequencyGuarded
+        } else if variant.uses_frequency() {
+            JapaneseRanking::Frequency
+        } else if matches!(
+            variant,
+            EvalVariant::VariantCLexical | EvalVariant::VariantCMorphology
+        ) {
+            JapaneseRanking::Lexical
+        } else {
+            JapaneseRanking::SourceOrder
+        },
+        form_of: Some(FormOfOptions::default()),
+        morphology: MorphologyGroups {
+            extended: variant.uses_extended_morphology(),
+            stem: false,
+            connective: false,
+            auxiliary: false,
+            kansai: false,
+        },
+        ..Default::default()
+    });
+    lookup.limit = limit;
     EvalQueryOptions::Japanese { lookup }
 }
 
 fn execute_query(
-    session: &mut LookupSession,
+    session: &LookupSession,
     text: &str,
     position: Utf8Offset,
     variant: EvalVariant,
-    limit: usize,
+    limit: u32,
 ) -> Result<RawQueryResult, Error> {
     match query_options(variant, session.frequency_dictionary().is_some(), limit) {
         EvalQueryOptions::SourceText { lookup, form_of } => {
-            let options = LookupAtOptions {
-                limit: lookup.limit as usize,
-                max_word_chars: lookup.max_word_chars as usize,
-                max_candidates: lookup.max_candidates as usize,
-                ..Default::default()
-            };
-            let result = session.lookup_at(text, position, &options)?;
-            let form_of_options = FormOfOptions {
-                max_depth: form_of.max_depth as usize,
-                max_links: form_of.max_links as usize,
-                max_targets: form_of.max_targets as usize,
-                ..Default::default()
-            };
+            let cancellation = CancellationToken::default();
+            let result = session.lookup_at(text, position, &lookup, &cancellation)?;
             let mut budget = form_of::FormOfBudget::default();
             let mut hits = Vec::with_capacity(result.hits.len());
             for item in &result.hits {
                 let paths = form_of::resolve_with_budget(
                     session,
                     &item.hit.entry,
-                    &form_of_options,
-                    None,
+                    &form_of,
+                    &cancellation,
                     &mut budget,
                 )?;
                 hits.push(EvaluatedHit::from_parts(item.span, &item.hit, &paths));
             }
             Ok(RawQueryResult {
                 hits,
-                candidates_searched: result.candidates_searched,
+                candidates_searched: result.candidates_searched as usize,
                 candidates_generated: None,
                 katakana_name_candidates_filtered: 0,
                 limits_reached: result
@@ -1229,8 +1293,12 @@ fn execute_query(
             })
         }
         EvalQueryOptions::Japanese { lookup } => {
-            let options = lookup.to_engine(Default::default());
-            let result = session.lookup_japanese_at(text, position, &options)?;
+            let result = session.lookup_japanese_at(
+                text,
+                position,
+                &lookup,
+                &CancellationToken::default(),
+            )?;
             let hits = result
                 .hits
                 .iter()
@@ -1238,9 +1306,10 @@ fn execute_query(
                 .collect();
             Ok(RawQueryResult {
                 hits,
-                candidates_searched: result.candidates_searched,
-                candidates_generated: Some(result.candidates_generated),
-                katakana_name_candidates_filtered: result.katakana_name_candidates_filtered,
+                candidates_searched: result.stats.candidates_searched as usize,
+                candidates_generated: Some(result.stats.candidates_generated as usize),
+                katakana_name_candidates_filtered: result.stats.katakana_name_candidates_filtered
+                    as usize,
                 limits_reached: result
                     .limits_reached
                     .iter()
@@ -1255,13 +1324,13 @@ fn execute_query(
 }
 
 fn run_variant(
-    session: &mut LookupSession,
+    session: &LookupSession,
     cases: &[EvalCase],
     variant: EvalVariant,
 ) -> Result<(Vec<CaseVariantOutcome>, LatencySummary), Error> {
     let default_limit = reader_options(variant, session.frequency_dictionary().is_some())
         .map_or(JapaneseLookupOptions::default().limit, |options| {
-            options.limit as usize
+            options.limit
         });
 
     // Measure cold start on the first case.

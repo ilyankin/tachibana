@@ -37,8 +37,8 @@
 
 Таблицы `Форма | Лемма | Шаги | Правила`:
 
-- «Шаги» — цепочка от словарной формы наружу: `Causative → Passive → Desiderative → Negative → Past` для 食べさせられたくなかった. Имена шагов — варианты `Inflection` из `src/language/deinflect.rs:36`, те же, что приложение показывает в карточке. Строка проходит, если хоть один хит леммы покрывает всю форму с такой цепочкой.
-- «Правила» — группа правил, без которой форма не находится: `расширенные`, `основы`, `связки`, `вспомогательные`, `кансай` (поля `extended_morphology`, `stem_morphology`, `connective_morphology`, `auxiliary_morphology`, `kansai_morphology` в `src/japanese_lookup.rs:54`). Тест проверяет оба исхода: с группой форма находится, без неё лемма не находится. `кансай` по умолчанию выключена, с ней тест ищет только строки своей группы.
+- «Шаги» — цепочка от словарной формы наружу: `Causative → Passive → Desiderative → Negative → Past` для 食べさせられたくなかった. Имена шагов — варианты `Inflection` из `src/language/deinflect.rs:90`, те же, что приложение показывает в карточке. Строка проходит, если хоть один хит леммы покрывает всю форму с такой цепочкой.
+- «Правила» — группа правил, без которой форма не находится: `расширенные`, `основы`, `связки`, `вспомогательные`, `кансай` (поля `extended`, `stem`, `connective`, `auxiliary`, `kansai` группы `JapaneseLookupOptions::morphology`, `MorphologyGroups` в `src/japanese_lookup.rs:41`). Тест проверяет оба исхода: с группой форма находится, без неё лемма не находится. `кансай` по умолчанию выключена, с ней тест ищет только строки своей группы.
 
 Ещё тест проверяет каждую цепочку на связность: первый шаг начинается с формы, каждый следующий — с результата предыдущего, последний кончается заголовком или чтением.
 
@@ -53,7 +53,7 @@
 - «Нормализация» — шаги нормализации по порядку, варианты `NormalizationRule`: `HalfwidthKatakana → KatakanaToHiragana`.
 - «Шаги» — цепочка деинфлексии, как в `forms.md`.
 - «Первая карточка» — заголовок первого хита.
-- «v3» — находит ли слово узкий профиль эксперимента `NormalizationOptions::context_retrieval_v3()`: `да` или `нет`.
+- «v3» — находит ли слово узкий профиль эксперимента `eval::presets::context_retrieval_v3()`: `да` или `нет`.
 
 Тест проверяет, что без нормализации слово не находится: иначе строка нормализацию не проверяет. Таблица «Запасной путь» (`Запрос | Первая карточка | Катакана тоже в списке`) проверяет обратное чтение каны: слово по чтению идёт первым при `Lexical` и `SourceOrder`, а катакана из столбца находится шагом `HiraganaToKatakana`. «Не находит» ждёт пустой ответ.
 
@@ -117,8 +117,8 @@
 Запуск: `cargo test --test it katakana_names::`.
 
 `promoted_policies.rs` проверяет решение 0039: `contextual` включает фильтр имён и вложенные единицы, `reader` —
-WeightedTieBreak, `extended`, `recall` и `reader_baseline` прежнее поведение, а клиент может выключить каждую политику
-полем `Some(false)`. Запуск: `cargo test --test it promoted_policies::`.
+WeightedTieBreak, `extended`, `recall` и `eval::presets::reader_baseline` прежнее поведение, а клиент может выключить каждую
+политику полем `ReaderLookupConfig` со значением `Some(false)`. Запуск: `cargo test --test it promoted_policies::`.
 
 `rendaku.rs` проверяет включаемое сведение озвонченного начала к глухому: `ガニ` → `カニ` → `蟹` после кандзи, ограничение
 на хирагану перед отрезком и на одиночный знак, порядок хитов рендаку после хитов прямого написания и при хите от двух
@@ -194,10 +194,35 @@ Python-проверки запускаются командой `python3 -m unit
 ```sh
 cargo check --no-default-features --locked
 cargo check --no-default-features --features typescript --locked
-cargo test --no-default-features --features import --locked
+cargo check --no-default-features --features import,uniffi --locked
+cargo test --no-default-features --features eval --locked
 scripts/zstd-revision.sh --check
 ```
 
-Первые две команды проверяют библиотеку только для чтения. Третья проверяет импорт и
-компрессию на чистом Rust; CLI-тесты включаются feature `cli`. Последняя сверяет записанную
-ревизию zstd-rs с checkout и его submodules.
+Первые две команды проверяют библиотеку только для чтения, третья — derive UniFFI контракта. Четвёртая проверяет импорт и
+компрессию на чистом Rust: тесты `it` и `cases` требуют feature `eval`, с одной `import` cargo их пропускает; CLI-тесты
+включаются feature `cli`. Последняя сверяет записанную ревизию zstd-rs с checkout и его submodules.
+
+## Тапы в фикстуре приложения
+
+`hotaru/engine/tests/fixture_lookups.rs` тапает каждую строку таблицы «Тапы» из
+`hotaru/engine/tests/cases/fixture-lookups.md` через адаптер читалки: настоящие словари, 16 хитов, с Sudachi Core и без
+него. Строки помечены ignored. Тесту нужны два пути:
+
+- `HOTARU_LOOKUP_ROOT` — папка `main` кэша flow-тестов hotaru (`~/.cache/hotaru-flow-tests/<ключ>/main`, в ней Колобок
+  и Jitendex);
+- `HOTARU_SUDACHI_CORE` — `system_core.dic` приложения. Файл лежит на устройстве, достать его:
+  `mkdir -p ~/.cache/hotaru-test-data/sudachi-core-20261015 && adb exec-out run-as dev.hotaru.reader cat files/analyzers/sudachi-core-*/system_core.dic > ~/.cache/hotaru-test-data/sudachi-core-20261015/system_core.dic`.
+
+Из каталога `hotaru`. `RUSTUP_TOOLCHAIN` задан явно: глобальная версия Rust из mise иначе перекрывает
+`rust-toolchain.toml`, и cargo отказывается собирать jp-dictionary с `requires rustc 1.100`.
+
+```sh
+RUSTUP_TOOLCHAIN=1.100.0 \
+HOTARU_LOOKUP_ROOT=$(ls -d ~/.cache/hotaru-flow-tests/*/main | head -1) \
+HOTARU_SUDACHI_CORE=~/.cache/hotaru-test-data/sudachi-core-20261015/system_core.dic \
+cargo test --release --manifest-path engine/Cargo.toml --locked --test fixture_lookups -- --ignored
+```
+
+Успех: `test result: ok. 46 passed` (проверено 2026-11-15). Без переменной каждая строка падает с
+`HOTARU_LOOKUP_ROOT is not set`.

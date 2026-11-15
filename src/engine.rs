@@ -1,12 +1,12 @@
 use crate::meta::{self, MetaSource, SourcedFrequency, SourcedIpa, SourcedPitch, TagRow, TermMeta};
 use crate::{
-    ContextAnalyzer, DictionaryId, DictionaryKind, InflectionClass, JapaneseLookupOptions,
-    JapaneseLookupResults,
+    CancellationToken, ContextAnalyzer, DictionaryId, DictionaryKind, InflectionClass,
+    JapaneseLookupOptions, JapaneseLookupResults, TextPosition,
 };
 use crate::{
     DictionaryInfo, Entry, EntryRef, Error, FormOfLink, FormOfOptions, FormOfResolution,
     FrequencyDictionary, FrequencyMode, LookupAtOptions, LookupAtResults, LookupHit, LookupResults,
-    Metadata, SnapshotId, Utf8Offset, Utf16Offset,
+    Metadata, SnapshotId,
     ranking::RankedHit,
     storage::{
         Location, catalog,
@@ -16,6 +16,7 @@ use crate::{
 };
 use rusqlite::TransactionBehavior;
 use serde_json::value::RawValue;
+use std::cell::RefCell;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -32,12 +33,17 @@ pub struct Engine {
     installed_priors: Arc<Mutex<InstalledPriors>>,
 }
 
+/// Where an engine takes its frequency prior from.
 #[derive(Debug, Clone)]
-enum FrequencySource {
+pub enum FrequencySource {
+    /// One immutable prior loaded from a ZIP; existing engines and sessions retain their profile.
     Archive(Arc<FrequencyDictionary>),
+    /// The preferred enabled frequency dictionary of the installation, falling back to installation order. Selection
+    /// and values are pinned with the other snapshots when a session opens. Dictionaries without a known
+    /// `frequencyMode` are skipped unless `mode` names the direction of `preferred`.
     Installed {
         preferred: Option<DictionaryId>,
-        /// Applies to `preferred` only; fallbacks keep their declared direction.
+        /// Overrides the declared direction of `preferred` only; fallbacks keep their declared direction.
         mode: Option<FrequencyMode>,
     },
 }
@@ -63,18 +69,18 @@ impl Engine {
         })
     }
 
-    /// Attach one immutable prior; existing engines and sessions retain their profile.
-    pub fn with_frequency_dictionary(mut self, frequency: Arc<FrequencyDictionary>) -> Self {
-        self.frequency = Some(FrequencySource::Archive(frequency));
+    /// Select the frequency prior; existing engines and sessions retain theirs.
+    pub fn with_frequency(mut self, source: FrequencySource) -> Self {
+        self.frequency = Some(source);
         self
     }
 
-    /// Loads a frequency ZIP as an immutable prior for [`Self::with_frequency_dictionary`]. `Ok(None)` means the
+    /// Loads a frequency ZIP as an immutable prior for [`FrequencySource::Archive`]. `Ok(None)` means the
     /// archive is valid but neither it nor `mode` gives a direction, so its numbers cannot rank.
     ///
     /// When the same archive is installed here (equal SHA-256, disabled dictionaries included), the prior comes
     /// from the installed index and the ZIP is only hashed, not parsed. Otherwise the ZIP is parsed as by
-    /// [`FrequencyDictionary::open_yomitan_with_mode`]. Nothing is written to disk.
+    /// [`FrequencyDictionary::open_yomitan`]. Nothing is written to disk.
     #[cfg(feature = "import")]
     pub fn open_frequency_archive(
         &self,
@@ -85,7 +91,7 @@ impl Engine {
         if let Some(prior) = self.installed_archive_prior(path, mode)? {
             return Ok(Some(prior));
         }
-        Ok(FrequencyDictionary::open_yomitan_with_mode(path, mode)?.map(Arc::new))
+        Ok(FrequencyDictionary::open_yomitan(path, mode)?.map(Arc::new))
     }
 
     /// `None` sends the caller to the ZIP, which also reports every malformed archive: a missing or invalid
@@ -139,33 +145,7 @@ impl Engine {
         Ok(active.len() as u64)
     }
 
-    /// Use the preferred enabled frequency dictionary, falling back to installation order.
-    /// Selection and values are pinned with the other snapshots when a session opens.
-    /// Dictionaries without a known `frequencyMode` are skipped; see [`Self::with_installed_frequency_dictionary_with_mode`].
-    pub fn with_installed_frequency_dictionary(mut self, preferred: Option<DictionaryId>) -> Self {
-        self.frequency = Some(FrequencySource::Installed {
-            preferred,
-            mode: None,
-        });
-        self
-    }
-
-    /// Prefer an installed frequency dictionary and read its values in `mode`, overriding its declared direction.
-    /// When `preferred` is disabled or unusable, the fallback keeps its own declared direction.
-    /// Original metadata and existing engines and sessions retain their values.
-    pub fn with_installed_frequency_dictionary_with_mode(
-        mut self,
-        preferred: DictionaryId,
-        mode: FrequencyMode,
-    ) -> Self {
-        self.frequency = Some(FrequencySource::Installed {
-            preferred: Some(preferred),
-            mode: Some(mode),
-        });
-        self
-    }
-
-    /// Attach the analyzer used by `JapaneseLookupOptions::context_ranking`;
+    /// Attach the analyzer used by `JapaneseLookupOptions::context`;
     /// existing sessions retain their analyzer.
     pub fn with_context_analyzer(mut self, analyzer: Arc<dyn ContextAnalyzer>) -> Self {
         self.context = Some(analyzer);
@@ -199,7 +179,7 @@ impl Engine {
             readers,
             frequency,
             context: self.context.clone(),
-            analysis_cache: std::sync::Mutex::new(None),
+            analysis_cache: RefCell::new(None),
         })
     }
 
@@ -263,11 +243,31 @@ impl Engine {
 }
 
 /// A sequential lookup context. Its original snapshots stay readable across updates and garbage collection.
+///
+/// Its methods take `&self`, but a session is `!Sync` (it owns SQLite connections): share it across threads behind a
+/// mutex, as `contract::HostSession` does.
+///
+/// ```compile_fail
+/// fn sync<T: Sync>() {}
+/// sync::<jp_dictionary::LookupSession>();
+/// ```
 pub struct LookupSession {
     readers: Vec<Reader>,
     frequency: Option<Arc<FrequencyDictionary>>,
     context: Option<Arc<dyn ContextAnalyzer>>,
-    analysis_cache: std::sync::Mutex<Option<(String, bool, Arc<crate::ContextAnalysis>)>>,
+    /// Interior mutability without a lock: a session holds SQLite connections, which are `!Sync`, so it is
+    /// confined to one thread at a time anyway (`HostSession` serializes access with its own mutex).
+    analysis_cache: RefCell<Option<(String, bool, Arc<crate::ContextAnalysis>)>>,
+}
+
+impl std::fmt::Debug for LookupSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LookupSession")
+            .field("dictionaries", &self.readers.len())
+            .field("frequency", &self.frequency.is_some())
+            .field("context", &self.context.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 impl LookupSession {
@@ -286,10 +286,7 @@ impl LookupSession {
             return Ok(None);
         };
         {
-            let cache = self
-                .analysis_cache
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let cache = self.analysis_cache.borrow();
             if let Some((cached_text, has_units, tokens)) = cache.as_ref()
                 && cached_text == text
                 && (!nested || *has_units)
@@ -312,11 +309,7 @@ impl LookupSession {
             Err(Error::ContextAnalysis(_)) => return Ok(None),
             Err(error) => return Err(error),
         };
-        let mut cache = self
-            .analysis_cache
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        *cache = Some((text.to_owned(), nested, tokens.clone()));
+        *self.analysis_cache.borrow_mut() = Some((text.to_owned(), nested, tokens.clone()));
         Ok(Some(tokens))
     }
     pub fn dictionaries(&self) -> impl ExactSizeIterator<Item = &DictionaryInfo> {
@@ -328,14 +321,14 @@ impl LookupSession {
     }
 
     /// Deterministic installation/row order; no body JSON is read by this query.
-    pub fn lookup_exact(&mut self, query: &str, limit: usize) -> Result<LookupResults, Error> {
-        self.lookup_conditioned(query, None, limit)
+    pub fn lookup_exact(&self, query: &str, limit: u32) -> Result<LookupResults, Error> {
+        self.lookup_conditioned(query, None, checked_limit(limit)?)
     }
 
     /// Entries whose headword is exactly `query`, in dictionary order; unlike [`Self::lookup_exact`] a reading equal
     /// to `query` does not match, so homophones cannot use up the limit.
-    pub fn lookup_headword(&mut self, query: &str, limit: usize) -> Result<LookupResults, Error> {
-        self.lookup_matching(query, None, limit, true)
+    pub fn lookup_headword(&self, query: &str, limit: u32) -> Result<LookupResults, Error> {
+        self.lookup_matching(query, None, checked_limit(limit)?, true)
     }
 
     pub(crate) fn lookup_conditioned(
@@ -444,56 +437,47 @@ impl LookupSession {
     /// `JapaneseRanking::SourceOrder` retains the original path/row ordering.
     ///
     /// ```no_run
-    /// use jp_dictionary::{Engine, JapaneseLookupOptions, Utf8Offset};
+    /// use jp_dictionary::{CancellationToken, Engine, JapaneseLookupOptions, Utf8Offset};
     /// # fn main() -> Result<(), jp_dictionary::Error> {
-    /// let mut session = Engine::open("data/dictionaries")?.session()?;
-    /// for found in session.lookup_japanese("食べました", &JapaneseLookupOptions::default())?.hits {
+    /// let session = Engine::open("data/dictionaries")?.session()?;
+    /// let cancel = CancellationToken::default();
+    /// for found in session.lookup_japanese("食べました", &JapaneseLookupOptions::default(), &cancel)?.hits {
     ///     println!("{}: {:?}", found.hit.term, found.transformations);
     /// }
     /// let text = "🍡食べました。";
     /// let position = Utf8Offset::new(text, 7)?;
-    /// for found in session.lookup_japanese_at(text, position, &JapaneseLookupOptions::default())?.hits {
+    /// for found in session.lookup_japanese_at(text, position, &JapaneseLookupOptions::default(), &cancel)?.hits {
     ///     println!("{} → {}", &text[found.span.range()], found.hit.term);
     /// }
     /// # Ok(())
     /// # }
     /// ```
     pub fn lookup_japanese(
-        &mut self,
+        &self,
         query: &str,
         options: &JapaneseLookupOptions,
+        cancellation: &CancellationToken,
     ) -> Result<JapaneseLookupResults, Error> {
-        crate::japanese_lookup::lookup(self, query, None, options)
+        crate::japanese_lookup::lookup(self, query, None, options, cancellation)
     }
 
     /// The same linguistic pipeline over source fragments containing the tapped
     /// scalar. Each result retains the span of its original inflected source form.
+    ///
+    /// `position` is a UTF-8 byte or a UTF-16 code-unit offset ([`TextPosition`]); a UTF-16 position inside a
+    /// surrogate pair or at the end of the text is [`Error::InvalidUtf16Position`].
     pub fn lookup_japanese_at(
-        &mut self,
+        &self,
         text: &str,
-        position: Utf8Offset,
+        position: impl Into<TextPosition>,
         options: &JapaneseLookupOptions,
+        cancellation: &CancellationToken,
     ) -> Result<JapaneseLookupResults, Error> {
-        crate::japanese_lookup::lookup(self, text, Some(position), options)
+        let position = position.into().to_utf8(text)?;
+        crate::japanese_lookup::lookup(self, text, Some(position), options, cancellation)
     }
 
-    /// Runs [`Self::lookup_japanese_at`] at a validated UTF-16 code-unit boundary.
-    pub fn lookup_japanese_at_utf16(
-        &mut self,
-        text: &str,
-        position: Utf16Offset,
-        options: &JapaneseLookupOptions,
-    ) -> Result<JapaneseLookupResults, Error> {
-        let utf8 = position.to_utf8(text)?;
-        if utf8.get() >= text.len() {
-            return Err(Error::InvalidUtf16Position {
-                offset: position.get(),
-            });
-        }
-        crate::japanese_lookup::lookup(self, text, Some(utf8), options)
-    }
-
-    pub fn load_article(&mut self, reference: &EntryRef) -> Result<Entry, Error> {
+    pub fn load_article(&self, reference: &EntryRef) -> Result<Entry, Error> {
         self.reader(reference.snapshot())?.article(reference)
     }
 
@@ -503,11 +487,12 @@ impl LookupSession {
     /// Exact and text-position lookups do not implicitly invoke this operation.
     ///
     /// ```no_run
-    /// use jp_dictionary::{Engine, FormOfOptions, FormOfOutcome};
+    /// use jp_dictionary::{CancellationToken, Engine, FormOfOptions, FormOfOutcome};
     /// # fn main() -> Result<(), jp_dictionary::Error> {
-    /// let mut session = Engine::open("data/dictionaries")?.session()?;
+    /// let session = Engine::open("data/dictionaries")?.session()?;
+    /// let cancel = CancellationToken::default();
     /// for hit in session.lookup_exact("喰べる", 20)?.hits {
-    ///     let resolution = session.resolve_form_of(&hit.entry, &FormOfOptions::default())?;
+    ///     let resolution = session.resolve_form_of(&hit.entry, &FormOfOptions::default(), &cancel)?;
     ///     for path in resolution.paths {
     ///         if matches!(path.outcome, FormOfOutcome::Terminal) {
     ///             if let Some(last) = path.steps.last() {
@@ -521,11 +506,12 @@ impl LookupSession {
     /// # }
     /// ```
     pub fn resolve_form_of(
-        &mut self,
+        &self,
         source: &EntryRef,
         options: &FormOfOptions,
+        cancellation: &CancellationToken,
     ) -> Result<FormOfResolution, Error> {
-        crate::form_of::resolve(self, source, options)
+        crate::form_of::resolve(self, source, options, cancellation)
     }
 
     pub(crate) fn form_of_links(
@@ -556,40 +542,27 @@ impl LookupSession {
     /// `resolve_form_of`, preserving this hit's original span.
     ///
     /// ```no_run
-    /// use jp_dictionary::{Engine, LookupAtOptions, Utf8Offset};
+    /// use jp_dictionary::{CancellationToken, Engine, LookupAtOptions, Utf8Offset};
     /// # fn main() -> Result<(), jp_dictionary::Error> {
-    /// let mut session = Engine::open("data/dictionaries")?.session()?;
+    /// let session = Engine::open("data/dictionaries")?.session()?;
+    /// let cancel = CancellationToken::default();
     /// let text = "🍡日本へ行く。";
     /// let position = Utf8Offset::new(text, 7)?; // 本, after the emoji and 日.
-    /// for found in session.lookup_at(text, position, &LookupAtOptions::default())?.hits {
+    /// for found in session.lookup_at(text, position, &LookupAtOptions::default(), &cancel)?.hits {
     ///     println!("{} → {}", &text[found.span.range()], found.hit.term);
     /// }
     /// # Ok(())
     /// # }
     /// ```
     pub fn lookup_at(
-        &mut self,
+        &self,
         text: &str,
-        position: Utf8Offset,
+        position: impl Into<TextPosition>,
         options: &LookupAtOptions,
+        cancellation: &CancellationToken,
     ) -> Result<LookupAtResults, Error> {
-        crate::lookup::lookup_at(self, text, position, options)
-    }
-
-    /// Runs [`Self::lookup_at`] at a validated UTF-16 code-unit boundary.
-    pub fn lookup_at_utf16(
-        &mut self,
-        text: &str,
-        position: Utf16Offset,
-        options: &LookupAtOptions,
-    ) -> Result<LookupAtResults, Error> {
-        let utf8 = position.to_utf8(text)?;
-        if utf8.get() >= text.len() {
-            return Err(Error::InvalidUtf16Position {
-                offset: position.get(),
-            });
-        }
-        crate::lookup::lookup_at(self, text, utf8, options)
+        let position = position.into().to_utf8(text)?;
+        crate::lookup::lookup_at(self, text, position, options, cancellation)
     }
 
     /// Frequency, pitch and IPA rows for each `(term, reading)` key, in key order. Dictionaries without
@@ -647,7 +620,7 @@ impl LookupSession {
 
     /// Returns original resource bytes, including uninterpreted bank files and CSS.
     pub fn load_resource(
-        &mut self,
+        &self,
         snapshot: &SnapshotId,
         path: &str,
     ) -> Result<Option<Vec<u8>>, Error> {
@@ -661,4 +634,13 @@ impl LookupSession {
             .find(|reader| &reader.info.snapshot_id == snapshot)
             .ok_or_else(|| Error::SnapshotUnavailable(snapshot.to_string()))
     }
+}
+
+/// A limit of `u32` for the public lookups: the probe row is one more, so `u32::MAX` is as invalid as 0 on every target.
+fn checked_limit(limit: u32) -> Result<usize, Error> {
+    limit
+        .checked_add(1)
+        .filter(|_| limit > 0)
+        .map(|_| limit as usize)
+        .ok_or(Error::InvalidLimit)
 }

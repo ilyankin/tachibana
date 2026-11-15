@@ -1,4 +1,5 @@
 use crate::common;
+use jp_dictionary::CancellationToken;
 use jp_dictionary::{
     Engine, ImportOptions, Importer, Inflection, JapaneseLookupLimit, JapaneseLookupOptions,
     JapaneseRanking, MatchKind, NormalizationOptions, TransformationRanking, Utf8Offset,
@@ -30,7 +31,7 @@ fn options(ranking: TransformationRanking) -> JapaneseLookupOptions {
 
 #[test]
 fn late_cost_retains_score_priority_over_literal_spelling() {
-    let (_dir, mut session) = setup(json!([
+    let (_dir, session) = setup(json!([
         ["すごーい", "すごーい", "", "", 0, ["literal"], 1, ""],
         ["すごい", "すごい", "", "adj-i", 9999, ["normalized"], 2, ""]
     ]));
@@ -40,7 +41,7 @@ fn late_cost_retains_score_priority_over_literal_spelling() {
     ] {
         assert_eq!(
             session
-                .lookup_japanese("すごーい", &options(ranking))
+                .lookup_japanese("すごーい", &options(ranking), &CancellationToken::default())
                 .unwrap()
                 .hits[0]
                 .hit
@@ -52,6 +53,7 @@ fn late_cost_retains_score_priority_over_literal_spelling() {
         .lookup_japanese(
             "すごーい",
             &options(TransformationRanking::WeightedTieBreak),
+            &CancellationToken::default(),
         )
         .unwrap()
         .hits;
@@ -67,7 +69,7 @@ fn late_cost_retains_score_priority_over_literal_spelling() {
 
 #[test]
 fn ambiguous_paths_do_not_spend_result_slots_or_report_false_truncation() {
-    let (_dir, mut session) = setup(json!([["食べる", "たべる", "", "v1", 0, ["eat"], 1, ""]]));
+    let (_dir, session) = setup(json!([["食べる", "たべる", "", "v1", 0, ["eat"], 1, ""]]));
     for ranking in [
         TransformationRanking::PathLength,
         TransformationRanking::WeightedTieBreak,
@@ -85,7 +87,9 @@ fn ambiguous_paths_do_not_spend_result_slots_or_report_false_truncation() {
                 vec![Inflection::Passive, Inflection::Causative],
             ),
         ] {
-            let found = session.lookup_japanese(source, &opts).unwrap();
+            let found = session
+                .lookup_japanese(source, &opts, &CancellationToken::default())
+                .unwrap();
             assert_eq!(found.hits.len(), 1, "{ranking:?}, {source}: {found:?}");
             assert!(
                 found.limits_reached.is_empty(),
@@ -106,7 +110,7 @@ fn ambiguous_paths_do_not_spend_result_slots_or_report_false_truncation() {
 
 #[test]
 fn top_three_contains_distinct_articles_before_applying_the_result_limit() {
-    let (_dir, mut session) = setup(json!([
+    let (_dir, session) = setup(json!([
         ["食べる", "たべる", "", "v1", 100, ["first article"], 1, ""],
         ["食べる", "たべる", "", "v1", 90, ["second article"], 2, ""],
         ["食べる", "たべる", "", "v1", 80, ["third article"], 3, ""],
@@ -119,14 +123,16 @@ fn top_three_contains_distinct_articles_before_applying_the_result_limit() {
         for limit in [3, 4] {
             let mut opts = options(ranking);
             opts.limit = limit;
-            let found = session.lookup_japanese("食べられる", &opts).unwrap();
+            let found = session
+                .lookup_japanese("食べられる", &opts, &CancellationToken::default())
+                .unwrap();
             assert_eq!(
                 found
                     .hits
                     .iter()
                     .map(|hit| hit.hit.source.row)
                     .collect::<Vec<_>>(),
-                (1..=limit).collect::<Vec<_>>(),
+                (1..=limit as usize).collect::<Vec<_>>(),
                 "{ranking:?}, limit={limit}",
             );
             assert_eq!(
@@ -143,7 +149,7 @@ fn top_three_contains_distinct_articles_before_applying_the_result_limit() {
 
 #[test]
 fn spelling_and_reading_paths_to_the_same_article_keep_the_preferred_trace() {
-    let (_dir, mut session) = setup(json!([["ガー", "がー", "", "", 0, ["sound"], 1, ""]]));
+    let (_dir, session) = setup(json!([["ガー", "がー", "", "", 0, ["sound"], 1, ""]]));
     for ranking in [
         TransformationRanking::PathLength,
         TransformationRanking::WeightedTieBreak,
@@ -151,7 +157,9 @@ fn spelling_and_reading_paths_to_the_same_article_keep_the_preferred_trace() {
         for (source, matched_as) in [("ガー", MatchKind::Term), ("がー", MatchKind::Reading)] {
             let mut opts = options(ranking);
             opts.limit = 1;
-            let found = session.lookup_japanese(source, &opts).unwrap();
+            let found = session
+                .lookup_japanese(source, &opts, &CancellationToken::default())
+                .unwrap();
             assert_eq!(found.hits.len(), 1);
             assert!(
                 found.limits_reached.is_empty(),
@@ -165,7 +173,7 @@ fn spelling_and_reading_paths_to_the_same_article_keep_the_preferred_trace() {
 
 #[test]
 fn ranked_paths_preserve_orthography_inflections_and_original_coordinates() {
-    let (_dir, mut session) = setup(json!([
+    let (_dir, session) = setup(json!([
         ["国", "くに", "", "", 0, ["country"], 1, ""],
         [
             "株式会社",
@@ -195,7 +203,9 @@ fn ranked_paths_preserve_orthography_inflections_and_original_coordinates() {
             ("食\u{e0100}べました", "食べる", 2),
             ("食べさせられる", "食べる", 2),
         ] {
-            let found = session.lookup_japanese(source, &options(ranking)).unwrap();
+            let found = session
+                .lookup_japanese(source, &options(ranking), &CancellationToken::default())
+                .unwrap();
             let paths: Vec<_> = found
                 .hits
                 .iter()
@@ -205,7 +215,12 @@ fn ranked_paths_preserve_orthography_inflections_and_original_coordinates() {
             assert_eq!(paths[0].transformation_cost(), cost, "{source}");
             let text = format!("😀{source}。");
             let tapped = session
-                .lookup_japanese_at(&text, Utf8Offset::new(&text, 4).unwrap(), &options(ranking))
+                .lookup_japanese_at(
+                    &text,
+                    Utf8Offset::new(&text, 4).unwrap(),
+                    &options(ranking),
+                    &CancellationToken::default(),
+                )
                 .unwrap();
             assert!(
                 tapped
@@ -219,15 +234,21 @@ fn ranked_paths_preserve_orthography_inflections_and_original_coordinates() {
 
 #[test]
 fn source_order_rejects_experimental_cost_and_budget_limits_remain_visible() {
-    let (_dir, mut session) = setup(json!([["食べる", "たべる", "", "v1", 0, ["eat"], 1, ""]]));
+    let (_dir, session) = setup(json!([["食べる", "たべる", "", "v1", 0, ["eat"], 1, ""]]));
     let mut opts = options(TransformationRanking::WeightedTieBreak);
     opts.ranking = JapaneseRanking::SourceOrder;
-    assert!(session.lookup_japanese("食べた", &opts).is_err());
+    assert!(
+        session
+            .lookup_japanese("食べた", &opts, &CancellationToken::default())
+            .is_err()
+    );
     opts.ranking = JapaneseRanking::Lexical;
     opts.max_candidates = 1;
-    let found = session.lookup_japanese("食べた", &opts).unwrap();
+    let found = session
+        .lookup_japanese("食べた", &opts, &CancellationToken::default())
+        .unwrap();
     assert!(found.truncated());
-    assert_eq!(found.candidates_generated, 1);
+    assert_eq!(found.stats.candidates_generated, 1);
 }
 
 #[test]

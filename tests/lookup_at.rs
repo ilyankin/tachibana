@@ -1,8 +1,10 @@
+use jp_dictionary::CancellationToken;
 use jp_dictionary::{
     Engine, Error, ImportOptions, Importer, LookupAtLimit, LookupAtOptions, LookupSession,
     MatchKind, Utf8Offset, Utf8Span,
 };
 use serde_json::json;
+use std::assert_matches;
 use std::{fs::File, io::Write, path::Path};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -46,12 +48,13 @@ fn install(root: &Path, terms: &[(&str, &str)]) -> jp_dictionary::DictionaryInfo
         .unwrap()
 }
 
-fn lookup(session: &mut LookupSession, text: &str, byte: usize) -> jp_dictionary::LookupAtResults {
+fn lookup(session: &LookupSession, text: &str, byte: usize) -> jp_dictionary::LookupAtResults {
     session
         .lookup_at(
             text,
             Utf8Offset::new(text, byte).unwrap(),
             &LookupAtOptions::default(),
+            &CancellationToken::default(),
         )
         .unwrap()
 }
@@ -69,10 +72,10 @@ fn finds_words_from_every_tapped_character_with_original_byte_spans() {
             ("猫", "ねこ"),
         ],
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let text = "🍡日本語。猫";
     for byte in [4, 7, 10] {
-        let found = lookup(&mut session, text, byte);
+        let found = lookup(&session, text, byte);
         assert!(!found.truncated());
         assert_eq!(found.hits[0].hit.term, "日本語");
         assert_eq!(found.hits[0].span.range(), 4..13);
@@ -82,7 +85,7 @@ fn finds_words_from_every_tapped_character_with_original_byte_spans() {
             assert!(session.load_article(&hit.hit.entry).is_ok());
         }
     }
-    let found = lookup(&mut session, text, 7);
+    let found = lookup(&session, text, 7);
     assert_eq!(
         found
             .hits
@@ -91,8 +94,8 @@ fn finds_words_from_every_tapped_character_with_original_byte_spans() {
             .collect::<Vec<_>>(),
         ["日本語", "日本", "本"]
     );
-    assert_eq!(lookup(&mut session, text, 16).hits[0].span.range(), 16..19);
-    let reading = lookup(&mut session, "🐈にほんご", 7);
+    assert_eq!(lookup(&session, text, 16).hits[0].span.range(), 16..19);
+    let reading = lookup(&session, "🐈にほんご", 7);
     assert_eq!(reading.hits[0].hit.term, "日本語");
     assert_eq!(reading.hits[0].hit.matched_as, MatchKind::Reading);
     assert_eq!(reading.hits[0].span.range(), 4..16);
@@ -104,8 +107,8 @@ fn preserves_distinct_ranges_and_installed_sources_in_deterministic_order() {
     let root = temporary.path().join("store");
     let first = install(&root, &[("ああ", ""), ("あ", ""), ("ああ", "")]);
     let second = install(&root, &[("ああ", "")]);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
-    let found = lookup(&mut session, "あああ", 3);
+    let session = Engine::open(&root).unwrap().session().unwrap();
+    let found = lookup(&session, "あああ", 3);
     assert!(!found.truncated());
     assert_eq!(
         found
@@ -120,7 +123,7 @@ fn preserves_distinct_ranges_and_installed_sources_in_deterministic_order() {
     assert_eq!(found.hits[0].hit.entry, found.hits[3].hit.entry);
     assert_eq!(found.hits[0].hit.matched_as, MatchKind::Both);
     for _ in 0..3 {
-        let repeated = lookup(&mut session, "あああ", 3);
+        let repeated = lookup(&session, "あああ", 3);
         assert_eq!(
             found
                 .hits
@@ -141,38 +144,49 @@ fn rejects_invalid_coordinates_and_rechecks_offsets_from_another_text() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(&root, &[("猫", "")]);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     for byte in [1, 2, 4, usize::MAX] {
-        assert!(matches!(
+        assert_matches!(
             Utf8Offset::new("猫", byte),
             Err(Error::InvalidPosition { .. })
-        ));
+        );
     }
     for (text, offset) in [("", 0), ("猫", 3)] {
-        assert!(matches!(
+        assert_matches!(
             session.lookup_at(
                 text,
                 Utf8Offset::new(text, offset).unwrap(),
-                &LookupAtOptions::default()
+                &LookupAtOptions::default(),
+                &CancellationToken::default()
             ),
             Err(Error::InvalidPosition { .. })
-        ));
+        );
     }
     let ascii_offset = Utf8Offset::new("abc", 1).unwrap();
-    assert!(matches!(
-        session.lookup_at("猫", ascii_offset, &LookupAtOptions::default()),
+    assert_matches!(
+        session.lookup_at(
+            "猫",
+            ascii_offset,
+            &LookupAtOptions::default(),
+            &CancellationToken::default()
+        ),
         Err(Error::InvalidPosition { .. })
-    ));
+    );
     let long_offset = Utf8Offset::new("abcde", 5).unwrap();
-    assert!(matches!(
-        session.lookup_at("猫", long_offset, &LookupAtOptions::default()),
+    assert_matches!(
+        session.lookup_at(
+            "猫",
+            long_offset,
+            &LookupAtOptions::default(),
+            &CancellationToken::default()
+        ),
         Err(Error::InvalidPosition { .. })
-    ));
+    );
     for (start, end) in [(1, 3), (0, 2), (3, 0), (0, 4)] {
-        assert!(matches!(
+        assert_matches!(
             Utf8Span::new("猫", start..end),
             Err(Error::InvalidSpan { .. })
-        ));
+        );
     }
     assert_eq!(Utf8Span::new("猫", 0..3).unwrap().range(), 0..3);
     assert_eq!(Utf8Span::new("猫", 3..3).unwrap().range(), 3..3);
@@ -192,7 +206,7 @@ fn punctuation_emoji_whitespace_and_untransformed_forms_do_not_match() {
             ("本語", ""),
         ],
     );
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     for (text, byte) in [
         ("。", 0),
         ("🍡", 0),
@@ -205,7 +219,7 @@ fn punctuation_emoji_whitespace_and_untransformed_forms_do_not_match() {
         ("unknown", 0),
         ("本語 猫", 0),
     ] {
-        let found = lookup(&mut session, text, byte);
+        let found = lookup(&session, text, byte);
         if text == "本語 猫" {
             assert_eq!(found.hits.len(), 1);
             assert_eq!(found.hits[0].hit.term, "本語");
@@ -215,7 +229,7 @@ fn punctuation_emoji_whitespace_and_untransformed_forms_do_not_match() {
         assert!(!found.truncated());
     }
     // A neighbouring dictionary word does not contain the tapped character.
-    assert!(lookup(&mut session, "日本犬", 6).hits.is_empty());
+    assert!(lookup(&session, "日本犬", 6).hits.is_empty());
 }
 
 #[test]
@@ -223,12 +237,12 @@ fn preserves_supplementary_kanji_and_combining_mark_bytes_without_normalizing() 
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(&root, &[("𠮷野家", ""), ("か\u{3099}く", ""), ("ｶﾞｸ", "")]);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     for term in ["𠮷野家", "か\u{3099}く", "ｶﾞｸ"] {
         let text = format!("🧑‍💻{term}。");
         let start = "🧑‍💻".len();
         for (relative, _) in term.char_indices() {
-            let found = lookup(&mut session, &text, start + relative);
+            let found = lookup(&session, &text, start + relative);
             assert_eq!(found.hits[0].hit.term, term);
             assert_eq!(found.hits[0].span.range(), start..start + term.len());
         }
@@ -240,47 +254,64 @@ fn reports_candidate_word_length_and_result_limits_without_false_truncation() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(&root, &[("日本語", ""), ("日本", ""), ("本", "")]);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = LookupAtOptions::default();
     options.limit = 3;
     let position = Utf8Offset::new("日本語", 3).unwrap();
-    let exact = session.lookup_at("日本語", position, &options).unwrap();
+    let exact = session
+        .lookup_at("日本語", position, &options, &CancellationToken::default())
+        .unwrap();
     assert_eq!(exact.hits.len(), 3);
     assert!(!exact.truncated());
     assert_eq!(exact.candidates_searched, 4);
     options.limit = 2;
-    let limited = session.lookup_at("日本語", position, &options).unwrap();
+    let limited = session
+        .lookup_at("日本語", position, &options, &CancellationToken::default())
+        .unwrap();
     assert_eq!(limited.hits.len(), 2);
     assert_eq!(limited.limits_reached, [LookupAtLimit::Results]);
     options.limit = 20;
     options.max_candidates = 1;
-    let limited = session.lookup_at("日本語", position, &options).unwrap();
+    let limited = session
+        .lookup_at("日本語", position, &options, &CancellationToken::default())
+        .unwrap();
     assert_eq!(limited.candidates_searched, 1);
     assert_eq!(limited.hits[0].hit.term, "日本語");
     assert_eq!(limited.limits_reached, [LookupAtLimit::Candidates]);
-    let missed = session.lookup_at("未本", position, &options).unwrap();
+    let missed = session
+        .lookup_at("未本", position, &options, &CancellationToken::default())
+        .unwrap();
     assert!(missed.hits.is_empty());
     assert_eq!(missed.limits_reached, [LookupAtLimit::Candidates]);
     options.max_candidates = 4;
     assert!(
         !session
-            .lookup_at("日本語", position, &options)
+            .lookup_at("日本語", position, &options, &CancellationToken::default())
             .unwrap()
             .truncated()
     );
     options.max_candidates = 1024;
     options.max_word_chars = 2;
-    let limited = session.lookup_at("日本語", position, &options).unwrap();
+    let limited = session
+        .lookup_at("日本語", position, &options, &CancellationToken::default())
+        .unwrap();
     assert_eq!(limited.hits[0].hit.term, "日本");
     assert_eq!(limited.limits_reached, [LookupAtLimit::WordLength]);
     // Empty output still reports an incomplete search.
-    let miss = session.lookup_at("未知語", position, &options).unwrap();
+    let miss = session
+        .lookup_at("未知語", position, &options, &CancellationToken::default())
+        .unwrap();
     assert!(miss.hits.is_empty());
     assert!(miss.truncated());
     options.max_word_chars = 32;
     let text = "未".repeat(1_000_000);
     let bounded = session
-        .lookup_at(&text, Utf8Offset::new(&text, 1_500_000).unwrap(), &options)
+        .lookup_at(
+            &text,
+            Utf8Offset::new(&text, 1_500_000).unwrap(),
+            &options,
+            &CancellationToken::default(),
+        )
         .unwrap();
     assert_eq!(bounded.candidates_searched, 528);
     assert_eq!(bounded.limits_reached, [LookupAtLimit::WordLength]);
@@ -292,54 +323,57 @@ fn applies_result_limit_globally_and_checks_cancellation_and_invalid_budgets() {
     let root = temporary.path().join("store");
     install(&root, &[("猫", ""), ("猫", "")]);
     install(&root, &[("猫", "")]);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let position = Utf8Offset::new("猫", 0).unwrap();
     let mut options = LookupAtOptions::default();
     options.limit = 2;
-    let limited = session.lookup_at("猫", position, &options).unwrap();
+    let limited = session
+        .lookup_at("猫", position, &options, &CancellationToken::default())
+        .unwrap();
     assert_eq!(limited.hits.len(), 2);
     assert_eq!(limited.limits_reached, [LookupAtLimit::Results]);
     options.limit = 3;
     assert!(
         !session
-            .lookup_at("猫", position, &options)
+            .lookup_at("猫", position, &options, &CancellationToken::default())
             .unwrap()
             .truncated()
     );
-    for limit in [0, usize::MAX] {
+    for limit in [0, u32::MAX] {
         options.limit = limit;
-        assert!(matches!(
-            session.lookup_at("猫", position, &options),
+        assert_matches!(
+            session.lookup_at("猫", position, &options, &CancellationToken::default()),
             Err(Error::InvalidLimit)
-        ));
+        );
     }
-    options.limit = usize::try_from(i64::MAX - 1).unwrap_or(usize::MAX - 1);
+    options.limit = u32::MAX - 1;
     assert!(
         !session
-            .lookup_at("猫", position, &options)
+            .lookup_at("猫", position, &options, &CancellationToken::default())
             .unwrap()
             .truncated()
     );
     options.limit = 20;
-    for max_word_chars in [0, 257, usize::MAX] {
+    for max_word_chars in [0, 257, u32::MAX] {
         options.max_word_chars = max_word_chars;
-        assert!(matches!(
-            session.lookup_at("猫", position, &options),
+        assert_matches!(
+            session.lookup_at("猫", position, &options, &CancellationToken::default()),
             Err(Error::InvalidLookupOptions(_))
-        ));
+        );
     }
     options.max_word_chars = 32;
     options.max_candidates = 0;
-    assert!(matches!(
-        session.lookup_at("猫", position, &options),
+    assert_matches!(
+        session.lookup_at("猫", position, &options, &CancellationToken::default()),
         Err(Error::InvalidLookupOptions(_))
-    ));
+    );
     options.max_candidates = 1024;
-    options.cancellation.cancel();
-    assert!(matches!(
-        session.lookup_at("猫", position, &options),
+    let cancelled = CancellationToken::default();
+    cancelled.cancel();
+    assert_matches!(
+        session.lookup_at("猫", position, &options, &cancelled),
         Err(Error::Cancelled)
-    ));
+    );
     assert_eq!(session.lookup_exact("猫", 10).unwrap().hits.len(), 3);
 }
 
@@ -360,8 +394,8 @@ fn text_lookup_is_lazy_and_keeps_the_sessions_snapshot_after_replacement() {
         .unwrap();
     drop(connection);
     let engine = Engine::open(&root).unwrap();
-    let mut old = engine.session().unwrap();
-    let found = lookup(&mut old, "🍡日本", 7);
+    let old = engine.session().unwrap();
+    let found = lookup(&old, "🍡日本", 7);
     assert_eq!(found.hits[0].hit.term, "日本");
     assert!(old.load_article(&found.hits[0].hit.entry).is_err());
 
@@ -377,12 +411,12 @@ fn text_lookup_is_lazy_and_keeps_the_sessions_snapshot_after_replacement() {
             },
         )
         .unwrap();
-    let old_result = lookup(&mut old, "日本", 3);
+    let old_result = lookup(&old, "日本", 3);
     assert_eq!(old_result.hits[0].hit.entry.snapshot(), &first.snapshot_id);
-    let mut new = engine.session().unwrap();
-    assert!(lookup(&mut new, "日本", 3).hits.is_empty());
+    let new = engine.session().unwrap();
+    assert!(lookup(&new, "日本", 3).hits.is_empty());
     assert_eq!(
-        lookup(&mut new, "猫", 0).hits[0].hit.entry.snapshot(),
+        lookup(&new, "猫", 0).hits[0].hit.entry.snapshot(),
         &next.snapshot_id
     );
 }

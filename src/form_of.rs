@@ -3,16 +3,18 @@
 use crate::{CancellationToken, EntryRef, Error, LookupHit, LookupSession, model::FormOf};
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone)]
-#[non_exhaustive]
+/// Budgets of `FormOf` traversal. The same type is the serialized contract option; a missing field takes its default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[serde(default)]
 pub struct FormOfOptions {
     /// Maximum number of followed links in one path; 0 disables traversal.
-    pub max_depth: usize,
+    pub max_depth: u32,
     /// Global budget of source links read across all visited entries and paths.
-    pub max_links: usize,
+    pub max_links: u32,
     /// Global budget of matching target entries followed, including cycle edges.
-    pub max_targets: usize,
-    pub cancellation: CancellationToken,
+    pub max_targets: u32,
 }
 
 impl Default for FormOfOptions {
@@ -21,7 +23,6 @@ impl Default for FormOfOptions {
             max_depth: 8,
             max_links: 64,
             max_targets: 128,
-            cancellation: CancellationToken::default(),
         }
     }
 }
@@ -30,7 +31,7 @@ impl Default for FormOfOptions {
 pub struct FormOfLink {
     pub source: EntryRef,
     /// Zero-based ordinal among FormOf items, not among all glossary items.
-    pub position: usize,
+    pub position: u32,
     pub form: FormOf,
 }
 
@@ -64,13 +65,11 @@ pub struct FormOfPath {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum FormOfLimit {
-    #[serde(rename = "Depth")]
     Depth,
-    #[serde(rename = "Links")]
     Links,
-    #[serde(rename = "Targets")]
     Targets,
 }
 
@@ -92,8 +91,8 @@ pub struct FormOfResolution {
     pub paths: Vec<FormOfPath>,
     pub limits_reached: Vec<FormOfLimit>,
     /// Probe rows used to detect an exceeded budget are not included.
-    pub links_read: usize,
-    pub targets_followed: usize,
+    pub links_read: u32,
+    pub targets_followed: u32,
 }
 
 impl FormOfResolution {
@@ -104,8 +103,8 @@ impl FormOfResolution {
 
 #[derive(Default)]
 pub(crate) struct FormOfBudget {
-    pub links_read: usize,
-    pub targets_followed: usize,
+    pub links_read: u32,
+    pub targets_followed: u32,
     pub limits_reached: Vec<FormOfLimit>,
 }
 
@@ -125,10 +124,9 @@ pub(crate) fn validate_options(options: &FormOfOptions) -> Result<(), Error> {
     for budget in [options.max_links, options.max_targets] {
         budget
             .checked_add(1)
-            .filter(|&probe| i64::try_from(probe).is_ok())
             .filter(|_| budget > 0)
             .ok_or(Error::InvalidLookupOptions(
-                "FormOf link/target budgets must be positive and their probe must fit in i64",
+                "FormOf link/target budgets must be positive and their probe must fit in u32",
             ))?;
     }
     if options.max_depth > 64 {
@@ -143,10 +141,11 @@ pub(crate) fn resolve(
     session: &LookupSession,
     source: &EntryRef,
     options: &FormOfOptions,
+    cancellation: &CancellationToken,
 ) -> Result<FormOfResolution, Error> {
     validate_options(options)?;
     let mut budget = FormOfBudget::default();
-    let paths = resolve_with_budget(session, source, options, None, &mut budget)?;
+    let paths = resolve_with_budget(session, source, options, cancellation, &mut budget)?;
     Ok(FormOfResolution {
         source: source.clone(),
         paths,
@@ -160,15 +159,10 @@ pub(crate) fn resolve_with_budget(
     session: &LookupSession,
     source: &EntryRef,
     options: &FormOfOptions,
-    extra_cancellation: Option<&CancellationToken>,
+    cancellation: &CancellationToken,
     budget: &mut FormOfBudget,
 ) -> Result<Vec<FormOfPath>, Error> {
-    let check_cancelled = || -> Result<(), Error> {
-        if let Some(token) = extra_cancellation {
-            token.check()?;
-        }
-        options.cancellation.check()
-    };
+    let check_cancelled = || cancellation.check();
     check_cancelled()?;
     let mut paths = Vec::new();
     let mut work = vec![Work::Visit {
@@ -189,6 +183,7 @@ pub(crate) fn resolve_with_budget(
             }
             Work::Visit { entry, path } => {
                 let remaining = options.max_links - budget.links_read;
+                let remaining = remaining as usize;
                 let mut links = session.form_of_links(&entry, remaining + 1)?;
                 if links.len() > remaining {
                     links.truncate(remaining);
@@ -204,7 +199,8 @@ pub(crate) fn resolve_with_budget(
                 }
                 // Reserve this batch before descending; pending siblings share
                 // the same request-wide budget, rather than each getting a new one.
-                budget.links_read += links.len();
+                // The batch fits the remaining u32 budget, so the conversion never saturates.
+                budget.links_read += u32::try_from(links.len()).unwrap_or(u32::MAX);
                 for link in links.into_iter().rev() {
                     work.push(Work::Follow {
                         link,
@@ -213,7 +209,7 @@ pub(crate) fn resolve_with_budget(
                 }
             }
             Work::Follow { link, path } => {
-                if path.len() == options.max_depth {
+                if path.len() == options.max_depth as usize {
                     work.push(Work::Finish(FormOfPath {
                         steps: path,
                         outcome: FormOfOutcome::DepthLimit(link),
@@ -221,6 +217,7 @@ pub(crate) fn resolve_with_budget(
                     continue;
                 }
                 let remaining = options.max_targets - budget.targets_followed;
+                let remaining = remaining as usize;
                 let mut targets = if link.form.term.is_empty() {
                     Vec::new()
                 } else {
@@ -238,7 +235,8 @@ pub(crate) fn resolve_with_budget(
                         outcome: FormOfOutcome::MissingTarget(link.clone()),
                     }));
                 }
-                budget.targets_followed += targets.len();
+                // The batch fits the remaining u32 budget, so the conversion never saturates.
+                budget.targets_followed += u32::try_from(targets.len()).unwrap_or(u32::MAX);
                 for target in targets.into_iter().rev() {
                     let cycle = &target.entry == source
                         || path.iter().any(|step| step.target.entry == target.entry);

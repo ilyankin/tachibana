@@ -1,27 +1,26 @@
 //! Thread-safe host engine and pinned sessions.
 
 use super::{
-    AnalyzeTextRequest, AnalyzeTextResponse, ArticleRequest, ArticleResponse, ContractArticle,
-    ContractDictionaryInfo, ContractEntryRef, ContractError, ContractFormOfPath,
-    ContractJapaneseLookupHit, ContractJapaneseLookupOptions, ContractLookupHit, ContractMetadata,
+    AnalyzeTextRequest, AnalyzeTextResponse, ArticleRequest, ArticleResponse, ArticlesRequest,
+    ArticlesResponse, ContractArticle, ContractDictionaryInfo, ContractEntryRef, ContractError,
+    ContractFormOfPath, ContractJapaneseLookupHit, ContractLookupHit, ContractMetadata,
     ContractReaderCard, ContractReaderWord, ContractTag, ContractTermMeta, ContractTextLookupHit,
-    CoordinateUnit, DualOffset, DualSpan, ExactLookupRequest, ExactLookupResponse, FormOfRequest,
-    FormOfResponse, JapaneseLookupResponse, JapanesePositionLookupRequest,
-    JapaneseQueryLookupRequest, MetadataRequest, MetadataResponse, ReaderCardsResponse,
-    ReaderLookupConfig, ReaderLookupRequest, ReaderLookupResponse, ResourceRequest,
-    ResourceResponse, TermKey, TextPositionLookupRequest, TextPositionLookupResponse, analysis,
-    limits,
+    CoordinateUnit, DualSpan, ExactLookupRequest, ExactLookupResponse, FormOfRequest,
+    FormOfResponse, JapanesePositionLookupRequest, JapanesePositionLookupResponse,
+    JapaneseQueryLookupRequest, JapaneseQueryLookupResponse, MetadataRequest, MetadataResponse,
+    ReaderCardsResponse, ReaderLookupConfig, ReaderLookupRequest, ReaderLookupResponse,
+    ResourceRequest, ResourceResponse, TagsRequest, TagsResponse, TermKey, TermMetaRequest,
+    TermMetaResponse, TextPositionLookupRequest, TextPositionLookupResponse, analysis, limits,
 };
 use super::{
-    cancellation::CancellationRegistry,
-    coordinates::{
-        checked_u32_counter, checked_u32_offset, map_dual_span, map_span, resolve_tap_position,
-    },
+    cancellation::{CancellationRegistry, RequestRegistration},
+    coordinates::{checked_u32_offset, map_dual_span, map_span, resolve_tap_position},
     reader::reader_card,
 };
 use crate::{
-    AnalyzedToken, ContextAnalyzer, Engine, Error, FormOfOptions, FrequencyMode, JapaneseLookupHit,
-    LookupAtOptions, LookupSession, SnapshotId, TextCoordinateMap, Utf8Span,
+    AnalyzedToken, CancellationToken, ContextAnalyzer, Engine, Error, FrequencyMode,
+    FrequencySource, JapaneseLookupHit, JapaneseLookupOptions, LookupSession, SnapshotId,
+    TextCoordinateMap, TextPosition, Utf8Span,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -35,15 +34,40 @@ use std::{
 /// Entries fetched for the lemma or the normalized form of a token the dictionaries have no card for.
 const LEMMA_LOOKUP_HITS: u32 = 64;
 
-/// Optional components a host attaches when it opens an installation by path. Frequencies are not among them: a host
-/// installs the frequency dictionary and selects it with [`HostEngine::with_installed_frequency_dictionary`].
+/// Which frequency dictionary of the installation ranks lookups.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[serde(tag = "type")]
+pub enum HostFrequency {
+    /// No frequency prior; the frequency ranking options of a request are rejected.
+    #[default]
+    Off,
+    /// An enabled installed frequency dictionary, chosen when a session opens. A missing, disabled or unsuitable
+    /// `preferred` falls back to the first usable enabled dictionary in installation order.
+    Installed {
+        /// Dictionary id; `None` uses installation order.
+        #[serde(default)]
+        preferred: Option<String>,
+        /// Reads the values of `preferred` in this direction instead of the declared one; fallbacks keep their own.
+        #[serde(default)]
+        mode: Option<FrequencyMode>,
+    },
+}
+
+/// Optional components a host attaches when it opens an installation.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct HostEngineConfig {
-    /// Sudachi system dictionary (`system_*.dic`); required by `context_ranking`.
+    /// Sudachi system dictionary (`system_*.dic`); required by `context.rerank`.
     /// A library built without the `sudachi` feature rejects it with `ContextAnalysis`.
     #[serde(default)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub sudachi_dictionary: Option<String>,
+    /// The installed frequency dictionary that ranks lookups; a host installs it like any dictionary.
+    #[serde(default)]
+    pub frequency: HostFrequency,
 }
 
 /// Host engine handle, `Send + Sync` on native targets for bindings that share objects across host threads.
@@ -69,22 +93,16 @@ impl HostEngine {
             .map_err(|error| ContractError::from_engine(None, error))
     }
 
-    pub fn open(root: impl AsRef<Path>) -> Result<Self, ContractError> {
-        Self::open_with(root, &HostEngineConfig::default())
-    }
-
-    /// Opens an installation with the context analyzer that [`ContractJapaneseLookupOptions::contextual`] requires.
-    pub fn open_with(
-        root: impl AsRef<Path>,
-        config: &HostEngineConfig,
-    ) -> Result<Self, ContractError> {
+    /// Opens an installation with the components of `config`, such as the context analyzer that
+    /// [`JapaneseLookupOptions::contextual`] requires.
+    pub fn open(root: impl AsRef<Path>, config: &HostEngineConfig) -> Result<Self, ContractError> {
         let engine = Engine::open(root).map_err(|err| ContractError::from_engine(None, err))?;
         Self::configured(engine, config)
     }
 
     /// Opens an installation in a host's file store, such as a SQLite VFS of the browser. The paths of `config` are
     /// files of the host's file system; a browser leaves them empty.
-    pub fn open_store_with(
+    pub fn open_store(
         store: crate::HostStore,
         config: &HostEngineConfig,
     ) -> Result<Self, ContractError> {
@@ -99,6 +117,17 @@ impl HostEngine {
                 open_sudachi(path).map_err(|err| ContractError::from_engine(None, err))?;
             engine = engine.with_context_analyzer(analyzer);
         }
+        if let HostFrequency::Installed { preferred, mode } = &config.frequency {
+            let preferred = preferred
+                .as_deref()
+                .map(str::parse)
+                .transpose()
+                .map_err(|err| ContractError::from_engine(None, err))?;
+            engine = engine.with_frequency(FrequencySource::Installed {
+                preferred,
+                mode: *mode,
+            });
+        }
         Ok(Self::from_engine(engine))
     }
 
@@ -107,36 +136,6 @@ impl HostEngine {
             engine,
             cancellations: Arc::new(CancellationRegistry::default()),
         }
-    }
-
-    /// Select an enabled installed frequency dictionary at session creation; `None` uses installation order.
-    /// A missing, disabled or unsuitable preference falls back to the first usable enabled dictionary.
-    pub fn with_installed_frequency_dictionary(
-        mut self,
-        preferred: Option<&str>,
-    ) -> Result<Self, ContractError> {
-        let preferred = preferred
-            .map(str::parse)
-            .transpose()
-            .map_err(|err| ContractError::from_engine(None, err))?;
-        self.engine = self.engine.with_installed_frequency_dictionary(preferred);
-        Ok(self)
-    }
-
-    /// Prefer an installed frequency dictionary and read its values in `mode`, overriding its declared direction.
-    /// A disabled or unusable preference falls back to a dictionary with its own declared direction.
-    pub fn with_installed_frequency_dictionary_with_mode(
-        mut self,
-        preferred: &str,
-        mode: FrequencyMode,
-    ) -> Result<Self, ContractError> {
-        let preferred = preferred
-            .parse()
-            .map_err(|err| ContractError::from_engine(None, err))?;
-        self.engine = self
-            .engine
-            .with_installed_frequency_dictionary_with_mode(preferred, mode);
-        Ok(self)
     }
 
     /// Opens a thread-safe [`HostSession`] pinning the currently active dictionary snapshots.
@@ -197,17 +196,14 @@ impl HostSession {
         self.lock_session().frequency_dictionary().is_some()
     }
 
-    /// The options of a reader tap in this session: [`ContractJapaneseLookupOptions::reader`] for the attached context
+    /// The options of a reader tap in this session: [`JapaneseLookupOptions::reader`] for the attached context
     /// analyzer and frequency dictionary.
-    pub fn reader_options(&self) -> ContractJapaneseLookupOptions {
+    pub fn reader_options(&self) -> JapaneseLookupOptions {
         self.reader_options_with(&ReaderLookupConfig::default())
     }
 
     /// Resolve a client's reader policy against the analyzer and frequency dictionary attached to this session.
-    pub fn reader_options_with(
-        &self,
-        config: &ReaderLookupConfig,
-    ) -> ContractJapaneseLookupOptions {
+    pub fn reader_options_with(&self, config: &ReaderLookupConfig) -> JapaneseLookupOptions {
         let session = self.lock_session();
         config.options(
             session.context_analyzer().is_some(),
@@ -221,21 +217,54 @@ impl HostSession {
         self.cancellations.cancel(request_id)
     }
 
-    pub fn metadata(&self, request: &MetadataRequest) -> Result<MetadataResponse, ContractError> {
-        let registration = self.cancellations.register(request.request_id);
-        registration
-            .token
-            .check()
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
-        let snapshot = SnapshotId::from_str(&request.snapshot_id)
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+    /// Starts a public call: registers `request_id` once, for every step of the call, so that [`Self::cancel`]
+    /// reaches the step that is running and the ones after it.
+    fn call(&self, request_id: u64) -> Result<Call, ContractError> {
+        let call = Call {
+            request_id,
+            registration: self.cancellations.register(request_id),
+        };
+        call.check()?;
+        Ok(call)
+    }
+
+    /// One step of a call that reads the dictionaries: checks cancellation, takes the session lock, checks again after
+    /// the wait, and runs `f` with the call's token. Errors of the engine carry the request id. `f` must not call back
+    /// into this session.
+    fn run<T>(
+        &self,
+        call: &Call,
+        f: impl FnOnce(&LookupSession, &CancellationToken) -> Result<T, Error>,
+    ) -> Result<T, ContractError> {
+        self.run_contract(call, |session, call| {
+            f(session, &call.registration.token).map_err(|error| call.error(error))
+        })
+    }
+
+    /// [`Self::run`] for a step that fails with contract errors already, such as one that converts ids.
+    fn run_contract<T>(
+        &self,
+        call: &Call,
+        f: impl FnOnce(&LookupSession, &Call) -> Result<T, ContractError>,
+    ) -> Result<T, ContractError> {
+        call.check()?;
         let session = self.lock_session();
-        let metadata = session
-            .metadata(&snapshot)
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        call.check()?;
+        f(&session, call)
+    }
+
+    pub fn metadata(&self, request: &MetadataRequest) -> Result<MetadataResponse, ContractError> {
+        let call = self.call(request.request_id)?;
+        let snapshot =
+            SnapshotId::from_str(&request.snapshot_id).map_err(|error| call.error(error))?;
+        let metadata = self.run(&call, |session, _| {
+            session
+                .metadata(&snapshot)
+                .map(|metadata| ContractMetadata::from_engine(&snapshot, metadata))
+        })?;
         Ok(MetadataResponse {
             request_id: request.request_id,
-            metadata: ContractMetadata::from_engine(&snapshot, metadata),
+            metadata,
         })
     }
 
@@ -244,19 +273,10 @@ impl HostSession {
         request: &ExactLookupRequest,
     ) -> Result<ExactLookupResponse, ContractError> {
         limits::text(&request.query, request.request_id)?;
-        let registration = self.cancellations.register(request.request_id);
-        registration
-            .token
-            .check()
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
-        let mut session = self.lock_session();
-        registration
-            .token
-            .check()
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
-        let results = session
-            .lookup_exact(&request.query, request.limit as usize)
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let call = self.call(request.request_id)?;
+        let results = self.run(&call, |session, _| {
+            session.lookup_exact(&request.query, request.limit)
+        })?;
         Ok(ExactLookupResponse {
             request_id: request.request_id,
             hits: results.hits.iter().map(ContractLookupHit::from).collect(),
@@ -269,11 +289,7 @@ impl HostSession {
         request: &TextPositionLookupRequest,
     ) -> Result<TextPositionLookupResponse, ContractError> {
         limits::text(&request.text, request.request_id)?;
-        let registration = self.cancellations.register(request.request_id);
-        registration
-            .token
-            .check()
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let call = self.call(request.request_id)?;
         let map = TextCoordinateMap::new(&request.text);
         let (utf8_offset, resolved_position) = resolve_tap_position(
             &map,
@@ -283,19 +299,9 @@ impl HostSession {
         )?;
         let text_utf8_len = checked_u32_offset(map.utf8_len(), Some(request.request_id))?;
         let text_utf16_len = checked_u32_offset(map.utf16_len(), Some(request.request_id))?;
-
-        let options = LookupAtOptions {
-            limit: request.options.limit as usize,
-            max_word_chars: request.options.max_word_chars as usize,
-            max_candidates: request.options.max_candidates as usize,
-            cancellation: registration.token.clone(),
-        };
-
-        let mut session = self.lock_session();
-        let results = session
-            .lookup_at(&request.text, utf8_offset, &options)
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
-        let truncated = results.truncated();
+        let results = self.run(&call, |session, token| {
+            session.lookup_at(&request.text, utf8_offset, &request.options, token)
+        })?;
         let mut hits = Vec::with_capacity(results.hits.len());
         for found in &results.hits {
             hits.push(ContractTextLookupHit {
@@ -310,51 +316,44 @@ impl HostSession {
             text_utf16_len,
             hits,
             limits_reached: results.limits_reached,
-            candidates_searched: checked_u32_counter(
-                results.candidates_searched,
-                Some(request.request_id),
-            )?,
-            truncated,
+            candidates_searched: results.candidates_searched,
         })
     }
 
     pub fn lookup_japanese(
         &self,
         request: &JapaneseQueryLookupRequest,
-    ) -> Result<JapaneseLookupResponse, ContractError> {
+    ) -> Result<JapaneseQueryLookupResponse, ContractError> {
         limits::text(&request.query, request.request_id)?;
-        let registration = self.cancellations.register(request.request_id);
-        registration
-            .token
-            .check()
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let call = self.call(request.request_id)?;
         let map = TextCoordinateMap::new(&request.query);
         let text_utf8_len = checked_u32_offset(map.utf8_len(), Some(request.request_id))?;
         let text_utf16_len = checked_u32_offset(map.utf16_len(), Some(request.request_id))?;
-        let options = request.options.to_engine(registration.token.clone());
-
-        let mut session = self.lock_session();
-        let results = session
-            .lookup_japanese(&request.query, &options)
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
-        build_japanese_response(
-            request.request_id,
-            None,
+        let results = self.run(&call, |session, token| {
+            session.lookup_japanese(&request.query, &request.options, token)
+        })?;
+        let (hits, limits_reached, stats, context) =
+            convert_japanese_results(&map, results, request.request_id)?;
+        Ok(JapaneseQueryLookupResponse {
+            request_id: request.request_id,
             text_utf8_len,
             text_utf16_len,
-            &map,
-            results,
-        )
+            hits,
+            limits_reached,
+            stats,
+            context,
+        })
     }
 
     pub fn lookup_japanese_at(
         &self,
         request: &JapanesePositionLookupRequest,
-    ) -> Result<JapaneseLookupResponse, ContractError> {
+    ) -> Result<JapanesePositionLookupResponse, ContractError> {
         limits::text(&request.text, request.request_id)?;
         let map = TextCoordinateMap::new(&request.text);
-        self.lookup_japanese_at_mapped(
-            request.request_id,
+        let call = self.call(request.request_id)?;
+        self.japanese_at(
+            &call,
             &request.text,
             (request.position, request.unit),
             &request.options,
@@ -362,37 +361,36 @@ impl HostSession {
         )
     }
 
-    fn lookup_japanese_at_mapped(
+    /// The position lookup that [`Self::lookup_japanese_at`] and the reader lookups share; `map` is the coordinate map
+    /// of `text`.
+    fn japanese_at(
         &self,
-        request_id: u64,
+        call: &Call,
         text: &str,
         position: (u32, CoordinateUnit),
-        options: &ContractJapaneseLookupOptions,
+        options: &JapaneseLookupOptions,
         map: &TextCoordinateMap,
-    ) -> Result<JapaneseLookupResponse, ContractError> {
-        let registration = self.cancellations.register(request_id);
-        registration
-            .token
-            .check()
-            .map_err(|err| ContractError::from_engine(Some(request_id), err))?;
+    ) -> Result<JapanesePositionLookupResponse, ContractError> {
+        let request_id = call.request_id;
         let (utf8_offset, resolved_position) =
             resolve_tap_position(map, position.0, position.1, Some(request_id))?;
         let text_utf8_len = checked_u32_offset(map.utf8_len(), Some(request_id))?;
         let text_utf16_len = checked_u32_offset(map.utf16_len(), Some(request_id))?;
-        let options = options.to_engine(registration.token.clone());
-
-        let mut session = self.lock_session();
-        let results = session
-            .lookup_japanese_at(text, utf8_offset, &options)
-            .map_err(|err| ContractError::from_engine(Some(request_id), err))?;
-        build_japanese_response(
+        let results = self.run(call, |session, token| {
+            session.lookup_japanese_at(text, TextPosition::Utf8(utf8_offset), options, token)
+        })?;
+        let (hits, limits_reached, stats, context) =
+            convert_japanese_results(map, results, request_id)?;
+        Ok(JapanesePositionLookupResponse {
             request_id,
-            Some(resolved_position),
+            resolved_position,
             text_utf8_len,
             text_utf16_len,
-            map,
-            results,
-        )
+            hits,
+            limits_reached,
+            stats,
+            context,
+        })
     }
 
     /// A tap in the reader with [`Self::reader_options`]: the hits grouped into cards by headword and reading, and the
@@ -412,25 +410,36 @@ impl HostSession {
     ) -> Result<ReaderLookupResponse, ContractError> {
         limits::reader(request)?;
         let map = TextCoordinateMap::new(&request.text);
+        let call = self.call(request.request_id)?;
+        let options = self.reader_options_with(config);
+        self.reader_words(&call, request, &options, &map)
+    }
+
+    /// The cards' words of a reader tap: the hits of the position lookup grouped by headword and reading, in the
+    /// order of the ruby of the request.
+    fn reader_words(
+        &self,
+        call: &Call,
+        request: &ReaderLookupRequest,
+        options: &JapaneseLookupOptions,
+        map: &TextCoordinateMap,
+    ) -> Result<ReaderLookupResponse, ContractError> {
         let ruby = request
             .ruby
             .iter()
             .map(|ruby| {
-                map_span(&map, ruby.base, request.unit, request.request_id)
+                map_span(map, ruby.base, request.unit, request.request_id)
                     .map(|base| (base, ruby.reading.as_str()))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let response = self.lookup_japanese_at_mapped(
-            request.request_id,
+        let response = self.japanese_at(
+            call,
             &request.text,
             (request.position, request.unit),
-            &self.reader_options_with(config),
-            &map,
+            options,
+            map,
         )?;
-        let resolved_position = response
-            .resolved_position
-            .expect("a position lookup resolves its position");
-        ReaderLookupResponse::from_lookup(response, resolved_position, &request.text, &ruby)
+        ReaderLookupResponse::from_lookup(response, &request.text, &ruby)
     }
 
     /// A tap in the reader with its cards built: [`Self::lookup_reader_at`], then the articles of every hit, the
@@ -449,36 +458,36 @@ impl HostSession {
         request: &ReaderLookupRequest,
         config: &ReaderLookupConfig,
     ) -> Result<ReaderCardsResponse, ContractError> {
-        let found = self.lookup_reader_at_with(request, config)?;
+        limits::reader(request)?;
+        let map = TextCoordinateMap::new(&request.text);
+        // One registration for the whole call: a cancellation that arrives during any step stops the next ones.
+        let call = self.call(request.request_id)?;
+        let options = self.reader_options_with(config);
+        let found = self.reader_words(&call, request, &options, &map)?;
         let request_id = request.request_id;
         // The analyzer shapes the cards only when the profile ranks by context: `Extended` and `Recall` keep the
         // cards of the dictionaries as the search found them.
-        let context_requested = self.reader_options_with(config).context_ranking;
-        let with_analyzer = context_requested && found.context.is_some();
-        let mut cards = self.cards_for(request_id, found.words)?;
+        let with_analyzer = options.context.rerank && found.context.is_some();
+        let mut cards = self.cards_for(&call, found.words)?;
         let mut highlight = found.highlight;
         let mut token_info = None;
         // Only the contextual profile uses the analyzer's word; the other profiles keep the dictionaries' cards and
         // leave `token` empty, so they do not analyze the text at all.
         let tapped = if with_analyzer {
-            self.tapped_token(request)?
+            self.tapped_token(&call, request, &map)?
         } else {
             None
         };
-        if let Some(TappedAnalysis {
-            token: Some(token),
-            map,
-        }) = tapped
-        {
+        if let Some(token) = tapped {
             let span = map_dual_span(&map, token.span, Some(request_id))?;
             if !token.oov {
                 analysis::drop_inflected_cards(&mut cards, &token);
                 if !analysis::covers_token(&cards, &token) {
                     // No card spans the analyzer's word. The cards for its normalized form or lemma lead; after
                     // them come the fragments of the token that the analyzer also sees as units.
-                    let units = self.nested_unit_spans(request, &token)?;
+                    let units = self.nested_unit_spans(&call, request, &token)?;
                     analysis::keep_unit_fragments(&mut cards, &units);
-                    let mut own = self.cards_for_lemma(request_id, &token, span)?;
+                    let mut own = self.cards_for_lemma(&call, &token, span)?;
                     own.append(&mut cards);
                     cards = own;
                 }
@@ -494,7 +503,6 @@ impl HostSession {
             highlight,
             cards,
             limits_reached: found.limits_reached,
-            truncated: found.truncated,
             context: found.context,
             token: token_info,
         })
@@ -508,21 +516,21 @@ impl HostSession {
         request: &AnalyzeTextRequest,
     ) -> Result<AnalyzeTextResponse, ContractError> {
         limits::text(&request.text, request.request_id)?;
-        let registration = self.cancellations.register(request.request_id);
-        let failed = |error| ContractError::from_engine(Some(request.request_id), error);
-        registration.token.check().map_err(failed)?;
-        let analysis = {
-            let session = self.lock_session();
+        let call = self.call(request.request_id)?;
+        let (has_analyzer, analysis) = self.run(&call, |session, _| {
             if session.context_analyzer().is_none() {
-                return Ok(AnalyzeTextResponse {
-                    request_id: request.request_id,
-                    tokens: Vec::new(),
-                });
+                return Ok((false, None));
             }
-            session.analyze_text(&request.text, false).map_err(failed)?
-        };
+            Ok((true, session.analyze_text(&request.text, false)?))
+        })?;
+        if !has_analyzer {
+            return Ok(AnalyzeTextResponse {
+                request_id: request.request_id,
+                tokens: Vec::new(),
+            });
+        }
         let Some(analysis) = analysis else {
-            return Err(failed(Error::ContextAnalysis(
+            return Err(call.error(Error::ContextAnalysis(
                 "the analyzer could not analyze the text".into(),
             )));
         };
@@ -531,7 +539,7 @@ impl HostSession {
             .tokens
             .iter()
             .map(|token| {
-                registration.token.check().map_err(failed)?;
+                call.check()?;
                 let span = map_dual_span(&map, token.span, Some(request.request_id))?;
                 Ok(analysis::info(token, span))
             })
@@ -542,52 +550,44 @@ impl HostSession {
         })
     }
 
-    /// The analyzer's token under the tap, with the coordinate map of the text. `None` without an analyzer; the token is
-    /// absent when the tap is outside every token or on a symbol.
+    /// The analyzer's token under the tap. `None` without an analyzer, when the analysis fails, when the tap is outside
+    /// every token and on a symbol.
     fn tapped_token(
         &self,
+        call: &Call,
         request: &ReaderLookupRequest,
-    ) -> Result<Option<TappedAnalysis>, ContractError> {
-        let analysis = {
-            let session = self.lock_session();
-            if session.context_analyzer().is_none() {
-                return Ok(None);
-            }
-            session
-                .analyze_text(&request.text, false)
-                .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?
-        };
-        let Some(analysis) = analysis else {
+        map: &TextCoordinateMap,
+    ) -> Result<Option<AnalyzedToken>, ContractError> {
+        let Some(analysis) = self.run(call, |session, _| {
+            session.analyze_text(&request.text, false)
+        })?
+        else {
             return Ok(None);
         };
-        let map = TextCoordinateMap::new(&request.text);
         let (tap, _) = resolve_tap_position(
-            &map,
+            map,
             request.position,
             request.unit,
             Some(request.request_id),
         )?;
-        let token = analysis
+        Ok(analysis
             .tokens
             .iter()
             .find(|token| {
                 token.span.start().get() <= tap.get() && tap.get() < token.span.end().get()
             })
             .filter(|token| analysis::has_word(token))
-            .cloned();
-        Ok(Some(TappedAnalysis { token, map }))
+            .cloned())
     }
 
     /// The spans of the analyzer's nested A and B units inside `token`; empty for an analyzer without units.
     fn nested_unit_spans(
         &self,
+        call: &Call,
         request: &ReaderLookupRequest,
         token: &AnalyzedToken,
     ) -> Result<Vec<Utf8Span>, ContractError> {
-        let analysis = self
-            .lock_session()
-            .analyze_text(&request.text, true)
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let analysis = self.run(call, |session, _| session.analyze_text(&request.text, true))?;
         Ok(analysis
             .iter()
             .flat_map(|analysis| &analysis.units)
@@ -600,7 +600,7 @@ impl HostSession {
     /// differs from the surface and has an entry; the highlight is the token.
     fn cards_for_lemma(
         &self,
-        request_id: u64,
+        call: &Call,
         token: &AnalyzedToken,
         span: DualSpan,
     ) -> Result<Vec<ContractReaderCard>, ContractError> {
@@ -612,7 +612,7 @@ impl HostSession {
             }
         }
         for term in terms {
-            let cards = self.cards_for_exact_term(request_id, term, &reading, span)?;
+            let cards = self.cards_for_exact_term(call, term, &reading, span)?;
             if !cards.is_empty() {
                 return Ok(cards);
             }
@@ -623,12 +623,15 @@ impl HostSession {
     /// One card per reading of the entries whose headword is exactly `term`, the reading `preferred_reading` first.
     fn cards_for_exact_term(
         &self,
-        request_id: u64,
+        call: &Call,
         term: &str,
         preferred_reading: &str,
         span: DualSpan,
     ) -> Result<Vec<ContractReaderCard>, ContractError> {
-        let hits = self.headword_hits(request_id, term)?;
+        let hits = self.run(call, |session, _| {
+            session.lookup_headword(term, LEMMA_LOOKUP_HITS)
+        })?;
+        let hits: Vec<ContractLookupHit> = hits.hits.iter().map(ContractLookupHit::from).collect();
         let mut readings: Vec<&str> = Vec::new();
         for hit in &hits {
             if !readings.contains(&hit.reading.as_str()) {
@@ -659,46 +662,20 @@ impl HostSession {
                     .collect(),
             })
             .collect();
-        self.cards_for(request_id, words)
-    }
-
-    /// The entries whose headword is exactly `term`, with the cancellation checks of every lookup.
-    fn headword_hits(
-        &self,
-        request_id: u64,
-        term: &str,
-    ) -> Result<Vec<ContractLookupHit>, ContractError> {
-        let registration = self.cancellations.register(request_id);
-        let check = || {
-            registration
-                .token
-                .check()
-                .map_err(|err| ContractError::from_engine(Some(request_id), err))
-        };
-        check()?;
-        let mut session = self.lock_session();
-        check()?;
-        let results = session
-            .lookup_headword(term, LEMMA_LOOKUP_HITS as usize)
-            .map_err(|err| ContractError::from_engine(Some(request_id), err))?;
-        Ok(results.hits.iter().map(ContractLookupHit::from).collect())
+        self.cards_for(call, words)
     }
 
     /// The cards of `words`: the articles of their hits, the tag banks of the dictionaries involved and the metadata
-    /// of each word.
+    /// of each word, read under one lock.
     fn cards_for(
         &self,
-        request_id: u64,
+        call: &Call,
         words: Vec<ContractReaderWord>,
     ) -> Result<Vec<ContractReaderCard>, ContractError> {
         let references: Vec<ContractEntryRef> = words
             .iter()
             .flat_map(|word| word.hits.iter().map(|hit| hit.hit.entry.clone()))
             .collect();
-        let mut articles: HashMap<ContractEntryRef, ContractArticle> = HashMap::new();
-        for article in self.articles(request_id, &references)? {
-            articles.insert(article.entry.clone(), article);
-        }
         let keys: Vec<TermKey> = words
             .iter()
             .map(|word| TermKey {
@@ -706,14 +683,22 @@ impl HostSession {
                 reading: word.reading.clone(),
             })
             .collect();
-        let meta = self.term_meta_batch(request_id, &keys)?;
-        let mut banks: HashMap<String, Vec<ContractTag>> = HashMap::new();
-        for reference in &references {
-            if !banks.contains_key(&reference.snapshot_id) {
-                let bank = self.tags(request_id, &reference.snapshot_id)?;
-                banks.insert(reference.snapshot_id.clone(), bank);
+        let (articles, meta, banks) = self.run_contract(call, |session, call| {
+            let articles = load_articles(session, call, &references)?;
+            let meta = term_meta(session, call, &keys)?;
+            let mut banks: HashMap<String, Vec<ContractTag>> = HashMap::new();
+            for reference in &references {
+                if !banks.contains_key(&reference.snapshot_id) {
+                    let bank = snapshot_tags(session, call, &reference.snapshot_id)?;
+                    banks.insert(reference.snapshot_id.clone(), bank);
+                }
             }
-        }
+            Ok((articles, meta, banks))
+        })?;
+        let articles: HashMap<ContractEntryRef, ContractArticle> = articles
+            .into_iter()
+            .map(|article| (article.entry.clone(), article))
+            .collect();
         Ok(words
             .into_iter()
             .zip(meta)
@@ -725,63 +710,32 @@ impl HostSession {
         &self,
         request: &FormOfRequest,
     ) -> Result<FormOfResponse, ContractError> {
-        let registration = self.cancellations.register(request.request_id);
-        registration
-            .token
-            .check()
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let call = self.call(request.request_id)?;
         let entry_ref = request.entry.to_engine(Some(request.request_id))?;
-        let options = FormOfOptions {
-            max_depth: request.options.max_depth as usize,
-            max_links: request.options.max_links as usize,
-            max_targets: request.options.max_targets as usize,
-            cancellation: registration.token.clone(),
-        };
-
-        let mut session = self.lock_session();
-        let resolution = session
-            .resolve_form_of(&entry_ref, &options)
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
-        let truncated = resolution.truncated();
-        let mut paths = Vec::with_capacity(resolution.paths.len());
-        for path in &resolution.paths {
-            paths.push(ContractFormOfPath::from_engine(
-                path,
-                Some(request.request_id),
-            )?);
-        }
+        let resolution = self.run(&call, |session, token| {
+            session.resolve_form_of(&entry_ref, &request.options, token)
+        })?;
+        let paths = resolution
+            .paths
+            .iter()
+            .map(ContractFormOfPath::from_engine)
+            .collect();
         Ok(FormOfResponse {
             request_id: request.request_id,
             paths,
             limits_reached: resolution.limits_reached,
-            links_read: checked_u32_counter(resolution.links_read, Some(request.request_id))?,
-            targets_followed: checked_u32_counter(
-                resolution.targets_followed,
-                Some(request.request_id),
-            )?,
-            truncated,
+            links_read: resolution.links_read,
+            targets_followed: resolution.targets_followed,
         })
     }
 
     pub fn load_article(&self, request: &ArticleRequest) -> Result<ArticleResponse, ContractError> {
-        let registration = self.cancellations.register(request.request_id);
-        registration
-            .token
-            .check()
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let call = self.call(request.request_id)?;
         let entry_ref = request.entry.to_engine(Some(request.request_id))?;
-        let mut session = self.lock_session();
-        registration
-            .token
-            .check()
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
-        let entry = session
-            .load_article(&entry_ref)
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
-        let article = ContractArticle::from_engine(&request.entry, &entry);
+        let entry = self.run(&call, |session, _| session.load_article(&entry_ref))?;
         Ok(ArticleResponse {
             request_id: request.request_id,
-            article,
+            article: ContractArticle::from_engine(&request.entry, &entry),
         })
     }
 
@@ -789,21 +743,12 @@ impl HostSession {
         &self,
         request: &ResourceRequest,
     ) -> Result<ResourceResponse, ContractError> {
-        let registration = self.cancellations.register(request.request_id);
-        registration
-            .token
-            .check()
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
-        let snapshot = SnapshotId::from_str(&request.snapshot_id)
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
-        let mut session = self.lock_session();
-        registration
-            .token
-            .check()
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
-        let bytes = session
-            .load_resource(&snapshot, &request.path)
-            .map_err(|err| ContractError::from_engine(Some(request.request_id), err))?;
+        let call = self.call(request.request_id)?;
+        let snapshot =
+            SnapshotId::from_str(&request.snapshot_id).map_err(|error| call.error(error))?;
+        let bytes = self.run(&call, |session, _| {
+            session.load_resource(&snapshot, &request.path)
+        })?;
         Ok(ResourceResponse {
             request_id: request.request_id,
             snapshot_id: request.snapshot_id.clone(),
@@ -813,64 +758,39 @@ impl HostSession {
     }
 
     /// Frequency, pitch and IPA data for each key, in key order.
-    pub fn term_meta_batch(
-        &self,
-        request_id: u64,
-        keys: &[TermKey],
-    ) -> Result<Vec<ContractTermMeta>, ContractError> {
-        let registration = self.cancellations.register(request_id);
-        let cancelled = |error| ContractError::from_engine(Some(request_id), error);
-        registration.token.check().map_err(cancelled)?;
-        let session = self.lock_session();
-        registration.token.check().map_err(cancelled)?;
-        let pairs: Vec<(&str, &str)> = keys
-            .iter()
-            .map(|key| (key.term.as_str(), key.reading.as_str()))
-            .collect();
-        let found = session.term_meta(&pairs).map_err(cancelled)?;
-        Ok(keys
-            .iter()
-            .zip(found)
-            .map(|(key, meta)| ContractTermMeta::from_engine(key, meta))
-            .collect())
+    pub fn term_meta(&self, request: &TermMetaRequest) -> Result<TermMetaResponse, ContractError> {
+        let call = self.call(request.request_id)?;
+        let items = self.run_contract(&call, |session, call| {
+            term_meta(session, call, &request.keys)
+        })?;
+        Ok(TermMetaResponse {
+            request_id: request.request_id,
+            items,
+        })
     }
 
     /// Tag definitions of one pinned snapshot; empty when the dictionary had no `tag_bank`.
-    pub fn tags(
-        &self,
-        request_id: u64,
-        snapshot_id: &str,
-    ) -> Result<Vec<ContractTag>, ContractError> {
-        let registration = self.cancellations.register(request_id);
-        let failed = |error| ContractError::from_engine(Some(request_id), error);
-        registration.token.check().map_err(failed)?;
-        let snapshot = SnapshotId::from_str(snapshot_id).map_err(failed)?;
-        let session = self.lock_session();
-        Ok(session
-            .tags(&snapshot)
-            .map_err(failed)?
-            .into_iter()
-            .map(ContractTag::from)
-            .collect())
+    pub fn tags(&self, request: &TagsRequest) -> Result<TagsResponse, ContractError> {
+        let call = self.call(request.request_id)?;
+        let tags = self.run_contract(&call, |session, call| {
+            snapshot_tags(session, call, &request.snapshot_id)
+        })?;
+        Ok(TagsResponse {
+            request_id: request.request_id,
+            tags,
+        })
     }
 
     /// Loads several articles under one lock; the first failure aborts the call.
-    pub fn articles(
-        &self,
-        request_id: u64,
-        entries: &[ContractEntryRef],
-    ) -> Result<Vec<ContractArticle>, ContractError> {
-        let registration = self.cancellations.register(request_id);
-        let failed = |error| ContractError::from_engine(Some(request_id), error);
-        let mut session = self.lock_session();
-        let mut articles = Vec::with_capacity(entries.len());
-        for entry in entries {
-            registration.token.check().map_err(failed)?;
-            let reference = entry.to_engine(Some(request_id))?;
-            let loaded = session.load_article(&reference).map_err(failed)?;
-            articles.push(ContractArticle::from_engine(entry, &loaded));
-        }
-        Ok(articles)
+    pub fn articles(&self, request: &ArticlesRequest) -> Result<ArticlesResponse, ContractError> {
+        let call = self.call(request.request_id)?;
+        let articles = self.run_contract(&call, |session, call| {
+            load_articles(session, call, &request.entries)
+        })?;
+        Ok(ArticlesResponse {
+            request_id: request.request_id,
+            articles,
+        })
     }
 
     fn lock_session(&self) -> std::sync::MutexGuard<'_, LookupSession> {
@@ -880,53 +800,36 @@ impl HostSession {
     }
 }
 
-#[cfg(feature = "sudachi")]
 fn open_sudachi(path: &str) -> Result<Arc<dyn ContextAnalyzer>, Error> {
-    Ok(Arc::new(crate::SudachiAnalyzer::open(path)?))
+    cfg_select! {
+        feature = "sudachi" => Ok(Arc::new(crate::SudachiAnalyzer::open(path)?)),
+        _ => {
+            let _ = path;
+            Err(Error::ContextAnalysis(
+                "jp-dictionary was built without the `sudachi` feature".into(),
+            ))
+        }
+    }
 }
 
-#[cfg(not(feature = "sudachi"))]
-fn open_sudachi(_path: &str) -> Result<Arc<dyn ContextAnalyzer>, Error> {
-    Err(Error::ContextAnalysis(
-        "jp-dictionary was built without the `sudachi` feature".into(),
-    ))
-}
+type JapaneseParts = (
+    Vec<ContractJapaneseLookupHit>,
+    Vec<crate::JapaneseLookupLimit>,
+    crate::JapaneseLookupStats,
+    Option<crate::ContextRanking>,
+);
 
-fn build_japanese_response(
-    request_id: u64,
-    resolved_position: Option<DualOffset>,
-    text_utf8_len: u32,
-    text_utf16_len: u32,
+/// The part of a Japanese lookup response that the query and the position variants share.
+fn convert_japanese_results(
     map: &TextCoordinateMap,
     results: crate::JapaneseLookupResults,
-) -> Result<JapaneseLookupResponse, ContractError> {
-    let truncated = results.truncated();
+    request_id: u64,
+) -> Result<JapaneseParts, ContractError> {
     let mut hits = Vec::with_capacity(results.hits.len());
     for found in &results.hits {
         hits.push(convert_japanese_hit(map, found, Some(request_id))?);
     }
-    Ok(JapaneseLookupResponse {
-        request_id,
-        resolved_position,
-        text_utf8_len,
-        text_utf16_len,
-        hits,
-        limits_reached: results.limits_reached,
-        source_candidates: checked_u32_counter(results.source_candidates, Some(request_id))?,
-        candidates_generated: checked_u32_counter(results.candidates_generated, Some(request_id))?,
-        katakana_name_candidates_filtered: checked_u32_counter(
-            results.katakana_name_candidates_filtered,
-            Some(request_id),
-        )?,
-        candidates_searched: checked_u32_counter(results.candidates_searched, Some(request_id))?,
-        form_of_links_read: checked_u32_counter(results.form_of_links_read, Some(request_id))?,
-        form_of_targets_followed: checked_u32_counter(
-            results.form_of_targets_followed,
-            Some(request_id),
-        )?,
-        truncated,
-        context: results.context,
-    })
+    Ok((hits, results.limits_reached, results.stats, results.context))
 }
 
 fn convert_japanese_hit(
@@ -936,7 +839,7 @@ fn convert_japanese_hit(
 ) -> Result<ContractJapaneseLookupHit, ContractError> {
     let mut form_of = Vec::with_capacity(found.form_of.len());
     for path in &found.form_of {
-        form_of.push(ContractFormOfPath::from_engine(path, request_id)?);
+        form_of.push(ContractFormOfPath::from_engine(path));
     }
     Ok(ContractJapaneseLookupHit {
         hit: ContractLookupHit::from(&found.hit),
@@ -947,8 +850,72 @@ fn convert_japanese_hit(
     })
 }
 
-/// One analysis of a reader request: the token under the tap (when any) and the coordinate map.
-struct TappedAnalysis {
-    token: Option<AnalyzedToken>,
-    map: TextCoordinateMap,
+/// One public call of a [`HostSession`]: its registration with the cancellation registry lives as long as the call.
+struct Call {
+    request_id: u64,
+    registration: RequestRegistration,
+}
+
+impl Call {
+    fn error(&self, error: Error) -> ContractError {
+        ContractError::from_engine(Some(self.request_id), error)
+    }
+
+    fn check(&self) -> Result<(), ContractError> {
+        self.registration
+            .token
+            .check()
+            .map_err(|error| self.error(error))
+    }
+}
+
+fn term_meta(
+    session: &LookupSession,
+    call: &Call,
+    keys: &[TermKey],
+) -> Result<Vec<ContractTermMeta>, ContractError> {
+    let pairs: Vec<(&str, &str)> = keys
+        .iter()
+        .map(|key| (key.term.as_str(), key.reading.as_str()))
+        .collect();
+    let found = session
+        .term_meta(&pairs)
+        .map_err(|error| call.error(error))?;
+    Ok(keys
+        .iter()
+        .zip(found)
+        .map(|(key, meta)| ContractTermMeta::from_engine(key, meta))
+        .collect())
+}
+
+fn snapshot_tags(
+    session: &LookupSession,
+    call: &Call,
+    snapshot_id: &str,
+) -> Result<Vec<ContractTag>, ContractError> {
+    let snapshot = SnapshotId::from_str(snapshot_id).map_err(|error| call.error(error))?;
+    Ok(session
+        .tags(&snapshot)
+        .map_err(|error| call.error(error))?
+        .into_iter()
+        .map(ContractTag::from)
+        .collect())
+}
+
+/// The articles of `entries`, checking cancellation before each one.
+fn load_articles(
+    session: &LookupSession,
+    call: &Call,
+    entries: &[ContractEntryRef],
+) -> Result<Vec<ContractArticle>, ContractError> {
+    let mut articles = Vec::with_capacity(entries.len());
+    for entry in entries {
+        call.check()?;
+        let reference = entry.to_engine(Some(call.request_id))?;
+        let loaded = session
+            .load_article(&reference)
+            .map_err(|error| call.error(error))?;
+        articles.push(ContractArticle::from_engine(entry, &loaded));
+    }
+    Ok(articles)
 }

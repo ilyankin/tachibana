@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 /// Coordinate system used by the host platform when passing text offsets or spans.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum CoordinateUnit {
     /// UTF-8 byte offsets (Rust `&str`, Swift `String.utf8`, C strings).
     Utf8Bytes,
@@ -17,6 +18,7 @@ pub enum CoordinateUnit {
 /// Same scalar boundary expressed simultaneously in UTF-8 bytes and UTF-16 code units.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct DualOffset {
     pub utf8: u32,
     pub utf16: u32,
@@ -25,6 +27,7 @@ pub struct DualOffset {
 /// Half-open `[start, end)` range in a single coordinate system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractSpan {
     pub start: u32,
     pub end: u32,
@@ -47,6 +50,7 @@ impl ContractSpan {
 /// Same source text range expressed in both UTF-8 bytes and UTF-16 code units.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct DualSpan {
     pub utf8: ContractSpan,
     pub utf16: ContractSpan,
@@ -276,19 +280,6 @@ pub(super) fn checked_u32_span(
         ContractError::new(
             ContractErrorCode::InvalidSpan,
             format!("text span offset exceeds u32::MAX: {value}"),
-            request_id,
-        )
-    })
-}
-
-pub(super) fn checked_u32_counter(
-    value: usize,
-    request_id: Option<u64>,
-) -> Result<u32, ContractError> {
-    u32::try_from(value).map_err(|_| {
-        ContractError::new(
-            ContractErrorCode::InvalidLimit,
-            format!("counter exceeds u32::MAX: {value}"),
             request_id,
         )
     })

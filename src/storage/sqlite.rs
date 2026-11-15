@@ -107,7 +107,7 @@ pub(crate) struct Writer {
 
 #[cfg(feature = "import")]
 impl Writer {
-    pub fn create(path: &Path, dictionary: &[u8]) -> Result<Self, Error> {
+    pub(crate) fn create(path: &Path, dictionary: &[u8]) -> Result<Self, Error> {
         let connection = Connection::open(path)?;
         initialize(&connection, SNAPSHOT_APP)?;
         connection.execute_batch("
@@ -143,7 +143,11 @@ impl Writer {
         })
     }
 
-    pub fn entry(&mut self, location: SourceLocation, record: &TermEntry) -> Result<(), Error> {
+    pub(crate) fn entry(
+        &mut self,
+        location: SourceLocation,
+        record: &TermEntry,
+    ) -> Result<(), Error> {
         self.entries = self.entries.checked_add(1).ok_or(Error::InvalidLimit)?;
         self.filter.insert(&record.term);
         if !record.reading.is_empty() && record.reading != record.term {
@@ -194,7 +198,7 @@ impl Writer {
         Ok(())
     }
 
-    pub fn meta(
+    pub(crate) fn meta(
         &mut self,
         term: &str,
         reading: &str,
@@ -217,7 +221,7 @@ impl Writer {
         Ok(())
     }
 
-    pub fn tag(
+    pub(crate) fn tag(
         &self,
         name: &str,
         category: &str,
@@ -231,14 +235,14 @@ impl Writer {
         Ok(())
     }
 
-    pub fn resource(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
+    pub(crate) fn resource(&self, path: &str, bytes: &[u8]) -> Result<(), Error> {
         self.connection
             .prepare_cached("INSERT INTO resources VALUES (?1,?2)")?
             .execute(params![path, bytes])?;
         Ok(())
     }
 
-    pub fn finish(
+    pub(crate) fn finish(
         self,
         summary: &ArchiveSummary,
         dictionary: &DictionaryId,
@@ -483,7 +487,7 @@ pub(crate) fn visit_frequency_rows(
 }
 
 impl Reader {
-    pub fn open(
+    pub(crate) fn open(
         location: &Location,
         dictionary: &DictionaryId,
         snapshot: &SnapshotId,
@@ -522,11 +526,11 @@ impl Reader {
         })
     }
 
-    pub fn lookup(&self, query: &str, limit: usize) -> Result<Vec<LookupHit>, Error> {
+    pub(crate) fn lookup(&self, query: &str, limit: usize) -> Result<Vec<LookupHit>, Error> {
         self.lookup_conditioned(query, limit, None)
     }
 
-    pub fn lookup_conditioned(
+    pub(crate) fn lookup_conditioned(
         &self,
         query: &str,
         limit: usize,
@@ -537,7 +541,11 @@ impl Reader {
 
     /// Entries whose headword is `query`; a reading equal to `query` does not match, so homophones cannot use up
     /// the limit.
-    pub fn lookup_headword(&self, query: &str, limit: usize) -> Result<Vec<LookupHit>, Error> {
+    pub(crate) fn lookup_headword(
+        &self,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<LookupHit>, Error> {
         self.lookup_matching(query, limit, None, true)
     }
 
@@ -583,7 +591,7 @@ impl Reader {
         Ok(hits)
     }
 
-    pub fn lookup_conditioned_batch(
+    pub(crate) fn lookup_conditioned_batch(
         &self,
         queries: &[(&str, Option<InflectionClass>)],
         limit: usize,
@@ -645,7 +653,7 @@ impl Reader {
         Ok(results)
     }
 
-    pub fn lookup_ranked_batch(
+    pub(crate) fn lookup_ranked_batch(
         &self,
         queries: &[(&str, Option<InflectionClass>)],
         limit: usize,
@@ -755,7 +763,11 @@ impl Reader {
         })
     }
 
-    pub fn form_of_links(&self, source: &EntryRef, limit: usize) -> Result<Vec<FormOfLink>, Error> {
+    pub(crate) fn form_of_links(
+        &self,
+        source: &EntryRef,
+        limit: usize,
+    ) -> Result<Vec<FormOfLink>, Error> {
         let rules_mask: Option<i64> = self
             .connection
             .prepare_cached("SELECT rules_mask FROM entries WHERE id=?1")?
@@ -773,7 +785,7 @@ impl Reader {
         )?;
         let rows = statement.query_map(params![source.entry.0, limit], |row| {
             Ok((
-                row.get::<_, usize>(0)?,
+                row.get::<_, u32>(0)?,
                 row.get::<_, String>(1)?,
                 row.get::<_, String>(2)?,
             ))
@@ -793,7 +805,7 @@ impl Reader {
         Ok(links)
     }
 
-    pub fn article(&self, reference: &EntryRef) -> Result<Entry, Error> {
+    pub(crate) fn article(&self, reference: &EntryRef) -> Result<Entry, Error> {
         // LEFT JOIN: an entry row without a body is a damaged snapshot, not a missing entry.
         let mut statement = self.connection.prepare_cached(
             "SELECT e.bank,e.row,b.json FROM entries e LEFT JOIN bodies b ON b.entry_id=e.id WHERE e.id=?1",
@@ -813,7 +825,7 @@ impl Reader {
         Ok(Entry::new(source, record))
     }
 
-    pub fn verify_integrity(&self) -> Result<(), Error> {
+    pub(crate) fn verify_integrity(&self) -> Result<(), Error> {
         super::verify_integrity(&self.connection)?;
         let mut statement = self.connection.prepare(
             "SELECT e.term, e.reading, b.json FROM entries e LEFT JOIN bodies b ON b.entry_id=e.id",
@@ -860,7 +872,10 @@ impl Reader {
     }
 
     /// Raw `(mode, reading, data)` rows of a term in insertion order; empty for snapshots without metadata.
-    pub fn term_meta_rows(&self, term: &str) -> Result<Vec<(String, String, String)>, Error> {
+    pub(crate) fn term_meta_rows(
+        &self,
+        term: &str,
+    ) -> Result<Vec<(String, String, String)>, Error> {
         if !self.meta_filter.contains(term) {
             return Ok(Vec::new());
         }
@@ -872,7 +887,7 @@ impl Reader {
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
-    pub fn tags(&self) -> Result<Vec<TagRow>, Error> {
+    pub(crate) fn tags(&self) -> Result<Vec<TagRow>, Error> {
         let mut statement = self.connection.prepare_cached(
             "SELECT name, category, ord, notes, score FROM tags ORDER BY ord, name",
         )?;
@@ -902,7 +917,7 @@ impl Reader {
             .map_err(Error::InvalidStore)
     }
 
-    pub fn resource(&self, path: &str) -> Result<Option<Vec<u8>>, Error> {
+    pub(crate) fn resource(&self, path: &str) -> Result<Option<Vec<u8>>, Error> {
         Ok(self
             .connection
             .query_row("SELECT data FROM resources WHERE path=?1", [path], |row| {

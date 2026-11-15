@@ -467,7 +467,13 @@ fn cli_json_commands_use_the_host_contract_and_preserve_exact_numbers() {
     assert!(lookup[0]["articles"][0].get("raw_json").is_none());
     let response: ExactLookupResponse =
         serde_json::from_value(lookup[0]["response"].clone()).unwrap();
-    let session = HostEngine::open(&store).unwrap().session().unwrap();
+    let session = HostEngine::open(
+        &store,
+        &jp_dictionary::contract::HostEngineConfig::default(),
+    )
+    .unwrap()
+    .session()
+    .unwrap();
     assert_eq!(
         response.hits[0].entry.snapshot_id,
         session.dictionaries()[0].snapshot_id
@@ -727,7 +733,7 @@ fn terminal_controls_are_escaped_in_text_and_preserved_in_json() {
     let output = run(&["--format=json", "lookup", store, "猫", "-q"]);
     assert!(!output.stdout.contains(&0x1b));
     let value = json_result(&output, "lookup");
-    assert_eq!(value[0]["articles"][0]["glossary"][0]["Text"]["text"], raw);
+    assert_eq!(value[0]["articles"][0]["glossary"][0]["text"], raw);
     let error = run(&["--unknown\x1b[31m"]);
     assert!(!error.status.success());
     assert!(!error.stderr.contains(&0x1b));

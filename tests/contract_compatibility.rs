@@ -1,19 +1,18 @@
 use jp_dictionary::{
-    ContextFallback, ContextPromotion, FormOfLimit, Inflection, InflectionClass,
-    JapaneseLookupLimit, JapaneseRanking, LookupAtLimit, MatchKind, NormalizationOptions,
-    NormalizationRule, TransformationRanking,
+    ContextFallback, ContextPolicies, ContextPromotion, ExperimentalPolicies, FormOfLimit,
+    Inflection, InflectionClass, JapaneseLookupLimit, JapaneseRanking, LookupAtLimit, MatchKind,
+    MorphologyGroups, NormalizationOptions, NormalizationRule, TransformationRanking,
     contract::{
         AnalyzeTextRequest, AnalyzeTextResponse, ArticleRequest, CONTRACT_SCHEMA_VERSION,
         ContractArticle, ContractDictionaryKind, ContractEntryRef, ContractError,
-        ContractErrorCode, ContractFormOfOptions, ContractImportPhase,
-        ContractJapaneseLookupOptions, ContractLookupAtOptions, ContractRuby, ContractSpan,
-        ContractTag, ContractTokenInfo, CoordinateUnit, DualSpan, ExactLookupRequest,
-        FormOfRequest, HostEngine, HostEngineConfig, HostInstaller, ImportJob,
-        JapanesePositionLookupRequest, JapaneseQueryLookupRequest, MetadataRequest,
-        ReaderCardsResponse, ReaderLookupConfig, ReaderLookupProfile, ReaderLookupRequest,
-        ResourceRequest, TextPositionLookupRequest,
+        ContractErrorCode, ContractImportPhase, ContractRuby, ContractSpan, ContractTag,
+        ContractTokenInfo, CoordinateUnit, DualSpan, ExactLookupRequest, FormOfRequest, HostEngine,
+        HostEngineConfig, HostFrequency, HostInstaller, ImportJob, JapanesePositionLookupRequest,
+        JapaneseQueryLookupRequest, MetadataRequest, ReaderCardsResponse, ReaderLookupConfig,
+        ReaderLookupProfile, ReaderLookupRequest, ResourceRequest, TextPositionLookupRequest,
     },
 };
+use jp_dictionary::{FormOfOptions, JapaneseLookupOptions, LookupAtOptions};
 use serde_json::{Value, json};
 use std::io::Cursor;
 
@@ -96,21 +95,28 @@ fn contract_inputs() -> Value {
         snapshot_id: "00000000-0000-4000-8000-000000000002".into(),
         entry_id: 1,
     };
-    let japanese = ContractJapaneseLookupOptions {
+    let japanese = JapaneseLookupOptions {
         normalization: Some(NormalizationOptions::default()),
-        form_of: Some(ContractFormOfOptions::default()),
+        form_of: Some(FormOfOptions::default()),
         ranking: JapaneseRanking::FrequencyGuarded,
         transformation_ranking: TransformationRanking::WeightedTieBreak,
         diversify_spans: true,
-        kansai_morphology: true,
+        morphology: MorphologyGroups {
+            kansai: true,
+            ..MorphologyGroups::default()
+        },
         forward_span_chars: 2,
-        context_ranking: true,
-        filter_katakana_names: true,
-        nested_context: true,
-        boundary_ranking: true,
-        rendaku: true,
-        reading_ranking: true,
-        particle_pairs: true,
+        context: ContextPolicies {
+            rerank: true,
+            filter_katakana_names: true,
+            nested_units: true,
+            reading_ranking: true,
+            particle_pairs: true,
+        },
+        experimental: ExperimentalPolicies {
+            boundary_ranking: true,
+            rendaku: true,
+        },
         word_hits: 8,
         ..Default::default()
     };
@@ -120,11 +126,13 @@ fn contract_inputs() -> Value {
         word_hits: Some(8),
         filter_katakana_names: Some(true),
         transformation_ranking: Some(TransformationRanking::WeightedTieBreak),
-        nested_context: Some(true),
+        nested_units: Some(true),
         reading_ranking: Some(true),
         particle_pairs: Some(true),
-        boundary_ranking: true,
-        rendaku: true,
+        experimental: ExperimentalPolicies {
+            boundary_ranking: true,
+            rendaku: true,
+        },
     };
     json!({
         "requests": {
@@ -142,7 +150,7 @@ fn contract_inputs() -> Value {
                 text: "🍡猫".into(),
                 position: 2,
                 unit: CoordinateUnit::Utf16CodeUnits,
-                options: ContractLookupAtOptions::default(),
+                options: LookupAtOptions::default(),
             }),
             "JapaneseQueryLookupRequest": serialized(JapaneseQueryLookupRequest {
                 request_id: 7,
@@ -154,7 +162,7 @@ fn contract_inputs() -> Value {
                 text: "🍡猫".into(),
                 position: 4,
                 unit: CoordinateUnit::Utf8Bytes,
-                options: ContractJapaneseLookupOptions::default(),
+                options: JapaneseLookupOptions::default(),
             }),
             "ReaderLookupRequest": serialized(ReaderLookupRequest {
                 request_id: 7,
@@ -169,7 +177,7 @@ fn contract_inputs() -> Value {
             "FormOfRequest": serialized(FormOfRequest {
                 request_id: 7,
                 entry: entry.clone(),
-                options: ContractFormOfOptions::default(),
+                options: FormOfOptions::default(),
             }),
             "ArticleRequest": serialized(ArticleRequest {
                 request_id: 7,
@@ -186,14 +194,18 @@ fn contract_inputs() -> Value {
             }),
         },
         "options": {
-            "ContractLookupAtOptions": serialized(ContractLookupAtOptions::default()),
-            "ContractFormOfOptions": serialized(ContractFormOfOptions::default()),
-            "ContractJapaneseLookupOptions": serialized(ContractJapaneseLookupOptions::default()),
+            "LookupAtOptions": serialized(LookupAtOptions::default()),
+            "FormOfOptions": serialized(FormOfOptions::default()),
+            "JapaneseLookupOptions": serialized(JapaneseLookupOptions::default()),
             "ReaderLookupConfig": serialized(ReaderLookupConfig::default()),
             "ReaderLookupConfigCustom": serialized(reader),
             "HostEngineConfig": serialized(HostEngineConfig::default()),
             "HostEngineConfigCustom": serialized(HostEngineConfig {
                 sudachi_dictionary: Some("system.dic".into()),
+                frequency: HostFrequency::Installed {
+                    preferred: Some("00000000-0000-4000-8000-000000000001".into()),
+                    mode: Some(jp_dictionary::FrequencyMode::Rank),
+                },
             }),
         },
         "analyze_text_response": serialized(AnalyzeTextResponse {
@@ -263,8 +275,18 @@ fn reader_policy_is_configurable_without_changing_existing_defaults() {
     );
     let root = temporary.path().join("store");
     let installer = HostInstaller::open(&root).unwrap();
-    installer.import(&archive, &ImportJob::new()).unwrap();
-    let session = HostEngine::open(&root).unwrap().session().unwrap();
+    installer
+        .import(
+            std::fs::File::open(&archive).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
+        .unwrap();
+    let session = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let request = ReaderLookupRequest {
         request_id: 1,
         text: "🍡猫".to_owned(),
@@ -281,7 +303,7 @@ fn reader_policy_is_configurable_without_changing_existing_defaults() {
     assert_eq!(config.profile, ReaderLookupProfile::Automatic);
     let limited = session.lookup_reader_cards_with(&request, &config).unwrap();
     assert_eq!(limited.cards[0].word.hits.len(), 1);
-    assert!(limited.truncated);
+    assert!(!limited.limits_reached.is_empty());
     assert_eq!(limited.highlight, legacy.highlight);
     let contextual = ReaderLookupConfig {
         profile: ReaderLookupProfile::Contextual,
@@ -311,7 +333,7 @@ fn reader_policy_is_configurable_without_changing_existing_defaults() {
         limit: 1,
         ..Default::default()
     };
-    assert!(!session.reader_options_with(&recall).context_ranking);
+    assert!(!session.reader_options_with(&recall).context.rerank);
     assert_eq!(session.reader_options_with(&recall).limit, 1);
 }
 
@@ -331,12 +353,17 @@ fn serialized_contract_matches_the_shared_v1_fixture() {
     let root = temporary.path().join("store");
     HostInstaller::open(&root)
         .unwrap()
-        .import_reader(
+        .import(
             Cursor::new(std::fs::read(archive).unwrap()),
+            &jp_dictionary::contract::ImportRequest::default(),
             &ImportJob::new(),
+            |_| {},
         )
         .unwrap();
-    let session = HostEngine::open(&root).unwrap().session().unwrap();
+    let session = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let request = ReaderLookupRequest {
         request_id: 7,
         text: "🍡猫".to_owned(),

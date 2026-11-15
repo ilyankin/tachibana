@@ -44,7 +44,13 @@ fn nonempty_dictionaries_require_term_and_metadata_filters() {
             .unwrap()
             .execute(&format!("UPDATE codec SET {column}=x''"), [])
             .unwrap();
-        let error = HostEngine::open(dir.path()).unwrap().session().unwrap_err();
+        let error = HostEngine::open(
+            dir.path(),
+            &jp_dictionary::contract::HostEngineConfig::default(),
+        )
+        .unwrap()
+        .session()
+        .unwrap_err();
         assert_eq!(
             error.code,
             ContractErrorCode::CorruptData,
@@ -84,7 +90,13 @@ fn partial_and_whole_missing_pages_fail_when_a_snapshot_opens() {
             .unwrap()
             .set_len(len - removed)
             .unwrap();
-        let error = HostEngine::open(dir.path()).unwrap().session().unwrap_err();
+        let error = HostEngine::open(
+            dir.path(),
+            &jp_dictionary::contract::HostEngineConfig::default(),
+        )
+        .unwrap()
+        .session()
+        .unwrap_err();
         assert_eq!(
             error.code,
             ContractErrorCode::CorruptData,
@@ -113,7 +125,11 @@ fn explicit_verification_finds_damage_in_an_unqueried_table() {
     file.seek(SeekFrom::Start((page - 1) * size)).unwrap();
     file.write_all(&[0xff; 64]).unwrap();
     drop(file);
-    let engine = HostEngine::open(dir.path()).unwrap();
+    let engine = HostEngine::open(
+        dir.path(),
+        &jp_dictionary::contract::HostEngineConfig::default(),
+    )
+    .unwrap();
     engine.session().unwrap();
     assert_eq!(
         engine.verify_integrity().unwrap_err().code,
@@ -132,7 +148,11 @@ fn explicit_verification_checks_bodies_filters_and_manifest_counts() {
         let dir = tempfile::tempdir().unwrap();
         let path = install(dir.path(), terms(), json!([]));
         Connection::open(path).unwrap().execute(damage, []).unwrap();
-        let engine = HostEngine::open(dir.path()).unwrap();
+        let engine = HostEngine::open(
+            dir.path(),
+            &jp_dictionary::contract::HostEngineConfig::default(),
+        )
+        .unwrap();
         engine.session().unwrap();
         assert_eq!(
             engine.verify_integrity().unwrap_err().code,
@@ -179,7 +199,7 @@ fn a_session_holds_the_shared_lock_of_its_snapshot_until_it_is_dropped() {
     writer.busy_timeout(std::time::Duration::ZERO).unwrap();
 
     let engine = Engine::open(dir.path()).unwrap();
-    let mut session = engine.session().unwrap();
+    let session = engine.session().unwrap();
     assert_eq!(session.lookup_exact("猫", 5).unwrap().hits.len(), 1);
     let blocked = writer.execute_batch("BEGIN EXCLUSIVE; ROLLBACK;");
     assert!(blocked.is_err(), "the snapshot lock was released");

@@ -1,3 +1,4 @@
+use std::assert_matches;
 use std::{
     io::Cursor,
     path::Path,
@@ -6,16 +7,19 @@ use std::{
 };
 
 use jp_dictionary::{
+    CancellationToken, FormOfOptions, JapaneseLookupOptions, LookupAtOptions, READER_LOOKUP_LIMIT,
+    READER_WORD_HITS,
+};
+use jp_dictionary::{
     DictionaryId, Engine, Error, ImportOptions, Importer, Inflection, InflectionClass, MatchKind,
     NormalizationRule, TextCoordinateMap, Utf8Offset, Utf8Span, Utf16Offset, Utf16Span,
     contract::{
-        ArticleRequest, ContractEntryRef, ContractError, ContractErrorCode, ContractFormOfOptions,
-        ContractFormOfOutcome, ContractGlossaryItem, ContractJapaneseLookupOptions,
-        ContractLookupAtOptions, ContractRuby, ContractSpan, CoordinateUnit, DualOffset, DualSpan,
+        ArticleRequest, ContractEntryRef, ContractError, ContractErrorCode, ContractFormOfOutcome,
+        ContractGlossaryItem, ContractRuby, ContractSpan, CoordinateUnit, DualOffset, DualSpan,
         ExactLookupRequest, FormOfRequest, HostEngine, HostEngineConfig, HostSession,
-        JapaneseLookupResponse, JapanesePositionLookupRequest, JapaneseQueryLookupRequest,
-        MetadataRequest, READER_LOOKUP_LIMIT, READER_WORD_HITS, ReaderLookupRequest,
-        ResourceRequest, TextPositionLookupRequest, convert_offset, convert_span,
+        JapanesePositionLookupRequest, JapanesePositionLookupResponse, JapaneseQueryLookupRequest,
+        JapaneseQueryLookupResponse, MetadataRequest, ReaderLookupRequest, ResourceRequest,
+        TextPositionLookupRequest, convert_offset, convert_span,
     },
     decode_utf16_strict, encode_utf16_units,
 };
@@ -80,7 +84,8 @@ fn host_contract_types_are_send_and_sync() {
     assert_send_sync::<TextPositionLookupRequest>();
     assert_send_sync::<JapaneseQueryLookupRequest>();
     assert_send_sync::<JapanesePositionLookupRequest>();
-    assert_send_sync::<JapaneseLookupResponse>();
+    assert_send_sync::<JapaneseQueryLookupResponse>();
+    assert_send_sync::<JapanesePositionLookupResponse>();
     assert_send_sync::<FormOfRequest>();
     assert_send_sync::<ArticleRequest>();
     assert_send_sync::<ResourceRequest>();
@@ -96,8 +101,11 @@ fn host_contract_exposes_span_diversification_and_defaults_missing_new_fields_to
         .collect();
     terms.push(json!(["猫", "ねこ", null, "", 0, ["cat"], 1, ""]));
     install_fixture(&root, json!(terms), None);
-    let session = HostEngine::open(&root).unwrap().session().unwrap();
-    let mut options = ContractJapaneseLookupOptions {
+    let session = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
+        .unwrap()
+        .session()
+        .unwrap();
+    let mut options = JapaneseLookupOptions {
         limit: 2,
         diversify_spans: true,
         ..Default::default()
@@ -121,7 +129,7 @@ fn host_contract_exposes_span_diversification_and_defaults_missing_new_fields_to
         .as_object_mut()
         .unwrap()
         .remove("hiragana_to_katakana");
-    let decoded: ContractJapaneseLookupOptions = serde_json::from_value(legacy).unwrap();
+    let decoded: JapaneseLookupOptions = serde_json::from_value(legacy).unwrap();
     assert!(!decoded.diversify_spans);
     assert!(!decoded.normalization.unwrap().hiragana_to_katakana);
 }
@@ -168,13 +176,13 @@ fn guarded_ranking_requires_an_attached_frequency_prior() {
     let request = JapaneseQueryLookupRequest {
         request_id: 7,
         query: "みる".to_owned(),
-        options: ContractJapaneseLookupOptions {
+        options: JapaneseLookupOptions {
             ranking: jp_dictionary::JapaneseRanking::FrequencyGuarded,
             ..Default::default()
         },
     };
 
-    let terms = |response: JapaneseLookupResponse| -> Vec<String> {
+    let terms = |response: JapaneseQueryLookupResponse| -> Vec<String> {
         response
             .hits
             .into_iter()
@@ -182,12 +190,15 @@ fn guarded_ranking_requires_an_attached_frequency_prior() {
             .collect()
     };
 
-    let plain = HostEngine::open(&root).unwrap().session().unwrap();
+    let plain = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let error = plain.lookup_japanese(&request).unwrap_err();
     assert_eq!(error.code, ContractErrorCode::InvalidLookupOptions);
     assert_eq!(error.request_id, Some(7));
     let lexical = JapaneseQueryLookupRequest {
-        options: ContractJapaneseLookupOptions::default(),
+        options: JapaneseLookupOptions::default(),
         ..request.clone()
     };
     assert_eq!(
@@ -203,7 +214,7 @@ fn guarded_ranking_requires_an_attached_frequency_prior() {
     let session = HostEngine::from_engine(
         Engine::open(&root)
             .unwrap()
-            .with_frequency_dictionary(prior),
+            .with_frequency(jp_dictionary::FrequencySource::Archive(prior)),
     )
     .session()
     .unwrap();
@@ -213,11 +224,11 @@ fn guarded_ranking_requires_an_attached_frequency_prior() {
     );
     assert_eq!(
         plain.reader_options(),
-        ContractJapaneseLookupOptions::reader(false, false)
+        JapaneseLookupOptions::reader(false, false)
     );
     assert_eq!(
         session.reader_options(),
-        ContractJapaneseLookupOptions::reader(false, true)
+        JapaneseLookupOptions::reader(false, true)
     );
 }
 
@@ -237,7 +248,10 @@ fn reader_tap_groups_hits_into_cards_and_highlights_the_first_card() {
     ] {
         install_fixture(&root, terms, None);
     }
-    let session = HostEngine::open(&root).unwrap().session().unwrap();
+    let session = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let text = "🍡日本へ行く。";
     let tap = session
         .lookup_reader_at(&ReaderLookupRequest {
@@ -297,7 +311,7 @@ fn reader_tap_groups_hits_into_cards_and_highlights_the_first_card() {
     assert_eq!(flattened, regrouped);
     assert_eq!(tap.highlight, Some(lookup.hits[0].span));
     assert_eq!(tap.highlight.unwrap().utf16, ContractSpan::new(2, 4));
-    assert_eq!(tap.resolved_position, lookup.resolved_position.unwrap());
+    assert_eq!(tap.resolved_position, lookup.resolved_position);
 
     let nothing = session
         .lookup_reader_at(&ReaderLookupRequest {
@@ -327,7 +341,10 @@ fn reader_tap_puts_the_card_the_ruby_confirms_first_and_covers_its_okurigana() {
         ]),
         None,
     );
-    let session = HostEngine::open(&root).unwrap().session().unwrap();
+    let session = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let tap = |ruby: Vec<ContractRuby>| {
         session.lookup_reader_at(&ReaderLookupRequest {
             request_id: 5,
@@ -379,8 +396,8 @@ fn reader_tap_puts_the_card_the_ruby_confirms_first_and_covers_its_okurigana() {
 #[test]
 fn reader_options_follow_the_attached_context_analyzer_and_frequency_dictionary() {
     use jp_dictionary::JapaneseRanking::{FrequencyGuarded, Lexical};
-    let extended = ContractJapaneseLookupOptions::extended;
-    let contextual = ContractJapaneseLookupOptions::contextual;
+    let extended = JapaneseLookupOptions::extended;
+    let contextual = JapaneseLookupOptions::contextual;
     for (context, frequency, profile, ranking, diversify_spans) in [
         (false, false, extended(), Lexical, false),
         (false, true, extended(), FrequencyGuarded, true),
@@ -388,8 +405,8 @@ fn reader_options_follow_the_attached_context_analyzer_and_frequency_dictionary(
         (true, true, contextual(), FrequencyGuarded, true),
     ] {
         assert_eq!(
-            ContractJapaneseLookupOptions::reader(context, frequency),
-            ContractJapaneseLookupOptions {
+            JapaneseLookupOptions::reader(context, frequency),
+            JapaneseLookupOptions {
                 limit: READER_LOOKUP_LIMIT,
                 word_hits: READER_WORD_HITS,
                 ranking,
@@ -418,11 +435,12 @@ fn host_engine_config_reports_missing_components_with_stable_codes() {
         .to_str()
         .unwrap()
         .to_owned();
-    let open = |config: HostEngineConfig| HostEngine::open_with(&root, &config).unwrap_err();
+    let open = |config: HostEngineConfig| HostEngine::open(&root, &config).unwrap_err();
 
     // Without the `sudachi` feature the analyzer is unavailable; with it the file is missing.
     let sudachi = open(HostEngineConfig {
         sudachi_dictionary: Some(missing),
+        ..Default::default()
     });
     assert_eq!(sudachi.code, ContractErrorCode::ContextAnalysis);
     assert_eq!(sudachi.request_id, None);
@@ -443,13 +461,14 @@ fn host_contract_selects_lexical_ranking_and_preserves_original_dual_spans() {
         ]),
         None,
     );
-    let engine = HostEngine::open(&root).unwrap();
+    let engine =
+        HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default()).unwrap();
     let session = engine.session().unwrap();
     for (request_id, options, expected) in [
-        (1, ContractJapaneseLookupOptions::variant_c(), "出来た"),
+        (1, jp_dictionary::eval::presets::variant_c(), "出来た"),
         (
             2,
-            ContractJapaneseLookupOptions::variant_c_lexical(),
+            jp_dictionary::eval::presets::variant_c_lexical(),
             "出来る",
         ),
     ] {
@@ -532,14 +551,12 @@ fn utf16_and_utf8_coordinates_roundtrip_and_reject_mid_surrogate_offsets() {
     // Mid-surrogate UTF-16 offsets inside '🍡' (unit 2), '𠮷' (unit 4), '🧑' (unit 8), '💻' (unit 11)
     // and out-of-bounds unit 14 must all fail with InvalidUtf16Position.
     for invalid_u16 in [2usize, 4, 8, 11, 14, 100] {
-        assert!(matches!(
+        assert_matches!(
             Utf16Offset::new(text, invalid_u16),
-            Err(Error::InvalidUtf16Position { offset }) if offset == invalid_u16
-        ));
-        assert!(matches!(
+            Err(Error::InvalidUtf16Position { offset }) if offset == invalid_u16);
+        assert_matches!(
             map.utf16_to_utf8(invalid_u16),
-            Err(Error::InvalidUtf16Position { offset }) if offset == invalid_u16
-        ));
+            Err(Error::InvalidUtf16Position { offset }) if offset == invalid_u16);
         let err = convert_offset(text, invalid_u16 as u32, CoordinateUnit::Utf16CodeUnits)
             .expect_err("mid-surrogate or out-of-bounds UTF-16 offset must fail");
         assert_eq!(err.code, ContractErrorCode::InvalidPosition);
@@ -547,10 +564,9 @@ fn utf16_and_utf8_coordinates_roundtrip_and_reject_mid_surrogate_offsets() {
 
     // Mid-byte UTF-8 offsets must fail with InvalidPosition.
     for invalid_u8 in [2usize, 3, 4, 6, 7, 8, 10, 11, 30] {
-        assert!(matches!(
+        assert_matches!(
             Utf8Offset::new(text, invalid_u8),
-            Err(Error::InvalidPosition { offset }) if offset == invalid_u8
-        ));
+            Err(Error::InvalidPosition { offset }) if offset == invalid_u8);
         let err = convert_offset(text, invalid_u8 as u32, CoordinateUnit::Utf8Bytes)
             .expect_err("mid-byte UTF-8 offset must fail");
         assert_eq!(err.code, ContractErrorCode::InvalidPosition);
@@ -579,16 +595,16 @@ fn utf16_and_utf8_coordinates_roundtrip_and_reject_mid_surrogate_offsets() {
     );
 
     // Reversed or mid-surrogate spans must fail with InvalidUtf16Span / InvalidSpan.
-    assert!(matches!(
+    assert_matches!(
         Utf16Span::new(text, 2..5),
         Err(Error::InvalidUtf16Span { start: 2, end: 5 })
-    ));
+    );
     let reversed_start = 5usize;
     let reversed_end = 3usize;
-    assert!(matches!(
+    assert_matches!(
         Utf16Span::new(text, reversed_start..reversed_end),
         Err(Error::InvalidUtf16Span { start: 5, end: 3 })
-    ));
+    );
     assert_eq!(
         convert_span(
             text,
@@ -609,32 +625,32 @@ fn strict_utf16_buffer_decoding_rejects_unpaired_surrogates_at_exact_unit_index(
 
     // Unpaired high surrogate at index 1 followed by BMP '日' (0x65E5)
     let unpaired_high = [0x3042u16, 0xD83C, 0x65E5];
-    assert!(matches!(
+    assert_matches!(
         decode_utf16_strict(&unpaired_high),
         Err(Error::InvalidUtf16Position { offset: 1 })
-    ));
+    );
 
     // Unpaired high surrogate at end of slice (index 2)
     let trailing_high = [0x3042u16, 0x3044, 0xD842];
-    assert!(matches!(
+    assert_matches!(
         decode_utf16_strict(&trailing_high),
         Err(Error::InvalidUtf16Position { offset: 2 })
-    ));
+    );
 
     // Unpaired low surrogate at index 0
     let leading_low = [0xDF61u16, 0x3042];
-    assert!(matches!(
+    assert_matches!(
         decode_utf16_strict(&leading_low),
         Err(Error::InvalidUtf16Position { offset: 0 })
-    ));
+    );
 
     // A supplementary character consumes two units before the invalid surrogate.
     for invalid in [0xD800, 0xDC00] {
         let after_pair = [0xD83C, 0xDF61, invalid];
-        assert!(matches!(
+        assert_matches!(
             decode_utf16_strict(&after_pair),
             Err(Error::InvalidUtf16Position { offset: 2 })
-        ));
+        );
     }
     assert_eq!(decode_utf16_strict(&[]).unwrap(), "");
     assert_eq!(
@@ -694,7 +710,8 @@ fn utf16_and_utf8_position_lookups_produce_identical_dual_spans_and_provenance()
         None,
     );
 
-    let host_engine = HostEngine::open(&root).unwrap();
+    let host_engine =
+        HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default()).unwrap();
     let session = host_engine.session().unwrap();
     assert_eq!(session.dictionaries().len(), 1);
     assert_eq!(session.dictionaries()[0].title, "Contract Fixture");
@@ -716,7 +733,7 @@ fn utf16_and_utf8_position_lookups_produce_identical_dual_spans_and_provenance()
             text: text.to_owned(),
             position: 3,
             unit: CoordinateUnit::Utf16CodeUnits,
-            options: ContractLookupAtOptions::default(),
+            options: LookupAtOptions::default(),
         })
         .unwrap_err();
     assert_eq!(mid_yoshi.code, ContractErrorCode::InvalidPosition);
@@ -728,7 +745,7 @@ fn utf16_and_utf8_position_lookups_produce_identical_dual_spans_and_provenance()
             text: text.to_owned(),
             position: 4,
             unit: CoordinateUnit::Utf16CodeUnits,
-            options: ContractLookupAtOptions::default(),
+            options: LookupAtOptions::default(),
         })
         .unwrap();
     let utf8_at = session
@@ -737,7 +754,7 @@ fn utf16_and_utf8_position_lookups_produce_identical_dual_spans_and_provenance()
             text: text.to_owned(),
             position: 8,
             unit: CoordinateUnit::Utf8Bytes,
-            options: ContractLookupAtOptions::default(),
+            options: LookupAtOptions::default(),
         })
         .unwrap();
 
@@ -766,13 +783,13 @@ fn utf16_and_utf8_position_lookups_produce_identical_dual_spans_and_provenance()
             text: text.to_owned(),
             position: 9,
             unit: CoordinateUnit::Utf16CodeUnits,
-            options: ContractJapaneseLookupOptions::variant_c(),
+            options: jp_dictionary::eval::presets::variant_c(),
         })
         .unwrap();
     assert_eq!(jp_norm_u16.request_id, 20);
     assert_eq!(
         jp_norm_u16.resolved_position,
-        Some(DualOffset { utf8: 23, utf16: 9 })
+        DualOffset { utf8: 23, utf16: 9 }
     );
     assert_eq!(jp_norm_u16.hits[0].hit.term, "学生");
     assert_eq!(jp_norm_u16.hits[0].hit.matched_as, MatchKind::Reading);
@@ -805,7 +822,7 @@ fn utf16_and_utf8_position_lookups_produce_identical_dual_spans_and_provenance()
             text: text.to_owned(),
             position: 16,
             unit: CoordinateUnit::Utf16CodeUnits,
-            options: ContractJapaneseLookupOptions::variant_c(),
+            options: jp_dictionary::eval::presets::variant_c(),
         })
         .unwrap();
     let jp_deinflect_u8 = session
@@ -814,7 +831,7 @@ fn utf16_and_utf8_position_lookups_produce_identical_dual_spans_and_provenance()
             text: text.to_owned(),
             position: 44,
             unit: CoordinateUnit::Utf8Bytes,
-            options: ContractJapaneseLookupOptions::variant_c(),
+            options: jp_dictionary::eval::presets::variant_c(),
         })
         .unwrap();
 
@@ -851,29 +868,29 @@ fn utf16_and_utf8_position_lookups_produce_identical_dual_spans_and_provenance()
         .unwrap();
     assert_eq!(article_resp.request_id, 40);
     assert_eq!(article_resp.article.term, "食べる");
-    assert!(matches!(
+    assert_matches!(
         &article_resp.article.glossary[0],
-        ContractGlossaryItem::StructuredContent { raw_json } if raw_json.contains("есть, кушать")
-    ));
+        ContractGlossaryItem::StructuredContent { raw_json } if raw_json.contains("есть, кушать"));
     assert_eq!(article_resp.article.score, "20");
     assert_eq!(article_resp.article.score_f64, Some(20.0));
-    assert!(matches!(
+    assert_matches!(
         &article_resp.article.glossary[0],
         ContractGlossaryItem::StructuredContent { .. }
-    ));
+    );
 
     // Verify full JSON round-trip of JapaneseLookupResponse and ArticleResponse
     let serialized = serde_json::to_string(&jp_deinflect_u16).unwrap();
-    let roundtripped: JapaneseLookupResponse = serde_json::from_str(&serialized).unwrap();
+    let roundtripped: JapanesePositionLookupResponse = serde_json::from_str(&serialized).unwrap();
     assert_eq!(roundtripped, jp_deinflect_u16);
 
-    // Also verify LookupSession::lookup_at_utf16 and lookup_japanese_at_utf16 directly
-    let mut raw_session = Engine::open(&root).unwrap().session().unwrap();
+    // Also verify LookupSession::lookup_at and lookup_japanese_at directly
+    let raw_session = Engine::open(&root).unwrap().session().unwrap();
     let raw_hit = raw_session
-        .lookup_at_utf16(
+        .lookup_at(
             text,
             Utf16Offset::new(text, 4).unwrap(),
             &Default::default(),
+            &CancellationToken::default(),
         )
         .unwrap();
     assert_eq!(raw_hit.hits[0].hit.term, "𠮷野家");
@@ -924,7 +941,8 @@ fn contract_enforces_two_phase_lazy_bodies_and_structured_error_codes() {
         .execute("UPDATE bodies SET json = 'corrupted'", [])
         .unwrap();
 
-    let host_engine = HostEngine::open(&root).unwrap();
+    let host_engine =
+        HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default()).unwrap();
     let old_session = host_engine.session().unwrap();
     let old_snapshot_id = old_session.dictionaries()[0].snapshot_id.clone();
 
@@ -955,7 +973,7 @@ fn contract_enforces_two_phase_lazy_bodies_and_structured_error_codes() {
             text: text.to_owned(),
             position: 1, // mid-surrogate of 🍡 (0..2 in UTF-16)
             unit: CoordinateUnit::Utf16CodeUnits,
-            options: ContractJapaneseLookupOptions::default(),
+            options: JapaneseLookupOptions::default(),
         })
         .unwrap_err();
     assert_eq!(mid_surrogate_err.code, ContractErrorCode::InvalidPosition);
@@ -967,7 +985,7 @@ fn contract_enforces_two_phase_lazy_bodies_and_structured_error_codes() {
             text: text.to_owned(),
             position: 7, // end of text in UTF-16 (2 + 5 = 7)
             unit: CoordinateUnit::Utf16CodeUnits,
-            options: ContractJapaneseLookupOptions::default(),
+            options: JapaneseLookupOptions::default(),
         })
         .unwrap_err();
     assert_eq!(eof_err.code, ContractErrorCode::InvalidPosition);
@@ -984,7 +1002,7 @@ fn contract_enforces_two_phase_lazy_bodies_and_structured_error_codes() {
     assert_eq!(limit_err.code, ContractErrorCode::InvalidLimit);
     assert_eq!(limit_err.request_id, Some(101));
 
-    let bad_opts = ContractJapaneseLookupOptions {
+    let bad_opts = JapaneseLookupOptions {
         max_depth: 99,
         ..Default::default()
     };
@@ -1067,7 +1085,7 @@ fn contract_enforces_two_phase_lazy_bodies_and_structured_error_codes() {
         .resolve_form_of(&FormOfRequest {
             request_id: 107,
             entry: exact_old.hits[0].entry.clone(),
-            options: ContractFormOfOptions::default(),
+            options: FormOfOptions::default(),
         })
         .unwrap();
     assert_eq!(resolved.paths[0].steps[0].target.term, "食べる");
@@ -1122,7 +1140,8 @@ fn cancellation_and_concurrent_session_access_are_thread_safe() {
         None,
     );
 
-    let host_engine = HostEngine::open(&root).unwrap();
+    let host_engine =
+        HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default()).unwrap();
     let session = Arc::new(host_engine.session().unwrap());
 
     // Pre-cancelling request_id = 500 aborts only request 500, leaving 501 unaffected.
@@ -1131,7 +1150,7 @@ fn cancellation_and_concurrent_session_access_are_thread_safe() {
         .lookup_japanese(&JapaneseQueryLookupRequest {
             request_id: 500,
             query: "食べました".to_owned(),
-            options: ContractJapaneseLookupOptions::variant_c(),
+            options: jp_dictionary::eval::presets::variant_c(),
         })
         .unwrap_err();
     assert_eq!(cancelled.code, ContractErrorCode::Cancelled);
@@ -1141,7 +1160,7 @@ fn cancellation_and_concurrent_session_access_are_thread_safe() {
         .lookup_japanese(&JapaneseQueryLookupRequest {
             request_id: 501,
             query: "食べました".to_owned(),
-            options: ContractJapaneseLookupOptions::variant_c(),
+            options: jp_dictionary::eval::presets::variant_c(),
         })
         .unwrap();
     assert_eq!(succeeding.request_id, 501);
@@ -1171,7 +1190,7 @@ fn cancellation_and_concurrent_session_access_are_thread_safe() {
                         text: text.to_owned(),
                         position,
                         unit,
-                        options: ContractJapaneseLookupOptions::variant_c(),
+                        options: jp_dictionary::eval::presets::variant_c(),
                     })
                     .unwrap();
                 assert_eq!(resp.request_id, req_id);

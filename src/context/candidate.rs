@@ -16,7 +16,7 @@ pub(super) struct Candidate<'a> {
 }
 
 impl<'a> Candidate<'a> {
-    pub fn new(text: &'a str, found: &'a JapaneseLookupHit) -> Self {
+    pub(super) fn new(text: &'a str, found: &'a JapaneseLookupHit) -> Self {
         let targets = found.form_of.iter().flat_map(|path| &path.steps);
         Self {
             span: found.span.range(),
@@ -34,12 +34,12 @@ impl<'a> Candidate<'a> {
         }
     }
 
-    pub fn literal(&self) -> bool {
+    pub(super) fn literal(&self) -> bool {
         self.steps.is_empty() && self.normalizations.is_empty() && self.term == self.surface
     }
 
     /// The surface is the headword or its reading, with no inflection or normalization in between.
-    pub fn exact(&self) -> bool {
+    pub(super) fn exact(&self) -> bool {
         self.steps.is_empty()
             && self.normalizations.is_empty()
             && (self.term == self.surface
@@ -50,7 +50,7 @@ impl<'a> Candidate<'a> {
     }
 
     /// Final word of a coherent normalization chain starting at the surface.
-    pub fn normalization_target(&self) -> Option<&'a str> {
+    pub(super) fn normalization_target(&self) -> Option<&'a str> {
         let mut word = self.surface;
         for step in self.normalizations {
             if step.from != word {
@@ -61,7 +61,7 @@ impl<'a> Candidate<'a> {
         Some(word)
     }
 
-    pub fn canonical_normalization(&self) -> Option<&'a str> {
+    pub(super) fn canonical_normalization(&self) -> Option<&'a str> {
         if !self.steps.is_empty() || self.normalizations.is_empty() {
             return None;
         }

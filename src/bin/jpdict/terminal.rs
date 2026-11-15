@@ -10,7 +10,7 @@ fn needs_escape(ch: char) -> bool {
         || matches!(ch, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{2028}' | '\u{2029}')
 }
 
-pub fn text(output: &mut (impl Write + ?Sized), text: &str) -> io::Result<()> {
+pub(crate) fn text(output: &mut (impl Write + ?Sized), text: &str) -> io::Result<()> {
     let mut start = 0;
     for (offset, ch) in text.char_indices() {
         if needs_escape(ch) {
@@ -22,13 +22,13 @@ pub fn text(output: &mut (impl Write + ?Sized), text: &str) -> io::Result<()> {
     output.write_all(&text.as_bytes()[start..])
 }
 
-pub struct Writer<'a, W: Write + ?Sized> {
+pub(crate) struct Writer<'a, W: Write + ?Sized> {
     output: &'a mut W,
     pending: Vec<u8>,
 }
 
 impl<'a, W: Write + ?Sized> Writer<'a, W> {
-    pub fn new(output: &'a mut W) -> Self {
+    pub(crate) fn new(output: &'a mut W) -> Self {
         Self {
             output,
             pending: Vec::new(),

@@ -54,7 +54,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 
     // Эти операции доступны и в другом процессе, без исходного ZIP.
     let engine = Engine::open("data/dictionaries")?;
-    let mut session = engine.session()?;
+    let session = engine.session()?;
     let result = session.lookup_exact("食べる", 20)?;
     for hit in result.hits {
         let entry = session.load_article(&hit.entry)?;
@@ -253,8 +253,8 @@ JSON с полями `schema_version`, `command` и `error: { code, message, req
 
 `Engine` – клонируемый дескриптор пути с опциональным профилем частот из ZIP или выбором установленного словаря. `open` проверяет существующий каталог SQLite,
 не создаёт пустую базу. `session` открывает read-only базы активных snapshot и проверяет
-их идентификаторы и обязательные данные. Каждая `LookupSession` владеет соединениями и используется последовательно;
-для независимых запросов создавайте разные сессии. Обновление не меняет данные уже
+их идентификаторы и обязательные данные. Каждая `LookupSession` владеет соединениями SQLite: методы принимают `&self`, но сессия не `Sync`
+и работает в одном потоке за раз (`HostSession` закрывает её мьютексом); для независимых запросов создавайте разные сессии. Обновление не меняет данные уже
 открытой сессии. Порядок словарей – порядок установки.
 
 `lookup_exact(query, limit)` возвращает лёгкие заголовки без JSON-тел, положительный
@@ -265,20 +265,21 @@ reading означает написание. Строки идут в число
 типизированные snapshot и ID строки, а не Yomitan sequence; ссылка из другой версии,
 не открытой этой сессией, отклоняется.
 
-`lookup_at(text, position, &options)` ищет точные фрагменты, содержащие нажатый
+`lookup_at(text, position, &options, &cancellation)` ищет точные фрагменты, содержащие нажатый
 Unicode-символ, включая возможное начало слова слева. Генератор
 [language::japanese](src/language/japanese.rs) не знает о SQLite; модуль
 [lookup](src/lookup.rs) передаёт исходные ключи в точный поиск и возвращает
 `TextLookupHit { hit, span }`. Тела статей по-прежнему загружаются отдельно.
 
 ```rust,no_run
-use jp_dictionary::{Engine, LookupAtOptions, Utf8Offset};
+use jp_dictionary::{CancellationToken, Engine, LookupAtOptions, Utf8Offset};
 
 fn main() -> Result<(), jp_dictionary::Error> {
-    let mut session = Engine::open("data/dictionaries")?.session()?;
+    let session = Engine::open("data/dictionaries")?.session()?;
     let text = "🍡日本へ行く。";
     let position = Utf8Offset::new(text, 7)?;
-    let result = session.lookup_at(text, position, &LookupAtOptions::default())?;
+    let cancel = CancellationToken::default();
+    let result = session.lookup_at(text, position, &LookupAtOptions::default(), &cancel)?;
     for found in &result.hits {
         println!("{} → {}", &text[found.span.range()], found.hit.term);
     }
@@ -293,8 +294,9 @@ fn main() -> Result<(), jp_dictionary::Error> {
 а `TextCoordinateMap` строит двусторонний индекс скалярных границ `(utf8_byte, utf16_unit)`
 для преобразований за $O(\log N)$. Смещение внутри суррогатной пары UTF-16 (`0xD800..=0xDFFF`,
 например единица `1` внутри `🍡` или `𠮷`) отклоняется с `Error::InvalidUtf16Position`.
-Для вызова из Rust по UTF-16 индексу доступны `LookupSession::lookup_at_utf16` и
-`LookupSession::lookup_japanese_at_utf16`, а для KMP/Swift — модуль [`contract`](src/contract.rs)
+`lookup_at` и `lookup_japanese_at` принимают позицию как `TextPosition`: `Utf8Offset` или `Utf16Offset`
+(через `From`). Позиция UTF-16 внутри суррогатной пары или в конце текста даёт `Error::InvalidUtf16Position`.
+Для KMP/Swift есть модуль [`contract`](src/contract.rs)
 ([решение 0006](../docs/decisions/0006-host-contract-and-utf16.md)).
 
 Кандидаты состоят из букв, чисел, японских знаков озвончения, combining accents
@@ -313,21 +315,22 @@ scalar values, не в графемах. Политика границ не яв
 `truncated()` сообщает о любом из них. Достижение лимита без пропуска совпадения
 не помечает выдачу `Results`. При ограниченном поиске пустая выдача не доказывает
 отсутствие более длинного слова или результата среди непросмотренных кандидатов.
-`candidates_searched` считает проверенные фрагменты. Отмена проверяется между
-этапами и запросами; отдельный SQL-вызов она не прерывает.
+`candidates_searched` считает проверенные фрагменты. Токен отмены передаётся последним аргументом каждого
+поискового метода `LookupSession` и проверяется между этапами и запросами; отдельный SQL-вызов он не прерывает.
 
-`resolve_form_of(&EntryRef, &FormOfOptions)` отдельно обходит сохранённые словарные
+`resolve_form_of(&EntryRef, &FormOfOptions, &CancellationToken)` отдельно обходит сохранённые словарные
 ссылки, используя только таблицу FormOf и лёгкие заголовки. Цель ищется точно по
 написанию или эффективному чтению исключительно в том же snapshot, что и исходная
 статья. Другой словарь не подставляет свою статью при отсутствии цели.
 
 ```rust,no_run
-use jp_dictionary::{Engine, FormOfOptions, FormOfOutcome};
+use jp_dictionary::{CancellationToken, Engine, FormOfOptions, FormOfOutcome};
 
 fn main() -> Result<(), jp_dictionary::Error> {
-    let mut session = Engine::open("data/dictionaries")?.session()?;
+    let session = Engine::open("data/dictionaries")?.session()?;
+    let cancel = CancellationToken::default();
     for source in session.lookup_exact("喰べる", 20)?.hits {
-        let result = session.resolve_form_of(&source.entry, &FormOfOptions::default())?;
+        let result = session.resolve_form_of(&source.entry, &FormOfOptions::default(), &cancel)?;
         for path in &result.paths {
             if matches!(path.outcome, FormOfOutcome::Terminal) {
                 if let Some(last) = path.steps.last() {
@@ -368,8 +371,8 @@ fn main() -> Result<(), jp_dictionary::Error> {
 Правила FormOf сохраняются как данные; их языковой смысл пока не интерпретируется.
 Обоснование и цена выбранного контракта: [решение 0004](../docs/decisions/0004-form-of-resolution.md).
 
-`lookup_japanese(query, &JapaneseLookupOptions)` проверяет всю строку, а
-`lookup_japanese_at(text, position, &options)` – фрагменты вокруг нажатия через тот же
+`lookup_japanese(query, &JapaneseLookupOptions, &cancellation)` проверяет всю строку, а
+`lookup_japanese_at(text, position, &options, &cancellation)` – фрагменты вокруг нажатия через тот же
 конвейер. [language::deinflect](src/language/deinflect.rs) и
 [language::normalize](src/language/normalize.rs) генерируют кандидатов
 без SQLite; [japanese_lookup](src/japanese_lookup.rs) опрашивает SQLite пакетами
@@ -383,13 +386,16 @@ MatchKind относится к конечному ключу поиска, не
 включены `Some(NormalizationOptions::default())` и `Some(FormOfOptions::default())`).
 
 ```rust,no_run
-use jp_dictionary::{Engine, JapaneseLookupOptions, Utf8Offset};
+use jp_dictionary::{CancellationToken, Engine, JapaneseLookupOptions, Utf8Offset};
 
 fn main() -> Result<(), jp_dictionary::Error> {
-    let mut session = Engine::open("data/dictionaries")?.session()?;
+    let session = Engine::open("data/dictionaries")?.session()?;
     let text = "🍡食べました。";
     let result = session.lookup_japanese_at(
-        text, Utf8Offset::new(text, 7)?, &JapaneseLookupOptions::default(),
+        text,
+        Utf8Offset::new(text, 7)?,
+        &JapaneseLookupOptions::default(),
+        &CancellationToken::default(),
     )?;
     for found in &result.hits {
         println!("{} → {}: {:?}", &text[found.span.range()], found.hit.term, found.transformations);
@@ -482,8 +488,7 @@ U+3300–33FF, иначе они обрывали бы слово.
 Флаг можно выключить отдельно; без нормализации селектор сохраняется в поисковом тексте.
 
 Для контекстного ранжирования доступен `diversify_spans = true`
-в `JapaneseLookupOptions` и `ContractJapaneseLookupOptions`; по умолчанию
-он выключен. До отсечения `limit` отбирается по одному лучшему хиту каждого
+в `JapaneseLookupOptions`; по умолчанию он выключен. До отсечения `limit` отбирается по одному лучшему хиту каждого
 исходного диапазона, затем вторые и так далее. Выбранные хиты возвращаются
 в прежнем относительном порядке. Первый ответ сохраняется, короткий диапазон
 может попасть в пул раньше множества статей длинного фрагмента. Бюджеты
@@ -493,7 +498,7 @@ U+3300–33FF, иначе они обрывали бы слово.
 
 ### Контекстное ранжирование
 
-`context_ranking = true` переставляет найденные хиты по морфологическому разбору
+`context.rerank = true` переставляет найденные хиты по морфологическому разбору
 всего текста: хит, который начинается у токена под нажатием и кончается на его
 границе или на границе цепочки вспомогательных форм, поднимается выше. Если
 цепочка деинфлексии хита объясняет хвост из форм решений 0011–0013, граница
@@ -508,7 +513,7 @@ U+3300–33FF, иначе они обрывали бы слово.
 `guards.rs` держит защитные правила, `expression.rs` подтверждает словарные выражения,
 `pos.rs` называет части речи UniDic, о которых спрашивают правила.
 
-Отдельная экспериментальная опция `filter_katakana_names = true` удаляет пути `KatakanaToHiragana`
+Отдельная опция `context.filter_katakana_names = true` удаляет пути `KatakanaToHiragana`
 для целого катаканного токена, который анализатор пометил `名詞, 固有名詞, 人名` без OOV и без канонической
 формы на кандзи. Фильтр выполняется до поиска и лимита хитов, требует подключённого анализатора
 и выключен по умолчанию. Прямые совпадения и другие пути сохраняются; обычная катакана не фильтруется.
@@ -534,16 +539,26 @@ SudachiDict; правила проверены с SudachiDict small 20261015 в 
 `scripts/sudachi-patches.sh` ([решение 0034](../docs/decisions/0034-sudachi-patches-in-the-repository-and-no-meanings-in-the-tap.md)).
 
 ```rust,ignore
-use jp_dictionary::{Engine, FrequencyDictionary, JapaneseLookupOptions, SudachiAnalyzer, Utf8Offset};
+use jp_dictionary::{
+    CancellationToken, Engine, FrequencyDictionary, FrequencySource, JapaneseLookupOptions, SudachiAnalyzer,
+    Utf8Offset,
+};
 use std::sync::Arc;
 
 fn main() -> Result<(), jp_dictionary::Error> {
+    let frequency = FrequencyDictionary::open_yomitan("frequency.zip", None)?
+        .expect("the archive declares frequencyMode");
     let engine = Engine::open("data/dictionaries")?
-        .with_frequency_dictionary(Arc::new(FrequencyDictionary::open_yomitan("frequency.zip")?))
+        .with_frequency(FrequencySource::Archive(Arc::new(frequency)))
         .with_context_analyzer(Arc::new(SudachiAnalyzer::open("system.dic")?));
-    let mut session = engine.session()?;
+    let session = engine.session()?;
     let text = "押したくなかった";
-    let found = session.lookup_japanese_at(text, Utf8Offset::new(text, 0)?, &JapaneseLookupOptions::contextual())?;
+    let found = session.lookup_japanese_at(
+        text,
+        Utf8Offset::new(text, 0)?,
+        &JapaneseLookupOptions::contextual(),
+        &CancellationToken::default(),
+    )?;
     println!("{:?}", found.context); // Some(ContextRanking { reordered, fallbacks, promotions })
     Ok(())
 }
@@ -576,12 +591,12 @@ fn main() -> Result<(), jp_dictionary::Error> {
 Выбор вариантов, проверка на 1330 запросах и цена — в
 [решении 0010](../docs/decisions/0010-context-ranking-in-sdk.md).
 
-`extended_morphology = true` по умолчанию добавляет `-たがる` через `-たい` и
+`morphology.extended = true` по умолчанию добавляет `-たがる` через `-たい` и
 `-だろう`/`-でしょう` после простого сказуемого. Они используют те же классы и
 бюджеты; цепочка `食べたがらなかっただろう` состоит из пяти шагов и помещается в глубину 6 по умолчанию.
 Для исторических A/B/C/C_lexical в eval расширение явно выключено.
 
-`stem_morphology = true` по умолчанию снимает формы, которые кончаются на основе:
+`morphology.stem = true` по умолчанию снимает формы, которые кончаются на основе:
 голую основу 連用形 (`持ち歩き → 持ち歩く`, `話し → 話す`, `包まれ → 包む`),
 наречную `-く` и классическую `-き` прилагательного (`強く → 強い`, `白き → 白い`),
 `-ず` (`書かず → 書く`), `-そう` (`食べそう → 食べる`, `よさそう → よい`) и короткий
@@ -592,7 +607,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 тест контекста её выключают. Замеры на 1330 запросах — в
 [решении 0011](../docs/decisions/0011-stem-morphology.md).
 
-`connective_morphology = true` по умолчанию снимает связочные формы: `-ば`
+`morphology.connective = true` по умолчанию снимает связочные формы: `-ば`
 (`書けば`, `食べなければ`, `高ければ`), `-たら`, `-たり`, сокращённые `-ちゃ`/`-じゃ`,
 `-ながら` после 連用形, вспомогательное `-すぎる`/`-過ぎる` (`食べすぎた`, `高すぎる`) и сокращённое
 `-ば` на `-ゃ`: `見りゃ`, `書きゃ`, `高けりゃ`, `行かなきゃ`.
@@ -600,14 +615,14 @@ fn main() -> Result<(), jp_dictionary::Error> {
 Замеры и известная ошибка с `ー` на конце диапазона — в
 [решении 0012](../docs/decisions/0012-connective-morphology.md).
 
-`auxiliary_morphology = true` по умолчанию снимает вспомогательные глаголы и суффиксы:
+`morphology.auxiliary = true` по умолчанию снимает вспомогательные глаголы и суффиксы:
 `-ちまう`, `-なさい`, `-ぬ`/`-ざる`/`-ねば`, разговорное `-ん`, `-まい`, `-さ` (`高さ → 高い`),
 `-げ`, `-やがる`, `-やしない`/`-やしません`, `-てください`, `-てみる`, `-ていく`/`-てく`, `-てくる`, `-てあげる`/`-てやる`,
 `-てくれる`/`-てくださる`, `-てもらう`/`-ていただく` и `-てある`. Сюда же входят разговорные слияния из правил Yomitan:
 `知らねえ → 知らない`, `分かんない → 分からない` и запрет `忘れんな → 忘れる` (решение
 [0033](../docs/decisions/0033-colloquial-forms-and-te-constructions-of-giving-and-receiving.md)).
 Прошедшее `-ていた` не читается как `-てく`: годан-правило глаголов на く не даёт основу на `てく`.
-`kansai_morphology` по умолчанию выключена. Она снимает `-へん`/`-ひん`
+`morphology.kansai` по умолчанию выключена. Она снимает `-へん`/`-ひん`
 (`書かへん → 書く`) и формы `買うて`, `買うた`, `買うたら`, `買うたり`. Исторические
 варианты eval и замороженный тест контекста выключают обе опции. Замеры и
 разбор покрытия НЯРС — в [решении 0013](../docs/decisions/0013-auxiliary-morphology-and-context-tails.md).
@@ -615,9 +630,8 @@ fn main() -> Result<(), jp_dictionary::Error> {
 Частотный профиль подключается явно, с сохранением ревизии, SHA-256 и исходного
 index. Поддерживаются числовые частоты Yomitan v3: меньший `rank-based` или
 больший `occurrence-based`, отдельно для написания и чтения. `frequencyMode` необязателен:
-`open_yomitan_with_mode(path, mode)` принимает явное направление, которое заменяет объявленное, и
-возвращает `Ok(None)`, если направления нет ни там, ни там. Такой ZIP проходит проверку, но приора не даёт.
-`open_yomitan` и `open_yomitan_with_options` без направления возвращают ошибку. При явном `Rank`
+`FrequencyDictionary::open_yomitan(path, mode)` принимает явное направление, которое заменяет объявленное, и
+возвращает `Ok(None)`, если направления нет ни там, ни там. Такой ZIP проходит проверку, но приора не даёт. При явном `Rank`
 нулевые значения словаря `occurrence-based` отбрасываются, а не отклоняют архив.
 Отсутствующее значение не считается нулевой частотой. В режиме `FrequencyGuarded`
 после словарного score сравнивается число вспомогательных преобразований
@@ -630,28 +644,34 @@ index. Поддерживаются числовые частоты Yomitan v3: 
 SQL LIMIT внутри одного ключа; пути сравниваются в ограниченном пуле.
 
 ```rust,no_run
-use jp_dictionary::{Engine, FrequencyDictionary, JapaneseLookupOptions, JapaneseRanking};
+use jp_dictionary::{
+    CancellationToken, Engine, FrequencyDictionary, FrequencySource, JapaneseLookupOptions, JapaneseRanking,
+};
 use std::sync::Arc;
 
 fn main() -> Result<(), jp_dictionary::Error> {
-    let frequency = Arc::new(FrequencyDictionary::open_yomitan("frequency.zip")?);
-    let engine = Engine::open("data/dictionaries")?.with_frequency_dictionary(frequency);
-    let mut session = engine.session()?;
-    let mut options = JapaneseLookupOptions::default();
-    options.ranking = JapaneseRanking::FrequencyGuarded;
-    let found = session.lookup_japanese("みました", &options)?;
+    let frequency = FrequencyDictionary::open_yomitan("frequency.zip", None)?
+        .expect("the archive declares frequencyMode");
+    let engine = Engine::open("data/dictionaries")?
+        .with_frequency(FrequencySource::Archive(Arc::new(frequency)));
+    let session = engine.session()?;
+    let options = JapaneseLookupOptions {
+        ranking: JapaneseRanking::FrequencyGuarded,
+        ..Default::default()
+    };
+    let found = session.lookup_japanese("みました", &options, &CancellationToken::default())?;
     println!("{:?}", found.hits);
     Ok(())
 }
 ```
 
-Для уже импортированных словарей доступен `Engine::with_installed_frequency_dictionary(preferred)`:
-`None` выбирает первый подходящий включённый словарь в порядке установки,
+Для уже импортированных словарей доступен `Engine::with_frequency(FrequencySource::Installed { preferred, mode })`:
+`preferred: None` выбирает первый подходящий включённый словарь в порядке установки,
 `Some(DictionaryId)` задаёт предпочтение. Удалённый, отключённый или неподходящий
 словарь уступает место следующему. Выбор делается в одной транзакции каталога с
 остальными снимками сессии. Частоты читаются потоком из `term_meta` установленной
 SQLite-базы; исходный ZIP не нужен. Словарь без известного `frequencyMode` пропускается.
-`with_installed_frequency_dictionary_with_mode(preferred, mode)` читает значения предпочтённого словаря
+`mode: Some(FrequencyMode)` читает значения предпочтённого словаря
 в заданном направлении без повторного импорта. Запасной словарь сохраняет своё направление.
 Профиль, собранный из строк, переиспользуется сессиями того же снимка. Отсутствующие, нечисловые и непригодные числовые значения не
 создают ключа ранжирования; если пригодных ключей нет, словарь пропускается.
@@ -734,24 +754,29 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 - `ContractArticle::score` сохраняет точное число строкой, `score_f64` служит приближённым представлением.
 - `ContractArticle` не несёт строку записи целиком: содержимое статьи лежит в `glossary` один раз ([0049](docs/decisions/0049-article-without-raw-json.md)).
   Адаптеры должны сохранять точное значение, если клиент использует исходные оценки.
+- Варианты `ContractGlossaryItem` и `ContractFormOfOutcome` сериализуются с полем `type` (`{"type": "Text", "text": "cat"}`),
+  `rules`, `term_tags` и `definition_tags` статьи — списками строк, источник частоты, тона и IPA — `ContractMetaSource`.
+  У `term_meta`, `tags` и `articles` свои пары Request/Response, как у остальных вызовов
+  ([0053](docs/decisions/0053-contract-v1-redefined-before-release.md)).
 - Подробное описание и сравнение с референсами — в [0006](../docs/decisions/0006-host-contract-and-utf16.md).
 
-`ContractJapaneseLookupOptions::variant_c_lexical()` включает нормализацию,
-FormOf и новое ранжирование. `variant_c()` выбирает `SourceOrder` и отключает
-все необязательные группы морфологии. `extended()` включает их все, кроме кансайской,
-как и значения по умолчанию. Для повторения прежнего набора преобразований также
-задайте `NormalizationOptions::context_retrieval_v3()` с `hiragana_to_katakana = false`. Поля `ranking` и
-`diversify_spans` передаются через сериализуемый контракт; отсутствие
-`diversify_spans` в старом JSON означает `false`, как и отсутствие `stem_morphology`,
-`connective_morphology`, `auxiliary_morphology` или `kansai_morphology`.
-То же для `context_ranking`.
+Запросы контракта принимают те же `JapaneseLookupOptions`, `LookupAtOptions` и `FormOfOptions`, что и `LookupSession`
+([решение 0053](docs/decisions/0053-contract-v1-redefined-before-release.md)). Флаги сгруппированы:
+`morphology` (`extended`, `stem`, `connective`, `auxiliary`, `kansai`), `context` (`rerank`, `filter_katakana_names`,
+`nested_units`, `reading_ranking`, `particle_pairs`) и `experimental` (`boundary_ranking`, `rendaku`). Поле, которого нет
+в JSON, получает значение по умолчанию. `JapaneseLookupOptions::extended()` включает все группы морфологии, кроме
+кансайской, как и значения по умолчанию. Профили оценки лежат в `eval::presets` (feature `eval`):
+`variant_c_lexical()` включает нормализацию, FormOf и новое ранжирование, `variant_c()` выбирает `SourceOrder` и
+отключает все необязательные группы морфологии. Для повторения прежнего набора преобразований также задайте
+`eval::presets::context_retrieval_v3()` с `hiragana_to_katakana = false`. Значения всех профилей заморожены в
+[`tests/fixtures/option-presets.json`](tests/fixtures/option-presets.json).
 
-`ContractJapaneseLookupOptions::contextual()` повторяет проверенный профиль. Ему нужны
+`JapaneseLookupOptions::contextual()` повторяет проверенный профиль. Ему нужны
 частотный словарь и анализатор Sudachi. Частоты хост ставит импортом, как любой словарь, и выбирает
-через `HostEngine::with_installed_frequency_dictionary` (ниже); `HostEngineConfig` частотный ZIP не принимает
-(решение 0047). Путь к Sudachi хост передаёт в
-`HostEngine::open_with(root, &HostEngineConfig { sudachi_dictionary })`.
-`HostEngine::open(root)` открывает установку без анализатора, и тогда `context_ranking`
+полем `HostEngineConfig.frequency` (ниже); частотный ZIP конфигурация не принимает
+(решение 0047). Путь к Sudachi хост передаёт полем `sudachi_dictionary` в
+`HostEngine::open(root, &HostEngineConfig { .. })` или `HostEngine::open_store(store, &config)`.
+С `HostEngineConfig::default()` установка открывается без анализатора и частот, и тогда `context.rerank`
 возвращает `InvalidLookupOptions`. Без установленного частотного словаря `FrequencyGuarded` возвращает
 `InvalidLookupOptions` по той же причине. Rust-код и CLI подключают ZIP явно:
 `Engine::open_frequency_archive(path, mode)` разбирает его, только если этого архива нет в установке.
@@ -761,11 +786,12 @@ release, 9 запусков, медиана) открытие занимает �
 Тот же путь у `--frequency` в CLI. Ошибка открытия Sudachi или сборка без feature `sudachi` дают
 `ContextAnalysis`. Сбой уже подключённого анализатора оставляет словарный ответ доступным,
 включая карточки профилей `Automatic` и `Contextual`; `token` при этом пусто.
-Флаг перестановки и правила отката приходят в
-`JapaneseLookupResponse::context`. Rust-хост может собрать `Engine` сам и передать
+Флаг перестановки и правила отката приходят в поле `context` ответов
+`JapaneseQueryLookupResponse` и `JapanesePositionLookupResponse`, счётчики кандидатов — в поле `stats`
+(`JapaneseLookupStats`). Rust-хост может собрать `Engine` сам и передать
 его в `HostEngine::from_engine`.
 
-`ContractJapaneseLookupOptions::reader(context, frequency)` собирает опции тапа в
+`JapaneseLookupOptions::reader(context, frequency)` собирает опции тапа в
 читалке: `contextual()` при анализаторе Sudachi, `extended()` без него,
 `FrequencyGuarded` с перемешиванием диапазонов при частотном словаре, `Lexical` без
 него и `READER_LOOKUP_LIMIT` (16) хитов. `HostSession::reader_options()` выбирает их
@@ -827,7 +853,7 @@ release, 9 запусков, медиана) открытие занимает �
 профили читалки (кроме `Recall`) дополняют слова, уже попавшие в ответ, оставшимися хитами
 тех словарей, у которых нет хита этого слова, до `READER_WORD_HITS` (16) хитов на слово
 (`word_hits`): по рангу внутри словаря, то есть сначала лучший хит каждого такого словаря, потом вторые, и так далее.
-Если у слова таких хитов больше, чем бюджет, лишние отбрасываются, а в `limits_reached` и `truncated` отмечается
+Если у слова таких хитов больше, чем бюджет, лишние отбрасываются, а в `limits_reached` отмечается
 `WordHits`.
 `ReaderLookupConfig::word_hits` меняет этот предел (`None` следует профилю, `Some(0)` выключает добор). Порядок первых `limit`
 хитов от этого не меняется. Старые методы
@@ -836,29 +862,29 @@ release, 9 запусков, медиана) открытие занимает �
 `recall()` находит всё, до чего доходит морфология, в порядке источника и без
 контекста: по нему инструмент разметки собирает пулы кандидатов.
 
-В `ReaderLookupConfig` опция `filter_katakana_names` включает тот же экспериментальный фильтр;
-старые конфигурации получают `false`. Профиль `Recall` игнорирует этот флаг и сохраняет прежних кандидатов.
+В `ReaderLookupConfig` опция `filter_katakana_names` управляет тем же фильтром имён; `None` следует профилю.
+Профиль `Recall` игнорирует этот флаг и сохраняет прежних кандидатов.
 
-Для установленных частот хост может вызвать
-`HostEngine::with_installed_frequency_dictionary(preferred)`, где предпочтение —
-строковый ID словаря или `None` для автоматического выбора. `with_installed_frequency_dictionary_with_mode(id, mode)`
-читает предпочтённый словарь в заданном направлении. Проверка
+Установленные частоты хост выбирает полем `HostEngineConfig.frequency`:
+`HostFrequency::Installed { preferred, mode }`, где `preferred` — строковый ID словаря или `None` для автоматического
+выбора, а `mode` читает предпочтённый словарь в заданном направлении. `HostFrequency::Off` (по умолчанию) оставляет
+движок без частот. Проверка
 `HostSession::has_frequency_dictionary()` сообщает, доступен ли частотный профиль
 в открытой сессии. Политика поиска для читалок включает `FrequencyGuarded` при
 наличии профиля и сохраняет `Lexical`, если профиль недоступен.
 
 Политики Горизонта 3 прошли приёмку на автоматических и модельных метках и входят в читательские профили
 ([решение 0039](docs/decisions/0039-promote-policies-into-reader-profiles.md),
-[отчёт](docs/evaluation/horizon-3/promotion.md)): `contextual` включает фильтр личных имён (`filter_katakana_names`),
-вложенные A/B/C-единицы (`nested_context`), тир чтения (`reading_ranking`, [решение 0041](docs/decisions/0041-reading-tier-for-uninflected-tokens.md))
-и пары частиц (`particle_pairs`: тап на первый токен `ので`, `のだ`, `だが`, `かも` просит выражение целиком,
+[отчёт](docs/evaluation/horizon-3/promotion.md)): `contextual` включает фильтр личных имён (`context.filter_katakana_names`),
+вложенные A/B/C-единицы (`context.nested_units`), тир чтения (`context.reading_ranking`, [решение 0041](docs/decisions/0041-reading-tier-for-uninflected-tokens.md))
+и пары частиц (`context.particle_pairs`: тап на первый токен `ので`, `のだ`, `だが`, `かも` просит выражение целиком,
 [решения 0043](docs/decisions/0043-particle-pairs.md) и [0044](docs/decisions/0044-promote-particle-pairs-remove-crossing.md)),
-а оба профиля `reader()` включают `transformation_ranking: WeightedTieBreak`. В ядре (`JapaneseLookupOptions`) все эти
-политики выключены по умолчанию.
+а оба профиля `reader()` включают `transformation_ranking: WeightedTieBreak`. В `JapaneseLookupOptions::default()`
+все эти политики выключены.
 В `ReaderLookupConfig` эти пять полей имеют тип `Option`: `None` следует профилю, `Some(false)` или `Some(PathLength)`
-выключает политику. Профиль до решений возвращает `ContractJapaneseLookupOptions::reader_baseline`.
-Остальные эксперименты Горизонта 3 доступны отдельно от профилей: `boundary_ranking` и `rendaku`
-в native/contract options и `ReaderLookupConfig`. Они выключены по умолчанию;
+выключает политику. Профиль до решений возвращает `eval::presets::reader_baseline`.
+Остальные эксперименты Горизонта 3 доступны отдельно от профилей: группа `experimental` (`boundary_ranking` и
+`rendaku`) в `JapaneseLookupOptions` и `ReaderLookupConfig`. Они выключены по умолчанию;
 `Recall` сохраняет прежние настройки. `search-at --weighted-costs` выбирает `WeightedTieBreak`,
 `--boundary-ranking` включает предпочтения границ, `--nested-context --context <system.dic>` —
 вложенные A/B/C-единицы. Для независимых ablation-вариантов evaluator принимает
@@ -955,9 +981,10 @@ shared-замок на `.import.lock` в корне установки от со
 `sqlite-wasm-rs` (OPFS, IndexedDB, память) и четыре операции над её файлами — `path`, `exists`,
 `remove`, `list`. Хост оборачивает его в `HostStore::new` и открывает из клонов
 одного `HostStore` все входы: `Importer::with_store`, `Engine::open_store`,
-`HostInstaller::open_store`, `HostEngine::open_store_with`; ZIP приходит байтами через
-`import_yomitan_reader` или `HostInstaller::import_reader`, а `import_reader_observed` ещё и
-сообщает прогресс на потоке импорта. Снимок пишется сразу под своим
+`HostInstaller::open_store`, `HostEngine::open_store`; ZIP приходит байтами через
+`Importer::import_yomitan_reader` или `HostInstaller::import(source, &ImportRequest, &ImportJob, observe)`. Источник —
+любой `Read + Seek`, `ImportRequest::replace` с ID установленного словаря публикует его новую версию, а `observe`
+получает прогресс на потоке импорта. Снимок пишется сразу под своим
 UUID и становится видимым с коммитом каталога, каталог работает без WAL. `HostStore` считает
 открытые снимки: файлы удалённого словаря и снимки, заменённые при обновлении, уходят,
 когда закроется последняя читающая их сессия. GC убирает заменённые снимки из каталога
@@ -968,7 +995,7 @@ UUID и становится видимым с коммитом каталога
 без `unsafe impl Send/Sync`. На native-целях и при WebAssembly `atomics` граница хранилища
 требует `Send + Sync`.
 
-Контекстное ранжирование подключается опцией `context_ranking`, а анализатор Sudachi собирается только с feature `sudachi` ([решение 0010](../docs/decisions/0010-context-ranking-in-sdk.md)); деинфлексия от анализатора не зависит. Сгенерированных внешних обёрток UniFFI/C-ABI пока нет; безопасный контракт хоста и преобразование UTF-16 ↔ UTF-8 реализованы в [`contract`](src/contract.rs) и [`text`](src/text.rs).
+Контекстное ранжирование подключается опцией `context.rerank`, а анализатор Sudachi собирается только с feature `sudachi` ([решение 0010](../docs/decisions/0010-context-ranking-in-sdk.md)); деинфлексия от анализатора не зависит. Типы контракта несут derive UniFFI под feature `uniffi`, сами биндинги Kotlin/Swift генерирует адаптер хоста; безопасный контракт хоста и преобразование UTF-16 ↔ UTF-8 реализованы в [`contract`](src/contract.rs) и [`text`](src/text.rs).
 `Dictionary::open` оставлен как эталонный eager ZIP-reader, который каждый раз
 загружает данные в RAM; пример `--example lookup` использует именно старый путь.
 Условия данных остаются у источников; index.json Колобка указывает CC BY-SA 4.0
@@ -986,7 +1013,8 @@ mise exec rust@1.100.0 -- cargo clippy --manifest-path jp-dictionary/Cargo.toml 
 mise exec rust@1.100.0 -- cargo clippy --manifest-path jp-dictionary/Cargo.toml --all-targets --features sudachi -- -D warnings
 mise exec rust@1.100.0 -- cargo test --release --features sudachi --manifest-path jp-dictionary/Cargo.toml \
   --test it -- --ignored --nocapture
-mise exec rust@1.100.0 -- cargo test --manifest-path jp-dictionary/Cargo.toml --no-default-features --features import
+mise exec rust@1.100.0 -- cargo test --manifest-path jp-dictionary/Cargo.toml --no-default-features --features eval
+mise exec rust@1.100.0 -- cargo check --manifest-path jp-dictionary/Cargo.toml --no-default-features --features import,uniffi
 jp-dictionary/scripts/cargo-wasm.sh test --test wasm
 ```
 
@@ -997,10 +1025,12 @@ jp-dictionary = { path = "../jp-dictionary", default-features = false }
 ```
 
 Такая сборка сохраняет поиск, статьи, ресурсы, установленные частотные словари и контракт
-читателя. Feature `import` добавляет `Importer`, `HostInstaller`, eager `Dictionary`, чтение
-частотных ZIP и `eval`, вместе с `zip`, `sha2` и `tempfile`. Feature `cli` добавляет `jpdict`
-и `clap`, а также включает `import`. По умолчанию включены `cli` и `zstd-c`;
-`zstd-c` тоже включает `import`. Feature `typescript` работает и без импорта.
+читателя. Feature `import` добавляет `Importer`, `HostInstaller`, eager `Dictionary` и чтение
+частотных ZIP, вместе с `zip`, `sha2` и `tempfile`. Feature `eval` включает `import` и добавляет модуль `eval` с
+профилями оценки `eval::presets`; её требуют тесты `it` и `cases` и примеры `horizon3_*`. Feature `cli` добавляет
+`jpdict` и `clap`, а также включает `eval`. По умолчанию включены `cli` и `zstd-c`;
+`zstd-c` тоже включает `import`. Features `typescript` (объявления TypeScript) и `uniffi` (derive UniFFI для
+Kotlin/Swift) работают и без импорта.
 `scripts/cargo-wasm.sh build --lib --locked` проверяет сборку только для чтения,
 а команда `test` этого скрипта включает `import` для WASM-тестов.
 

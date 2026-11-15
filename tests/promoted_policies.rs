@@ -4,12 +4,9 @@
 
 use crate::common;
 use jp_dictionary::{
-    AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, TransformationRanking,
-    Utf8Span,
-    contract::{
-        ContractJapaneseLookupOptions as Options, HostEngine, HostSession, ReaderLookupConfig,
-        ReaderLookupProfile,
-    },
+    AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer,
+    JapaneseLookupOptions as Options, TransformationRanking, Utf8Span,
+    contract::{HostEngine, HostSession, ReaderLookupConfig, ReaderLookupProfile},
 };
 use serde_json::json;
 use std::sync::Arc;
@@ -59,24 +56,32 @@ fn session(with_analyzer: bool) -> (tempfile::TempDir, HostSession) {
 #[test]
 fn the_contextual_profile_includes_the_name_filter_and_nested_units() {
     let contextual = Options::contextual();
-    assert!(contextual.filter_katakana_names && contextual.nested_context);
+    assert!(contextual.context.filter_katakana_names && contextual.context.nested_units);
     let extended = Options::extended();
-    assert!(!extended.filter_katakana_names && !extended.nested_context);
+    assert!(!extended.context.filter_katakana_names && !extended.context.nested_units);
 }
 
 #[test]
 fn the_contextual_profile_carries_particle_pairs_and_the_others_do_not() {
     // Decision 0044: a tap on の of ので or のだ asks for the expression. The policy needs the analyzer, so the profiles
     // without one, the baseline and recall keep it off.
-    assert!(Options::contextual().particle_pairs);
+    assert!(Options::contextual().context.particle_pairs);
     for frequency in [false, true] {
-        assert!(Options::reader(true, frequency).particle_pairs);
-        assert!(!Options::reader(false, frequency).particle_pairs);
-        assert!(!Options::reader_baseline(true, frequency).particle_pairs);
-        assert!(!Options::reader_baseline(false, frequency).particle_pairs);
+        assert!(Options::reader(true, frequency).context.particle_pairs);
+        assert!(!Options::reader(false, frequency).context.particle_pairs);
+        assert!(
+            !jp_dictionary::eval::presets::reader_baseline(true, frequency)
+                .context
+                .particle_pairs
+        );
+        assert!(
+            !jp_dictionary::eval::presets::reader_baseline(false, frequency)
+                .context
+                .particle_pairs
+        );
     }
-    assert!(!Options::extended().particle_pairs);
-    assert!(!Options::recall().particle_pairs);
+    assert!(!Options::extended().context.particle_pairs);
+    assert!(!Options::recall().context.particle_pairs);
 }
 
 #[test]
@@ -102,7 +107,7 @@ fn the_reader_profiles_use_weighted_tie_break_and_the_building_blocks_do_not() {
 #[test]
 fn recall_keeps_the_previous_behaviour() {
     let recall = Options::recall();
-    assert!(!recall.filter_katakana_names && !recall.nested_context);
+    assert!(!recall.context.filter_katakana_names && !recall.context.nested_units);
     assert_eq!(
         recall.transformation_ranking,
         TransformationRanking::PathLength
@@ -112,19 +117,19 @@ fn recall_keeps_the_previous_behaviour() {
 #[test]
 fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
     for (context, frequency) in [(false, false), (false, true), (true, false), (true, true)] {
-        let baseline = Options::reader_baseline(context, frequency);
-        assert!(!baseline.filter_katakana_names && !baseline.nested_context);
-        assert!(!baseline.reading_ranking);
-        assert!(!baseline.particle_pairs);
+        let baseline = jp_dictionary::eval::presets::reader_baseline(context, frequency);
+        assert!(!baseline.context.filter_katakana_names && !baseline.context.nested_units);
+        assert!(!baseline.context.reading_ranking);
+        assert!(!baseline.context.particle_pairs);
         assert_eq!(
             baseline.transformation_ranking,
             TransformationRanking::PathLength
         );
         let mut promoted = Options::reader(context, frequency);
-        promoted.filter_katakana_names = false;
-        promoted.nested_context = false;
-        promoted.reading_ranking = false;
-        promoted.particle_pairs = false;
+        promoted.context.filter_katakana_names = false;
+        promoted.context.nested_units = false;
+        promoted.context.reading_ranking = false;
+        promoted.context.particle_pairs = false;
         promoted.transformation_ranking = TransformationRanking::PathLength;
         assert_eq!(baseline, promoted);
     }
@@ -134,16 +139,24 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
 fn the_default_config_follows_the_profile() {
     let (_dir, session) = session(true);
     let options = session.reader_options();
-    assert!(options.filter_katakana_names && options.nested_context && options.reading_ranking);
-    assert!(options.particle_pairs);
+    assert!(
+        options.context.filter_katakana_names
+            && options.context.nested_units
+            && options.context.reading_ranking
+    );
+    assert!(options.context.particle_pairs);
     assert_eq!(
         options.transformation_ranking,
         TransformationRanking::WeightedTieBreak
     );
     let (_dir, plain) = session_without_analyzer();
     let options = plain.reader_options();
-    assert!(!options.filter_katakana_names && !options.nested_context && !options.reading_ranking);
-    assert!(!options.particle_pairs);
+    assert!(
+        !options.context.filter_katakana_names
+            && !options.context.nested_units
+            && !options.context.reading_ranking
+    );
+    assert!(!options.context.particle_pairs);
     assert_eq!(
         options.transformation_ranking,
         TransformationRanking::WeightedTieBreak
@@ -159,15 +172,19 @@ fn a_client_can_turn_each_promoted_policy_off() {
     let (_dir, session) = session(true);
     let config = ReaderLookupConfig {
         filter_katakana_names: Some(false),
-        nested_context: Some(false),
+        nested_units: Some(false),
         reading_ranking: Some(false),
         particle_pairs: Some(false),
         transformation_ranking: Some(TransformationRanking::PathLength),
         ..ReaderLookupConfig::default()
     };
     let options = session.reader_options_with(&config);
-    assert!(!options.filter_katakana_names && !options.nested_context && !options.reading_ranking);
-    assert!(!options.particle_pairs);
+    assert!(
+        !options.context.filter_katakana_names
+            && !options.context.nested_units
+            && !options.context.reading_ranking
+    );
+    assert!(!options.context.particle_pairs);
     assert_eq!(
         options.transformation_ranking,
         TransformationRanking::PathLength
@@ -180,15 +197,19 @@ fn the_recall_profile_ignores_the_policy_settings() {
     let config = ReaderLookupConfig {
         profile: ReaderLookupProfile::Recall,
         filter_katakana_names: Some(true),
-        nested_context: Some(true),
+        nested_units: Some(true),
         reading_ranking: Some(true),
         particle_pairs: Some(true),
         transformation_ranking: Some(TransformationRanking::WeightedTieBreak),
         ..ReaderLookupConfig::default()
     };
     let options = session.reader_options_with(&config);
-    assert!(!options.filter_katakana_names && !options.nested_context && !options.reading_ranking);
-    assert!(!options.particle_pairs);
+    assert!(
+        !options.context.filter_katakana_names
+            && !options.context.nested_units
+            && !options.context.reading_ranking
+    );
+    assert!(!options.context.particle_pairs);
     assert_eq!(
         options.transformation_ranking,
         TransformationRanking::PathLength
@@ -217,7 +238,7 @@ fn existing_json_configs_still_parse() {
     assert_eq!(on.filter_katakana_names, Some(true));
     let empty: ReaderLookupConfig = serde_json::from_value(json!({})).unwrap();
     assert_eq!(empty.filter_katakana_names, None);
-    assert_eq!(empty.nested_context, None);
+    assert_eq!(empty.nested_units, None);
     assert_eq!(empty.reading_ranking, None);
     assert_eq!(empty.particle_pairs, None);
     assert_eq!(empty.transformation_ranking, None);

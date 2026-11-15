@@ -21,6 +21,7 @@ use zip::ZipArchive;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum FrequencyMode {
     #[serde(rename = "rank-based")]
     Rank,
@@ -185,22 +186,12 @@ pub struct FrequencyDictionary {
 }
 
 impl FrequencyDictionary {
-    /// Load a Yomitan v3 frequency ZIP without installing it as a term dictionary.
-    /// A ZIP without `frequencyMode` is an error here; [`Self::open_yomitan_with_mode`] accepts it.
-    #[cfg(feature = "import")]
-    pub fn open_yomitan(path: impl AsRef<Path>) -> Result<Self, Error> {
-        Self::open_yomitan_with_mode(path, None)?.ok_or_else(|| {
-            Error::InvalidArchive(
-                "frequencyMode is absent; specify Rank or Occurrence explicitly".into(),
-            )
-        })
-    }
-
-    /// Load a frequency ZIP; an explicit direction overrides the declared `frequencyMode`.
+    /// Load a Yomitan v3 frequency ZIP without installing it as a term dictionary. An explicit `mode` overrides the
+    /// declared `frequencyMode`.
     ///
     /// Returns `Ok(None)` when neither gives a direction: the archive is valid, but its numbers cannot rank.
     #[cfg(feature = "import")]
-    pub fn open_yomitan_with_mode(
+    pub fn open_yomitan(
         path: impl AsRef<Path>,
         mode: Option<FrequencyMode>,
     ) -> Result<Option<Self>, Error> {
@@ -236,20 +227,6 @@ impl FrequencyDictionary {
         Ok(Some(format!("{:x}", hash.finalize())))
     }
 
-    /// An explicit mode is required when index.json has no frequencyMode.
-    #[cfg(feature = "import")]
-    pub fn open_yomitan_with_options(
-        path: impl AsRef<Path>,
-        mode: Option<FrequencyMode>,
-        options: &ImportOptions,
-    ) -> Result<Self, Error> {
-        Self::read_yomitan(path.as_ref(), mode, options)?.ok_or_else(|| {
-            Error::InvalidArchive(
-                "frequencyMode is absent; specify Rank or Occurrence explicitly".into(),
-            )
-        })
-    }
-
     #[cfg(feature = "import")]
     fn read_yomitan(
         path: &Path,
@@ -275,7 +252,7 @@ impl FrequencyDictionary {
             hash.update(&buffer[..n]);
         }
         file.rewind()?;
-        let mut archive = ZipArchive::new(file).map_err(Error::Zip)?;
+        let mut archive = ZipArchive::new(file).map_err(Error::zip)?;
         if archive.len() > options.limits.max_files {
             return Err(Error::LimitExceeded {
                 what: "frequency ZIP files",
@@ -286,8 +263,8 @@ impl FrequencyDictionary {
         let mut banks = Vec::new();
         for i in 0..archive.len() {
             options.cancellation.check()?;
-            let entry = archive.by_index(i).map_err(Error::Zip)?;
-            let name = entry.name().map_err(Error::Zip)?.into_owned();
+            let entry = archive.by_index(i).map_err(Error::zip)?;
+            let name = entry.name().map_err(Error::zip)?.into_owned();
             validate_path(name.trim_end_matches('/'))?;
             if !names.insert(name.trim_end_matches('/').to_owned()) {
                 return Err(Error::InvalidArchive(format!(
@@ -561,3 +538,81 @@ impl FrequencyDictionary {
 }
 #[cfg(all(test, feature = "import"))]
 mod benchmark;
+
+#[cfg(all(test, feature = "import"))]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::assert_matches;
+    use std::io::Write;
+    use zip::{ZipWriter, write::SimpleFileOptions};
+
+    /// A rank-based archive with `rows` frequency rows in one bank.
+    fn archive(dir: &Path, rows: usize) -> std::path::PathBuf {
+        let path = dir.join("frequency.zip");
+        let mut zip = ZipWriter::new(File::create(&path).unwrap());
+        let options = SimpleFileOptions::default();
+        let index = json!({"title": "Fixture", "revision": "1", "format": 3, "frequencyMode": "rank-based"});
+        zip.start_file("index.json", options).unwrap();
+        zip.write_all(index.to_string().as_bytes()).unwrap();
+        let bank: Vec<_> = (0..rows)
+            .map(|i| json!([format!("語{i}"), "freq", i + 1]))
+            .collect();
+        zip.start_file("term_meta_bank_1.json", options).unwrap();
+        zip.write_all(json!(bank).to_string().as_bytes()).unwrap();
+        zip.finish().unwrap();
+        path
+    }
+
+    /// The standalone loader obeys the cancellation token and every import budget; `open_yomitan` fixes its own limits,
+    /// so this goes through the shared reader.
+    #[test]
+    fn loading_obeys_cancellation_and_resource_budgets() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = archive(dir.path(), 3);
+        let options = ImportOptions::default();
+        options.cancellation.cancel();
+        assert_matches!(
+            FrequencyDictionary::read_yomitan(&path, None, &options),
+            Err(Error::Cancelled)
+        );
+        for budget in 0..5 {
+            let mut options = ImportOptions::default();
+            match budget {
+                0 => options.limits.max_entries = 1,
+                1 => options.limits.max_row_bytes = 1,
+                2 => options.limits.max_files = 1,
+                3 => options.limits.max_file_bytes = 1,
+                _ => options.limits.max_total_bytes = 1,
+            }
+            assert_matches!(
+                FrequencyDictionary::read_yomitan(&path, None, &options),
+                Err(Error::LimitExceeded { .. }),
+                "budget {budget}"
+            );
+        }
+    }
+
+    /// The metadata row budget of the importer applies to a standalone frequency ZIP as well, and the archive at the
+    /// limit is accepted.
+    #[test]
+    fn metadata_rows_are_bounded_like_in_the_importer() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = archive(dir.path(), 3);
+        let mut options = ImportOptions::default();
+        options.limits.max_meta_rows = 2;
+        assert_matches!(
+            FrequencyDictionary::read_yomitan(&path, None, &options),
+            Err(Error::LimitExceeded {
+                what: "metadata rows",
+                limit: 2
+            })
+        );
+        options.limits.max_meta_rows = 3;
+        assert!(
+            FrequencyDictionary::read_yomitan(&path, None, &options)
+                .unwrap()
+                .is_some()
+        );
+    }
+}

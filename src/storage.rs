@@ -350,10 +350,12 @@ pub(crate) fn initialize(connection: &Connection, app: i64) -> Result<(), Error>
 
 #[cfg(feature = "import")]
 pub(crate) fn sync_directory(path: &Path) -> Result<(), Error> {
-    #[cfg(unix)]
-    std::fs::File::open(path)?.sync_all()?;
-    #[cfg(not(unix))]
-    let _ = path;
+    cfg_select! {
+        unix => std::fs::File::open(path)?.sync_all()?,
+        _ => {
+            let _ = path;
+        }
+    }
     Ok(())
 }
 

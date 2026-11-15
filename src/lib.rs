@@ -12,7 +12,7 @@
 //!     "../jp-ru-kolobok-400k-v1.0.1-yomitan.zip", &ImportOptions::default(),
 //! )?;
 //! # }
-//! let mut session = Engine::open("data/dictionaries")?.session()?;
+//! let session = Engine::open("data/dictionaries")?.session()?;
 //! for hit in session.lookup_exact("食べる", 20)?.hits {
 //!     let entry = session.load_article(&hit.entry)?;
 //!     println!("{} [{}]: {:?}", entry.term(), entry.reading(), entry.meanings());
@@ -23,6 +23,10 @@
 
 #![forbid(unsafe_code)]
 
+// Records and enums of the contract derive their UniFFI types; host crates reference them as external types.
+#[cfg(feature = "uniffi")]
+uniffi::setup_scaffolding!();
+
 pub mod content;
 mod context;
 pub mod contract;
@@ -30,7 +34,7 @@ pub mod contract;
 mod dictionary;
 mod engine;
 mod error;
-#[cfg(feature = "import")]
+#[cfg(feature = "eval")]
 pub mod eval;
 mod form_of;
 mod frequency;
@@ -42,7 +46,7 @@ mod installation;
 mod japanese_lookup;
 mod language;
 mod lookup;
-pub mod meta;
+mod meta;
 pub mod model;
 mod ranking;
 mod storage;
@@ -56,27 +60,36 @@ pub use context::{
 };
 #[cfg(feature = "import")]
 pub use dictionary::Dictionary;
-pub use engine::{Engine, LookupSession};
-pub use error::Error;
+pub use engine::{Engine, FrequencySource, LookupSession};
+pub use error::{Error, ZipError};
 pub use form_of::{
     FormOfLimit, FormOfLink, FormOfOptions, FormOfOutcome, FormOfPath, FormOfResolution, FormOfStep,
 };
 pub use frequency::{FrequencyDictionary, FrequencyInfo, FrequencyMode};
 #[cfg(feature = "import")]
-pub use importer::Importer;
-pub use installation::*;
+pub use importer::{Importer, InstalledDictionary};
+pub use installation::{
+    CancellationToken, DictionaryId, DictionaryInfo, DictionaryKind, EntryId, EntryRef, FileStore,
+    HostStore, ImportLimits, ImportOptions, ImportPhase, ImportProgress, LookupHit, LookupResults,
+    MatchKind, SnapshotId,
+};
 pub use japanese_lookup::{
-    JapaneseLookupHit, JapaneseLookupLimit, JapaneseLookupOptions, JapaneseLookupResults,
-    JapaneseRanking,
+    ContextPolicies, ExperimentalPolicies, JapaneseLookupHit, JapaneseLookupLimit,
+    JapaneseLookupOptions, JapaneseLookupResults, JapaneseLookupStats, JapaneseRanking,
+    MorphologyGroups, READER_LOOKUP_LIMIT, READER_WORD_HITS,
 };
 pub use language::cost::TransformationRanking;
 pub use language::deinflect::{DeinflectionStep, Inflection, InflectionClass};
 pub use language::normalize::{NormalizationOptions, NormalizationRule, NormalizationStep};
 pub use lookup::{LookupAtLimit, LookupAtOptions, LookupAtResults, TextLookupHit};
+pub use meta::{
+    FrequencyValue, MetaSource, PitchAccent, PitchPosition, PitchRow, SourcedFrequency, SourcedIpa,
+    SourcedPitch, TagRow, TermMeta,
+};
 pub use model::{Entry, Metadata};
 #[cfg(feature = "sudachi")]
 pub use sudachi::SudachiAnalyzer;
 pub use text::{
-    TextCoordinateMap, Utf8Offset, Utf8Span, Utf16Offset, Utf16Span, decode_utf16_strict,
-    encode_utf16_units,
+    TextCoordinateMap, TextPosition, Utf8Offset, Utf8Span, Utf16Offset, Utf16Span,
+    decode_utf16_strict, encode_utf16_units,
 };

@@ -20,7 +20,11 @@ pub(super) struct Context<'t> {
 }
 
 impl<'t> Context<'t> {
-    pub fn new(position: Utf8Offset, tokens: &'t [AnalyzedToken], reading_ranking: bool) -> Self {
+    pub(super) fn new(
+        position: Utf8Offset,
+        tokens: &'t [AnalyzedToken],
+        reading_ranking: bool,
+    ) -> Self {
         let tap = position.get();
         let Some(target) = tokens
             .iter()
@@ -58,11 +62,11 @@ impl<'t> Context<'t> {
     }
 
     /// The non-empty token containing the tap, selected by [`Self::new`].
-    pub fn target(&self) -> Option<&'t AnalyzedToken> {
+    pub(super) fn target(&self) -> Option<&'t AnalyzedToken> {
         self.target_index.map(|index| &self.tokens[index])
     }
 
-    pub fn target_index(&self) -> Option<usize> {
+    pub(super) fn target_index(&self) -> Option<usize> {
         self.target_index
     }
 

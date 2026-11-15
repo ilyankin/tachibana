@@ -9,31 +9,30 @@
 //! Arguments: profile (`extended` | `contextual`), policy (`profile` | `weighted_tie` | `name_filter` | `nested`
 //! | `boundaries` | `rendaku`), store, dataset, frequency (`-` for none), context (`-` for none).
 
+use jp_dictionary::JapaneseLookupOptions;
 use jp_dictionary::{
-    Engine, FrequencyDictionary,
-    contract::{
-        ContractJapaneseLookupOptions, CoordinateUnit, HostEngine, JapanesePositionLookupRequest,
-    },
+    Engine, FrequencyDictionary, FrequencySource,
+    contract::{CoordinateUnit, HostEngine, JapanesePositionLookupRequest},
     eval::load_dataset_jsonl,
 };
 use serde_json::json;
 use std::{path::PathBuf, sync::Arc};
 
 fn with_policy(
-    mut options: ContractJapaneseLookupOptions,
+    mut options: JapaneseLookupOptions,
     policy: &str,
     contextual: bool,
     frequency: bool,
-) -> Result<ContractJapaneseLookupOptions, String> {
+) -> Result<JapaneseLookupOptions, String> {
     match policy {
-        "profile" => return Ok(ContractJapaneseLookupOptions::reader(contextual, frequency)),
+        "profile" => return Ok(JapaneseLookupOptions::reader(contextual, frequency)),
         "weighted_tie" => {
             options.transformation_ranking = jp_dictionary::TransformationRanking::WeightedTieBreak;
         }
-        "name_filter" => options.filter_katakana_names = true,
-        "nested" => options.nested_context = true,
-        "boundaries" => options.boundary_ranking = true,
-        "rendaku" => options.rendaku = true,
+        "name_filter" => options.context.filter_katakana_names = true,
+        "nested" => options.context.nested_units = true,
+        "boundaries" => options.experimental.boundary_ranking = true,
+        "rendaku" => options.experimental.rendaku = true,
         other => return Err(format!("unknown policy {other}")),
     }
     Ok(options)
@@ -71,8 +70,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut engine = Engine::open(&store)?;
     if use_frequency {
-        engine = engine
-            .with_frequency_dictionary(Arc::new(FrequencyDictionary::open_yomitan(&frequency)?));
+        engine = engine.with_frequency(FrequencySource::Archive(Arc::new(
+            FrequencyDictionary::open_yomitan(&frequency, None)?
+                .ok_or("the frequency ZIP declares no direction")?,
+        )));
     }
     if contextual {
         if context == "-" {
@@ -81,10 +82,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         engine = engine.with_context_analyzer(analyzer(&context)?);
     }
     let session = HostEngine::from_engine(engine).session()?;
-    let control = ContractJapaneseLookupOptions::reader_baseline(contextual, use_frequency);
+    let control = jp_dictionary::eval::presets::reader_baseline(contextual, use_frequency);
     let treated = with_policy(control.clone(), &policy, contextual, use_frequency)?;
 
-    let identities = |options: &ContractJapaneseLookupOptions,
+    let identities = |options: &JapaneseLookupOptions,
                       case: &jp_dictionary::eval::EvalCase|
      -> Result<Vec<String>, Box<dyn std::error::Error>> {
         let response = session.lookup_japanese_at(&JapanesePositionLookupRequest {

@@ -1,4 +1,5 @@
 use crate::common;
+use std::assert_matches;
 
 use jp_dictionary::model::SourceLocation;
 use jp_dictionary::{Engine, Error, ImportOptions, Importer};
@@ -48,7 +49,7 @@ fn small_dictionaries_round_trip() {
         .unwrap()
         .import_yomitan(&zip, &ImportOptions::default())
         .unwrap();
-    let mut session = Engine::open(dir.path()).unwrap().session().unwrap();
+    let session = Engine::open(dir.path()).unwrap().session().unwrap();
     let hit = session.lookup_exact("語3", 5).unwrap().hits.remove(0);
     let entry = session.load_article(&hit.entry).unwrap();
     assert_eq!(entry.term(), "語3");
@@ -102,14 +103,12 @@ fn corrupt_compressed_bodies_fail_as_invalid_store() {
         )
         .unwrap();
     drop(connection);
-    let mut session = Engine::open(dir.path()).unwrap().session().unwrap();
+    let session = Engine::open(dir.path()).unwrap().session().unwrap();
     for term in ["語0", "語1"] {
         let hit = session.lookup_exact(term, 5).unwrap().hits.remove(0);
-        assert!(
-            matches!(
-                session.load_article(&hit.entry),
-                Err(Error::InvalidStore(_))
-            ),
+        assert_matches!(
+            session.load_article(&hit.entry),
+            Err(Error::InvalidStore(_)),
             "{term}"
         );
     }
@@ -122,10 +121,10 @@ fn corrupt_compressed_bodies_fail_as_invalid_store() {
         .execute("UPDATE codec SET filter = x'010203'", [])
         .unwrap();
     drop(connection);
-    assert!(matches!(
+    assert_matches!(
         Engine::open(dir.path()).unwrap().session(),
         Err(Error::InvalidStore(_))
-    ));
+    );
 }
 
 #[test]
@@ -143,7 +142,7 @@ fn kolobok_import_is_compact_and_preserves_source_articles() {
     let file = snapshot_file(dir.path(), &info.snapshot_id);
     let size = std::fs::metadata(&file).unwrap().len();
     assert!(size <= 300 * 1024 * 1024, "snapshot is {size} bytes");
-    let mut session = Engine::open(dir.path()).unwrap().session().unwrap();
+    let session = Engine::open(dir.path()).unwrap().session().unwrap();
     let samples = sample_rows(&zip, 1000);
     assert_eq!(samples.len(), 1000);
     for (source, original) in samples {

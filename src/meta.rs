@@ -82,13 +82,13 @@ pub struct TagRow {
 }
 
 /// A stored row applies when it names no reading, or names this one (hiragana and katakana are equal).
-pub fn reading_matches(row_reading: &str, key_reading: &str) -> bool {
+pub(crate) fn reading_matches(row_reading: &str, key_reading: &str) -> bool {
     row_reading.is_empty()
         || crate::language::kana::to_hiragana(row_reading)
             == crate::language::kana::to_hiragana(key_reading)
 }
 
-pub fn parse_ipa(data: &RawValue) -> Result<(String, Vec<String>), String> {
+pub(crate) fn parse_ipa(data: &RawValue) -> Result<(String, Vec<String>), String> {
     let value: Value = serde_json::from_str(data.get()).map_err(|error| error.to_string())?;
     let object = value.as_object().ok_or("ipa data must be an object")?;
     let reading = object
@@ -133,7 +133,7 @@ struct RawFrequencyObject<'a> {
     display_value: Option<&'a RawValue>,
 }
 
-pub fn parse_frequency(data: &RawValue) -> Result<FrequencyValue, String> {
+pub(crate) fn parse_frequency(data: &RawValue) -> Result<FrequencyValue, String> {
     let raw = data.get().trim_start();
     if raw.starts_with('{') {
         let obj: RawFrequencyObject<'_> =
@@ -364,7 +364,7 @@ fn parse_i64_or_numeric_str(raw: &str) -> Result<i64, &'static str> {
     }
 }
 
-pub fn parse_pitch(data: &RawValue) -> Result<PitchRow, String> {
+pub(crate) fn parse_pitch(data: &RawValue) -> Result<PitchRow, String> {
     let value: Value = serde_json::from_str(data.get()).map_err(|error| error.to_string())?;
     let object = value.as_object().ok_or("pitch data must be an object")?;
     let reading = object

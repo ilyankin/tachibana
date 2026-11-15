@@ -122,6 +122,45 @@ impl Utf16Offset {
     }
 }
 
+/// A lookup position in either coordinate unit of a host. A UTF-16 position is converted against the text of the lookup,
+/// so a position inside a surrogate pair is an error, and so is one at the end of the text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TextPosition {
+    Utf8(Utf8Offset),
+    Utf16(Utf16Offset),
+}
+
+impl From<Utf8Offset> for TextPosition {
+    fn from(offset: Utf8Offset) -> Self {
+        Self::Utf8(offset)
+    }
+}
+
+impl From<Utf16Offset> for TextPosition {
+    fn from(offset: Utf16Offset) -> Self {
+        Self::Utf16(offset)
+    }
+}
+
+impl TextPosition {
+    /// The UTF-8 byte offset of this position in `text`. A UTF-16 position at the end of the text is
+    /// [`Error::InvalidUtf16Position`]; a UTF-8 one is checked by the lookup itself.
+    pub(crate) fn to_utf8(self, text: &str) -> Result<Utf8Offset, Error> {
+        match self {
+            Self::Utf8(offset) => Ok(offset),
+            Self::Utf16(offset) => {
+                let utf8 = offset.to_utf8(text)?;
+                if utf8.get() >= text.len() {
+                    return Err(Error::InvalidUtf16Position {
+                        offset: offset.get(),
+                    });
+                }
+                Ok(utf8)
+            }
+        }
+    }
+}
+
 /// A non-reversed, half-open UTF-16 code-unit range aligned to Unicode scalar boundaries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Utf16Span {

@@ -43,7 +43,14 @@ fn install(root: &Path, dictionaries: &[(&str, Value, Value)]) {
                 ("tag_bank_1.json", serde_json::to_vec(tags).unwrap()),
             ],
         );
-        installer.import(&zip, &ImportJob::new()).unwrap();
+        installer
+            .import(
+                std::fs::File::open(&zip).unwrap(),
+                &jp_dictionary::contract::ImportRequest::default(),
+                &ImportJob::new(),
+                |_| {},
+            )
+            .unwrap();
     }
 }
 
@@ -136,7 +143,10 @@ fn variation_selectors_stay_in_reader_highlights_in_both_coordinate_units() {
             json!([]),
         )],
     );
-    let session = HostEngine::open(&root).unwrap().session().unwrap();
+    let session = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
+        .unwrap()
+        .session()
+        .unwrap();
     for selector in ['\u{fe00}', '\u{fe0f}', '\u{e0100}', '\u{e01ef}'] {
         let surface = format!("食{selector}べる");
         let text = format!("🍡{surface}。");
@@ -185,7 +195,10 @@ fn empty_ruby_bases_are_ignored_without_stalling_the_reader() {
             json!([]),
         )],
     );
-    let session = HostEngine::open(&root).unwrap().session().unwrap();
+    let session = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let (send, receive) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         for (unit, cat_start, cat_end, end) in [
@@ -250,7 +263,10 @@ fn sentence_analysis_failure_preserves_dictionary_cards_in_every_profile() {
             json!([]),
         )],
     );
-    let plain = HostEngine::open(&root).unwrap().session().unwrap();
+    let plain = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let engine = Engine::open(&root)
         .unwrap()
@@ -327,7 +343,10 @@ fn analyze_text_is_empty_without_an_analyzer_and_an_error_when_the_analyzer_fail
         request_id: 9,
         text: "猫です".to_owned(),
     };
-    let plain = HostEngine::open(&root).unwrap().session().unwrap();
+    let plain = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
+        .unwrap()
+        .session()
+        .unwrap();
     assert!(plain.analyze_text(&request).unwrap().tokens.is_empty());
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let failing = HostEngine::from_engine(
@@ -454,7 +473,7 @@ fn tags_keep_their_names_and_take_everything_else_from_the_bank() {
             ),
         ],
     );
-    let response = HostEngine::open(&root)
+    let response = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
         .unwrap()
         .session()
         .unwrap()
@@ -497,7 +516,7 @@ fn a_section_defines_each_definition_tag_of_its_articles_once_from_its_own_bank(
             ),
         ],
     );
-    let response = HostEngine::open(&root)
+    let response = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
         .unwrap()
         .session()
         .unwrap()
@@ -555,7 +574,7 @@ fn a_word_keeps_the_entries_of_every_dictionary_when_the_hit_limit_is_spent() {
         limit: 2,
         ..ReaderLookupConfig::default()
     };
-    let response = HostEngine::open(&root)
+    let response = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
         .unwrap()
         .session()
         .unwrap()
@@ -625,7 +644,7 @@ fn without_an_analyzer_the_response_has_no_token_and_the_cards_have_the_tags_of_
             json!([]),
         )],
     );
-    let response = HostEngine::open(&root)
+    let response = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
         .unwrap()
         .session()
         .unwrap()
@@ -814,7 +833,7 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
         ..ReaderLookupConfig::default()
     };
     let lookup = |config: &ReaderLookupConfig| {
-        HostEngine::open(&root)
+        HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
             .unwrap()
             .session()
             .unwrap()
@@ -826,7 +845,7 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
     // the order of the search.
     let response = lookup(&config);
     // B and C have 23 hits for 15 places: the response says that some were left out.
-    assert!(response.truncated);
+    assert!(!response.limits_reached.is_empty());
     assert!(
         response
             .limits_reached
@@ -941,7 +960,7 @@ fn reading_ranking_without_context_ranking_is_refused() {
         reading_ranking: Some(true),
         ..ReaderLookupConfig::default()
     };
-    let error = HostEngine::open(&root)
+    let error = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
         .unwrap()
         .session()
         .unwrap()
@@ -967,7 +986,7 @@ fn particle_pairs_without_context_ranking_is_refused() {
         particle_pairs: Some(true),
         ..ReaderLookupConfig::default()
     };
-    let error = HostEngine::open(&root)
+    let error = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
         .unwrap()
         .session()
         .unwrap()
@@ -1194,7 +1213,10 @@ fn many_ruby_bases_preserve_reader_results_in_both_coordinate_units() {
             json!([]),
         )],
     );
-    let session = HostEngine::open(&root).unwrap().session().unwrap();
+    let session = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let text = format!("🍡{}", "猫".repeat(60_000));
     for (unit, offset, width) in [
         (CoordinateUnit::Utf8Bytes, 4, 3),

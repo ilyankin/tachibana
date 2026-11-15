@@ -74,7 +74,7 @@ pub(crate) fn read_archive(
     reader: impl Read + Seek,
     mut accept: impl FnMut(SourceLocation, TermEntry) -> Result<(), Error>,
 ) -> Result<Metadata, Error> {
-    let mut archive = ZipArchive::new(reader).map_err(Error::Zip)?;
+    let mut archive = ZipArchive::new(reader).map_err(Error::zip)?;
     Ok(
         visit_archive(&mut archive, &ImportOptions::default(), |item| {
             if let ArchiveItem::Entry { location, record } = item {
@@ -103,8 +103,8 @@ pub(crate) fn visit_archive<R: Read + Seek>(
     let mut names = Vec::new();
     for index in 0..archive.len() {
         options.cancellation.check()?;
-        let file = archive.by_index(index).map_err(Error::Zip)?;
-        let name = file.name().map_err(Error::Zip)?.into_owned();
+        let file = archive.by_index(index).map_err(Error::zip)?;
+        let name = file.name().map_err(Error::zip)?.into_owned();
         validate_path(name.trim_end_matches('/'))?;
         if !seen.insert(name.trim_end_matches('/').to_owned()) {
             return Err(Error::InvalidArchive(format!("duplicate path: {name}")));
@@ -271,9 +271,9 @@ pub(crate) fn sample_bodies<R: Read + Seek>(
     for index in 0..archive.len() {
         let name = archive
             .by_index(index)
-            .map_err(Error::Zip)?
+            .map_err(Error::zip)?
             .name()
-            .map_err(Error::Zip)?
+            .map_err(Error::zip)?
             .into_owned();
         if let Some(number) = bank_number(&name, "term_bank_")? {
             banks.push((number, name));
@@ -358,7 +358,7 @@ fn stream_meta_bank<R: Read + Seek>(
     options.cancellation.check()?;
     let exceeded = Cell::new(false);
     let counted = Cell::new(*total);
-    let file = archive.by_name(name).map_err(Error::Zip)?;
+    let file = archive.by_name(name).map_err(Error::zip)?;
     let counting = CountingReader {
         inner: file,
         total: &counted,
@@ -518,7 +518,7 @@ pub(crate) fn read_file<R: Read + Seek>(
     total: &mut u64,
 ) -> Result<Vec<u8>, Error> {
     options.cancellation.check()?;
-    let mut file = archive.by_name(name).map_err(Error::Zip)?;
+    let mut file = archive.by_name(name).map_err(Error::zip)?;
     if file.size() > options.limits.max_file_bytes {
         return Err(Error::LimitExceeded {
             what: "file bytes",

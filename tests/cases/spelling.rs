@@ -6,6 +6,7 @@ use crate::{
     forms::{chain, whole},
     tables,
 };
+use jp_dictionary::CancellationToken;
 use jp_dictionary::{
     Engine, JapaneseLookupHit, JapaneseLookupOptions, JapaneseRanking, LookupSession,
     NormalizationOptions, NormalizationRule,
@@ -34,27 +35,33 @@ fn normalized(normalization: Option<NormalizationOptions>) -> JapaneseLookupOpti
 }
 
 fn finds(
-    session: &mut LookupSession,
+    session: &LookupSession,
     query: &str,
     word: &str,
     options: &JapaneseLookupOptions,
 ) -> bool {
-    let found = session.lookup_japanese(query, options).unwrap();
+    let found = session
+        .lookup_japanese(query, options, &CancellationToken::default())
+        .unwrap();
     whole(&found.hits, query).any(|hit| hit.hit.term == word)
 }
 
 /// «Запрос | Слово | Нормализация | Шаги | Первая карточка | v3».
 fn spelled(store: &Store, row: &cases::Row) -> Result<(), String> {
     let (query, word) = (row.value("Запрос"), row.value("Слово"));
-    let mut session = Engine::open(&store.root).unwrap().session().unwrap();
-    if finds(&mut session, query, word, &normalized(None)) {
+    let session = Engine::open(&store.root).unwrap().session().unwrap();
+    if finds(&session, query, word, &normalized(None)) {
         return Err(format!(
             "{}: {word} находится и без нормализации, строка её не проверяет",
             row.at
         ));
     }
     let found = session
-        .lookup_japanese(query, &normalized(Some(NormalizationOptions::default())))
+        .lookup_japanese(
+            query,
+            &normalized(Some(NormalizationOptions::default())),
+            &CancellationToken::default(),
+        )
         .unwrap();
     let hits: Vec<_> = whole(&found.hits, query)
         .filter(|hit| hit.hit.term == word)
@@ -66,7 +73,9 @@ fn spelled(store: &Store, row: &cases::Row) -> Result<(), String> {
     // First-card and retrieval assertions below still use the ranked lookup.
     let mut all_paths = normalized(Some(NormalizationOptions::default()));
     all_paths.ranking = JapaneseRanking::SourceOrder;
-    let paths = session.lookup_japanese(query, &all_paths).unwrap();
+    let paths = session
+        .lookup_japanese(query, &all_paths, &CancellationToken::default())
+        .unwrap();
     if paths.truncated() {
         return Err(format!(
             "{}: пути усечены: {:?}",
@@ -91,10 +100,10 @@ fn spelled(store: &Store, row: &cases::Row) -> Result<(), String> {
         .copied()
         .unwrap_or(first);
     let v3 = finds(
-        &mut session,
+        &session,
         query,
         word,
-        &normalized(Some(NormalizationOptions::context_retrieval_v3())),
+        &normalized(Some(jp_dictionary::eval::presets::context_retrieval_v3())),
     );
     cases::compare(
         row,
@@ -116,12 +125,14 @@ fn spelled(store: &Store, row: &cases::Row) -> Result<(), String> {
 /// «Запрос | Первая карточка | Катакана тоже в списке»: the reading in kana wins, the katakana word stays in the list.
 fn fallback(store: &Store, row: &cases::Row) -> Result<(), String> {
     let (query, katakana) = (row.value("Запрос"), row.value("Катакана тоже в списке"));
-    let mut session = Engine::open(&store.root).unwrap().session().unwrap();
+    let session = Engine::open(&store.root).unwrap().session().unwrap();
     let mut options = normalized(Some(NormalizationOptions::default()));
     let mut firsts = Vec::new();
     for ranking in [JapaneseRanking::Lexical, JapaneseRanking::SourceOrder] {
         options.ranking = ranking;
-        let found = session.lookup_japanese(query, &options).unwrap();
+        let found = session
+            .lookup_japanese(query, &options, &CancellationToken::default())
+            .unwrap();
         let reversed = found.hits.iter().any(|hit| {
             hit.hit.term == katakana
                 && hit
@@ -154,9 +165,13 @@ fn fallback(store: &Store, row: &cases::Row) -> Result<(), String> {
 /// «Запрос | Почему»: nothing with normalization on.
 fn absent(store: &Store, row: &cases::Row) -> Result<(), String> {
     let query = row.value("Запрос");
-    let mut session = Engine::open(&store.root).unwrap().session().unwrap();
+    let session = Engine::open(&store.root).unwrap().session().unwrap();
     let found = session
-        .lookup_japanese(query, &normalized(Some(NormalizationOptions::default())))
+        .lookup_japanese(
+            query,
+            &normalized(Some(NormalizationOptions::default())),
+            &CancellationToken::default(),
+        )
         .unwrap();
     if found.hits.is_empty() {
         return Ok(());
@@ -172,7 +187,7 @@ fn absent(store: &Store, row: &cases::Row) -> Result<(), String> {
     ))
 }
 
-pub fn trials() -> Vec<Trial> {
+pub(crate) fn trials() -> Vec<Trial> {
     let tables = tables("spelling.md");
     let dictionaries: Vec<_> = tables.iter().filter(|t| t.section == "Словарь").collect();
     let store = Store::new(&dictionaries);

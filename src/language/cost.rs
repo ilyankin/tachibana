@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 /// The enum is `non_exhaustive`: later policies can be added without a major version bump.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum TransformationRanking {
     /// Fewer transformation steps first, then fewer normalization steps. The library default; named

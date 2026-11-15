@@ -6,6 +6,7 @@ use unicode_normalization::UnicodeNormalization;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct NormalizationOptions {
     pub halfwidth_katakana: bool,
@@ -13,46 +14,38 @@ pub struct NormalizationOptions {
     pub katakana_to_hiragana: bool,
     /// Search kana-only input against dictionaries whose readings use katakana.
     #[serde(default)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub hiragana_to_katakana: bool,
     /// Leave `hiragana_to_katakana` off for kana fragments shorter than this many characters; 0 applies it to every
     /// fragment. A short hiragana fragment is far more often a particle, an ending or a piece of a longer word than a
     /// loanword (`ないん` → `ナイン`, decision 0051). Disabled by default.
     #[serde(default)]
-    pub hiragana_to_katakana_min_chars: usize,
+    #[cfg_attr(feature = "uniffi", uniffi(default = 0))]
+    pub hiragana_to_katakana_min_chars: u32,
     pub iteration_marks: bool,
     /// Remove emphatic ー after hiragana or restore its vowel, including え/い and う/お alternatives.
     pub prolonged_sound: bool,
     /// Keep katakana after hiragana in the same span (急いで|タクシー) out of katakana → hiragana.
     #[serde(default)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub kana_script_boundary: bool,
     /// Collapse repeated っ/ッ/ー and read 〜/～/~ after kana as ー (すっっごーーい).
     #[serde(default)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub emphatic_sequences: bool,
     /// NFKC outside half-width katakana and voicing marks: full-width Latin and digits,
     /// compatibility ideographs, Kangxi radicals, squared words (㍿).
     #[serde(default)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub nfkc: bool,
     /// Replace 異体字 by their standard 親字 (萬 → 万, 國 → 国).
     #[serde(default)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub kanji_variants: bool,
     /// Ignore glyph variation selectors U+FE00–FE0F and U+E0100–E01EF when matching dictionary spellings.
     #[serde(default)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub variation_selectors: bool,
-}
-
-impl NormalizationOptions {
-    /// The profile of the saved context-retrieval-v3 pools, before the orthographic
-    /// additions of ADR 0014: no script boundary, emphatic, NFKC, kanji-variant or variation-selector steps.
-    pub fn context_retrieval_v3() -> Self {
-        Self {
-            kana_script_boundary: false,
-            emphatic_sequences: false,
-            nfkc: false,
-            kanji_variants: false,
-            variation_selectors: false,
-            ..Self::default()
-        }
-    }
 }
 
 impl Default for NormalizationOptions {
@@ -76,31 +69,21 @@ impl Default for NormalizationOptions {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum NormalizationRule {
-    #[serde(rename = "HalfwidthKatakana")]
     HalfwidthKatakana,
-    #[serde(rename = "CombiningVoicing")]
     CombiningVoicing,
-    #[serde(rename = "KatakanaToHiragana")]
     KatakanaToHiragana,
-    #[serde(rename = "HiraganaToKatakana")]
     HiraganaToKatakana,
-    #[serde(rename = "IterationMarks")]
     IterationMarks,
-    #[serde(rename = "ProlongedSound")]
     ProlongedSound,
-    #[serde(rename = "EmphaticSequence")]
     EmphaticSequence,
-    #[serde(rename = "Nfkc")]
     Nfkc,
-    #[serde(rename = "KanjiVariant")]
     KanjiVariant,
     /// Ignore the glyph variation of a source character while retaining its full source span.
-    #[serde(rename = "VariationSelector")]
     VariationSelector,
     /// 連濁: a voiced first kana of a compound's later element read back as unvoiced (ガニ → カニ).
-    #[serde(rename = "Rendaku")]
     Rendaku,
 }
 
@@ -125,6 +108,7 @@ impl NormalizationRule {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct NormalizationStep {
     pub from: String,
     pub to: String,
@@ -444,7 +428,7 @@ pub(crate) fn expand(
             if steps
                 .iter()
                 .any(|s| s.rule == NormalizationRule::KatakanaToHiragana)
-                || current.chars().count() < options.hiragana_to_katakana_min_chars
+                || current.chars().count() < options.hiragana_to_katakana_min_chars as usize
             {
                 continue;
             }

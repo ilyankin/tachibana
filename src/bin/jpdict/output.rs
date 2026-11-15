@@ -1,9 +1,9 @@
 use super::{
     CliError,
     args::Format,
-    commands::{self, AnalysisResult, CommandOutput, JapaneseResult, ReaderResult},
+    commands::{self, AnalysisResult, CommandOutput, ReaderResult},
 };
-use jp_dictionary::{content, contract::*, eval, model::TermEntry};
+use jp_dictionary::{JapaneseLookupLimit, content, contract::*, eval, model::TermEntry};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::io::{self, Write};
@@ -15,7 +15,7 @@ struct JsonOutput<'a> {
     output: &'a CommandOutput,
 }
 
-pub fn write(
+pub(crate) fn write(
     output: &mut impl Write,
     format: Format,
     result: &CommandOutput,
@@ -94,10 +94,28 @@ pub fn write(
         }
         CommandOutput::Search(results) => {
             for result in results {
-                japanese(output, result, unit)?;
+                japanese(
+                    output,
+                    JapaneseView {
+                        text: &result.text,
+                        hits: &result.response.hits,
+                        limits_reached: &result.response.limits_reached,
+                        articles: &result.articles,
+                    },
+                    unit,
+                )?;
             }
         }
-        CommandOutput::SearchAt(result) => japanese(output, result, unit)?,
+        CommandOutput::SearchAt(result) => japanese(
+            output,
+            JapaneseView {
+                text: &result.text,
+                hits: &result.response.hits,
+                limits_reached: &result.response.limits_reached,
+                articles: &result.articles,
+            },
+            unit,
+        )?,
         CommandOutput::At(result) => {
             if result.response.hits.is_empty() {
                 writeln!(output, "Ничего не найдено")?;
@@ -106,7 +124,7 @@ pub fn write(
                 hit(output, &result.text, found.span, &found.hit, unit)?;
                 article_text(output, article(&result.articles, &found.hit.entry)?, "  ")?;
             }
-            if result.response.truncated {
+            if !result.response.limits_reached.is_empty() {
                 writeln!(
                     output,
                     "Поиск ограничен: {}",
@@ -130,7 +148,7 @@ pub fn write(
                     writeln!(output, "{} [{}]", hit.term, hit.reading)?;
                     article_text(output, article(&result.articles, &hit.entry)?, "  ")?;
                     paths(output, &hit.term, &resolution.paths, &result.articles)?;
-                    if resolution.truncated {
+                    if !resolution.limits_reached.is_empty() {
                         writeln!(
                             output,
                             "  Разрешение FormOf ограничено: {}",
@@ -221,7 +239,7 @@ fn reader(
                 .meta
                 .frequencies
                 .iter()
-                .map(|frequency| format!("{}: {}", frequency.dictionary_title, frequency.display))
+                .map(|frequency| format!("{}: {}", frequency.source.title, frequency.display))
                 .collect();
             writeln!(output, "    частота: {}", frequencies.join("; "))?;
         }
@@ -261,7 +279,7 @@ fn reader(
             codes(context.promotions.iter().map(|code| code.as_str()))
         )?;
     }
-    if response.truncated {
+    if !response.limits_reached.is_empty() {
         writeln!(
             output,
             "Поиск ограничен: {}",
@@ -324,15 +342,15 @@ fn token_line(
 
 fn japanese(
     output: &mut impl Write,
-    result: &JapaneseResult,
+    result: JapaneseView<'_>,
     unit: CoordinateUnit,
 ) -> Result<(), CliError> {
     writeln!(output, "\n{}", result.text)?;
-    if result.response.hits.is_empty() {
+    if result.hits.is_empty() {
         writeln!(output, "  Ничего не найдено")?;
     }
-    for found in &result.response.hits {
-        hit(output, &result.text, found.span, &found.hit, unit)?;
+    for found in result.hits {
+        hit(output, result.text, found.span, &found.hit, unit)?;
         for step in &found.normalizations {
             writeln!(
                 output,
@@ -352,23 +370,25 @@ fn japanese(
                 step.required_class.dictionary_rule()
             )?;
         }
-        article_text(output, article(&result.articles, &found.hit.entry)?, "  ")?;
-        paths(output, &found.hit.term, &found.form_of, &result.articles)?;
+        article_text(output, article(result.articles, &found.hit.entry)?, "  ")?;
+        paths(output, &found.hit.term, &found.form_of, result.articles)?;
     }
-    if result.response.truncated {
+    if !result.limits_reached.is_empty() {
         writeln!(
             output,
             "  Поиск ограничен: {}",
-            codes(
-                result
-                    .response
-                    .limits_reached
-                    .iter()
-                    .map(|code| code.as_str())
-            )
+            codes(result.limits_reached.iter().map(|code| code.as_str()))
         )?;
     }
     Ok(())
+}
+
+/// What `japanese` prints of a query or a position result.
+struct JapaneseView<'a> {
+    text: &'a str,
+    hits: &'a [ContractJapaneseLookupHit],
+    limits_reached: &'a [JapaneseLookupLimit],
+    articles: &'a [ContractArticle],
 }
 
 fn hit(
@@ -435,12 +455,12 @@ fn article_record(article: &ContractArticle) -> Result<TermEntry, CliError> {
     Ok(serde_json::from_value(json!([
         article.term,
         article.reading,
-        article.definition_tags,
-        article.rules,
+        (!article.definition_tags.is_empty()).then(|| article.definition_tags.join(" ")),
+        article.rules.join(" "),
         score,
         glossary,
         article.sequence,
-        article.term_tags,
+        article.term_tags.join(" "),
     ]))?)
 }
 

@@ -31,6 +31,7 @@ pub(crate) fn to_hiragana(text: &str) -> Cow<'_, str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::assert_matches;
 
     #[test]
     fn katakana_folds_onto_hiragana_and_the_rest_stays() {
@@ -38,7 +39,7 @@ mod tests {
         assert_eq!(to_hiragana("ヴァイオリン"), "ゔぁいおりん");
         assert_eq!(to_hiragana("ヵヶ"), "ゕゖ");
         assert_eq!(to_hiragana("ラーメン"), "らーめん");
-        assert!(matches!(to_hiragana("白熊"), Cow::Borrowed("白熊")));
+        assert_matches!(to_hiragana("白熊"), Cow::Borrowed("白熊"));
         assert_eq!(hiragana_char('ヷ'), 'ヷ');
         assert!(is_kana('ー') && is_kana('ゖ') && !is_kana('熊'));
     }

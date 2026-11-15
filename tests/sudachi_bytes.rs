@@ -1,9 +1,11 @@
 //! Sudachi opened from the bytes of `system.dic`, as the browser opens it from OPFS, against Sudachi opened by path.
 
+use jp_dictionary::CancellationToken;
 use jp_dictionary::{
     AnalysisMode, ContextAnalyzer, Engine, Error, ImportOptions, Importer, JapaneseLookupOptions,
     SudachiAnalyzer, Utf8Offset,
 };
+use std::assert_matches;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -31,7 +33,7 @@ fn bytes_that_are_not_a_sudachi_dictionary_are_refused() {
         vec![0; 4096],
     ] {
         let error = SudachiAnalyzer::from_bytes(bytes).unwrap_err();
-        assert!(matches!(error, Error::ContextAnalysis(_)), "{error:?}");
+        assert_matches!(error, Error::ContextAnalysis(_), "{error:?}");
     }
 }
 
@@ -42,7 +44,7 @@ fn normalization_has_a_separate_length_limit_and_errors_do_not_poison_the_analyz
     let text = "㍿".repeat(5462);
     assert!(text.len() < 49_149);
     let error = analyzer.analyze(&text).unwrap_err();
-    assert!(matches!(error, Error::ContextAnalysis(_)));
+    assert_matches!(error, Error::ContextAnalysis(_));
     assert!(format!("{error:?}").contains("65535"));
     let tokens = analyzer.analyze("㍿猫").unwrap();
     assert!(tokens.iter().any(|token| token.span.range().is_empty()));
@@ -180,13 +182,18 @@ fn core_nested_splits_produce_zero_width_tokens_and_nested_search_succeeds() {
         .import_yomitan(&zip, &ImportOptions::default())
         .unwrap();
     let engine = Engine::open(root).unwrap().with_context_analyzer(analyzer);
-    let mut session = engine.session().unwrap();
+    let session = engine.session().unwrap();
     let mut options = JapaneseLookupOptions::default();
-    options.context_ranking = true;
-    options.nested_context = true;
+    options.context.rerank = true;
+    options.context.nested_units = true;
     for (tap, term) in [(0, "㍿"), (3, "猫")] {
         let found = session
-            .lookup_japanese_at(text, Utf8Offset::new(text, tap).unwrap(), &options)
+            .lookup_japanese_at(
+                text,
+                Utf8Offset::new(text, tap).unwrap(),
+                &options,
+                &CancellationToken::default(),
+            )
             .unwrap();
         assert!(found.hits.iter().any(|hit| hit.hit.term == term));
         assert!(found.hits.iter().all(|hit| !hit.span.range().is_empty()));

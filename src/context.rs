@@ -191,29 +191,23 @@ pub(crate) fn unit_spans(
 /// A guard that kept the lexical/frequency order instead of the context proposal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum ContextFallback {
     /// The tapped token's part of speech contradicts the inflection of a longer first hit (a particle or an
     /// auxiliary under the tap never triggers it).
-    #[serde(rename = "InflectionPosConflict")]
     InflectionPosConflict,
     /// The tapped analyzer token is out of vocabulary.
-    #[serde(rename = "AnalyzerOov")]
     AnalyzerOov,
     /// A normalized first hit would be replaced by another span without analyzer support.
-    #[serde(rename = "UnsupportedNormalizedSpan")]
     UnsupportedNormalizedSpan,
     /// The proposal truncates a literal dictionary word at a particle or auxiliary.
-    #[serde(rename = "ParticleInsideLiteralWord")]
     ParticleInsideLiteralWord,
     /// The tap is on a suffix inside a literal dictionary word aligned to lexical tokens.
-    #[serde(rename = "SuffixInsideLiteralWord")]
     SuffixInsideLiteralWord,
     /// The proposal is a fragment of a literal FormOf entry aligned to lexical tokens.
-    #[serde(rename = "LiteralFormOfFragment")]
     LiteralFormOfFragment,
     /// The same article through a shorter fragment with the same normalized key.
-    #[serde(rename = "SameArticleNormalization")]
     SameArticleNormalization,
 }
 
@@ -235,14 +229,13 @@ impl ContextFallback {
 /// A rule that moved a hit to the front after the proposal and the guards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum ContextPromotion {
     /// The tap is on the first token of a dictionary expression, so the expression comes first instead of its first
     /// word.
-    #[serde(rename = "DictionaryExpressionAtStart")]
     DictionaryExpressionAtStart,
     /// Separately represented C/A/B noun units were restored after the flat C proposal.
-    #[serde(rename = "NestedUnitsAtTap")]
     NestedUnitsAtTap,
 }
 
@@ -258,6 +251,7 @@ impl ContextPromotion {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContextRanking {
     /// The returned order differs from the lexical/frequency order.
     pub reordered: bool,
@@ -265,6 +259,7 @@ pub struct ContextRanking {
     pub fallbacks: Vec<ContextFallback>,
     /// The rules that then moved a hit to the front.
     #[serde(default)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = []))]
     pub promotions: Vec<ContextPromotion>,
 }
 

@@ -13,6 +13,7 @@ const SQL_BATCH_CANDIDATES: usize = 64;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum JapaneseRanking {
     /// Original path/installation/row order, retained for reproducible A/B/C evaluation.
     SourceOrder,
@@ -31,16 +32,93 @@ impl JapaneseRanking {
     }
 }
 
-#[derive(Debug, Clone)]
-#[non_exhaustive]
+/// Optional inflection rule groups of the Japanese lookup. The default turns on the four evaluated groups and leaves
+/// the Kansai forms off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[serde(default)]
+pub struct MorphologyGroups {
+    /// Include bounded -たがる and plain-predicate conjectural constructions.
+    pub extended: bool,
+    /// Include bare 連用形 stems, adjective -く/-き, -ず, -そう and the short causative -す/-さす.
+    pub stem: bool,
+    /// Include -ば, -たら, -たり, contracted -ちゃ/-じゃ, -ながら and the auxiliary -すぎる.
+    pub connective: bool,
+    /// Include -ちまう, -なさい, -ぬ/-ざる/-ねば, -ん, -まい, -さ, -げ, -やがる, -てください,
+    /// -てみる, -ていく, -てくる and -てあげる.
+    pub auxiliary: bool,
+    /// Include Kansai -へん/-ひん and う-onbin te/past forms (買うて, 買うた). Disabled by
+    /// default: no evaluated text contains them.
+    pub kansai: bool,
+}
+
+impl Default for MorphologyGroups {
+    fn default() -> Self {
+        Self {
+            extended: true,
+            stem: true,
+            connective: true,
+            auxiliary: true,
+            kansai: false,
+        }
+    }
+}
+
+/// Policies that read the text with the session's `ContextAnalyzer`; all are disabled by default, and every one of them
+/// needs a text position. They only reorder or filter hits of the pool (`docs/engine-principles.md`, law 3).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[serde(default)]
+pub struct ContextPolicies {
+    /// Reorder the returned hits by the session's `ContextAnalyzer`. Requires a text
+    /// position; successful analysis is cached for repeated taps in the same text. Analyzer failures preserve the
+    /// dictionary/frequency order. The other policies of this group except `filter_katakana_names` apply with it.
+    pub rerank: bool,
+    /// Suppress whole-token KatakanaToHiragana paths for analyzer-confirmed personal names.
+    /// Requires an attached analyzer; independent of contextual reordering.
+    pub filter_katakana_names: bool,
+    /// Prefer primary C nouns and nested A/B components; requires contextual tapped lookup.
+    pub nested_units: bool,
+    /// Among the hits of the analyzer's lemma, put first the entry that has the reading of the tapped token, unless
+    /// the token is in a conjugated form (decision 0041).
+    pub reading_ranking: bool,
+    /// A tap on the first token of a two-character expression that UniDic reads as one word (ので, のだ, だが, かも)
+    /// asks for the expression, as it does for a longer one that starts on a particle.
+    /// Other pairs (には, では) stay out. The `contextual` reader profile turns it on (decision 0044).
+    pub particle_pairs: bool,
+}
+
+/// Experimental policies: off by default, with no stability guarantee. A new ranking policy enters disabled and moves
+/// into a profile only by a decision after a measurement on data the rule has not seen (`docs/engine-principles.md`,
+/// law 5).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[serde(default)]
+pub struct ExperimentalPolicies {
+    /// Particle-capture preferences between found spans; never removes candidates.
+    pub boundary_ranking: bool,
+    /// 連濁: a tapped span that follows another element of the same word and starts with a voiced
+    /// kana also searches its unvoiced spelling (ガニ → カニ).
+    pub rendaku: bool,
+}
+
+/// Options of the Japanese morphological pipeline. The same type is the serialized contract option; a missing field
+/// takes its default. Limits are `u32`: lookup text is capped at `MAX_LOOKUP_TEXT_BYTES`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[serde(default)]
 pub struct JapaneseLookupOptions {
-    pub limit: usize,
-    pub max_word_chars: usize,
-    pub max_source_candidates: usize,
+    pub limit: u32,
+    pub max_word_chars: u32,
+    pub max_source_candidates: u32,
     /// Bounds generated language candidates and, independently, lexical ranking headers/hits.
-    pub max_candidates: usize,
+    pub max_candidates: u32,
     /// Longest chain of inflection steps; 食べさせられたくなかったです takes six.
-    pub max_depth: usize,
+    pub max_depth: u32,
     /// Optional bounded character-level normalization (Variant C in EVALUATION.md).
     pub normalization: Option<NormalizationOptions>,
     /// Optional request-wide FormOf traversal across matched entries.
@@ -51,46 +129,19 @@ pub struct JapaneseLookupOptions {
     /// Select a round-robin pool across source spans, then retain the selected hits' original order.
     /// Keeps the first ranked hit; disabled by default. Requires lexical or frequency ranking.
     pub diversify_spans: bool,
-    /// Include bounded -たがる and plain-predicate conjectural constructions.
-    pub extended_morphology: bool,
-    /// Include bare 連用形 stems, adjective -く/-き, -ず, -そう and the short causative -す/-さす.
-    pub stem_morphology: bool,
-    /// Include -ば, -たら, -たり, contracted -ちゃ/-じゃ, -ながら and the auxiliary -すぎる.
-    pub connective_morphology: bool,
-    /// Include -ちまう, -なさい, -ぬ/-ざる/-ねば, -ん, -まい, -さ, -げ, -やがる, -てください,
-    /// -てみる, -ていく, -てくる and -てあげる.
-    pub auxiliary_morphology: bool,
-    /// Include Kansai -へん/-ひん and う-onbin te/past forms (買うて, 買うた). Disabled by
-    /// default: no evaluated text contains them.
-    pub kansai_morphology: bool,
+    /// Optional inflection rule groups.
+    pub morphology: MorphologyGroups,
     /// With a tap position: when a span that starts at the tap and has at least this many characters has a hit,
     /// the spans that start at the tap are listed before the spans that start earlier, and the result limit is
     /// spent on them first. A word the reader taps usually starts at the tap; a span that starts earlier
     /// often carries the particle before the word (`ふとうしろ` gives `とうしろ`). Spans that start earlier stay
     /// in the list, so a tap inside a compound still finds it. 0 keeps the order by length only; only the
     /// ranked orders (not `SourceOrder`) use it.
-    pub forward_span_chars: usize,
-    /// Reorder the returned hits by the session's `ContextAnalyzer`. Requires a text
-    /// position; successful analysis is cached for repeated taps in the same text. Analyzer failures preserve the
-    /// dictionary/frequency order. Disabled by default.
-    pub context_ranking: bool,
-    /// Suppress whole-token KatakanaToHiragana paths for analyzer-confirmed personal names.
-    /// Requires an attached analyzer; independent of contextual reordering. Disabled by default.
-    pub filter_katakana_names: bool,
-    /// Prefer primary C nouns and nested A/B components; requires contextual tapped lookup.
-    pub nested_context: bool,
-    /// Among the hits of the analyzer's lemma, put first the entry that has the reading of the tapped token, unless
-    /// the token is in a conjugated form (decision 0041). Applies with `context_ranking`. Disabled by default.
-    pub reading_ranking: bool,
-    /// A tap on the first token of a two-character expression that UniDic reads as one word (ので, のだ, だが, かも)
-    /// asks for the expression, as it does for a longer one that starts on a particle. Applies with `context_ranking`.
-    /// Other pairs (には, では) stay out. Disabled by default; the `contextual` reader profile turns it on (decision 0044).
-    pub particle_pairs: bool,
-    /// Experimental particle-capture preferences between found spans; never removes candidates.
-    pub boundary_ranking: bool,
-    /// Experimental 連濁: a tapped span that follows another element of the same word and starts with a voiced
-    /// kana also searches its unvoiced spelling (ガニ → カニ). Disabled by default.
-    pub rendaku: bool,
+    pub forward_span_chars: u32,
+    /// Policies that need the session's `ContextAnalyzer`.
+    pub context: ContextPolicies,
+    /// Experiments; see [`ExperimentalPolicies`].
+    pub experimental: ExperimentalPolicies,
     /// Dictionaries that have an entry for a word in the result but no hit of it there. After `limit` hits are
     /// chosen, the remaining hits of such dictionaries are added for each word (headword, reading and source span),
     /// by rank within their dictionary (the best hit of each dictionary, then the second best of each, and so on),
@@ -98,22 +149,105 @@ pub struct JapaneseLookupOptions {
     /// dictionary's homophones have used the limit up. The added hits do not count against `limit`, and the order
     /// of the first `limit` hits does not change. 0 adds nothing. When a word has more such hits than its budget,
     /// [`JapaneseLookupLimit::WordHits`] is reached.
-    pub word_hits: usize,
-    pub cancellation: CancellationToken,
+    pub word_hits: u32,
 }
 
+/// Hits of one reader tap, over all dictionaries (an article of each term dictionary counts). On UD GSD the right word
+/// is among 12 hits for 93.4% of the words, among 16 for 95.8%, among 24 for 96.1%; 16 adds 17% to the page and
+/// nothing to the search time.
+pub const READER_LOOKUP_LIMIT: u32 = 16;
+
+/// Hits of one word in a reader tap at most, when the entries of the dictionaries that the limit left out of a word
+/// are added to it (`JapaneseLookupOptions::word_hits`), so that one dictionary's homophones do not take the card of a
+/// word away from the others.
+pub const READER_WORD_HITS: u32 = 16;
+
 impl JapaneseLookupOptions {
-    /// The profile on which context ranking was evaluated: Top-20, normalization,
-    /// FormOf, `FrequencyGuarded`, span diversification and context ranking.
-    /// Requires an attached frequency dictionary and context analyzer.
-    pub fn contextual() -> Self {
+    /// Normalization, FormOf and lexical ranking with the evaluated morphology groups;
+    /// Kansai forms stay opt-in as in `JapaneseLookupOptions::default()`.
+    pub fn extended() -> Self {
         Self {
             normalization: Some(NormalizationOptions::default()),
             form_of: Some(FormOfOptions::default()),
+            ranking: JapaneseRanking::Lexical,
+            morphology: MorphologyGroups {
+                extended: true,
+                stem: true,
+                connective: true,
+                auxiliary: true,
+                kansai: false,
+            },
+            // Prefer a word starting at the tap while retaining compounds that start earlier.
+            forward_span_chars: 2,
+            ..Self::default()
+        }
+    }
+
+    /// Evaluated context ranking profile with the policies that passed acceptance and need the analyzer: the
+    /// katakana-name filter and nested A/B/C units (decision 0039), the reading tier (decision 0041) and the particle
+    /// pairs (decision 0044). Requires an attached frequency dictionary and context analyzer.
+    pub fn contextual() -> Self {
+        Self {
             ranking: JapaneseRanking::FrequencyGuarded,
             diversify_spans: true,
-            context_ranking: true,
-            ..Self::default()
+            // The evaluated context profile keeps the order by span length; the analyzer decides the span.
+            forward_span_chars: 0,
+            context: ContextPolicies {
+                rerank: true,
+                filter_katakana_names: true,
+                nested_units: true,
+                reading_ranking: true,
+                particle_pairs: true,
+            },
+            ..Self::extended()
+        }
+    }
+
+    /// Default reader policy: [`Self::contextual`] with a context analyzer, [`Self::extended`] without one, guarded
+    /// frequency ranking and span diversification when a frequency dictionary is attached, lexical ranking when it is
+    /// not, [`READER_LOOKUP_LIMIT`] hits, and WeightedTieBreak for equal candidates (decision 0039).
+    /// [`crate::contract::HostSession::reader_options`] picks it for the session.
+    pub fn reader(context: bool, frequency: bool) -> Self {
+        Self {
+            transformation_ranking: TransformationRanking::WeightedTieBreak,
+            ..Self::reader_shape(context, frequency)
+        }
+    }
+
+    /// The reader policy before the decisions 0039, 0041 and 0044 (without the name filter, nested units, the reading
+    /// tier, the particle pairs and WeightedTieBreak) is `eval::presets::reader_baseline`; this is its common part.
+    pub(crate) fn reader_shape(context: bool, frequency: bool) -> Self {
+        let mut options = if context {
+            Self::contextual()
+        } else {
+            Self::extended()
+        };
+        if frequency {
+            options.ranking = JapaneseRanking::FrequencyGuarded;
+            options.diversify_spans = true;
+        } else {
+            options.ranking = JapaneseRanking::Lexical;
+        }
+        options.limit = READER_LOOKUP_LIMIT;
+        options.word_hits = READER_WORD_HITS;
+        options
+    }
+
+    /// Everything the morphology reaches, for candidate pools where order does not matter: [`Self::extended`] plus
+    /// Kansai forms, source order, no span diversification, no context.
+    pub fn recall() -> Self {
+        Self {
+            morphology: MorphologyGroups {
+                kansai: true,
+                ..Self::extended().morphology
+            },
+            ranking: JapaneseRanking::SourceOrder,
+            diversify_spans: false,
+            context: ContextPolicies {
+                rerank: false,
+                ..Self::extended().context
+            },
+            ..Self::extended()
         }
     }
 }
@@ -131,50 +265,31 @@ impl Default for JapaneseLookupOptions {
             ranking: JapaneseRanking::default(),
             transformation_ranking: TransformationRanking::PathLength,
             diversify_spans: false,
-            extended_morphology: true,
-            stem_morphology: true,
-            connective_morphology: true,
-            auxiliary_morphology: true,
-            kansai_morphology: false,
+            morphology: MorphologyGroups::default(),
             forward_span_chars: 0,
-            context_ranking: false,
-            filter_katakana_names: false,
-            nested_context: false,
-            reading_ranking: false,
-            particle_pairs: false,
-            boundary_ranking: false,
-            rendaku: false,
+            context: ContextPolicies::default(),
+            experimental: ExperimentalPolicies::default(),
             word_hits: 0,
-            cancellation: CancellationToken::default(),
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum JapaneseLookupLimit {
-    #[serde(rename = "WordLength")]
     WordLength,
-    #[serde(rename = "SourceCandidates")]
     SourceCandidates,
-    #[serde(rename = "Candidates")]
     Candidates,
-    #[serde(rename = "Depth")]
     Depth,
-    #[serde(rename = "Results")]
     Results,
     /// The bounded pool of lexical ranking headers or paths was exhausted.
-    #[serde(rename = "RankingCandidates")]
     RankingCandidates,
-    #[serde(rename = "FormOfDepth")]
     FormOfDepth,
-    #[serde(rename = "FormOfLinks")]
     FormOfLinks,
-    #[serde(rename = "FormOfTargets")]
     FormOfTargets,
     /// The hits that `word_hits` adds were more than its budget of a word, and some were left out.
-    #[serde(rename = "WordHits")]
     WordHits,
 }
 
@@ -212,17 +327,25 @@ impl JapaneseLookupHit {
     }
 }
 
+/// What one Japanese lookup spent: candidates at each stage of the pipeline and the `FormOf` budget it read.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct JapaneseLookupStats {
+    pub source_candidates: u32,
+    pub candidates_generated: u32,
+    pub katakana_name_candidates_filtered: u32,
+    pub candidates_searched: u32,
+    pub form_of_links_read: u32,
+    pub form_of_targets_followed: u32,
+}
+
 #[derive(Debug)]
 pub struct JapaneseLookupResults {
     pub hits: Vec<JapaneseLookupHit>,
     pub limits_reached: Vec<JapaneseLookupLimit>,
-    pub source_candidates: usize,
-    pub candidates_generated: usize,
-    pub katakana_name_candidates_filtered: usize,
-    pub candidates_searched: usize,
-    pub form_of_links_read: usize,
-    pub form_of_targets_followed: usize,
-    /// Present when `context_ranking` was requested.
+    pub stats: JapaneseLookupStats,
+    /// Present when `context.rerank` was requested.
     pub context: Option<ContextRanking>,
 }
 impl JapaneseLookupResults {
@@ -236,13 +359,18 @@ pub(crate) fn lookup(
     text: &str,
     position: Option<Utf8Offset>,
     options: &JapaneseLookupOptions,
+    cancellation: &CancellationToken,
 ) -> Result<JapaneseLookupResults, Error> {
+    // The limit plus one is the probe row of the ranked search; checked in u32, so that 32-bit targets agree.
     options
         .limit
         .checked_add(1)
-        .filter(|&n| i64::try_from(n).is_ok())
         .filter(|_| options.limit > 0)
         .ok_or(Error::InvalidLimit)?;
+    let limit = options.limit as usize;
+    let max_word_chars = options.max_word_chars as usize;
+    let max_source_candidates = options.max_source_candidates as usize;
+    let max_candidates = options.max_candidates as usize;
     if !(1..=256).contains(&options.max_word_chars)
         || !(1..=65536).contains(&options.max_source_candidates)
         || !(1..=65536).contains(&options.max_candidates)
@@ -254,7 +382,7 @@ pub(crate) fn lookup(
     }
     if let Some(form_of_options) = &options.form_of {
         form_of::validate_options(form_of_options)?;
-        form_of_options.cancellation.check()?;
+        cancellation.check()?;
     }
     if options.diversify_spans && options.ranking == JapaneseRanking::SourceOrder {
         return Err(Error::InvalidLookupOptions(
@@ -268,47 +396,47 @@ pub(crate) fn lookup(
             "weighted paths require lexical or frequency ranking",
         ));
     }
-    options.cancellation.check()?;
+    cancellation.check()?;
     if options.ranking.uses_frequency() && session.frequency_dictionary().is_none() {
         return Err(Error::InvalidLookupOptions(
             "frequency ranking requires an attached frequency dictionary",
         ));
     }
-    if options.context_ranking && position.is_none() {
+    if options.context.rerank && position.is_none() {
         return Err(Error::InvalidLookupOptions(
             "context ranking requires a text position",
         ));
     }
-    if options.nested_context
-        && (!options.context_ranking || options.ranking == JapaneseRanking::SourceOrder)
+    if options.context.nested_units
+        && (!options.context.rerank || options.ranking == JapaneseRanking::SourceOrder)
     {
         return Err(Error::InvalidLookupOptions(
             "nested units require contextual lexical or frequency lookup",
         ));
     }
-    if options.reading_ranking && !options.context_ranking {
+    if options.context.reading_ranking && !options.context.rerank {
         return Err(Error::InvalidLookupOptions(
             "reading ranking requires context ranking",
         ));
     }
-    if options.particle_pairs && !options.context_ranking {
+    if options.context.particle_pairs && !options.context.rerank {
         return Err(Error::InvalidLookupOptions(
             "particle pairs require context ranking",
         ));
     }
-    if options.boundary_ranking
+    if options.experimental.boundary_ranking
         && (position.is_none() || options.ranking == JapaneseRanking::SourceOrder)
     {
         return Err(Error::InvalidLookupOptions(
             "boundary preferences require ranked tapped lookup",
         ));
     }
-    if options.context_ranking && session.context_analyzer().is_none() {
+    if options.context.rerank && session.context_analyzer().is_none() {
         return Err(Error::InvalidLookupOptions(
             "context ranking requires an attached context analyzer",
         ));
     }
-    if options.filter_katakana_names && session.context_analyzer().is_none() {
+    if options.context.filter_katakana_names && session.context_analyzer().is_none() {
         return Err(Error::InvalidLookupOptions(
             "katakana name filtering requires an attached context analyzer",
         ));
@@ -316,21 +444,16 @@ pub(crate) fn lookup(
     let mut result = JapaneseLookupResults {
         hits: Vec::new(),
         limits_reached: Vec::new(),
-        source_candidates: 0,
-        candidates_generated: 0,
-        katakana_name_candidates_filtered: 0,
-        candidates_searched: 0,
-        form_of_links_read: 0,
-        form_of_targets_followed: 0,
+        stats: JapaneseLookupStats::default(),
         context: None,
     };
-    let analysis = if options.context_ranking || options.filter_katakana_names {
-        session.analyze_text(text, options.nested_context)?
+    let analysis = if options.context.rerank || options.context.filter_katakana_names {
+        session.analyze_text(text, options.context.nested_units)?
     } else {
         None
     };
     let units = if let (true, Some(position), Some(analysis)) =
-        (options.nested_context, position, analysis.as_ref())
+        (options.context.nested_units, position, analysis.as_ref())
     {
         context::unit_spans(text, position, analysis)?
     } else {
@@ -340,13 +463,13 @@ pub(crate) fn lookup(
         let found = japanese::candidates(
             text,
             position,
-            options.max_word_chars,
-            options.max_source_candidates,
+            max_word_chars,
+            max_source_candidates,
             options
                 .normalization
                 .as_ref()
                 .is_some_and(|n| n.emphatic_sequences || n.nfkc),
-            &options.cancellation,
+            cancellation,
         )?;
         if found.word_length_limited {
             result.limits_reached.push(JapaneseLookupLimit::WordLength);
@@ -359,40 +482,40 @@ pub(crate) fn lookup(
         found.spans
     } else if text.is_empty() {
         Vec::new()
-    } else if text.chars().take(options.max_word_chars + 1).count() > options.max_word_chars {
+    } else if text.chars().take(max_word_chars + 1).count() > max_word_chars {
         result.limits_reached.push(JapaneseLookupLimit::WordLength);
         Vec::new()
     } else {
         vec![Utf8Span::new(text, 0..text.len())?]
     };
     for &span in units.iter().rev() {
-        if text[span.range()].chars().count() > options.max_word_chars {
+        if text[span.range()].chars().count() > max_word_chars {
             continue;
         }
         if let Some(index) = spans.iter().position(|item| *item == span) {
             spans.remove(index);
-        } else if spans.len() == options.max_source_candidates {
+        } else if spans.len() == max_source_candidates {
             spans.pop();
         }
         spans.insert(0, span);
     }
-    result.source_candidates = spans.len();
+    result.stats.source_candidates = u32::try_from(spans.len()).unwrap_or(u32::MAX);
     let generated = deinflect::generate(
         text,
         spans,
         options.normalization.as_ref(),
         deinflect::RuleSet {
-            extended: options.extended_morphology,
-            stem: options.stem_morphology,
-            connective: options.connective_morphology,
-            auxiliary: options.auxiliary_morphology,
-            kansai: options.kansai_morphology,
+            extended: options.morphology.extended,
+            stem: options.morphology.stem,
+            connective: options.morphology.connective,
+            auxiliary: options.morphology.auxiliary,
+            kansai: options.morphology.kansai,
             weighted: options.transformation_ranking != TransformationRanking::PathLength,
-            rendaku: options.rendaku,
+            rendaku: options.experimental.rendaku,
         },
-        options.max_depth,
-        options.max_candidates,
-        &options.cancellation,
+        options.max_depth as usize,
+        max_candidates,
+        cancellation,
     )?;
     if generated.candidate_limited {
         result.limits_reached.push(JapaneseLookupLimit::Candidates);
@@ -401,9 +524,9 @@ pub(crate) fn lookup(
         result.limits_reached.push(JapaneseLookupLimit::Depth);
     }
     let mut candidates = generated.items;
-    result.candidates_generated = candidates.len();
-    if options.filter_katakana_names {
-        options.cancellation.check()?;
+    result.stats.candidates_generated = u32::try_from(candidates.len()).unwrap_or(u32::MAX);
+    if options.context.filter_katakana_names {
+        cancellation.check()?;
         if let Some(analysis) = &analysis {
             let names = context::katakana_name_spans(text, &analysis.tokens)?;
             candidates.retain(|candidate| {
@@ -413,8 +536,10 @@ pub(crate) fn lookup(
                         .iter()
                         .any(|step| step.rule == crate::NormalizationRule::KatakanaToHiragana)
             });
-            result.katakana_name_candidates_filtered =
-                result.candidates_generated - candidates.len();
+            result.stats.katakana_name_candidates_filtered = result
+                .stats
+                .candidates_generated
+                .saturating_sub(u32::try_from(candidates.len()).unwrap_or(u32::MAX));
         }
     }
     // Stable sorting leaves rule/BFS order as the tie-breaker before installation
@@ -463,14 +588,15 @@ pub(crate) fn lookup(
             &candidates,
             options,
             &units,
+            cancellation,
             &mut result,
         )?;
     } else {
         let mut cached: FxHashMap<(&str, Option<InflectionClass>), Vec<LookupHit>> =
             FxHashMap::default();
         'batches: for batch in candidates.chunks(SQL_BATCH_CANDIDATES) {
-            options.cancellation.check()?;
-            let initial_remaining = (options.limit - result.hits.len()).max(1);
+            cancellation.check()?;
+            let initial_remaining = (limit - result.hits.len()).max(1);
             let mut new_keys = Vec::new();
             for candidate in batch {
                 let key = (candidate.word.as_str(), candidate.class);
@@ -488,10 +614,10 @@ pub(crate) fn lookup(
                 }
             }
             for candidate in batch {
-                options.cancellation.check()?;
-                let remaining = options.limit - result.hits.len();
+                cancellation.check()?;
+                let remaining = limit - result.hits.len();
                 let found = &cached[&(candidate.word.as_str(), candidate.class)];
-                result.candidates_searched += 1;
+                result.stats.candidates_searched += 1;
                 let overflow = found.len() > remaining;
                 result
                     .hits
@@ -519,8 +645,7 @@ pub(crate) fn lookup(
         let mut budget = form_of::FormOfBudget::default();
         for found in &mut result.hits {
             if !found.hit.has_form_of {
-                options.cancellation.check()?;
-                form_of_options.cancellation.check()?;
+                cancellation.check()?;
                 found.form_of = vec![FormOfPath {
                     steps: Vec::new(),
                     outcome: crate::FormOfOutcome::Terminal,
@@ -531,12 +656,12 @@ pub(crate) fn lookup(
                 session,
                 &found.hit.entry,
                 form_of_options,
-                Some(&options.cancellation),
+                cancellation,
                 &mut budget,
             )?;
         }
-        result.form_of_links_read = budget.links_read;
-        result.form_of_targets_followed = budget.targets_followed;
+        result.stats.form_of_links_read = budget.links_read;
+        result.stats.form_of_targets_followed = budget.targets_followed;
         for limit in budget.limits_reached {
             result.limits_reached.push(match limit {
                 FormOfLimit::Depth => JapaneseLookupLimit::FormOfDepth,
@@ -545,8 +670,8 @@ pub(crate) fn lookup(
             });
         }
     }
-    if let (true, Some(position)) = (options.context_ranking, position) {
-        options.cancellation.check()?;
+    if let (true, Some(position)) = (options.context.rerank, position) {
+        cancellation.check()?;
         if let Some(analysis) = &analysis {
             let before: Vec<_> = result
                 .hits
@@ -558,8 +683,8 @@ pub(crate) fn lookup(
                 position,
                 &analysis.tokens,
                 &mut result.hits,
-                options.reading_ranking,
-                options.particle_pairs,
+                options.context.reading_ranking,
+                options.context.particle_pairs,
             )?;
             if !units.is_empty() {
                 if promote_units(&units, Some(position), &mut result.hits) {
@@ -575,10 +700,12 @@ pub(crate) fn lookup(
             result.context = Some(ranking);
         }
     }
-    options.cancellation.check()?;
+    cancellation.check()?;
     Ok(result)
 }
 
+// The token is a separate parameter of every pipeline stage, which takes this one over the lint's limit.
+#[allow(clippy::too_many_arguments)]
 fn lookup_ranked(
     session: &LookupSession,
     text: &str,
@@ -586,14 +713,17 @@ fn lookup_ranked(
     candidates: &[deinflect::Candidate],
     options: &JapaneseLookupOptions,
     units: &[Utf8Span],
+    cancellation: &CancellationToken,
     result: &mut JapaneseLookupResults,
 ) -> Result<(), Error> {
+    let limit = options.limit as usize;
+    let max_candidates = options.max_candidates as usize;
     let mut cached: FxHashMap<(&str, Option<InflectionClass>), Vec<RankedHit>> =
         FxHashMap::default();
-    let mut header_budget = options.max_candidates;
+    let mut header_budget = max_candidates;
     let mut pool = Vec::new();
     'batches: for batch in candidates.chunks(SQL_BATCH_CANDIDATES) {
-        options.cancellation.check()?;
+        cancellation.check()?;
         let mut keys = Vec::new();
         for candidate in batch {
             let key = (candidate.word.as_str(), candidate.class);
@@ -615,11 +745,11 @@ fn lookup_ranked(
             }
         }
         for candidate in batch {
-            options.cancellation.check()?;
-            result.candidates_searched += 1;
+            cancellation.check()?;
+            result.stats.candidates_searched += 1;
             for found in &cached[&(candidate.word.as_str(), candidate.class)] {
-                options.cancellation.check()?;
-                if pool.len() == options.max_candidates {
+                cancellation.check()?;
+                if pool.len() == max_candidates {
                     result
                         .limits_reached
                         .push(JapaneseLookupLimit::RankingCandidates);
@@ -656,7 +786,8 @@ fn lookup_ranked(
         let tap = tap.get();
         let long_forward = positions.iter().any(|&(start, end)| {
             start.get() == tap
-                && text[start.get()..end.get()].chars().count() >= options.forward_span_chars
+                && text[start.get()..end.get()].chars().count()
+                    >= options.forward_span_chars as usize
         });
         if long_forward {
             // Stable: the order inside the forward spans and inside the earlier spans does not change.
@@ -671,14 +802,14 @@ fn lookup_ranked(
                 .unwrap_or(usize::MAX)
         });
     }
-    if options.boundary_ranking
+    if options.experimental.boundary_ranking
         && let Some(position) = position
     {
         let penalties =
             crate::language::boundary::penalties(text, position, pool.iter().map(|item| &item.0));
         positions.sort_by_key(|span| penalties.contains(span));
     }
-    if options.rendaku {
+    if options.experimental.rendaku {
         // 連濁 supplies a missing word or another reading of a matched span. A span that only 連濁 reaches goes
         // after every span with a hit as written when one of those has two or more characters: ビラ + に voiced
         // back is ひらに, which must not take the tap from ビラ. Nothing is removed from the list.
@@ -702,7 +833,7 @@ fn lookup_ranked(
             .push(item);
     }
     for group in groups.values_mut() {
-        options.cancellation.check()?;
+        cancellation.check()?;
         group.sort_by(
             |(a, score_a, dict_a, freq_a), (b, score_b, dict_b, freq_b)| {
                 dict_a
@@ -754,10 +885,10 @@ fn lookup_ranked(
         *count = count.saturating_sub(1);
         keep
     });
-    if options.rendaku {
+    if options.experimental.rendaku {
         demote_voiced_back(text, &groups, &mut positions);
     }
-    if positions.len() > options.limit {
+    if positions.len() > limit {
         result.limits_reached.push(JapaneseLookupLimit::Results);
     }
     // Reserve one hit per supported unit before homophones spend the hit limit. A word that starts at the tap and is
@@ -770,7 +901,7 @@ fn lookup_ranked(
         .collect();
     longer.sort_by_key(|&(_, end)| Reverse(end));
     for key in longer {
-        if reserved.len() == options.limit {
+        if reserved.len() == limit {
             break;
         }
         if let Some((hit, _, _, _)) = groups.get_mut(&key).and_then(Vec::pop) {
@@ -781,7 +912,7 @@ fn lookup_ranked(
         }
     }
     for unit in units {
-        if reserved.len() == options.limit {
+        if reserved.len() == limit {
             break;
         }
         let key = (unit.start(), unit.end());
@@ -792,7 +923,7 @@ fn lookup_ranked(
             }
         }
     }
-    let remaining_limit = options.limit - reserved.len();
+    let remaining_limit = limit - reserved.len();
     result.hits.extend(reserved);
     if options.diversify_spans {
         let mut seen = FxHashSet::default();
@@ -806,7 +937,7 @@ fn lookup_ranked(
         while count < remaining_limit {
             let before = count;
             for span in &spans {
-                options.cancellation.check()?;
+                cancellation.check()?;
                 if let Some((hit, _, _, _)) = groups.get_mut(span).and_then(Vec::pop) {
                     selected.entry(*span).or_default().push_back(hit);
                     count += 1;
@@ -831,7 +962,9 @@ fn lookup_ranked(
             }
         }
     }
-    if options.word_hits > 0 && add_word_hits(&mut result.hits, &mut groups, options.word_hits) {
+    if options.word_hits > 0
+        && add_word_hits(&mut result.hits, &mut groups, options.word_hits as usize)
+    {
         result.limits_reached.push(JapaneseLookupLimit::WordHits);
     }
     Ok(())

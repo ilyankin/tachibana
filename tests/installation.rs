@@ -1,10 +1,11 @@
 use jp_dictionary::{
-    CancellationToken, Dictionary, Engine, Error, FrequencyDictionary, FrequencyMode, ImportLimits,
-    ImportOptions, ImportPhase, Importer, MatchKind,
+    CancellationToken, Dictionary, Engine, Error, ImportLimits, ImportOptions, ImportPhase,
+    Importer, MatchKind,
 };
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+use std::assert_matches;
 use std::{
     fs::{self, File},
     io::Write,
@@ -64,7 +65,7 @@ fn sessions_read_with_a_read_only_snapshot_lock() {
     fs::set_permissions(&path, read_only).unwrap();
     let result = Engine::open(&root).unwrap().session();
     fs::set_permissions(&path, original).unwrap();
-    let mut session = result.unwrap();
+    let session = result.unwrap();
     assert_eq!(session.lookup_headword("食べる", 1).unwrap().hits.len(), 1);
 }
 
@@ -114,7 +115,7 @@ fn sessions_read_an_installation_without_write_permissions() {
         .unwrap();
     }
 
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     assert_eq!(
         session.dictionaries().next().unwrap().snapshot_id,
         info.snapshot_id
@@ -152,7 +153,7 @@ fn persists_source_records_resources_and_search_without_the_original_zip() {
     assert_eq!(info.uninterpreted_banks, ["tag_bank_1.json"]);
     assert_eq!(info.source_sha256, expected_hash);
     fs::rename(&source, temporary.path().join("unavailable.zip")).unwrap();
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     assert_eq!(
         serde_json::to_value(session.metadata(&info.snapshot_id).unwrap()).unwrap(),
         index()
@@ -236,7 +237,7 @@ fn replacement_preserves_existing_sessions_and_never_reuses_their_entry_refs() {
         .import_yomitan(&source, &ImportOptions::default())
         .unwrap();
     let engine = Engine::open(&root).unwrap();
-    let mut old = engine.session().unwrap();
+    let old = engine.session().unwrap();
     let old_hit = old.lookup_exact("食べる", 10).unwrap().hits.remove(0);
     let mut changed = rows();
     changed[1][5] = json!(["новый перевод"]);
@@ -252,7 +253,7 @@ fn replacement_preserves_existing_sessions_and_never_reuses_their_entry_refs() {
         .unwrap();
     assert_eq!(first.dictionary_id, second.dictionary_id);
     assert_ne!(first.snapshot_id, second.snapshot_id);
-    let mut new = engine.session().unwrap();
+    let new = engine.session().unwrap();
     let new_hit = new.lookup_exact("食べる", 10).unwrap().hits.remove(0);
     assert_ne!(old_hit.entry, new_hit.entry);
     assert_eq!(
@@ -269,10 +270,10 @@ fn replacement_preserves_existing_sessions_and_never_reuses_their_entry_refs() {
             .unwrap(),
         ["новый перевод"]
     );
-    assert!(matches!(
+    assert_matches!(
         new.load_article(&old_hit.entry),
         Err(Error::SnapshotUnavailable(_))
-    ));
+    );
     assert!(snapshot_file(&root, &first.snapshot_id).is_file());
     assert!(snapshot_file(&root, &second.snapshot_id).is_file());
 }
@@ -288,7 +289,7 @@ fn garbage_collection_removes_replaced_snapshots_while_existing_sessions_keep_re
         .import_yomitan(&source, &ImportOptions::default())
         .unwrap();
     let engine = Engine::open(&root).unwrap();
-    let mut old = engine.session().unwrap();
+    let old = engine.session().unwrap();
     let old_hit = old.lookup_exact("食べる", 10).unwrap().hits.remove(0);
     let expected = old
         .load_article(&old_hit.entry)
@@ -471,10 +472,10 @@ fn failed_and_cancelled_replacements_leave_the_installed_version_intact() {
         dictionary_id: Some(first.dictionary_id.clone()),
         ..Default::default()
     };
-    assert!(matches!(
+    assert_matches!(
         importer.import_yomitan(&source, &options),
         Err(Error::InvalidEntry { .. })
-    ));
+    );
     zip(&source, index(), rows(), &[]);
     for phase in [ImportPhase::Terms, ImportPhase::ReadyToPublish] {
         let token = CancellationToken::default();
@@ -487,7 +488,7 @@ fn failed_and_cancelled_replacements_leave_the_installed_version_intact() {
                 token.cancel();
             }
         });
-        assert!(matches!(result, Err(Error::Cancelled)));
+        assert_matches!(result, Err(Error::Cancelled));
         let session = Engine::open(&root).unwrap().session().unwrap();
         assert_eq!(
             session.dictionaries().next().unwrap().snapshot_id,
@@ -522,7 +523,7 @@ fn abrupt_exit_before_publication_keeps_the_previous_version_readable() {
             "{}",
             String::from_utf8_lossy(&child.stderr)
         );
-        let mut session = Engine::open(&root).unwrap().session().unwrap();
+        let session = Engine::open(&root).unwrap().session().unwrap();
         assert_eq!(
             session.dictionaries().next().unwrap().snapshot_id,
             info.snapshot_id
@@ -546,7 +547,7 @@ fn subprocess_worker() {
     };
     let root = std::env::var("JP_SDK_TEST_ROOT").unwrap();
     if mode == "read" {
-        let mut session = Engine::open(root).unwrap().session().unwrap();
+        let session = Engine::open(root).unwrap().session().unwrap();
         let hit = session.lookup_exact("食べる", 10).unwrap().hits.remove(0);
         println!(
             "read-after-restart: {}",
@@ -592,7 +593,7 @@ fn independent_dictionaries_with_the_same_title_preserve_order_and_limits() {
         .import_yomitan(&source, &ImportOptions::default())
         .unwrap();
     assert_ne!(first.dictionary_id, second.dictionary_id);
-    let mut session = Engine::open(temporary.path().join("store"))
+    let session = Engine::open(temporary.path().join("store"))
         .unwrap()
         .session()
         .unwrap();
@@ -603,10 +604,7 @@ fn independent_dictionaries_with_the_same_title_preserve_order_and_limits() {
     assert!(!all.truncated);
     assert_eq!(all.hits.len(), 2);
     assert_eq!(all.hits[1].entry.snapshot(), &second.snapshot_id);
-    assert!(matches!(
-        session.lookup_exact("食べる", 0),
-        Err(Error::InvalidLimit)
-    ));
+    assert_matches!(session.lookup_exact("食べる", 0), Err(Error::InvalidLimit));
 }
 
 #[test]
@@ -624,12 +622,12 @@ fn lookup_reads_only_headers_and_corrupt_bodies_fail_when_loaded() {
         .execute("UPDATE bodies SET json='broken JSON' WHERE entry_id=2", [])
         .unwrap();
     drop(connection);
-    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let session = Engine::open(&root).unwrap().session().unwrap();
     let hit = session.lookup_exact("食べる", 10).unwrap().hits.remove(0);
-    assert!(matches!(
+    assert_matches!(
         session.load_article(&hit.entry),
         Err(Error::InvalidStore(_))
-    ));
+    );
 }
 
 #[test]
@@ -654,7 +652,7 @@ fn missing_and_foreign_stores_are_not_created_or_overwritten() {
         .pragma_update(None, "application_id", 99)
         .unwrap();
     drop(connection);
-    assert!(matches!(Engine::open(&valid), Err(Error::InvalidStore(_))));
+    assert_matches!(Engine::open(&valid), Err(Error::InvalidStore(_)));
     assert!(Importer::new(&valid).is_err());
 }
 
@@ -674,10 +672,10 @@ fn foreign_or_missing_snapshot_files_are_reported_without_recreation() {
         .pragma_update(None, "application_id", 99)
         .unwrap();
     drop(connection);
-    assert!(matches!(
+    assert_matches!(
         Engine::open(&root).unwrap().session(),
         Err(Error::InvalidStore(_))
-    ));
+    );
     fs::rename(&path, path.with_extension("unavailable")).unwrap();
     assert!(Engine::open(&root).unwrap().session().is_err());
     assert!(!path.exists());
@@ -708,28 +706,16 @@ fn metadata_rows_are_limited_across_banks_for_import_and_frequency_loading() {
         },
         ..Default::default()
     };
-    assert!(matches!(
+    assert_matches!(
         importer.import_yomitan(&source, &options(2)),
         Err(Error::LimitExceeded {
             what: "metadata rows",
             limit: 2
         })
-    ));
-    assert!(matches!(
-        FrequencyDictionary::open_yomitan_with_options(
-            &source,
-            Some(FrequencyMode::Rank),
-            &options(2)
-        ),
-        Err(Error::LimitExceeded {
-            what: "metadata rows",
-            limit: 2
-        })
-    ));
-    // Exactly at the limit both paths accept the archive.
+    );
+    // The standalone frequency loader obeys the same budget (unit test in `src/frequency.rs`).
+    // Exactly at the limit the importer accepts the archive.
     importer.import_yomitan(&source, &options(3)).unwrap();
-    FrequencyDictionary::open_yomitan_with_options(&source, Some(FrequencyMode::Rank), &options(3))
-        .unwrap();
 }
 
 #[test]
@@ -757,7 +743,7 @@ fn archive_limits_and_unsafe_paths_cannot_publish_a_dictionary() {
             ..Default::default()
         },
     ] {
-        assert!(matches!(
+        assert_matches!(
             importer.import_yomitan(
                 &source,
                 &ImportOptions {
@@ -766,7 +752,7 @@ fn archive_limits_and_unsafe_paths_cannot_publish_a_dictionary() {
                 }
             ),
             Err(Error::LimitExceeded { .. })
-        ));
+        );
     }
     zip(
         &source,
@@ -774,7 +760,7 @@ fn archive_limits_and_unsafe_paths_cannot_publish_a_dictionary() {
         rows(),
         &[("compressible.bin", &vec![0; 32 * 1024])],
     );
-    assert!(matches!(
+    assert_matches!(
         importer.import_yomitan(
             &source,
             &ImportOptions {
@@ -789,7 +775,7 @@ fn archive_limits_and_unsafe_paths_cannot_publish_a_dictionary() {
             what: "decoded bytes",
             ..
         })
-    ));
+    );
     for name in [
         "../escape",
         "a/../../escape",
@@ -797,10 +783,10 @@ fn archive_limits_and_unsafe_paths_cannot_publish_a_dictionary() {
         "term_bank_02.json",
     ] {
         zip(&source, index(), rows(), &[(name, b"[]")]);
-        assert!(matches!(
+        assert_matches!(
             importer.import_yomitan(&source, &ImportOptions::default()),
             Err(Error::InvalidArchive(_))
-        ));
+        );
     }
     assert_eq!(
         Engine::open(&root)
@@ -821,7 +807,7 @@ fn rejects_unknown_replacement_ids_and_pre_cancelled_imports() {
     let source = temporary.path().join("source.zip");
     zip(&source, index(), rows(), &[]);
     let importer = Importer::new(&root).unwrap();
-    assert!(matches!(
+    assert_matches!(
         importer.import_yomitan(
             &source,
             &ImportOptions {
@@ -830,10 +816,10 @@ fn rejects_unknown_replacement_ids_and_pre_cancelled_imports() {
             }
         ),
         Err(Error::UnknownDictionary(_))
-    ));
+    );
     let token = CancellationToken::default();
     token.cancel();
-    assert!(matches!(
+    assert_matches!(
         importer.import_yomitan(
             &source,
             &ImportOptions {
@@ -842,7 +828,7 @@ fn rejects_unknown_replacement_ids_and_pre_cancelled_imports() {
             }
         ),
         Err(Error::Cancelled)
-    ));
+    );
     assert!("../outside".parse::<jp_dictionary::SnapshotId>().is_err());
 }
 
@@ -918,11 +904,13 @@ fn concurrent_replacements_and_searches_preserve_session_isolation() {
         ];
 
         let reader = scope.spawn(|| {
+            // `LookupSession` is `!Sync`: the thread takes the session by exclusive borrow.
+            let session = &mut old_session;
             start.wait();
             loop {
-                let hits = old_session.lookup_exact("食べる", 10).unwrap().hits;
+                let hits = session.lookup_exact("食べる", 10).unwrap().hits;
                 assert_eq!(hits.len(), 2);
-                let article = old_session.load_article(&hits[0].entry).unwrap();
+                let article = session.load_article(&hits[0].entry).unwrap();
                 assert_eq!(article.meanings().unwrap(), ["есть"]);
                 if imports_done.load(std::sync::atomic::Ordering::Acquire) {
                     break;
@@ -949,7 +937,7 @@ fn concurrent_replacements_and_searches_preserve_session_isolation() {
         ["есть"]
     );
 
-    let mut new_session = engine.session().unwrap();
+    let new_session = engine.session().unwrap();
     assert_eq!(new_session.dictionaries().count(), 3);
     let new_hits = new_session.lookup_exact("食べる", 10).unwrap().hits;
     assert_eq!(new_hits.len(), 3);

@@ -4,7 +4,13 @@ use jp_dictionary::{Importer, contract::*};
 fn every_text_lookup_rejects_oversized_requests_with_their_request_id() {
     let dir = tempfile::tempdir().unwrap();
     Importer::new(dir.path()).unwrap();
-    let session = HostEngine::open(dir.path()).unwrap().session().unwrap();
+    let session = HostEngine::open(
+        dir.path(),
+        &jp_dictionary::contract::HostEngineConfig::default(),
+    )
+    .unwrap()
+    .session()
+    .unwrap();
     let text = "a".repeat(MAX_LOOKUP_TEXT_BYTES as usize + 1);
     let errors = [
         session
@@ -66,7 +72,13 @@ fn every_text_lookup_rejects_oversized_requests_with_their_request_id() {
 fn ruby_limits_apply_before_conversion_and_accept_the_exact_bounds() {
     let dir = tempfile::tempdir().unwrap();
     Importer::new(dir.path()).unwrap();
-    let session = HostEngine::open(dir.path()).unwrap().session().unwrap();
+    let session = HostEngine::open(
+        dir.path(),
+        &jp_dictionary::contract::HostEngineConfig::default(),
+    )
+    .unwrap()
+    .session()
+    .unwrap();
     let mut request = ReaderLookupRequest {
         request_id: 42,
         text: "猫".into(),
@@ -104,7 +116,13 @@ fn ruby_limits_apply_before_conversion_and_accept_the_exact_bounds() {
 fn ruby_coordinate_conversion_preserves_unicode_boundaries_and_errors() {
     let dir = tempfile::tempdir().unwrap();
     Importer::new(dir.path()).unwrap();
-    let session = HostEngine::open(dir.path()).unwrap().session().unwrap();
+    let session = HostEngine::open(
+        dir.path(),
+        &jp_dictionary::contract::HostEngineConfig::default(),
+    )
+    .unwrap()
+    .session()
+    .unwrap();
     for (unit, valid, invalid) in [
         (
             CoordinateUnit::Utf8Bytes,

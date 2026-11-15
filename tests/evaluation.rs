@@ -7,6 +7,7 @@ use jp_dictionary::{
     },
 };
 use serde_json::{Value, json};
+use std::assert_matches;
 use std::{fs::File, io::Write, path::Path};
 use zip::{ZipWriter, write::SimpleFileOptions};
 #[cfg(feature = "cli")]
@@ -57,10 +58,10 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
     );
     let dataset = parse_dataset_jsonl(&serde_json::to_string(&case).unwrap(), "names").unwrap();
     let engine = Engine::open(&store).unwrap();
-    assert!(matches!(
+    assert_matches!(
         evaluate_reader_profiles_with_name_filter(&engine, &dataset),
         Err(Error::InvalidLookupOptions(_))
-    ));
+    );
     let engine = engine.with_context_analyzer(Arc::new(NameAnalyzer));
     let profiles = evaluate_reader_profiles(&engine, &dataset).unwrap();
     // Decision 0039: the contextual profile filters names, the extended profile has no analyzer to do it.
@@ -96,6 +97,7 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
             .reader_options
             .as_ref()
             .unwrap()
+            .context
             .filter_katakana_names
     );
     assert_eq!(filtered.overall.false_positive_rate.count, 0);
@@ -128,31 +130,35 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
         let profile = name == "reader_extended" || current;
         // A profile carries the promoted policies; every other variant is the baseline plus one policy.
         assert_eq!(
-            options.filter_katakana_names,
+            options.context.filter_katakana_names,
             current || name.ends_with("name_filtered"),
             "{name}"
         );
         assert_eq!(
-            options.boundary_ranking,
+            options.experimental.boundary_ranking,
             name.ends_with("boundaries"),
             "{name}"
         );
         assert_eq!(
-            options.nested_context,
+            options.context.nested_units,
             current || name.ends_with("nested"),
             "{name}"
         );
         assert_eq!(
-            options.reading_ranking,
+            options.context.reading_ranking,
             current || name.ends_with("reading"),
             "{name}"
         );
         assert_eq!(
-            options.particle_pairs,
+            options.context.particle_pairs,
             current || name.ends_with("pairs"),
             "{name}"
         );
-        assert_eq!(options.rendaku, name.ends_with("rendaku"), "{name}");
+        assert_eq!(
+            options.experimental.rendaku,
+            name.ends_with("rendaku"),
+            "{name}"
+        );
         assert_eq!(
             options
                 .normalization
@@ -166,13 +172,11 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
             profile || name.contains("weighted"),
             "{name}"
         );
-        assert_eq!(options.context_ranking, contextual, "{name}");
+        assert_eq!(options.context.rerank, contextual, "{name}");
         if name.ends_with("baseline") {
             assert_eq!(
                 options,
-                &jp_dictionary::contract::ContractJapaneseLookupOptions::reader_baseline(
-                    contextual, false
-                )
+                &jp_dictionary::eval::presets::reader_baseline(contextual, false)
             );
         }
     }
@@ -193,7 +197,7 @@ impl ContextAnalyzer for ReaderAnalyzer {
 
 #[test]
 fn reader_profiles_record_the_actual_policy_and_compare_context() {
-    use jp_dictionary::{contract::ContractJapaneseLookupOptions, eval::evaluate_reader_profiles};
+    use jp_dictionary::{JapaneseLookupOptions, eval::evaluate_reader_profiles};
     use std::sync::Arc;
 
     let temporary = tempfile::tempdir().unwrap();
@@ -232,12 +236,12 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
     assert!(extended.metadata.target.contains(std::env::consts::ARCH));
     assert_eq!(
         extended.variants["reader_extended"].reader_options,
-        Some(ContractJapaneseLookupOptions::reader(false, false))
+        Some(JapaneseLookupOptions::reader(false, false))
     );
     assert_eq!(
         extended.variants["reader_extended"].query_options,
         Some(jp_dictionary::eval::EvalQueryOptions::Japanese {
-            lookup: ContractJapaneseLookupOptions::reader(false, false)
+            lookup: JapaneseLookupOptions::reader(false, false)
         })
     );
 
@@ -247,7 +251,7 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
     assert!(report.metadata.has_context_analyzer);
     assert_eq!(
         report.variants["reader_contextual"].reader_options,
-        Some(ContractJapaneseLookupOptions::reader(true, false))
+        Some(JapaneseLookupOptions::reader(true, false))
     );
     let outcome = &report.cases[0].outcomes["reader_contextual"];
     assert!(outcome.top_1);
@@ -301,14 +305,14 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
     }
     let mut incompatible = dataset.clone();
     incompatible.cases[0].dictionary_snapshot.source_sha256 = "different".into();
-    assert!(matches!(
+    assert_matches!(
         evaluate_reader_profiles(&engine, &incompatible),
         Err(Error::InvalidArchive(_))
-    ));
-    assert!(matches!(
+    );
+    assert_matches!(
         evaluate_store(&store, &incompatible),
         Err(Error::InvalidArchive(_))
-    ));
+    );
     #[cfg(feature = "cli")]
     {
         let dataset_path = temporary.path().join("incompatible.jsonl");
@@ -330,10 +334,10 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
         );
     }
     incompatible.cases.clear();
-    assert!(matches!(
+    assert_matches!(
         evaluate_reader_profiles(&engine, &incompatible),
         Err(Error::InvalidArchive(_))
-    ));
+    );
 }
 
 #[test]
@@ -520,10 +524,9 @@ fn rejects_document_split_leakage_and_invalid_utf8_coordinates() {
         serde_json::to_string(&c1).unwrap(),
         serde_json::to_string(&c2).unwrap()
     );
-    assert!(matches!(
+    assert_matches!(
         parse_dataset_jsonl(&jsonl, "leak.jsonl"),
-        Err(Error::InvalidArchive(msg)) if msg.contains("shared-doc")
-    ));
+        Err(Error::InvalidArchive(msg)) if msg.contains("shared-doc"));
 
     let bad_pos = make_case(
         "c3",
@@ -541,10 +544,10 @@ fn rejects_document_split_leakage_and_invalid_utf8_coordinates() {
         &snap,
     );
     let bad_jsonl = serde_json::to_string(&bad_pos).unwrap();
-    assert!(matches!(
+    assert_matches!(
         parse_dataset_jsonl(&bad_jsonl, "bad_pos.jsonl"),
         Err(Error::InvalidPosition { offset: 1 })
-    ));
+    );
 }
 
 fn validation_case() -> Value {
@@ -568,25 +571,25 @@ fn dataset_typos_domains_and_missing_positive_answers_are_rejected() {
             "snapshot" => case["dictionary_snapshot"]["soruce_sha256"] = json!("00"),
             _ => case["accepted_entries"][0]["rows"] = json!(2),
         }
-        assert!(matches!(
+        assert_matches!(
             parse_dataset_jsonl(&case.to_string(), "typo"),
             Err(Error::Json { .. })
-        ));
+        );
     }
     for domain in ["", "negativ", " prose "] {
         let mut case = validation_case();
         case["domain"] = json!(domain);
-        assert!(matches!(
+        assert_matches!(
             parse_dataset_jsonl(&case.to_string(), "domain"),
             Err(Error::InvalidArchive(_))
-        ));
+        );
     }
     let mut case = validation_case();
     case["accepted_spans"] = json!([]);
-    assert!(matches!(
+    assert_matches!(
         parse_dataset_jsonl(&case.to_string(), "answers"),
         Err(Error::InvalidArchive(_))
-    ));
+    );
     case["domain"] = json!("negative");
     parse_dataset_jsonl(&case.to_string(), "negative").unwrap();
 }
@@ -615,9 +618,7 @@ fn split_leakage_cannot_be_hidden_by_ids_or_text_variants() {
         let same_split = format!("{first}\n{second}");
         parse_dataset_jsonl(&same_split, "same split").unwrap();
         second["split"] = json!("held_out");
-        assert!(
-            matches!(parse_dataset_jsonl(&format!("{first}\n{second}"), "leak"), Err(Error::InvalidArchive(message)) if message.contains("source text"))
-        );
+        assert_matches!(parse_dataset_jsonl(&format!("{first}\n{second}"), "leak"), Err(Error::InvalidArchive(message)) if message.contains("source text"));
     }
 }
 
@@ -636,9 +637,7 @@ fn a_unimorph_lemma_stays_in_one_split_while_other_domains_may_share_lemmas() {
         if shared {
             parsed.unwrap();
         } else {
-            assert!(
-                matches!(parsed, Err(Error::InvalidArchive(message)) if message.contains("unimorph lemma 猫"))
-            );
+            assert_matches!(parsed, Err(Error::InvalidArchive(message)) if message.contains("unimorph lemma 猫"));
         }
     }
 }
@@ -652,9 +651,7 @@ fn programmatic_datasets_are_validated_before_evaluation() {
     case["dictionary_snapshot"] = serde_json::to_value(snapshot).unwrap();
     let mut dataset = parse_dataset_jsonl(&case.to_string(), "valid").unwrap();
     dataset.cases[0].domain = "negativ".into();
-    assert!(
-        matches!(evaluate_store(store, &dataset), Err(Error::InvalidArchive(message)) if message.contains("domain"))
-    );
+    assert_matches!(evaluate_store(store, &dataset), Err(Error::InvalidArchive(message)) if message.contains("domain"));
 }
 
 #[test]
@@ -913,12 +910,12 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
         };
         assert_eq!(lookup.limit, 20);
         assert_eq!(lookup.normalization.is_some(), name != "B");
-        assert_eq!(lookup.extended_morphology, name == "C_morphology");
+        assert_eq!(lookup.morphology.extended, name == "C_morphology");
         assert!(
-            !lookup.stem_morphology
-                && !lookup.connective_morphology
-                && !lookup.auxiliary_morphology
-                && !lookup.kansai_morphology
+            !lookup.morphology.stem
+                && !lookup.morphology.connective
+                && !lookup.morphology.auxiliary
+                && !lookup.morphology.kansai
         );
         if let Some(normalization) = &lookup.normalization {
             assert!(normalization.hiragana_to_katakana);
@@ -1180,7 +1177,7 @@ fn evaluates_pinned_frequency_and_extended_morphology_ablations() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let dataset = load_dataset_jsonl(root.join("../docs/datasets/sdk-eval-v1.jsonl")).unwrap();
     let frequency = std::sync::Arc::new(
-        jp_dictionary::FrequencyDictionary::open_yomitan(
+        crate::common::open_frequency(
             root.join("../docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip"),
         )
         .unwrap(),

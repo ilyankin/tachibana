@@ -1,4 +1,5 @@
 use crate::common;
+use jp_dictionary::CancellationToken;
 use jp_dictionary::{
     AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, JapaneseLookupOptions,
     JapaneseRanking, NormalizationOptions, Utf8Offset, Utf8Span,
@@ -7,6 +8,7 @@ use jp_dictionary::{
     },
 };
 use serde_json::{Value, json};
+use std::assert_matches;
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
@@ -72,7 +74,7 @@ fn setup(rows: Value) -> (tempfile::TempDir, Engine) {
 fn options() -> JapaneseLookupOptions {
     let mut options = JapaneseLookupOptions::default();
     options.normalization = Some(NormalizationOptions::default());
-    options.filter_katakana_names = true;
+    options.context.filter_katakana_names = true;
     options
 }
 
@@ -90,7 +92,7 @@ fn known_names_lose_unsupported_noun_and_verb_folds_in_both_ranked_orders() {
         ("ハナ", "花"),
         ("タマ", "玉"),
     ] {
-        let mut session = engine
+        let session = engine
             .clone()
             .with_context_analyzer(Arc::new(Token::name(name)))
             .session()
@@ -98,14 +100,21 @@ fn known_names_lose_unsupported_noun_and_verb_folds_in_both_ranked_orders() {
         for ranking in [JapaneseRanking::Lexical, JapaneseRanking::SourceOrder] {
             let mut opts = options();
             opts.ranking = ranking;
-            opts.filter_katakana_names = false;
-            let before = session.lookup_japanese(name, &opts).unwrap();
+            opts.context.filter_katakana_names = false;
+            let before = session
+                .lookup_japanese(name, &opts, &CancellationToken::default())
+                .unwrap();
             assert!(before.hits.iter().any(|hit| hit.hit.term == word));
-            opts.filter_katakana_names = true;
-            let after = session.lookup_japanese(name, &opts).unwrap();
+            opts.context.filter_katakana_names = true;
+            let after = session
+                .lookup_japanese(name, &opts, &CancellationToken::default())
+                .unwrap();
             assert!(after.hits.is_empty());
-            assert!(after.katakana_name_candidates_filtered > 0);
-            assert_eq!(before.candidates_generated, after.candidates_generated);
+            assert!(after.stats.katakana_name_candidates_filtered > 0);
+            assert_eq!(
+                before.stats.candidates_generated,
+                after.stats.candidates_generated
+            );
         }
     }
 }
@@ -118,27 +127,32 @@ fn filtering_before_the_limit_refills_results_and_reuses_analysis_for_reranking(
     ]));
     let analyzer = Token::name("トム");
     let calls = analyzer.calls.clone();
-    let mut session = engine
+    let session = engine
         .with_context_analyzer(Arc::new(analyzer))
         .session()
         .unwrap();
     let text = "🙂トム";
     let mut opts = options();
     opts.limit = 1;
-    opts.context_ranking = true;
-    opts.filter_katakana_names = false;
+    opts.context.rerank = true;
+    opts.context.filter_katakana_names = false;
     let tap = Utf8Offset::new(text, 7).unwrap();
     assert_eq!(
-        session.lookup_japanese_at(text, tap, &opts).unwrap().hits[0]
+        session
+            .lookup_japanese_at(text, tap, &opts, &CancellationToken::default())
+            .unwrap()
+            .hits[0]
             .hit
             .term,
         "富む"
     );
-    opts.filter_katakana_names = true;
-    let found = session.lookup_japanese_at(text, tap, &opts).unwrap();
+    opts.context.filter_katakana_names = true;
+    let found = session
+        .lookup_japanese_at(text, tap, &opts, &CancellationToken::default())
+        .unwrap();
     assert_eq!(found.hits[0].hit.term, "ム");
     assert_eq!(found.hits[0].span.range(), 7..10);
-    assert!(found.katakana_name_candidates_filtered > 0);
+    assert!(found.stats.katakana_name_candidates_filtered > 0);
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }
 
@@ -167,12 +181,14 @@ fn literal_names_stylistic_katakana_oov_and_analyzer_supported_kanji_are_retaine
         .zip(["トム", "花", "花", "花", "泳ぐ", "花"])
     {
         let text = analyzer.surface;
-        let mut session = engine
+        let session = engine
             .clone()
             .with_context_analyzer(Arc::new(analyzer))
             .session()
             .unwrap();
-        let found = session.lookup_japanese(text, &options()).unwrap();
+        let found = session
+            .lookup_japanese(text, &options(), &CancellationToken::default())
+            .unwrap();
         assert!(
             found.hits.iter().any(|hit| hit.hit.term == word),
             "{text}: {found:?}"
@@ -181,13 +197,13 @@ fn literal_names_stylistic_katakana_oov_and_analyzer_supported_kanji_are_retaine
     let mut analyzer = Token::name("ﾊﾅ");
     analyzer.lemma = "ハナ";
     analyzer.normalized = "ハナ";
-    let mut session = engine
+    let session = engine
         .with_context_analyzer(Arc::new(analyzer))
         .session()
         .unwrap();
     assert!(
         session
-            .lookup_japanese("ﾊﾅ", &options())
+            .lookup_japanese("ﾊﾅ", &options(), &CancellationToken::default())
             .unwrap()
             .hits
             .is_empty()
@@ -201,17 +217,22 @@ fn a_place_name_interpretation_does_not_remove_a_stylistic_verb() {
     analyzer.lemma = "タベル";
     analyzer.normalized = "タベル";
     analyzer.kind = "地名";
-    let mut session = engine
+    let session = engine
         .with_context_analyzer(Arc::new(analyzer))
         .session()
         .unwrap();
     let text = "早くﾀﾍﾞﾙなよ。";
     let result = session
-        .lookup_japanese_at(text, Utf8Offset::new(text, 6).unwrap(), &options())
+        .lookup_japanese_at(
+            text,
+            Utf8Offset::new(text, 6).unwrap(),
+            &options(),
+            &CancellationToken::default(),
+        )
         .unwrap();
     assert_eq!(result.hits[0].hit.term, "食べる");
     assert_eq!(result.hits[0].span.range(), 6..18);
-    assert_eq!(result.katakana_name_candidates_filtered, 0);
+    assert_eq!(result.stats.katakana_name_candidates_filtered, 0);
 }
 
 #[test]
@@ -265,7 +286,12 @@ fn reader_config_follows_the_profile_can_turn_the_filter_off_and_recall_preserve
         profile: ReaderLookupProfile::Recall,
         ..config
     };
-    assert!(!session.reader_options_with(&recall).filter_katakana_names);
+    assert!(
+        !session
+            .reader_options_with(&recall)
+            .context
+            .filter_katakana_names
+    );
     assert!(
         !session
             .lookup_reader_at_with(&request, &recall)
@@ -278,13 +304,14 @@ fn reader_config_follows_the_profile_can_turn_the_filter_off_and_recall_preserve
 #[test]
 fn a_name_filter_requires_an_analyzer_and_rejects_foreign_spans() {
     let (_directory, engine) = setup(json!([["富む", "とむ", null, "v5", 0, ["rich"], 1, ""]]));
-    assert!(matches!(
-        engine
-            .session()
-            .unwrap()
-            .lookup_japanese("トム", &options()),
+    assert_matches!(
+        engine.session().unwrap().lookup_japanese(
+            "トム",
+            &options(),
+            &CancellationToken::default()
+        ),
         Err(Error::InvalidLookupOptions(_))
-    ));
+    );
     #[derive(Debug)]
     struct ForeignSpan;
     impl ContextAnalyzer for ForeignSpan {
@@ -299,12 +326,12 @@ fn a_name_filter_requires_an_analyzer_and_rejects_foreign_spans() {
             )])
         }
     }
-    let mut session = engine
+    let session = engine
         .with_context_analyzer(Arc::new(ForeignSpan))
         .session()
         .unwrap();
-    assert!(matches!(
-        session.lookup_japanese("トム", &options()),
+    assert_matches!(
+        session.lookup_japanese("トム", &options(), &CancellationToken::default()),
         Err(Error::InvalidSpan { .. })
-    ));
+    );
 }

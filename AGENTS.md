@@ -8,12 +8,15 @@
 
 Run from this directory with Rust 1.100.0, pinned in `rust-toolchain.toml` and `mise.toml`; use `mise exec --` when the shell overrides `RUSTUP_TOOLCHAIN`. Preserve sibling checkout paths from `Cargo.toml`: `../06-import-compression/zstd-rs` and `../02-language/sudachi-rs/sudachi`.
 
+`.cargo/config.toml` sets `registry.global-min-publish-age = "7 days"`: `cargo update` and new dependencies skip crates.io releases younger than a week unless `Cargo.lock` already has them. `[lints.cargo] unused_dependencies` in `Cargo.toml` warns about a dependency that no target uses.
+
 Validate incrementally: check compilation, run Clippy, then focused tests. Reserve full suites for cross-cutting changes or explicit requests. Reuse `target/` and existing flags; avoid routine `cargo clean` or `RUSTFLAGS` changes.
 
 - `cargo check --all-targets --locked`: check types without linking.
 - `cargo build`: build the library and CLI.
 - `cargo check --no-default-features --locked`: check the reader-only library.
 - `cargo check --no-default-features --features import --locked`: check the pure-Rust import path.
+- `cargo check --no-default-features --features import,uniffi --locked`: check the UniFFI derives of the contract.
 - `cargo fmt -- --check`: check formatting against `rustfmt.toml`.
 - `cargo clippy --all-targets --locked -- -D warnings`: reject lint warnings.
 - `cargo run --release --bin jpdict -- list data/kolobok`: inspect an existing imported installation.

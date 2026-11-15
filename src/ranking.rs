@@ -172,7 +172,7 @@ pub(crate) enum Score {
 }
 
 impl Score {
-    pub fn parse(raw: &str) -> Result<Self, Error> {
+    pub(crate) fn parse(raw: &str) -> Result<Self, Error> {
         let raw = raw.trim();
         if let Some(value) = parse_json_i64(raw) {
             return Ok(Self::Int(value));
@@ -282,6 +282,7 @@ pub(crate) struct RankedHit {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::assert_matches;
 
     #[test]
     fn orders_json_scores_exactly_including_large_integers_and_exponents() {
@@ -324,9 +325,9 @@ mod tests {
         ] {
             assert_eq!(Score::parse(left).unwrap(), Score::parse(right).unwrap());
         }
-        assert!(matches!(Score::parse("0").unwrap(), Score::Int(0)));
-        assert!(matches!(Score::parse("-200").unwrap(), Score::Int(-200)));
-        assert!(matches!(Score::parse("200.0").unwrap(), Score::Decimal(_)));
+        assert_matches!(Score::parse("0").unwrap(), Score::Int(0));
+        assert_matches!(Score::parse("-200").unwrap(), Score::Int(-200));
+        assert_matches!(Score::parse("200.0").unwrap(), Score::Decimal(_));
         assert_eq!(encode_storage_score("200.00").unwrap(), (200, None));
         assert_eq!(encode_storage_score("-1.25").unwrap(), (-2, Some("-1.25")));
         for invalid in ["", "+1", "01", "-01", "NaN"] {

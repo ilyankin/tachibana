@@ -1,18 +1,18 @@
 //! Owned dictionary, article and metadata values exposed to host runtimes.
 
-use super::coordinates::checked_u32_counter;
 use super::{ContractError, DualSpan};
-use crate::DictionaryKind;
 use crate::model::{GlossaryKind, SourceLocation};
 use crate::{
     DeinflectionStep, DictionaryInfo, Entry, EntryId, EntryRef, FormOfLink, FormOfOutcome,
     FormOfPath, FormOfStep, LookupHit, MatchKind, Metadata, NormalizationStep, SnapshotId,
 };
+use crate::{DictionaryKind, FrequencyDictionary, FrequencyMode};
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum ContractDictionaryKind {
     Terms,
     Frequency,
@@ -36,6 +36,7 @@ impl From<&DictionaryKind> for ContractDictionaryKind {
 /// FFI-safe identifier of an entry inside a pinned dictionary snapshot.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractEntryRef {
     pub snapshot_id: String,
     pub entry_id: i64,
@@ -64,6 +65,7 @@ impl ContractEntryRef {
 /// Fixed-width archive provenance (`term_bank_<bank>.json`, one-based row).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractSourceLocation {
     pub bank: u64,
     pub row: u64,
@@ -81,6 +83,7 @@ impl From<SourceLocation> for ContractSourceLocation {
 /// Installed dictionary summary pinned by a [`super::HostSession`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractDictionaryInfo {
     pub dictionary_id: String,
     pub snapshot_id: String,
@@ -92,7 +95,9 @@ pub struct ContractDictionaryInfo {
     pub source_sha256: String,
     pub uninterpreted_banks: Vec<String>,
     pub kinds: Vec<ContractDictionaryKind>,
-    pub frequency_mode: Option<String>,
+    /// The direction the frequency dictionary declared at import. `index.json` may carry any string; anything but the
+    /// two Yomitan values (`rank-based`, `occurrence-based`) is `None`, as it is for ranking.
+    pub frequency_mode: Option<FrequencyMode>,
 }
 
 impl From<&DictionaryInfo> for ContractDictionaryInfo {
@@ -112,7 +117,7 @@ impl From<&DictionaryInfo> for ContractDictionaryInfo {
                 .iter()
                 .map(ContractDictionaryKind::from)
                 .collect(),
-            frequency_mode: info.frequency_mode.clone(),
+            frequency_mode: FrequencyDictionary::declared_mode(info),
         }
     }
 }
@@ -120,23 +125,44 @@ impl From<&DictionaryInfo> for ContractDictionaryInfo {
 /// A term and reading to look up metadata for. An empty reading matches only rows without a reading.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct TermKey {
     pub term: String,
     pub reading: String,
 }
 
+/// The dictionary snapshot a piece of metadata comes from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
-pub struct ContractFrequency {
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct ContractMetaSource {
     pub dictionary_id: String,
     pub snapshot_id: String,
-    pub dictionary_title: String,
+    pub title: String,
+}
+
+impl From<crate::meta::MetaSource> for ContractMetaSource {
+    fn from(source: crate::meta::MetaSource) -> Self {
+        Self {
+            dictionary_id: source.dictionary_id.to_string(),
+            snapshot_id: source.snapshot_id.to_string(),
+            title: source.title,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct ContractFrequency {
+    pub source: ContractMetaSource,
     pub value: Option<i64>,
     pub display: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractPitchAccent {
     /// Mora after which the pitch falls; 0 is heiban. `None` when the dictionary gave a pattern.
     pub downstep: Option<u32>,
@@ -149,26 +175,25 @@ pub struct ContractPitchAccent {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractPitch {
-    pub dictionary_id: String,
-    pub snapshot_id: String,
-    pub dictionary_title: String,
+    pub source: ContractMetaSource,
     pub reading: String,
     pub accents: Vec<ContractPitchAccent>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractIpa {
-    pub dictionary_id: String,
-    pub snapshot_id: String,
-    pub dictionary_title: String,
+    pub source: ContractMetaSource,
     pub reading: String,
     pub transcriptions: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractTermMeta {
     pub term: String,
     pub reading: String,
@@ -179,6 +204,7 @@ pub struct ContractTermMeta {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractTag {
     pub name: String,
     pub category: String,
@@ -197,9 +223,7 @@ impl ContractTermMeta {
                 .frequencies
                 .into_iter()
                 .map(|item| ContractFrequency {
-                    dictionary_id: item.source.dictionary_id.to_string(),
-                    snapshot_id: item.source.snapshot_id.to_string(),
-                    dictionary_title: item.source.title,
+                    source: item.source.into(),
                     value: item.value.value,
                     display: item.value.display,
                 })
@@ -208,9 +232,7 @@ impl ContractTermMeta {
                 .pitches
                 .into_iter()
                 .map(|item| ContractPitch {
-                    dictionary_id: item.source.dictionary_id.to_string(),
-                    snapshot_id: item.source.snapshot_id.to_string(),
-                    dictionary_title: item.source.title,
+                    source: item.source.into(),
                     reading: item.row.reading,
                     accents: item
                         .row
@@ -236,9 +258,7 @@ impl ContractTermMeta {
                 .ipa
                 .into_iter()
                 .map(|item| ContractIpa {
-                    dictionary_id: item.source.dictionary_id.to_string(),
-                    snapshot_id: item.source.snapshot_id.to_string(),
-                    dictionary_title: item.source.title,
+                    source: item.source.into(),
                     reading: item.reading,
                     transcriptions: item.transcriptions,
                 })
@@ -262,6 +282,7 @@ impl From<crate::meta::TagRow> for ContractTag {
 /// Snapshot metadata (`index.json`) with owned raw JSON string.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractMetadata {
     pub snapshot_id: String,
     pub title: String,
@@ -289,6 +310,7 @@ impl ContractMetadata {
 /// Phase-1 lightweight lookup hit header (no article body loaded).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractLookupHit {
     pub entry: ContractEntryRef,
     pub term: String,
@@ -312,6 +334,7 @@ impl From<&LookupHit> for ContractLookupHit {
 /// Phase-1 direct text-position lookup hit with both UTF-8 and UTF-16 source spans.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractTextLookupHit {
     pub hit: ContractLookupHit,
     pub span: DualSpan,
@@ -320,6 +343,7 @@ pub struct ContractTextLookupHit {
 /// Outgoing `FormOf` link header with fixed-width link ordinal.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractFormOfLink {
     pub source: ContractEntryRef,
     pub position: u32,
@@ -328,36 +352,39 @@ pub struct ContractFormOfLink {
 }
 
 impl ContractFormOfLink {
-    fn from_engine(link: &FormOfLink, request_id: Option<u64>) -> Result<Self, ContractError> {
-        Ok(Self {
+    fn from_engine(link: &FormOfLink) -> Self {
+        Self {
             source: ContractEntryRef::from(&link.source),
-            position: checked_u32_counter(link.position, request_id)?,
+            position: link.position,
             term: link.form.term.clone(),
             rules: link.form.rules.clone(),
-        })
+        }
     }
 }
 
 /// One traversed `FormOf` edge from a source entry to a matching target header.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractFormOfStep {
     pub link: ContractFormOfLink,
     pub target: ContractLookupHit,
 }
 
 impl ContractFormOfStep {
-    fn from_engine(step: &FormOfStep, request_id: Option<u64>) -> Result<Self, ContractError> {
-        Ok(Self {
-            link: ContractFormOfLink::from_engine(&step.link, request_id)?,
+    fn from_engine(step: &FormOfStep) -> Self {
+        Self {
+            link: ContractFormOfLink::from_engine(&step.link),
             target: ContractLookupHit::from(&step.target),
-        })
+        }
     }
 }
 
 /// Explicit termination status of a `FormOf` traversal path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[serde(tag = "type")]
 pub enum ContractFormOfOutcome {
     Terminal,
     MissingTarget { link: ContractFormOfLink },
@@ -368,50 +395,45 @@ pub enum ContractFormOfOutcome {
 }
 
 impl ContractFormOfOutcome {
-    fn from_engine(
-        outcome: &FormOfOutcome,
-        request_id: Option<u64>,
-    ) -> Result<Self, ContractError> {
-        Ok(match outcome {
+    fn from_engine(outcome: &FormOfOutcome) -> Self {
+        match outcome {
             FormOfOutcome::Terminal => Self::Terminal,
             FormOfOutcome::MissingTarget(link) => Self::MissingTarget {
-                link: ContractFormOfLink::from_engine(link, request_id)?,
+                link: ContractFormOfLink::from_engine(link),
             },
             FormOfOutcome::Cycle => Self::Cycle,
             FormOfOutcome::DepthLimit(link) => Self::DepthLimit {
-                link: ContractFormOfLink::from_engine(link, request_id)?,
+                link: ContractFormOfLink::from_engine(link),
             },
             FormOfOutcome::LinkLimit(source) => Self::LinkLimit {
                 source: ContractEntryRef::from(source),
             },
             FormOfOutcome::TargetLimit(link) => Self::TargetLimit {
-                link: ContractFormOfLink::from_engine(link, request_id)?,
+                link: ContractFormOfLink::from_engine(link),
             },
-        })
+        }
     }
 }
 
 /// Complete `FormOf` path from an entry to its terminal or budget-bounded outcome.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractFormOfPath {
     pub steps: Vec<ContractFormOfStep>,
     pub outcome: ContractFormOfOutcome,
 }
 
 impl ContractFormOfPath {
-    pub(super) fn from_engine(
-        path: &FormOfPath,
-        request_id: Option<u64>,
-    ) -> Result<Self, ContractError> {
-        let mut steps = Vec::with_capacity(path.steps.len());
-        for step in &path.steps {
-            steps.push(ContractFormOfStep::from_engine(step, request_id)?);
+    pub(super) fn from_engine(path: &FormOfPath) -> Self {
+        Self {
+            steps: path
+                .steps
+                .iter()
+                .map(ContractFormOfStep::from_engine)
+                .collect(),
+            outcome: ContractFormOfOutcome::from_engine(&path.outcome),
         }
-        Ok(Self {
-            steps,
-            outcome: ContractFormOfOutcome::from_engine(&path.outcome, request_id)?,
-        })
     }
 }
 
@@ -419,6 +441,7 @@ impl ContractFormOfPath {
 /// and full transformation provenance.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractJapaneseLookupHit {
     pub hit: ContractLookupHit,
     pub span: DualSpan,
@@ -430,6 +453,8 @@ pub struct ContractJapaneseLookupHit {
 /// Owned glossary item DTO for Phase-2 article loading.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[serde(tag = "type")]
 pub enum ContractGlossaryItem {
     Text { text: String },
     StructuredContent { raw_json: String },
@@ -441,19 +466,23 @@ pub enum ContractGlossaryItem {
 /// Phase-2 full dictionary article DTO loaded by [`ContractEntryRef`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ContractArticle {
     pub entry: ContractEntryRef,
     pub source: ContractSourceLocation,
     pub term: String,
     pub reading: String,
     pub effective_reading: String,
-    pub definition_tags: Option<String>,
-    pub rules: String,
+    /// Tag names of the definition, split on whitespace; empty when the row has none.
+    pub definition_tags: Vec<String>,
+    /// Deinflection rule names of the entry, split on whitespace.
+    pub rules: Vec<String>,
     pub score: String,
     pub score_f64: Option<f64>,
     pub glossary: Vec<ContractGlossaryItem>,
     pub sequence: i64,
-    pub term_tags: String,
+    /// Tag names of the term, split on whitespace.
+    pub term_tags: Vec<String>,
 }
 
 impl ContractArticle {
@@ -487,13 +516,22 @@ impl ContractArticle {
             term: record.term.clone(),
             reading: record.reading.clone(),
             effective_reading: record.effective_reading().to_owned(),
-            definition_tags: record.definition_tags.clone(),
-            rules: record.rules.clone(),
+            definition_tags: split_names(record.definition_tags.as_deref()),
+            rules: split_names(Some(&record.rules)),
             score: record.score.to_string(),
             score_f64: record.score.as_f64(),
             glossary,
             sequence: record.sequence,
-            term_tags: record.term_tags.clone(),
+            term_tags: split_names(Some(&record.term_tags)),
         }
     }
+}
+
+/// Whitespace-separated names of a Yomitan row (`rules`, `termTags`, `definitionTags`) as a list.
+fn split_names(names: Option<&str>) -> Vec<String> {
+    names
+        .unwrap_or_default()
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect()
 }

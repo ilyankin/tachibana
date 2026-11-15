@@ -36,14 +36,14 @@ pub use error::{ContractError, ContractErrorCode};
 #[cfg(feature = "import")]
 pub use installer::{
     ContractImportPhase, ContractImportProgress, ContractInstalledDictionary, HostInstaller,
-    ImportJob,
+    ImportJob, ImportRequest,
 };
 pub use limits::{MAX_LOOKUP_RUBY_COUNT, MAX_LOOKUP_RUBY_READING_BYTES, MAX_LOOKUP_TEXT_BYTES};
 pub use model::{
     ContractArticle, ContractDictionaryInfo, ContractDictionaryKind, ContractEntryRef,
     ContractFormOfLink, ContractFormOfOutcome, ContractFormOfPath, ContractFormOfStep,
     ContractFrequency, ContractGlossaryItem, ContractIpa, ContractJapaneseLookupHit,
-    ContractLookupHit, ContractMetadata, ContractPitch, ContractPitchAccent,
+    ContractLookupHit, ContractMetaSource, ContractMetadata, ContractPitch, ContractPitchAccent,
     ContractSourceLocation, ContractTag, ContractTermMeta, ContractTextLookupHit, TermKey,
 };
 pub use reader::{
@@ -52,11 +52,11 @@ pub use reader::{
     ReaderLookupProfile, ReaderLookupRequest, ReaderLookupResponse,
 };
 pub use requests::{
-    ArticleRequest, ArticleResponse, ContractFormOfOptions, ContractJapaneseLookupOptions,
-    ContractLookupAtOptions, ExactLookupRequest, ExactLookupResponse, FormOfRequest,
-    FormOfResponse, JapaneseLookupResponse, JapanesePositionLookupRequest,
-    JapaneseQueryLookupRequest, MetadataRequest, MetadataResponse, READER_LOOKUP_LIMIT,
-    READER_WORD_HITS, ResourceRequest, ResourceResponse, TextPositionLookupRequest,
+    ArticleRequest, ArticleResponse, ArticlesRequest, ArticlesResponse, ExactLookupRequest,
+    ExactLookupResponse, FormOfRequest, FormOfResponse, JapanesePositionLookupRequest,
+    JapanesePositionLookupResponse, JapaneseQueryLookupRequest, JapaneseQueryLookupResponse,
+    MetadataRequest, MetadataResponse, ResourceRequest, ResourceResponse, TagsRequest,
+    TagsResponse, TermMetaRequest, TermMetaResponse, TextPositionLookupRequest,
     TextPositionLookupResponse,
 };
-pub use runtime::{HostEngine, HostEngineConfig, HostSession};
+pub use runtime::{HostEngine, HostEngineConfig, HostFrequency, HostSession};

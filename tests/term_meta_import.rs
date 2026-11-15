@@ -25,12 +25,20 @@ fn frequency_only_zip_installs_with_exact_row_count() {
     let zip = collection("jiten_freq_global.zip");
     assert!(zip.exists(), "missing {}", zip.display());
     let installed = installer(dir.path())
-        .import(&zip, &ImportJob::new())
+        .import(
+            std::fs::File::open(&zip).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
         .unwrap();
     assert_eq!(installed.kinds, [ContractDictionaryKind::Frequency]);
     assert_eq!(installed.meta_count, 585_389);
     assert_eq!(installed.entry_count, 0);
-    assert_eq!(installed.frequency_mode.as_deref(), Some("rank-based"));
+    assert_eq!(
+        installed.frequency_mode,
+        Some(jp_dictionary::FrequencyMode::Rank)
+    );
 }
 
 #[test]
@@ -39,7 +47,12 @@ fn pitch_only_zip_installs_with_exact_row_count() {
     let zip = dictionaries("kanjium_pitch_accents.zip");
     assert!(zip.exists(), "missing {}", zip.display());
     let installed = installer(dir.path())
-        .import(&zip, &ImportJob::new())
+        .import(
+            std::fs::File::open(&zip).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
         .unwrap();
     assert_eq!(installed.kinds, [ContractDictionaryKind::Pitch]);
     assert_eq!(installed.meta_count, 124_137);
@@ -52,11 +65,16 @@ fn kanji_only_zip_installs_without_term_rows_and_keeps_the_raw_bank() {
     let zip = dictionaries("KANJIDIC_english.zip");
     assert!(zip.exists(), "missing {}", zip.display());
     let installed = installer(dir.path())
-        .import(&zip, &ImportJob::new())
+        .import(
+            std::fs::File::open(&zip).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
         .unwrap();
     assert_eq!(installed.kinds, [ContractDictionaryKind::Kanji]);
     assert_eq!(installed.entry_count, 0);
-    let mut session = Engine::open(dir.path()).unwrap().session().unwrap();
+    let session = Engine::open(dir.path()).unwrap().session().unwrap();
     let snapshot = installed.snapshot_id.parse().unwrap();
     let bank = session
         .load_resource(&snapshot, "kanji_bank_1.json")
@@ -81,7 +99,12 @@ fn terms_and_meta_in_one_archive_report_both_kinds() {
         ],
     );
     let installed = installer(dir.path())
-        .import(&zip, &ImportJob::new())
+        .import(
+            std::fs::File::open(&zip).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
         .unwrap();
     assert_eq!(
         installed.kinds,
@@ -118,7 +141,14 @@ fn malformed_meta_row_reports_bank_and_row() {
         ],
     );
     let installer = installer(dir.path());
-    let error = installer.import(&zip, &ImportJob::new()).unwrap_err();
+    let error = installer
+        .import(
+            std::fs::File::open(&zip).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
+        .unwrap_err();
     assert_eq!(error.code, ContractErrorCode::InvalidArchive);
     assert!(
         error.message.contains("term_meta_bank_2.json"),
@@ -139,7 +169,12 @@ fn archive_without_known_banks_is_rejected() {
         &[("readme.txt", b"hi".to_vec())],
     );
     let error = installer(dir.path())
-        .import(&zip, &ImportJob::new())
+        .import(
+            std::fs::File::open(&zip).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
         .unwrap_err();
     assert_eq!(error.code, ContractErrorCode::InvalidArchive);
     assert!(error.message.contains("no term"), "{}", error.message);
@@ -151,7 +186,12 @@ fn non_zip_file_is_rejected_with_corrupt_data() {
     let file = dir.path().join("text.zip");
     std::fs::write(&file, "this is not a zip").unwrap();
     let error = installer(dir.path())
-        .import(&file, &ImportJob::new())
+        .import(
+            std::fs::File::open(&file).unwrap(),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
         .unwrap_err();
     assert_eq!(error.code, ContractErrorCode::InvalidArchive);
 }
@@ -163,7 +203,14 @@ fn cancel_during_meta_phase_leaves_no_trace() {
     let installer = installer(dir.path());
     let job = ImportJob::new();
     let result = std::thread::scope(|scope| {
-        let worker = scope.spawn(|| installer.import(&zip, &job));
+        let worker = scope.spawn(|| {
+            installer.import(
+                std::fs::File::open(&zip).unwrap(),
+                &jp_dictionary::contract::ImportRequest::default(),
+                &job,
+                |_| {},
+            )
+        });
         loop {
             let progress = job.progress();
             if progress.phase == ContractImportPhase::Meta && progress.meta_rows > 1000 {

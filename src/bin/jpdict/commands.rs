@@ -3,20 +3,22 @@ use super::{
     args::{Command, PositionOptions},
 };
 use jp_dictionary::{
-    AnalyzedToken, ContextAnalysis, ContextAnalyzer, Engine, FrequencyDictionary, ImportOptions,
-    Importer, JapaneseRanking, NormalizationOptions, Utf8Span, contract::*, eval,
+    AnalyzedToken, ContextAnalysis, ContextAnalyzer, ContextPolicies, Engine, ExperimentalPolicies,
+    FrequencyDictionary, FrequencySource, ImportOptions, Importer, JapaneseLookupStats,
+    JapaneseRanking, NormalizationOptions, Utf8Span, contract::*, eval,
 };
+use jp_dictionary::{FormOfOptions, JapaneseLookupOptions, LookupAtOptions, READER_LOOKUP_LIMIT};
 use serde::Serialize;
 use std::{collections::HashSet, fs, io::Write, sync::Arc, time::Instant};
 
 #[derive(Serialize)]
 #[serde(tag = "command", content = "result", rename_all = "kebab-case")]
-pub enum CommandOutput {
+pub(crate) enum CommandOutput {
     Verify { snapshots: u64 },
     Import(ContractDictionaryInfo),
     Lookup(Vec<ExactResult>),
-    Search(Vec<JapaneseResult>),
-    SearchAt(JapaneseResult),
+    Search(Vec<JapaneseResult<JapaneseQueryLookupResponse>>),
+    SearchAt(JapaneseResult<JapanesePositionLookupResponse>),
     Resolve(Vec<ResolveResult>),
     Analyze(AnalysisResult),
     Reader(ReaderResult),
@@ -26,35 +28,35 @@ pub enum CommandOutput {
 }
 
 #[derive(Serialize)]
-pub struct ExactResult {
+pub(crate) struct ExactResult {
     pub query: String,
     pub response: ExactLookupResponse,
     pub articles: Vec<ContractArticle>,
 }
 
 #[derive(Serialize)]
-pub struct JapaneseResult {
+pub(crate) struct JapaneseResult<R> {
     pub text: String,
-    pub response: JapaneseLookupResponse,
+    pub response: R,
     pub articles: Vec<ContractArticle>,
 }
 
 #[derive(Serialize)]
-pub struct PositionResult {
+pub(crate) struct PositionResult {
     pub text: String,
     pub response: TextPositionLookupResponse,
     pub articles: Vec<ContractArticle>,
 }
 
 #[derive(Serialize)]
-pub struct ReaderResult {
+pub(crate) struct ReaderResult {
     pub text: String,
     pub response: ReaderCardsResponse,
 }
 
 /// The analyzer's tokens of a text, in both coordinate units.
 #[derive(Serialize)]
-pub struct AnalysisResult {
+pub(crate) struct AnalysisResult {
     pub text: String,
     pub tokens: Vec<TokenView>,
     /// Nested units, only with `--units`.
@@ -62,7 +64,7 @@ pub struct AnalysisResult {
 }
 
 #[derive(Serialize)]
-pub struct TokenView {
+pub(crate) struct TokenView {
     pub span: DualSpan,
     pub surface: String,
     pub lemma: String,
@@ -76,14 +78,14 @@ pub struct TokenView {
 }
 
 #[derive(Serialize)]
-pub struct UnitView {
+pub(crate) struct UnitView {
     pub parent: DualSpan,
     pub mode: String,
     pub tokens: Vec<TokenView>,
 }
 
 #[derive(Serialize)]
-pub struct ResolveResult {
+pub(crate) struct ResolveResult {
     pub query: String,
     pub response: ExactLookupResponse,
     /// One resolution per hit, in the same order.
@@ -91,10 +93,13 @@ pub struct ResolveResult {
     pub articles: Vec<ContractArticle>,
 }
 
-pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandOutput, CliError> {
+pub(crate) fn execute(
+    command: Command,
+    diagnostics: &mut dyn Write,
+) -> Result<CommandOutput, CliError> {
     Ok(match command {
         Command::Verify { store } => CommandOutput::Verify {
-            snapshots: HostEngine::open(store)?.verify_integrity()?,
+            snapshots: HostEngine::open(store, &HostEngineConfig::default())?.verify_integrity()?,
         },
         Command::Import {
             archive,
@@ -112,9 +117,11 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
             writeln!(diagnostics, "import: {:.2}s", start.elapsed().as_secs_f64())?;
             CommandOutput::Import(ContractDictionaryInfo::from(&info))
         }
-        Command::List { store } => {
-            CommandOutput::List(HostEngine::open(&store)?.session()?.dictionaries())
-        }
+        Command::List { store } => CommandOutput::List(
+            HostEngine::open(&store, &HostEngineConfig::default())?
+                .session()?
+                .dictionaries(),
+        ),
         Command::Lookup { store, words } => {
             let session = open_session(&store, diagnostics)?;
             let mut results = Vec::new();
@@ -166,8 +173,8 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
                     query: text.clone(),
                     options: options.clone(),
                 })?;
-                search_timing(diagnostics, &text, &response, start)?;
-                let articles = japanese_articles(&session, &response)?;
+                search_timing(diagnostics, &text, &response.stats, start)?;
+                let articles = japanese_articles(&session, response.request_id, &response.hits)?;
                 results.push(JapaneseResult {
                     text,
                     response,
@@ -192,7 +199,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
                 unit,
                 options,
             })?;
-            search_timing(diagnostics, "search-at", &response, start)?;
+            search_timing(diagnostics, "search-at", &response.stats, start)?;
             if let Some(context) = &response.context {
                 writeln!(
                     diagnostics,
@@ -212,7 +219,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
                         .join(", ")
                 )?;
             }
-            let articles = japanese_articles(&session, &response)?;
+            let articles = japanese_articles(&session, response.request_id, &response.hits)?;
             CommandOutput::SearchAt(JapaneseResult {
                 text,
                 response,
@@ -236,7 +243,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
                 } else {
                     CoordinateUnit::Utf8Bytes
                 },
-                options: ContractLookupAtOptions::default(),
+                options: LookupAtOptions::default(),
             })?;
             writeln!(
                 diagnostics,
@@ -270,7 +277,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
                     let resolution = session.resolve_form_of(&FormOfRequest {
                         request_id,
                         entry: hit.entry.clone(),
-                        options: ContractFormOfOptions::default(),
+                        options: FormOfOptions::default(),
                     })?;
                     writeln!(
                         diagnostics,
@@ -336,7 +343,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
                 limit: options.limit.unwrap_or(READER_LOOKUP_LIMIT),
                 word_hits: options.word_hits,
                 filter_katakana_names: options.filter_katakana_names,
-                nested_context: options.nested_context,
+                nested_units: options.nested_context,
                 reading_ranking: options.reading_ranking,
                 particle_pairs: options.particle_pairs,
                 ..ReaderLookupConfig::default()
@@ -421,7 +428,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
             let report = if reader_profiles {
                 let mut engine = Engine::open(store)?;
                 if let Some(frequency) = frequency {
-                    engine = engine.with_frequency_dictionary(frequency);
+                    engine = engine.with_frequency(FrequencySource::Archive(frequency));
                 }
                 if let Some(path) = context {
                     engine = engine.with_context_analyzer(context_analyzer(&path)?);
@@ -455,7 +462,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
 
 fn open_session(store: &str, diagnostics: &mut dyn Write) -> Result<HostSession, CliError> {
     let start = Instant::now();
-    let session = HostEngine::open(store)?.session()?;
+    let session = HostEngine::open(store, &HostEngineConfig::default())?.session()?;
     require_dictionaries(&session)?;
     writeln!(
         diagnostics,
@@ -480,7 +487,7 @@ fn search_session(
     store: &str,
     config: &PositionOptions,
     diagnostics: &mut dyn Write,
-) -> Result<(HostSession, ContractJapaneseLookupOptions), CliError> {
+) -> Result<(HostSession, JapaneseLookupOptions), CliError> {
     let start = Instant::now();
     let (engine, frequency_attached) = open_engine(
         store,
@@ -491,25 +498,30 @@ fn search_session(
     )?;
     let session = HostEngine::from_engine(engine).session()?;
     require_dictionaries(&session)?;
-    let options = ContractJapaneseLookupOptions {
+    let options = JapaneseLookupOptions {
         normalization: Some(NormalizationOptions::default()),
-        form_of: Some(ContractFormOfOptions::default()),
+        form_of: Some(FormOfOptions::default()),
         ranking: if frequency_attached {
             JapaneseRanking::FrequencyGuarded
         } else {
             JapaneseRanking::Lexical
         },
         diversify_spans: config.diversify_spans,
-        context_ranking: config.context.is_some(),
-        filter_katakana_names: config.filter_katakana_names,
+        context: ContextPolicies {
+            rerank: config.context.is_some(),
+            filter_katakana_names: config.filter_katakana_names,
+            nested_units: config.nested_context,
+            ..ContextPolicies::default()
+        },
         transformation_ranking: if config.weighted_costs {
             jp_dictionary::TransformationRanking::WeightedTieBreak
         } else {
             jp_dictionary::TransformationRanking::PathLength
         },
-        nested_context: config.nested_context,
-        boundary_ranking: config.boundary_ranking,
-        rendaku: config.rendaku,
+        experimental: ExperimentalPolicies {
+            boundary_ranking: config.boundary_ranking,
+            rendaku: config.rendaku,
+        },
         ..Default::default()
     };
     writeln!(
@@ -535,7 +547,7 @@ fn open_engine(
     if let Some(path) = frequency
         && let Some(frequency) = open_frequency(&engine, path, mode, diagnostics)?
     {
-        engine = engine.with_frequency_dictionary(frequency);
+        engine = engine.with_frequency(FrequencySource::Archive(frequency));
         frequency_attached = true;
     }
     if let Some(path) = context {
@@ -609,48 +621,48 @@ fn token_view(text: &str, token: &AnalyzedToken) -> Result<TokenView, CliError> 
     })
 }
 
-#[cfg(feature = "sudachi")]
 fn context_analyzer(path: &str) -> Result<Arc<dyn ContextAnalyzer>, CliError> {
-    Ok(Arc::new(jp_dictionary::SudachiAnalyzer::open(path)?))
-}
-
-#[cfg(not(feature = "sudachi"))]
-fn context_analyzer(_: &str) -> Result<Arc<dyn ContextAnalyzer>, CliError> {
-    Err(CliError {
-        code: "InvalidLookupOptions",
-        message: "the Sudachi analyzer requires building jpdict with --features sudachi".to_owned(),
-        request_id: None,
-    })
+    cfg_select! {
+        feature = "sudachi" => Ok(Arc::new(jp_dictionary::SudachiAnalyzer::open(path)?)),
+        _ => {
+            let _ = path;
+            Err(CliError {
+                code: "InvalidLookupOptions",
+                message: "the Sudachi analyzer requires building jpdict with --features sudachi"
+                    .to_owned(),
+                request_id: None,
+            })
+        }
+    }
 }
 
 fn search_timing(
     diagnostics: &mut dyn Write,
     query: &str,
-    response: &JapaneseLookupResponse,
+    stats: &JapaneseLookupStats,
     start: Instant,
 ) -> Result<(), CliError> {
     writeln!(
         diagnostics,
         "search {query}: {:.3}ms; candidates: {}",
         start.elapsed().as_secs_f64() * 1000.0,
-        response.candidates_searched
+        stats.candidates_searched
     )?;
     Ok(())
 }
 
 fn japanese_articles(
     session: &HostSession,
-    response: &JapaneseLookupResponse,
+    request_id: u64,
+    hits: &[ContractJapaneseLookupHit],
 ) -> Result<Vec<ContractArticle>, CliError> {
-    let references = response.hits.iter().map(|found| &found.hit.entry).chain(
-        response
-            .hits
-            .iter()
+    let references = hits.iter().map(|found| &found.hit.entry).chain(
+        hits.iter()
             .flat_map(|found| found.form_of.iter())
             .flat_map(|path| path.steps.iter())
             .map(|step| &step.target.entry),
     );
-    load_articles(session, response.request_id, references)
+    load_articles(session, request_id, references)
 }
 
 fn load_articles<'a>(
@@ -664,5 +676,10 @@ fn load_articles<'a>(
         .filter(|reference| seen.insert((*reference).clone()))
         .cloned()
         .collect();
-    Ok(session.articles(request_id, &references)?)
+    Ok(session
+        .articles(&ArticlesRequest {
+            request_id,
+            entries: references,
+        })?
+        .articles)
 }

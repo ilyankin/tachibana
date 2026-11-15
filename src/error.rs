@@ -1,12 +1,44 @@
 use crate::model::SourceLocation;
 use std::{fmt, io};
 
+cfg_select! {
+    feature = "import" => {
+        /// The failure of the ZIP reader, opaque so that the `zip` crate, which changes its major version often, stays
+        /// out of the public API.
+        #[derive(Debug)]
+        pub struct ZipError(zip::result::ZipError);
+
+        impl fmt::Display for ZipError {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                self.0.fmt(f)
+            }
+        }
+
+        impl std::error::Error for ZipError {
+            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+                Some(&self.0)
+            }
+        }
+
+        impl Error {
+            /// `.map_err(Error::zip)` for the errors of the ZIP reader.
+            pub(crate) fn zip(source: zip::result::ZipError) -> Self {
+                Self::Zip(ZipError(source))
+            }
+        }
+    }
+    _ => {
+        /// Without the `import` feature the crate reads no ZIP: the variant exists in every build and cannot be built.
+        pub type ZipError = !;
+    }
+}
+
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Error {
     Io(io::Error),
-    #[cfg(feature = "import")]
-    Zip(zip::result::ZipError),
+    /// A ZIP archive that cannot be read. Without the `import` feature no archive is read and this cannot occur.
+    Zip(ZipError),
     Json {
         file: String,
         source: serde_json::Error,
@@ -58,7 +90,6 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Io(source) => write!(f, "dictionary I/O failed: {source}"),
-            #[cfg(feature = "import")]
             Self::Zip(source) => write!(f, "cannot read dictionary ZIP: {source}"),
             Self::Json { file, source } => write!(f, "invalid {file}: {source}"),
             Self::InvalidEntry { location, source } => {
@@ -110,7 +141,6 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Io(source) => Some(source),
-            #[cfg(feature = "import")]
             Self::Zip(source) => Some(source),
             Self::Json { source, .. } | Self::InvalidEntry { source, .. } => Some(source),
             Self::Storage(source) | Self::ContextAnalysis(source) => Some(source.as_ref()),
