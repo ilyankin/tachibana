@@ -5,6 +5,7 @@ use super::{
 };
 use jp_dictionary::{content, contract::*, eval, model::TermEntry};
 use serde::Serialize;
+use serde_json::{Value, json};
 use std::io::{self, Write};
 
 #[derive(Serialize)]
@@ -18,6 +19,7 @@ pub fn write(
     output: &mut impl Write,
     format: Format,
     result: &CommandOutput,
+    unit: CoordinateUnit,
 ) -> Result<(), CliError> {
     if format == Format::Json {
         serde_json::to_writer_pretty(
@@ -30,7 +32,15 @@ pub fn write(
         writeln!(output)?;
         return Ok(());
     }
+    let mut escaped = super::terminal::Writer::new(output);
+    let output = &mut escaped;
+    if unit == CoordinateUnit::Utf16CodeUnits {
+        writeln!(output, "Единицы диапазонов: UTF-16")?;
+    }
     match result {
+        CommandOutput::Verify { snapshots } => {
+            writeln!(output, "Целостность проверена: {snapshots} снимков")?
+        }
         CommandOutput::Import(info) => {
             writeln!(output, "{}", info.title)?;
             writeln!(output, "dictionary_id: {}", info.dictionary_id)?;
@@ -84,16 +94,16 @@ pub fn write(
         }
         CommandOutput::Search(results) => {
             for result in results {
-                japanese(output, result)?;
+                japanese(output, result, unit)?;
             }
         }
-        CommandOutput::SearchAt(result) => japanese(output, result)?,
+        CommandOutput::SearchAt(result) => japanese(output, result, unit)?,
         CommandOutput::At(result) => {
             if result.response.hits.is_empty() {
                 writeln!(output, "Ничего не найдено")?;
             }
             for found in &result.response.hits {
-                hit(output, &result.text, found.span, &found.hit)?;
+                hit(output, &result.text, found.span, &found.hit, unit)?;
                 article_text(output, article(&result.articles, &found.hit.entry)?, "  ")?;
             }
             if result.response.truncated {
@@ -134,21 +144,25 @@ pub fn write(
             }
         }
         CommandOutput::Analyze(result) => analysis(output, result)?,
-        CommandOutput::Reader(result) => reader(output, result)?,
+        CommandOutput::Reader(result) => reader(output, result, unit)?,
         CommandOutput::Eval(report) => write_eval_summary(output, report)?,
     }
     Ok(())
 }
 
-fn reader(output: &mut impl Write, result: &ReaderResult) -> Result<(), CliError> {
+fn reader(
+    output: &mut impl Write,
+    result: &ReaderResult,
+    unit: CoordinateUnit,
+) -> Result<(), CliError> {
     let text = &result.text;
     let response = &result.response;
     writeln!(output, "\n{text}")?;
     let shown = |span: DualSpan| {
         format!(
             "{}..{} «{}»",
-            span.utf8.start,
-            span.utf8.end,
+            display_span(span, unit).start,
+            display_span(span, unit).end,
             &text[span.utf8.start as usize..span.utf8.end as usize]
         )
     };
@@ -219,7 +233,7 @@ fn reader(output: &mut impl Write, result: &ReaderResult) -> Result<(), CliError
                 section.articles.len()
             )?;
             for article in &section.articles {
-                article_text(output, &article.article, "    ")?;
+                article_text(output, article, "    ")?;
             }
         }
     }
@@ -308,13 +322,17 @@ fn token_line(
     Ok(())
 }
 
-fn japanese(output: &mut impl Write, result: &JapaneseResult) -> Result<(), CliError> {
+fn japanese(
+    output: &mut impl Write,
+    result: &JapaneseResult,
+    unit: CoordinateUnit,
+) -> Result<(), CliError> {
     writeln!(output, "\n{}", result.text)?;
     if result.response.hits.is_empty() {
         writeln!(output, "  Ничего не найдено")?;
     }
     for found in &result.response.hits {
-        hit(output, &result.text, found.span, &found.hit)?;
+        hit(output, &result.text, found.span, &found.hit, unit)?;
         for step in &found.normalizations {
             writeln!(
                 output,
@@ -358,14 +376,16 @@ fn hit(
     text: &str,
     span: DualSpan,
     hit: &ContractLookupHit,
+    unit: CoordinateUnit,
 ) -> Result<(), CliError> {
-    let span = span.utf8;
+    let utf8 = span.utf8;
+    let span = display_span(span, unit);
     writeln!(
         output,
         "{}..{}: {} → {} [{}]",
         span.start,
         span.end,
-        &text[span.start as usize..span.end as usize],
+        &text[utf8.start as usize..utf8.end as usize],
         hit.term,
         hit.reading
     )?;
@@ -391,12 +411,37 @@ fn article_text(
     article: &ContractArticle,
     indent: &str,
 ) -> Result<(), CliError> {
-    let record: TermEntry = serde_json::from_str(&article.raw_json)?;
-    let text = content::glossary_summary(&record)?;
+    let text = content::glossary_summary(&article_record(article)?)?;
     for meaning in text {
         writeln!(output, "{indent}• {meaning}")?;
     }
     Ok(())
+}
+
+/// The term row of an article, rebuilt from its fields: the summary reads the glossary only.
+fn article_record(article: &ContractArticle) -> Result<TermEntry, CliError> {
+    let glossary = article
+        .glossary
+        .iter()
+        .map(|item| match item {
+            ContractGlossaryItem::Text { text } => Ok(Value::String(text.clone())),
+            ContractGlossaryItem::StructuredContent { raw_json }
+            | ContractGlossaryItem::Image { raw_json, .. }
+            | ContractGlossaryItem::Unknown { raw_json } => serde_json::from_str(raw_json),
+            ContractGlossaryItem::FormOf { term, rules } => Ok(json!([term, rules])),
+        })
+        .collect::<Result<Vec<Value>, _>>()?;
+    let score: serde_json::Number = serde_json::from_str(&article.score)?;
+    Ok(serde_json::from_value(json!([
+        article.term,
+        article.reading,
+        article.definition_tags,
+        article.rules,
+        score,
+        glossary,
+        article.sequence,
+        article.term_tags,
+    ]))?)
 }
 
 fn paths(
@@ -465,6 +510,22 @@ fn write_eval_summary(output: &mut impl Write, report: &eval::EvalReport) -> io:
         report.metadata.total_cases,
         report.metadata.total_documents,
         report.metadata.dataset_sha256
+    )?;
+    writeln!(
+        output,
+        "commit: {} | dirty: {} | target: {} | features: {}",
+        report.metadata.sdk_commit.as_deref().unwrap_or("unknown"),
+        report
+            .metadata
+            .sdk_dirty
+            .map_or("unknown", |dirty| if dirty { "true" } else { "false" }),
+        report.metadata.target,
+        report.metadata.build_features.join(", ")
+    )?;
+    writeln!(
+        output,
+        "{} | opt-level: {} | debug: {}",
+        report.metadata.rustc, report.metadata.opt_level, report.metadata.debug_info
     )?;
     for (code, variant) in &report.variants {
         let o = &variant.overall;
@@ -558,4 +619,11 @@ fn write_eval_summary(output: &mut impl Write, report: &eval::EvalReport) -> io:
         )?;
     }
     Ok(())
+}
+
+fn display_span(span: DualSpan, unit: CoordinateUnit) -> ContractSpan {
+    match unit {
+        CoordinateUnit::Utf8Bytes => span.utf8,
+        CoordinateUnit::Utf16CodeUnits => span.utf16,
+    }
 }

@@ -12,6 +12,7 @@ use std::{collections::HashSet, fs, io::Write, sync::Arc, time::Instant};
 #[derive(Serialize)]
 #[serde(tag = "command", content = "result", rename_all = "kebab-case")]
 pub enum CommandOutput {
+    Verify { snapshots: u64 },
     Import(ContractDictionaryInfo),
     Lookup(Vec<ExactResult>),
     Search(Vec<JapaneseResult>),
@@ -92,6 +93,9 @@ pub struct ResolveResult {
 
 pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandOutput, CliError> {
     Ok(match command {
+        Command::Verify { store } => CommandOutput::Verify {
+            snapshots: HostEngine::open(store)?.verify_integrity()?,
+        },
         Command::Import {
             archive,
             store,
@@ -109,7 +113,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
             CommandOutput::Import(ContractDictionaryInfo::from(&info))
         }
         Command::List { store } => {
-            CommandOutput::List(open_session(&store, diagnostics)?.dictionaries())
+            CommandOutput::List(HostEngine::open(&store)?.session()?.dictionaries())
         }
         Command::Lookup { store, words } => {
             let session = open_session(&store, diagnostics)?;
@@ -302,20 +306,15 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
             options,
         } => {
             let start = Instant::now();
-            let session = HostEngine::open_with(
+            let (engine, _) = open_engine(
                 &store,
-                &HostEngineConfig {
-                    frequency_dictionary: options.frequency.clone(),
-                    frequency_mode: options.frequency_mode.map(Into::into),
-                    sudachi_dictionary: options.context.clone(),
-                },
-            )?
-            .session()?;
-            if let Some(path) = &options.frequency
-                && !session.has_frequency_dictionary()
-            {
-                missing_frequency_mode(path, diagnostics)?;
-            }
+                options.frequency.as_deref(),
+                options.frequency_mode.map(Into::into),
+                options.context.as_deref(),
+                diagnostics,
+            )?;
+            let session = HostEngine::from_engine(engine).session()?;
+            require_dictionaries(&session)?;
             writeln!(
                 diagnostics,
                 "open + session: {:.3}ms",
@@ -403,16 +402,22 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
             transformation_costs,
             boundary_ranking,
             rendaku,
+            hiragana_min,
             nested_context,
             reading_ranking,
             particle_pairs,
             context,
         } => {
             let dataset = eval::load_dataset_jsonl(dataset)?;
-            let frequency = frequency
-                .map(|path| open_frequency(&path, frequency_mode.map(Into::into), diagnostics))
-                .transpose()?
-                .flatten();
+            let frequency = match &frequency {
+                Some(path) => open_frequency(
+                    &Engine::open(&store)?,
+                    path,
+                    frequency_mode.map(Into::into),
+                    diagnostics,
+                )?,
+                None => None,
+            };
             let report = if reader_profiles {
                 let mut engine = Engine::open(store)?;
                 if let Some(frequency) = frequency {
@@ -433,6 +438,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
                         reading_ranking,
                         particle_pairs,
                         rendaku,
+                        hiragana_min,
                     },
                 )?
             } else {
@@ -450,6 +456,7 @@ pub fn execute(command: Command, diagnostics: &mut dyn Write) -> Result<CommandO
 fn open_session(store: &str, diagnostics: &mut dyn Write) -> Result<HostSession, CliError> {
     let start = Instant::now();
     let session = HostEngine::open(store)?.session()?;
+    require_dictionaries(&session)?;
     writeln!(
         diagnostics,
         "open + session: {:.3}ms",
@@ -458,25 +465,32 @@ fn open_session(store: &str, diagnostics: &mut dyn Write) -> Result<HostSession,
     Ok(session)
 }
 
+fn require_dictionaries(session: &HostSession) -> Result<(), CliError> {
+    if session.dictionaries().is_empty() {
+        return Err(CliError {
+            code: "EmptyInstallation",
+            message: "В установке нет включённых словарей. Импортируйте словарь или включите установленный.".into(),
+            request_id: None,
+        });
+    }
+    Ok(())
+}
+
 fn search_session(
     store: &str,
     config: &PositionOptions,
     diagnostics: &mut dyn Write,
 ) -> Result<(HostSession, ContractJapaneseLookupOptions), CliError> {
     let start = Instant::now();
-    let mut engine = Engine::open(store)?;
-    let mut frequency_attached = false;
-    if let Some(path) = &config.frequency
-        && let Some(frequency) =
-            open_frequency(path, config.frequency_mode.map(Into::into), diagnostics)?
-    {
-        engine = engine.with_frequency_dictionary(frequency);
-        frequency_attached = true;
-    }
-    if let Some(path) = &config.context {
-        engine = engine.with_context_analyzer(context_analyzer(path)?);
-    }
+    let (engine, frequency_attached) = open_engine(
+        store,
+        config.frequency.as_deref(),
+        config.frequency_mode.map(Into::into),
+        config.context.as_deref(),
+        diagnostics,
+    )?;
     let session = HostEngine::from_engine(engine).session()?;
+    require_dictionaries(&session)?;
     let options = ContractJapaneseLookupOptions {
         normalization: Some(NormalizationOptions::default()),
         form_of: Some(ContractFormOfOptions::default()),
@@ -506,17 +520,42 @@ fn search_session(
     Ok((session, options))
 }
 
+/// Opens the installation and attaches what the command line names. A frequency ZIP is parsed on every run, or read
+/// from the installation when the same archive is installed there (`Engine::open_frequency_archive`); a host library
+/// takes an installed frequency dictionary instead (decision 0047). The flag reports whether a prior is attached.
+fn open_engine(
+    store: &str,
+    frequency: Option<&str>,
+    mode: Option<jp_dictionary::FrequencyMode>,
+    context: Option<&str>,
+    diagnostics: &mut dyn Write,
+) -> Result<(Engine, bool), CliError> {
+    let mut engine = Engine::open(store)?;
+    let mut frequency_attached = false;
+    if let Some(path) = frequency
+        && let Some(frequency) = open_frequency(&engine, path, mode, diagnostics)?
+    {
+        engine = engine.with_frequency_dictionary(frequency);
+        frequency_attached = true;
+    }
+    if let Some(path) = context {
+        engine = engine.with_context_analyzer(context_analyzer(path)?);
+    }
+    Ok((engine, frequency_attached))
+}
+
 /// A ZIP without a direction stays usable for lookup, so its absence is a diagnostic rather than an error.
 fn open_frequency(
+    engine: &Engine,
     path: &str,
     mode: Option<jp_dictionary::FrequencyMode>,
     diagnostics: &mut dyn Write,
 ) -> Result<Option<Arc<FrequencyDictionary>>, CliError> {
-    let frequency = FrequencyDictionary::open_yomitan_with_mode(path, mode)?;
+    let frequency = engine.open_frequency_archive(path, mode)?;
     if frequency.is_none() {
         missing_frequency_mode(path, diagnostics)?;
     }
-    Ok(frequency.map(Arc::new))
+    Ok(frequency)
 }
 
 fn missing_frequency_mode(path: &str, diagnostics: &mut dyn Write) -> Result<(), CliError> {

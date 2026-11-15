@@ -1,7 +1,9 @@
 use jp_dictionary::{
     Engine, Error, FrequencyDictionary, FrequencyMode, ImportOptions, Importer,
     JapaneseLookupLimit, JapaneseLookupOptions, JapaneseRanking,
-    contract::{ContractJapaneseLookupOptions, HostEngine, JapaneseQueryLookupRequest},
+    contract::{
+        ContractJapaneseLookupOptions, HostEngine, HostInstaller, JapaneseQueryLookupRequest,
+    },
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -364,6 +366,251 @@ fn frequency_ranking_precedes_sql_limits_and_is_explicit_and_session_local() {
     assert_eq!(response.hits[0].hit.term, "見る");
 }
 
+/// Terms and frequency rows for the archive-routing tests; the frequency ZIP is installed beside the terms.
+fn routed_store(root: &Path, frequency: &Path) -> (Engine, String) {
+    let source = archive(
+        root,
+        "terms.zip",
+        "term_bank_1.json",
+        json!({"title":"Terms", "revision":"1", "format":3}),
+        json!([
+            ["看る", "みる", null, "v1", 200, ["nurse"], 1, ""],
+            ["見る", "みる", null, "v1", 200, ["see"], 2, ""],
+            ["為", "ため", null, "", 0, ["for"], 3, ""],
+            ["ため", "ため", null, "", 0, ["for"], 4, ""],
+            ["猫", "どうぶつ", null, "", 200, ["cat"], 5, ""],
+            ["犬", "どうぶつ", null, "", 0, ["dog"], 6, ""]
+        ]),
+    );
+    let store = root.join("store");
+    let importer = Importer::new(&store).unwrap();
+    importer
+        .import_yomitan(source, &ImportOptions::default())
+        .unwrap();
+    let frequency = importer
+        .import_yomitan(frequency, &ImportOptions::default())
+        .unwrap();
+    (
+        Engine::open(&store).unwrap(),
+        frequency.dictionary_id.to_string(),
+    )
+}
+
+const ROUTED_PROBES: [(&str, &str); 8] = [
+    ("看る", "みる"),
+    ("見る", "みる"),
+    ("為", "ため"),
+    ("ため", "ため"),
+    ("猫", "どうぶつ"),
+    ("犬", "どうぶつ"),
+    ("見る", "unknown"),
+    ("不在", ""),
+];
+
+fn routed_rows() -> Value {
+    json!([
+        ["看る","freq",{"reading":"みる","frequency":1000}],
+        ["見る","freq",{"reading":"みる","frequency":10}],
+        ["為","freq",1], ["ため","freq",1000],
+        ["猫","freq",10000], ["犬","freq",1],
+        ["猫","pitch",{"reading":"ねこ","pitches":[{"position":1}]}]
+    ])
+}
+
+fn assert_same_prior(left: &FrequencyDictionary, right: &FrequencyDictionary) {
+    // `FrequencyInfo` has no field that may differ between the two paths: title, revision, hash, direction,
+    // entry count, row count (pitch rows included) and the whole index.json are equal.
+    assert_eq!(left.info(), right.info());
+    for (term, reading) in ROUTED_PROBES {
+        assert_eq!(
+            left.order_key(term, reading),
+            right.order_key(term, reading),
+            "{term} {reading}"
+        );
+    }
+}
+
+fn hit_terms(engine: Engine, prior: Arc<FrequencyDictionary>, query: &str) -> Vec<String> {
+    let mut options = JapaneseLookupOptions::default();
+    options.ranking = JapaneseRanking::FrequencyGuarded;
+    engine
+        .with_frequency_dictionary(prior)
+        .session()
+        .unwrap()
+        .lookup_japanese(query, &options)
+        .unwrap()
+        .hits
+        .into_iter()
+        .map(|hit| hit.hit.term)
+        .collect()
+}
+
+#[test]
+fn an_installed_frequency_zip_is_read_from_the_index_and_ranks_like_the_parsed_archive() {
+    let temporary = tempfile::tempdir().unwrap();
+    for (declared, explicit) in [
+        ("rank-based", None),
+        ("occurrence-based", None),
+        ("rank-based", Some(FrequencyMode::Occurrence)),
+        ("occurrence-based", Some(FrequencyMode::Rank)),
+        ("rank-based", Some(FrequencyMode::Rank)),
+    ] {
+        let root = tempfile::tempdir_in(temporary.path()).unwrap();
+        let path = profile(root.path(), "frequency.zip", declared, routed_rows());
+        let (engine, _) = routed_store(root.path(), &path);
+        let parsed = FrequencyDictionary::open_yomitan_with_mode(&path, explicit)
+            .unwrap()
+            .unwrap();
+        let routed = engine
+            .open_frequency_archive(&path, explicit)
+            .unwrap()
+            .unwrap();
+        assert_same_prior(&routed, &parsed);
+        // The installed prior is cached by the engine; a parsed archive would be a new allocation each time.
+        let again = engine
+            .open_frequency_archive(&path, explicit)
+            .unwrap()
+            .unwrap();
+        assert!(
+            Arc::ptr_eq(&routed, &again),
+            "{declared} {explicit:?} was parsed"
+        );
+        for query in ["みる", "ため", "どうぶつ"] {
+            assert_eq!(
+                hit_terms(engine.clone(), routed.clone(), query),
+                hit_terms(
+                    engine.clone(),
+                    Arc::new(
+                        FrequencyDictionary::open_yomitan_with_mode(&path, explicit)
+                            .unwrap()
+                            .unwrap()
+                    ),
+                    query
+                ),
+                "{declared} {explicit:?} {query}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_frequency_zip_is_parsed_unless_the_same_archive_is_installed_with_a_usable_direction() {
+    let temporary = tempfile::tempdir().unwrap();
+    let path = profile(
+        temporary.path(),
+        "frequency.zip",
+        "rank-based",
+        routed_rows(),
+    );
+    let (engine, id) = routed_store(temporary.path(), &path);
+
+    // A switched-off dictionary is still the same archive: the installed index is reused.
+    HostInstaller::open(temporary.path().join("store"))
+        .unwrap()
+        .set_enabled(&id, false)
+        .unwrap();
+    let disabled = engine.open_frequency_archive(&path, None).unwrap().unwrap();
+    assert!(Arc::ptr_eq(
+        &disabled,
+        &engine.open_frequency_archive(&path, None).unwrap().unwrap()
+    ));
+    assert_same_prior(
+        &disabled,
+        &FrequencyDictionary::open_yomitan_with_mode(&path, None)
+            .unwrap()
+            .unwrap(),
+    );
+
+    // A different archive (other revision, so another hash) takes the ZIP path and gets a fresh allocation.
+    let other = archive(
+        temporary.path(),
+        "other.zip",
+        "term_meta_bank_1.json",
+        json!({"title":"Frequency Fixture", "revision":"2", "format":3, "frequencyMode":"rank-based"}),
+        routed_rows(),
+    );
+    let first = engine
+        .open_frequency_archive(&other, None)
+        .unwrap()
+        .unwrap();
+    let second = engine
+        .open_frequency_archive(&other, None)
+        .unwrap()
+        .unwrap();
+    assert!(!Arc::ptr_eq(&first, &second));
+    assert_eq!(first.info().revision, "2");
+    assert_ne!(
+        first.info().source_sha256,
+        FrequencyDictionary::open_yomitan(&path)
+            .unwrap()
+            .info()
+            .source_sha256
+    );
+    assert_same_prior(
+        &first,
+        &FrequencyDictionary::open_yomitan_with_mode(&other, None)
+            .unwrap()
+            .unwrap(),
+    );
+
+    // Without any direction nothing can rank, installed or not; with an explicit one it can.
+    let undirected_path = archive(
+        temporary.path(),
+        "undirected.zip",
+        "term_meta_bank_1.json",
+        json!({"title":"Undirected", "revision":"1", "format":3}),
+        json!([["猫", "freq", 3], ["犬", "freq", 1]]),
+    );
+    let root = temporary.path().join("undirected-store");
+    Importer::new(&root)
+        .unwrap()
+        .import_yomitan(&undirected_path, &ImportOptions::default())
+        .unwrap();
+    let engine = Engine::open(&root).unwrap();
+    assert!(
+        engine
+            .open_frequency_archive(&undirected_path, None)
+            .unwrap()
+            .is_none()
+    );
+    let explicit = engine
+        .open_frequency_archive(&undirected_path, Some(FrequencyMode::Occurrence))
+        .unwrap()
+        .unwrap();
+    assert!(Arc::ptr_eq(
+        &explicit,
+        &engine
+            .open_frequency_archive(&undirected_path, Some(FrequencyMode::Occurrence))
+            .unwrap()
+            .unwrap()
+    ));
+    assert_eq!(explicit.order_key("猫", ""), Some(-3));
+
+    // An unreadable declared direction is still an error, as in the ZIP loader, even when the archive is installed.
+    let invalid = profile(
+        temporary.path(),
+        "invalid-mode.zip",
+        "unknown",
+        json!([["猫", "freq", 3]]),
+    );
+    let root = temporary.path().join("invalid-store");
+    Importer::new(&root)
+        .unwrap()
+        .import_yomitan(&invalid, &ImportOptions::default())
+        .unwrap();
+    let engine = Engine::open(&root).unwrap();
+    assert!(engine.open_frequency_archive(&invalid, None).is_err());
+    assert_eq!(
+        engine
+            .open_frequency_archive(&invalid, Some(FrequencyMode::Rank))
+            .unwrap()
+            .unwrap()
+            .order_key("猫", ""),
+        Some(3)
+    );
+}
+
+#[cfg(feature = "cli")]
 #[test]
 fn the_cli_shows_the_guarded_order_with_an_attached_frequency_dictionary() {
     // The orders themselves are in tests/cases/ranking.md.
@@ -427,6 +674,28 @@ fn the_cli_shows_the_guarded_order_with_an_attached_frequency_dictionary() {
         String::from_utf8_lossy(&output.stderr)
     );
     let stdout = String::from_utf8(output.stdout).unwrap();
-    assert!(stdout.contains("4..19: 入れました → 入れる"), "{stdout}");
+    assert!(stdout.contains("2..7: 入れました → 入れる"), "{stdout}");
     assert!(stdout.find("→ 入れる").unwrap() < stdout.find("→ 入る").unwrap());
+}
+
+#[test]
+fn a_null_format_falls_back_to_version_like_the_dictionary_index() {
+    let temporary = tempfile::tempdir().unwrap();
+    let rows = json!([["猫", "freq", 5]]);
+    let accepted = archive(
+        temporary.path(),
+        "null-format.zip",
+        "term_meta_bank_1.json",
+        json!({"title":"F", "revision":"1", "format":null, "version":3, "frequencyMode":"rank-based"}),
+        rows.clone(),
+    );
+    assert!(FrequencyDictionary::open_yomitan(&accepted).is_ok());
+    let rejected = archive(
+        temporary.path(),
+        "null-both.zip",
+        "term_meta_bank_1.json",
+        json!({"title":"F", "revision":"1", "format":null, "frequencyMode":"rank-based"}),
+        rows,
+    );
+    assert!(FrequencyDictionary::open_yomitan(&rejected).is_err());
 }

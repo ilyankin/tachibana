@@ -4,6 +4,8 @@ mod args;
 mod commands;
 #[path = "jpdict/output.rs"]
 mod output;
+#[path = "jpdict/terminal.rs"]
+mod terminal;
 
 use args::{Cli, Format, OutputOptions};
 use clap::{Parser, error::ErrorKind};
@@ -100,7 +102,7 @@ fn main() -> ExitCode {
                 let text = error.to_string();
                 if matches!(kind, ErrorKind::DisplayHelp | ErrorKind::DisplayVersion) {
                     match options.format {
-                        Format::Text => write!(stdout, "{text}")?,
+                        Format::Text => terminal::text(&mut stdout, &text)?,
                         Format::Json => {
                             let command = if kind == ErrorKind::DisplayHelp {
                                 "help"
@@ -127,14 +129,18 @@ fn main() -> ExitCode {
             }
         };
         options = cli.output;
+        let unit = cli.command.coordinate_unit();
         command_name = Some(cli.command.name().to_owned());
         let result = commands::execute(cli.command, &mut diagnostics)?;
-        output::write(&mut stdout, options.format, &result)?;
+        output::write(&mut stdout, options.format, &result, unit)?;
         stdout.flush()?;
         Ok(())
     })();
     if !options.quiet && (result.is_ok() || options.format == Format::Text) {
-        let _ = io::stderr().lock().write_all(&diagnostics);
+        let _ = terminal::text(
+            &mut io::stderr().lock(),
+            &String::from_utf8_lossy(&diagnostics),
+        );
     }
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -143,7 +149,7 @@ fn main() -> ExitCode {
             let mut stderr = io::stderr().lock();
             match options.format {
                 Format::Text => {
-                    let _ = writeln!(stderr, "error: {error}");
+                    let _ = terminal::text(&mut stderr, &format!("error: {error}\n"));
                 }
                 Format::Json => {
                     let _ = serde_json::to_writer(

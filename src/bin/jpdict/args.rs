@@ -58,6 +58,13 @@ pub struct OutputOptions {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Проверить SQLite, фильтры и тела статей всех активных снимков, включая выключенные словари.
+    ///
+    /// Полное сканирование может занять длительное время. При повреждении возвращает ошибку.
+    Verify {
+        /// Каталог SQLite-установки.
+        store: String,
+    },
     /// Импортировать Yomitan ZIP в SQLite-установку.
     ///
     /// Исходный ZIP не меняется. Новая версия становится активной после успешного
@@ -162,7 +169,7 @@ pub enum Command {
         position: u32,
         /// Исходный текст; строку с пробелами заключайте в кавычки.
         text: String,
-        /// Считать OFFSET в кодовых единицах UTF-16 вместо байтов UTF-8.
+        /// Считать OFFSET и печатать текстовые диапазоны в кодовых единицах UTF-16 вместо байтов UTF-8. JSON содержит обе единицы.
         ///
         /// По умолчанию выключено. OFFSET должен указывать на начало символа;
         /// попадание внутрь суррогатной пары или UTF-8-последовательности — ошибка.
@@ -294,6 +301,17 @@ pub enum Command {
             help_heading = "Experimental options"
         )]
         rendaku: bool,
+        /// [EXPERIMENTAL] Добавить варианты без катаканного перевода для коротких хирагана-фрагментов.
+        ///
+        /// Добавляет reader_extended_hira_min и, при наличии --context, reader_contextual_hira_min:
+        /// HiraganaToKatakana не применяется к фрагментам короче 4 знаков (решение 0051).
+        /// Требует --reader-profiles. По умолчанию выключено.
+        #[arg(
+            long,
+            requires = "reader_profiles",
+            help_heading = "Experimental options"
+        )]
+        hiragana_min: bool,
         /// [EXPERIMENTAL] Добавить вариант с вложенными A/B/C-единицами.
         ///
         /// Добавляет reader_contextual_nested с отбором компонентов до лимита хитов.
@@ -352,7 +370,7 @@ impl From<ReaderProfile> for jp_dictionary::contract::ReaderLookupProfile {
 
 #[derive(Args, Default)]
 pub struct ReaderOptions {
-    /// Считать OFFSET в кодовых единицах UTF-16 вместо байтов UTF-8.
+    /// Считать OFFSET и печатать текстовые диапазоны в кодовых единицах UTF-16 вместо байтов UTF-8. JSON содержит обе единицы.
     ///
     /// По умолчанию выключено. OFFSET и диапазоны --ruby задаются в тех же единицах.
     #[arg(long)]
@@ -410,7 +428,7 @@ impl ReaderOptions {
 
 #[derive(Args, Default)]
 pub struct PositionOptions {
-    /// Считать OFFSET в кодовых единицах UTF-16 вместо байтов UTF-8.
+    /// Считать OFFSET и печатать текстовые диапазоны в кодовых единицах UTF-16 вместо байтов UTF-8. JSON содержит обе единицы.
     ///
     /// По умолчанию выключено. OFFSET начинается с нуля и должен указывать на начало
     /// символа; попадание внутрь суррогатной пары или UTF-8-последовательности — ошибка.
@@ -485,8 +503,18 @@ impl PositionOptions {
 }
 
 impl Command {
+    pub fn coordinate_unit(&self) -> CoordinateUnit {
+        match self {
+            Self::At { utf16: true, .. } => CoordinateUnit::Utf16CodeUnits,
+            Self::SearchAt { options, .. } => options.unit(),
+            Self::Reader { options, .. } => options.unit(),
+            _ => CoordinateUnit::Utf8Bytes,
+        }
+    }
+
     pub fn name(&self) -> &'static str {
         match self {
+            Self::Verify { .. } => "verify",
             Self::Import { .. } => "import",
             Self::Lookup { .. } => "lookup",
             Self::Search { .. } => "search",

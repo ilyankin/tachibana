@@ -190,6 +190,7 @@ fn cli_help_covers_every_command_without_opening_a_store() {
         "resolve",
         "at",
         "list",
+        "verify",
         "eval",
         "analyze",
         "reader",
@@ -463,12 +464,7 @@ fn cli_json_commands_use_the_host_contract_and_preserve_exact_numbers() {
     assert!(output.stderr.is_empty());
     let lookup = json_result(&output, "lookup");
     assert_eq!(lookup[0]["articles"][0]["score"], "9007199254740993");
-    assert!(
-        lookup[0]["articles"][0]["raw_json"]
-            .as_str()
-            .unwrap()
-            .contains("9007199254740993")
-    );
+    assert!(lookup[0]["articles"][0].get("raw_json").is_none());
     let response: ExactLookupResponse =
         serde_json::from_value(lookup[0]["response"].clone()).unwrap();
     let session = HostEngine::open(&store).unwrap().session().unwrap();
@@ -700,4 +696,122 @@ fn cli_analyze_prints_the_tokens_and_the_units() {
     let text = String::from_utf8(text.stdout).unwrap();
     assert!(text.contains("0..6 これ | лемма これ"), "{text}");
     assert!(text.contains("代名詞"), "{text}");
+}
+
+#[test]
+fn terminal_controls_are_escaped_in_text_and_preserved_in_json() {
+    let temporary = tempfile::tempdir().unwrap();
+    let archive = temporary.path().join("controls.zip");
+    let store = temporary.path().join("store");
+    let raw = "cat\x1b[31mred\x1b[0m\r\u{9b}\x7f";
+    super::common::write_zip(
+        &archive,
+        super::common::index("title\x1b]0;unsafe\x07"),
+        &[(
+            "term_bank_1.json",
+            serde_json::to_vec(&json!([["猫", "ねこ", "", "", 0, [raw], 1, ""]])).unwrap(),
+        )],
+    );
+    let archive = archive.to_str().unwrap();
+    let store = store.to_str().unwrap();
+    let imported = run(&["import", archive, store, "-q"]);
+    assert!(imported.status.success());
+    assert!(!imported.stdout.contains(&0x1b));
+    let output = run(&["lookup", store, "猫", "-q"]);
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        text.contains("cat\\u{1b}[31mred\\u{1b}[0m\\r\\u{9b}\\u{7f}"),
+        "{text}"
+    );
+    let output = run(&["--format=json", "lookup", store, "猫", "-q"]);
+    assert!(!output.stdout.contains(&0x1b));
+    let value = json_result(&output, "lookup");
+    assert_eq!(value[0]["articles"][0]["glossary"][0]["Text"]["text"], raw);
+    let error = run(&["--unknown\x1b[31m"]);
+    assert!(!error.status.success());
+    assert!(!error.stderr.contains(&0x1b));
+}
+
+#[test]
+fn utf16_text_ranges_follow_the_requested_coordinate_unit() {
+    let temporary = tempfile::tempdir().unwrap();
+    let (archive, store) = dictionary(temporary.path());
+    assert!(run(&["import", &archive, &store, "-q"]).status.success());
+    for command in ["at", "search-at", "reader"] {
+        let output = run(&[command, &store, "--utf16", "2", "🍡猫", "-q"]);
+        assert!(output.status.success());
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains("Единицы диапазонов: UTF-16"), "{text}");
+        assert!(text.contains("2..3"), "{text}");
+        assert!(!text.contains("4..7"), "{text}");
+        let help = run(&[command, "--help"]);
+        assert!(
+            String::from_utf8(help.stdout)
+                .unwrap()
+                .contains("текстовые диапазоны")
+        );
+    }
+}
+
+#[test]
+fn failed_imports_leave_a_valid_empty_installation_with_an_explicit_cli_error() {
+    let temporary = tempfile::tempdir().unwrap();
+    let archive = temporary.path().join("bad.zip");
+    let store = temporary.path().join("store");
+    std::fs::write(&archive, b"not a zip").unwrap();
+    let store = store.to_str().unwrap();
+    assert!(
+        !run(&["import", archive.to_str().unwrap(), store, "-q"])
+            .status
+            .success()
+    );
+    for command in ["lookup", "search", "resolve", "at", "search-at", "reader"] {
+        let mut args = vec!["--format=json", command, store, "-q"];
+        if matches!(command, "at" | "search-at" | "reader") {
+            args.push("0");
+        }
+        args.push("猫");
+        let output = run(&args);
+        assert!(!output.status.success(), "{command}");
+        let value: Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(
+            value["error"]["code"], "EmptyInstallation",
+            "{command}: {value}"
+        );
+    }
+    assert_eq!(
+        json_result(&run(&["--format=json", "list", store, "-q"]), "list"),
+        json!([])
+    );
+    assert_eq!(
+        json_result(&run(&["--format=json", "verify", store, "-q"]), "verify"),
+        json!({"snapshots": 0})
+    );
+}
+
+#[test]
+fn verify_scans_imported_snapshots_and_reports_corrupt_bodies() {
+    let temporary = tempfile::tempdir().unwrap();
+    let (archive, store) = dictionary(temporary.path());
+    assert!(run(&["import", &archive, &store, "-q"]).status.success());
+    assert_eq!(
+        json_result(&run(&["--format=json", "verify", &store, "-q"]), "verify"),
+        json!({"snapshots": 1})
+    );
+    let snapshot = std::fs::read_dir(Path::new(&store).join("snapshots"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path()
+        .join("dictionary.sqlite3");
+    rusqlite::Connection::open(snapshot)
+        .unwrap()
+        .execute("UPDATE bodies SET json=x'00ff'", [])
+        .unwrap();
+    let output = run(&["--format=json", "verify", &store, "-q"]);
+    assert!(!output.status.success());
+    let value: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(value["error"]["code"], "CorruptData");
 }
