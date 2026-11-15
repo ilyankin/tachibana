@@ -190,19 +190,33 @@ pub(crate) fn visit_archive<R: Read + Seek>(
             };
             let record: TermEntry = serde_json::from_str(raw.get())
                 .map_err(|source| Error::InvalidEntry { location, source })?;
+            if record.term.is_empty() && record.reading.is_empty() {
+                return Err(Error::InvalidArchive(format!(
+                    "{name}, row {}: term and reading are both empty",
+                    index + 1
+                )));
+            }
             entries += 1;
             form_of += record.form_of().count() as u64;
             accept(ArchiveItem::Entry { location, record })?;
         }
     }
     let mut counts = [0u64; 3];
+    let mut meta_rows: u64 = 0;
     for (_, name) in meta_banks {
-        stream_meta_bank(archive, &name, options, &mut total, |item| {
-            if let ArchiveItem::Meta { mode, .. } = &item {
-                counts[*mode as usize] += 1;
-            }
-            accept(item)
-        })?;
+        stream_meta_bank(
+            archive,
+            &name,
+            options,
+            &mut total,
+            &mut meta_rows,
+            |item| {
+                if let ArchiveItem::Meta { mode, .. } = &item {
+                    counts[*mode as usize] += 1;
+                }
+                accept(item)
+            },
+        )?;
     }
     for (_, name) in tag_banks {
         let bytes = read_file(archive, &name, options, &mut total)?;
@@ -338,6 +352,7 @@ fn stream_meta_bank<R: Read + Seek>(
     name: &str,
     options: &ImportOptions,
     total: &mut u64,
+    meta_rows: &mut u64,
     mut accept: impl FnMut(ArchiveItem<'_>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     options.cancellation.check()?;
@@ -357,6 +372,14 @@ fn stream_meta_bank<R: Read + Seek>(
             if row <= 64 || row.is_multiple_of(256) {
                 options.cancellation.check()?;
             }
+            // Counted before parsing, as for term rows; rows of unknown modes count too.
+            if *meta_rows >= options.limits.max_meta_rows {
+                return Err(Error::LimitExceeded {
+                    what: "metadata rows",
+                    limit: options.limits.max_meta_rows,
+                });
+            }
+            *meta_rows += 1;
             if raw.get().len() > options.limits.max_row_bytes {
                 return Err(Error::LimitExceeded {
                     what: "row bytes",
@@ -415,6 +438,9 @@ fn meta_item<'a>(
         "ipa" => (MetaMode::Ipa, meta::parse_ipa_reading(data), None),
         _ => return Ok(None),
     };
+    if term.is_empty() {
+        return Err(invalid("metadata term is empty".into()));
+    }
     Ok(Some(ArchiveItem::Meta {
         term,
         reading,

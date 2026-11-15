@@ -310,6 +310,8 @@ pub struct ImportLimits {
     pub max_total_bytes: u64,
     pub max_row_bytes: usize,
     pub max_entries: u64,
+    /// Rows of all `term_meta_bank_*` files together, whatever their mode.
+    pub max_meta_rows: u64,
 }
 
 impl Default for ImportLimits {
@@ -320,6 +322,8 @@ impl Default for ImportLimits {
             max_total_bytes: 2 * 1024 * 1024 * 1024,
             max_row_bytes: 16 * 1024 * 1024,
             max_entries: 2_000_000,
+            // The densest known frequency dictionary (Jiten, 585 389 rows) uses about a tenth of this.
+            max_meta_rows: 5_000_000,
         }
     }
 }

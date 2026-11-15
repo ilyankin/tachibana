@@ -1,6 +1,6 @@
 use jp_dictionary::{
-    CancellationToken, Dictionary, Engine, Error, ImportLimits, ImportOptions, ImportPhase,
-    Importer, MatchKind,
+    CancellationToken, Dictionary, Engine, Error, FrequencyDictionary, FrequencyMode, ImportLimits,
+    ImportOptions, ImportPhase, Importer, MatchKind,
 };
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -681,6 +681,55 @@ fn foreign_or_missing_snapshot_files_are_reported_without_recreation() {
     fs::rename(&path, path.with_extension("unavailable")).unwrap();
     assert!(Engine::open(&root).unwrap().session().is_err());
     assert!(!path.exists());
+}
+
+#[test]
+fn metadata_rows_are_limited_across_banks_for_import_and_frequency_loading() {
+    let temporary = tempfile::tempdir().unwrap();
+    let source = temporary.path().join("source.zip");
+    let root = temporary.path().join("store");
+    let importer = Importer::new(&root).unwrap();
+    // Three rows in two banks; the row of an unknown mode still counts.
+    let first = serde_json::to_vec(&json!([["猫", "freq", 1], ["犬", "freq", 2]])).unwrap();
+    let second = serde_json::to_vec(&json!([["鳥", "unknown", 3]])).unwrap();
+    zip(
+        &source,
+        index(),
+        rows(),
+        &[
+            ("term_meta_bank_1.json", &first),
+            ("term_meta_bank_2.json", &second),
+        ],
+    );
+    let options = |max_meta_rows| ImportOptions {
+        limits: ImportLimits {
+            max_meta_rows,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    assert!(matches!(
+        importer.import_yomitan(&source, &options(2)),
+        Err(Error::LimitExceeded {
+            what: "metadata rows",
+            limit: 2
+        })
+    ));
+    assert!(matches!(
+        FrequencyDictionary::open_yomitan_with_options(
+            &source,
+            Some(FrequencyMode::Rank),
+            &options(2)
+        ),
+        Err(Error::LimitExceeded {
+            what: "metadata rows",
+            limit: 2
+        })
+    ));
+    // Exactly at the limit both paths accept the archive.
+    importer.import_yomitan(&source, &options(3)).unwrap();
+    FrequencyDictionary::open_yomitan_with_options(&source, Some(FrequencyMode::Rank), &options(3))
+        .unwrap();
 }
 
 #[test]

@@ -294,7 +294,11 @@ impl FrequencyDictionary {
                     file: "index.json".into(),
                     source,
                 })?;
-        if index.get("format").and_then(Value::as_u64) != Some(3) {
+        // `version` is the old synonym of `format`; `format` wins when both are present.
+        // A null field counts as absent, as in `Metadata`, so `{"format": null, "version": 3}` is format 3.
+        let field = |name| index.get(name).filter(|value| !value.is_null());
+        let format = field("format").or_else(|| field("version"));
+        if format.and_then(Value::as_u64) != Some(3) {
             return Err(Error::InvalidArchive(
                 "frequency dictionary requires format 3".into(),
             ));
@@ -339,6 +343,12 @@ impl FrequencyDictionary {
             for raw in rows {
                 if info.rows <= 64 || info.rows.is_multiple_of(256) {
                     options.cancellation.check()?;
+                }
+                if info.rows >= options.limits.max_meta_rows {
+                    return Err(Error::LimitExceeded {
+                        what: "metadata rows",
+                        limit: options.limits.max_meta_rows,
+                    });
                 }
                 if info.rows >= options.limits.max_entries {
                     return Err(Error::LimitExceeded {

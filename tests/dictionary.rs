@@ -247,6 +247,40 @@ fn reports_unsupported_format_and_missing_term_banks() {
 }
 
 #[test]
+fn accepts_the_old_version_synonym_of_format_and_prefers_format() {
+    let banks = [(
+        "term_bank_1.json",
+        json!([row("猫", "ねこ", json!(["кошка"]), 1)]),
+    )];
+    let mut only_version = metadata();
+    only_version.as_object_mut().unwrap().remove("format");
+    only_version["version"] = json!(3);
+    let dictionary = Dictionary::from_reader(archive(only_version, &banks)).unwrap();
+    assert_eq!(dictionary.metadata().format(), 3);
+    assert_eq!(dictionary.lookup("猫").count(), 1);
+
+    let mut both = metadata();
+    both["version"] = json!(2);
+    let dictionary = Dictionary::from_reader(archive(both, &banks)).unwrap();
+    assert_eq!(dictionary.metadata().format(), 3);
+
+    let mut format_two = metadata();
+    format_two["format"] = json!(2);
+    format_two["version"] = json!(3);
+    assert!(matches!(
+        Dictionary::from_reader(archive(format_two, &banks)),
+        Err(Error::UnsupportedFormat(2))
+    ));
+
+    let mut neither = metadata();
+    neither.as_object_mut().unwrap().remove("format");
+    assert!(matches!(
+        Dictionary::from_reader(archive(neither, &banks)),
+        Err(Error::Json { .. })
+    ));
+}
+
+#[test]
 fn rejects_malformed_rows_with_the_bank_name() {
     let result = Dictionary::from_reader(archive(
         metadata(),

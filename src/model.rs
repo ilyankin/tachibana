@@ -14,7 +14,12 @@ pub struct Metadata {
 struct MetadataHeader {
     title: String,
     revision: String,
-    format: u32,
+    // Yomitan's schema names the field `format` and accepts `version` as its old synonym. `alias`
+    // would reject an index.json that has both, so the two stay separate and `format` wins.
+    #[serde(default)]
+    format: Option<u32>,
+    #[serde(default)]
+    version: Option<u32>,
     #[serde(default)]
     attribution: String,
     #[serde(default)]
@@ -29,7 +34,11 @@ impl Metadata {
         &self.header.revision
     }
     pub fn format(&self) -> u32 {
-        self.header.format
+        // `Deserialize` rejects an index.json with neither field, so one of them is set.
+        self.header
+            .format
+            .or(self.header.version)
+            .unwrap_or_default()
     }
     pub fn attribution(&self) -> &str {
         &self.header.attribution
@@ -45,7 +54,10 @@ impl Metadata {
 impl<'de> Deserialize<'de> for Metadata {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = Box::<RawValue>::deserialize(deserializer)?;
-        let header = serde_json::from_str(raw.get()).map_err(de::Error::custom)?;
+        let header: MetadataHeader = serde_json::from_str(raw.get()).map_err(de::Error::custom)?;
+        if header.format.or(header.version).is_none() {
+            return Err(de::Error::missing_field("format"));
+        }
         Ok(Self { header, raw })
     }
 }
