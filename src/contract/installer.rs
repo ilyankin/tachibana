@@ -129,6 +129,7 @@ pub struct HostInstaller {
 
 impl HostInstaller {
     /// Creates the installation if needed and removes leftovers of interrupted imports.
+    /// Refuses to recreate a missing catalog while snapshot files exist, preserving them for recovery.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, ContractError> {
         Self::with_importer(Importer::new(root.as_ref()).map_err(wrap)?)
     }

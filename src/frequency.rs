@@ -204,10 +204,36 @@ impl FrequencyDictionary {
         path: impl AsRef<Path>,
         mode: Option<FrequencyMode>,
     ) -> Result<Option<Self>, Error> {
+        Self::read_yomitan(path.as_ref(), mode, &Self::archive_options())
+    }
+
+    /// Limits of a standalone frequency ZIP, tighter than those of a term-dictionary import.
+    #[cfg(feature = "import")]
+    fn archive_options() -> ImportOptions {
         let mut options = ImportOptions::default();
         options.limits.max_file_bytes = 128 * 1024 * 1024;
         options.limits.max_total_bytes = 256 * 1024 * 1024;
-        Self::read_yomitan(path.as_ref(), mode, &options)
+        options
+    }
+
+    /// SHA-256 of the file bytes, the same digest the importer stores as `source_sha256`.
+    /// `None` when the file exceeds the standalone ZIP limit, so the caller takes the path that reports it.
+    #[cfg(feature = "import")]
+    pub(crate) fn archive_sha256(path: &Path) -> Result<Option<String>, Error> {
+        let mut file = File::open(path)?;
+        if file.metadata()?.len() > Self::archive_options().limits.max_total_bytes {
+            return Ok(None);
+        }
+        let mut hash = Sha256::new();
+        let mut buffer = [0; 64 * 1024];
+        loop {
+            let n = file.read(&mut buffer)?;
+            if n == 0 {
+                break;
+            }
+            hash.update(&buffer[..n]);
+        }
+        Ok(Some(format!("{:x}", hash.finalize())))
     }
 
     /// An explicit mode is required when index.json has no frequencyMode.

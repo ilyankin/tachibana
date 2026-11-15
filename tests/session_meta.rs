@@ -267,8 +267,12 @@ fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
     assert_eq!(titles, ["B", "A"]);
     assert_eq!(card.sections[0].dictionary_id, b.dictionary_id);
     assert_eq!(card.sections[1].snapshot_id, a.snapshot_id);
-    let tags: Vec<(&str, &str)> = card.sections[1].articles[0]
-        .definition_tags
+    assert_eq!(
+        card.sections[1].articles[0].definition_tags.as_deref(),
+        Some("n x")
+    );
+    let tags: Vec<(&str, &str)> = card.sections[1]
+        .tags
         .iter()
         .map(|tag| (tag.name.as_str(), tag.category.as_str()))
         .collect();
@@ -314,7 +318,7 @@ fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
     let mut glossaries: Vec<&jp_dictionary::contract::ContractGlossaryItem> = card.sections[0]
         .articles
         .iter()
-        .map(|article| &article.article.glossary[0])
+        .map(|article| &article.glossary[0])
         .collect();
     glossaries.sort_by_key(|item| format!("{item:?}"));
     assert_eq!(

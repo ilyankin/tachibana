@@ -14,6 +14,11 @@ pub struct NormalizationOptions {
     /// Search kana-only input against dictionaries whose readings use katakana.
     #[serde(default)]
     pub hiragana_to_katakana: bool,
+    /// Leave `hiragana_to_katakana` off for kana fragments shorter than this many characters; 0 applies it to every
+    /// fragment. A short hiragana fragment is far more often a particle, an ending or a piece of a longer word than a
+    /// loanword (`ないん` → `ナイン`, decision 0051). Disabled by default.
+    #[serde(default)]
+    pub hiragana_to_katakana_min_chars: usize,
     pub iteration_marks: bool,
     /// Remove emphatic ー after hiragana or restore its vowel, including え/い and う/お alternatives.
     pub prolonged_sound: bool,
@@ -57,6 +62,7 @@ impl Default for NormalizationOptions {
             combining_voicing: true,
             katakana_to_hiragana: true,
             hiragana_to_katakana: true,
+            hiragana_to_katakana_min_chars: 0,
             iteration_marks: true,
             prolonged_sound: true,
             kana_script_boundary: true,
@@ -438,6 +444,7 @@ pub(crate) fn expand(
             if steps
                 .iter()
                 .any(|s| s.rule == NormalizationRule::KatakanaToHiragana)
+                || current.chars().count() < options.hiragana_to_katakana_min_chars
             {
                 continue;
             }

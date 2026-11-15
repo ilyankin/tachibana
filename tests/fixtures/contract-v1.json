@@ -29,7 +29,6 @@
         }
       }
     ],
-    "raw_json": "[\"猫\",\"ねこ\",null,\"\",9007199254740993,[\"cat\",{\"content\":{\"content\":[\"猫\",{\"content\":\"ねこ\",\"tag\":\"rt\"}],\"tag\":\"ruby\"},\"type\":\"structured-content\"},{\"path\":\"cat.png\",\"title\":\"cat image\",\"type\":\"image\"},{\"content\":\"preserved\",\"type\":\"future\"}],42,\"common\"]",
     "reading": "ねこ",
     "rules": "",
     "score": "9007199254740993",
@@ -59,52 +58,49 @@
         },
         "sections": [
           {
+            "tags": [],
             "articles": [
               {
-                "article": {
-                  "definition_tags": null,
-                  "effective_reading": "ねこ",
-                  "entry": {
-                    "entry_id": 1,
-                    "snapshot_id": "00000000-0000-4000-8000-000000000002"
-                  },
-                  "glossary": [
-                    {
-                      "Text": {
-                        "text": "cat"
-                      }
-                    },
-                    {
-                      "StructuredContent": {
-                        "raw_json": "{\"content\":{\"content\":[\"猫\",{\"content\":\"ねこ\",\"tag\":\"rt\"}],\"tag\":\"ruby\"},\"type\":\"structured-content\"}"
-                      }
-                    },
-                    {
-                      "Image": {
-                        "path": "cat.png",
-                        "raw_json": "{\"path\":\"cat.png\",\"title\":\"cat image\",\"type\":\"image\"}"
-                      }
-                    },
-                    {
-                      "Unknown": {
-                        "raw_json": "{\"content\":\"preserved\",\"type\":\"future\"}"
-                      }
-                    }
-                  ],
-                  "raw_json": "[\"猫\",\"ねこ\",null,\"\",9007199254740993,[\"cat\",{\"content\":{\"content\":[\"猫\",{\"content\":\"ねこ\",\"tag\":\"rt\"}],\"tag\":\"ruby\"},\"type\":\"structured-content\"},{\"path\":\"cat.png\",\"title\":\"cat image\",\"type\":\"image\"},{\"content\":\"preserved\",\"type\":\"future\"}],42,\"common\"]",
-                  "reading": "ねこ",
-                  "rules": "",
-                  "score": "9007199254740993",
-                  "score_f64": 9007199254740992.0,
-                  "sequence": 42,
-                  "source": {
-                    "bank": 1,
-                    "row": 1
-                  },
-                  "term": "猫",
-                  "term_tags": "common"
+                "definition_tags": null,
+                "effective_reading": "ねこ",
+                "entry": {
+                  "entry_id": 1,
+                  "snapshot_id": "00000000-0000-4000-8000-000000000002"
                 },
-                "definition_tags": []
+                "glossary": [
+                  {
+                    "Text": {
+                      "text": "cat"
+                    }
+                  },
+                  {
+                    "StructuredContent": {
+                      "raw_json": "{\"content\":{\"content\":[\"猫\",{\"content\":\"ねこ\",\"tag\":\"rt\"}],\"tag\":\"ruby\"},\"type\":\"structured-content\"}"
+                    }
+                  },
+                  {
+                    "Image": {
+                      "path": "cat.png",
+                      "raw_json": "{\"path\":\"cat.png\",\"title\":\"cat image\",\"type\":\"image\"}"
+                    }
+                  },
+                  {
+                    "Unknown": {
+                      "raw_json": "{\"content\":\"preserved\",\"type\":\"future\"}"
+                    }
+                  }
+                ],
+                "reading": "ねこ",
+                "rules": "",
+                "score": "9007199254740993",
+                "score_f64": 9007199254740992.0,
+                "sequence": 42,
+                "source": {
+                  "bank": 1,
+                  "row": 1
+                },
+                "term": "猫",
+                "term_tags": "common"
               }
             ],
             "dictionary_id": "00000000-0000-4000-8000-000000000001",
@@ -229,6 +225,10 @@
   ],
   "inputs": {
     "requests": {
+      "AnalyzeTextRequest": {
+        "request_id": 7,
+        "text": "🍡猫"
+      },
       "ExactLookupRequest": {
         "request_id": 7,
         "query": "猫",
@@ -259,6 +259,7 @@
             "combining_voicing": true,
             "katakana_to_hiragana": true,
             "hiragana_to_katakana": true,
+            "hiragana_to_katakana_min_chars": 0,
             "iteration_marks": true,
             "prolonged_sound": true,
             "kana_script_boundary": true,
@@ -429,15 +430,40 @@
         "rendaku": true
       },
       "HostEngineConfig": {
-        "frequency_dictionary": null,
-        "frequency_mode": null,
         "sudachi_dictionary": null
       },
       "HostEngineConfigCustom": {
-        "frequency_dictionary": "frequency.zip",
-        "frequency_mode": "rank-based",
         "sudachi_dictionary": "system.dic"
       }
+    },
+    "analyze_text_response": {
+      "request_id": 7,
+      "tokens": [
+        {
+          "span": {
+            "utf8": {
+              "start": 4,
+              "end": 7
+            },
+            "utf16": {
+              "start": 2,
+              "end": 3
+            }
+          },
+          "lemma": "猫",
+          "reading": "ねこ",
+          "tags": [
+            {
+              "name": "名詞",
+              "category": "partOfSpeech",
+              "order": 0,
+              "notes": "",
+              "score": 0
+            }
+          ],
+          "oov": false
+        }
+      ]
     },
     "token_info": {
       "span": {

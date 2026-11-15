@@ -3,10 +3,11 @@ use jp_dictionary::{
     JapaneseLookupLimit, JapaneseRanking, LookupAtLimit, MatchKind, NormalizationOptions,
     NormalizationRule, TransformationRanking,
     contract::{
-        ArticleRequest, CONTRACT_SCHEMA_VERSION, ContractArticle, ContractDictionaryKind,
-        ContractEntryRef, ContractError, ContractErrorCode, ContractFormOfOptions,
-        ContractImportPhase, ContractJapaneseLookupOptions, ContractLookupAtOptions, ContractRuby,
-        ContractSpan, ContractTag, ContractTokenInfo, CoordinateUnit, DualSpan, ExactLookupRequest,
+        AnalyzeTextRequest, AnalyzeTextResponse, ArticleRequest, CONTRACT_SCHEMA_VERSION,
+        ContractArticle, ContractDictionaryKind, ContractEntryRef, ContractError,
+        ContractErrorCode, ContractFormOfOptions, ContractImportPhase,
+        ContractJapaneseLookupOptions, ContractLookupAtOptions, ContractRuby, ContractSpan,
+        ContractTag, ContractTokenInfo, CoordinateUnit, DualSpan, ExactLookupRequest,
         FormOfRequest, HostEngine, HostEngineConfig, HostInstaller, ImportJob,
         JapanesePositionLookupRequest, JapaneseQueryLookupRequest, MetadataRequest,
         ReaderCardsResponse, ReaderLookupConfig, ReaderLookupProfile, ReaderLookupRequest,
@@ -61,6 +62,25 @@ fn serialized_codes_are_explicit_and_match_the_v1_contract() {
     variants!(ContractImportPhase: Idle, Terms, Meta, Resources, ReadyToPublish, Publishing, Done);
 }
 
+fn token_info() -> ContractTokenInfo {
+    ContractTokenInfo {
+        span: DualSpan {
+            utf8: ContractSpan::new(4, 7),
+            utf16: ContractSpan::new(2, 3),
+        },
+        lemma: "猫".into(),
+        reading: "ねこ".into(),
+        oov: false,
+        tags: vec![ContractTag {
+            name: "名詞".into(),
+            category: "partOfSpeech".into(),
+            order: 0,
+            notes: String::new(),
+            score: 0,
+        }],
+    }
+}
+
 fn serialized<T>(value: T) -> Value
 where
     T: serde::Serialize + serde::de::DeserializeOwned + PartialEq + std::fmt::Debug,
@@ -108,6 +128,10 @@ fn contract_inputs() -> Value {
     };
     json!({
         "requests": {
+            "AnalyzeTextRequest": serialized(AnalyzeTextRequest {
+                request_id: 7,
+                text: "🍡猫".into(),
+            }),
             "ExactLookupRequest": serialized(ExactLookupRequest {
                 request_id: 7,
                 query: "猫".into(),
@@ -169,27 +193,14 @@ fn contract_inputs() -> Value {
             "ReaderLookupConfigCustom": serialized(reader),
             "HostEngineConfig": serialized(HostEngineConfig::default()),
             "HostEngineConfigCustom": serialized(HostEngineConfig {
-                frequency_dictionary: Some("frequency.zip".into()),
-                frequency_mode: Some(jp_dictionary::FrequencyMode::Rank),
                 sudachi_dictionary: Some("system.dic".into()),
             }),
         },
-        "token_info": serialized(ContractTokenInfo {
-            span: DualSpan {
-                utf8: ContractSpan::new(4, 7),
-                utf16: ContractSpan::new(2, 3),
-            },
-            lemma: "猫".into(),
-            reading: "ねこ".into(),
-            oov: false,
-            tags: vec![ContractTag {
-                name: "名詞".into(),
-                category: "partOfSpeech".into(),
-                order: 0,
-                notes: String::new(),
-                score: 0,
-            }],
+        "analyze_text_response": serialized(AnalyzeTextResponse {
+            request_id: 7,
+            tokens: vec![token_info()],
         }),
+        "token_info": serialized(token_info()),
     })
 }
 
@@ -214,7 +225,6 @@ fn older_requests_tokens_and_reader_responses_keep_their_additive_defaults() {
     );
     let reader: ReaderCardsResponse = serde_json::from_value(fixture["reader"].clone()).unwrap();
     assert!(reader.token.is_none());
-    assert!(reader.tokens.is_empty());
     assert!(
         serde_json::to_value(&reader)
             .unwrap()
@@ -223,13 +233,11 @@ fn older_requests_tokens_and_reader_responses_keep_their_additive_defaults() {
     );
     let token: ContractTokenInfo =
         serde_json::from_value(fixture["inputs"]["token_info"].clone()).unwrap();
-    let with_tokens = ReaderCardsResponse {
-        token: Some(token.clone()),
-        tokens: vec![token],
+    let with_token = ReaderCardsResponse {
+        token: Some(token),
         ..reader
     };
-    let encoded = serialized(with_tokens);
-    assert_eq!(encoded["tokens"], json!([fixture["inputs"]["token_info"]]));
+    let encoded = serialized(with_token);
     assert_eq!(encoded["token"], fixture["inputs"]["token_info"]);
     assert_eq!(
         serde_json::from_value::<ReaderLookupConfig>(json!({})).unwrap(),
@@ -337,7 +345,7 @@ fn serialized_contract_matches_the_shared_v1_fixture() {
         ruby: Vec::new(),
     };
     let reader = session.lookup_reader_cards(&request).unwrap();
-    let article = &reader.cards[0].sections[0].articles[0].article;
+    let article = &reader.cards[0].sections[0].articles[0];
     let mut actual = json!({
         "schema_version": CONTRACT_SCHEMA_VERSION,
         "source_row": fixture["source_row"],

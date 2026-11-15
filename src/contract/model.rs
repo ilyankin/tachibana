@@ -1,7 +1,7 @@
 //! Owned dictionary, article and metadata values exposed to host runtimes.
 
 use super::coordinates::checked_u32_counter;
-use super::{ContractError, ContractErrorCode, DualSpan};
+use super::{ContractError, DualSpan};
 use crate::DictionaryKind;
 use crate::model::{GlossaryKind, SourceLocation};
 use crate::{
@@ -454,26 +454,11 @@ pub struct ContractArticle {
     pub glossary: Vec<ContractGlossaryItem>,
     pub sequence: i64,
     pub term_tags: String,
-    pub raw_json: String,
 }
 
 impl ContractArticle {
-    pub(super) fn from_engine(
-        reference: &ContractEntryRef,
-        entry: &Entry,
-        request_id: Option<u64>,
-    ) -> Result<Self, ContractError> {
+    pub(super) fn from_engine(reference: &ContractEntryRef, entry: &Entry) -> Self {
         let record = entry.record();
-        let raw_json = match entry.raw_json() {
-            Some(raw) => raw.to_owned(),
-            None => serde_json::to_string(record).map_err(|err| {
-                ContractError::new(
-                    ContractErrorCode::CorruptData,
-                    format!("cannot serialize term record: {err}"),
-                    request_id,
-                )
-            })?,
-        };
         let glossary = record
             .glossary
             .iter()
@@ -496,7 +481,7 @@ impl ContractArticle {
                 }
             })
             .collect();
-        Ok(Self {
+        Self {
             entry: reference.clone(),
             source: ContractSourceLocation::from(entry.source()),
             term: record.term.clone(),
@@ -509,7 +494,6 @@ impl ContractArticle {
             glossary,
             sequence: record.sequence,
             term_tags: record.term_tags.clone(),
-            raw_json,
-        })
+        }
     }
 }

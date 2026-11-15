@@ -517,9 +517,12 @@ fn reads_link_metadata_without_hydrating_bodies_and_propagates_corrupt_links() {
     let result = resolve(&mut session, "A", &FormOfOptions::default());
     assert!(matches!(result.paths[0].outcome, FormOfOutcome::Terminal));
     assert!(session.load_article(&result.source).is_err());
+    // A session keeps its snapshot locked against writers, so the links are damaged after it is dropped.
+    drop(session);
     connection
         .execute("UPDATE form_of SET rules_json='broken-json'", [])
         .unwrap();
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
     assert!(
         session
             .resolve_form_of(&result.source, &FormOfOptions::default())
@@ -560,6 +563,8 @@ fn validates_budgets_checks_cancellation_and_rejects_a_missing_source_entry() {
         session.resolve_form_of(&source, &options),
         Err(Error::Cancelled)
     ));
+    // A session keeps its snapshot locked against writers, so the entries are deleted after it is dropped.
+    drop(session);
     let connection = rusqlite::Connection::open(
         root.join("snapshots")
             .join(info.snapshot_id.as_str())
@@ -569,6 +574,7 @@ fn validates_budgets_checks_cancellation_and_rejects_a_missing_source_entry() {
     connection
         .execute_batch("PRAGMA foreign_keys=OFF; DELETE FROM entries")
         .unwrap();
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
     assert!(matches!(
         session.resolve_form_of(&source, &FormOfOptions::default()),
         Err(Error::EntryNotFound(_))

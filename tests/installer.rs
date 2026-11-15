@@ -382,3 +382,57 @@ fn garbage_collection_during_imports_keeps_their_snapshots() {
         .collect();
     assert_eq!(leftovers.len(), 12, "unexpected entries: {leftovers:?}");
 }
+
+#[test]
+fn a_missing_catalog_never_discards_orphaned_snapshots_on_repeated_opens() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    add(&installer, dir.path(), "preserved", 3);
+    let snapshot = installer.list().unwrap()[0].snapshot_id.clone();
+    drop(installer);
+    let path = dir
+        .path()
+        .join("snapshots")
+        .join(snapshot)
+        .join("dictionary.sqlite3");
+    let bytes = std::fs::read(&path).unwrap();
+    let catalog = dir.path().join("catalog.sqlite3");
+    rusqlite::Connection::open(&catalog)
+        .unwrap()
+        .pragma_update(None, "journal_mode", "DELETE")
+        .unwrap();
+    std::fs::remove_file(&catalog).unwrap();
+    for _ in 0..2 {
+        let error = HostInstaller::open(dir.path()).err().unwrap();
+        assert_eq!(error.code, ContractErrorCode::CorruptData);
+        assert!(!catalog.exists());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert!(jp_dictionary::Importer::new(dir.path()).is_err());
+    }
+}
+
+#[test]
+fn entries_without_lookup_keys_are_rejected_before_publication() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    for (bank, row) in [
+        (
+            "term_bank_1.json",
+            serde_json::json!([["", "", "", "", 0, ["empty"], 1, ""]]),
+        ),
+        (
+            "term_meta_bank_1.json",
+            serde_json::json!([["", "freq", 12]]),
+        ),
+    ] {
+        let archive = dir.path().join("empty-keys.zip");
+        common::write_zip(
+            &archive,
+            common::index("empty keys"),
+            &[(bank, serde_json::to_vec(&row).unwrap())],
+        );
+        let error = installer.import(&archive, &ImportJob::new()).unwrap_err();
+        assert_eq!(error.code, ContractErrorCode::InvalidArchive);
+        assert!(installer.list().unwrap().is_empty());
+    }
+}

@@ -348,18 +348,19 @@ fn text_lookup_is_lazy_and_keeps_the_sessions_snapshot_after_replacement() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     let first = install(&root, &[("日本", "")]);
-    let engine = Engine::open(&root).unwrap();
-    let mut old = engine.session().unwrap();
     let snapshot = root
         .join("snapshots")
         .join(first.snapshot_id.as_str())
         .join("dictionary.sqlite3");
-    // Deliberate corruption in a disposable fixture proves the header-only path.
+    // Deliberate corruption in a disposable fixture proves the header-only path. It goes in before the session
+    // opens, because a session keeps its snapshot locked against writers.
     let connection = rusqlite::Connection::open(snapshot).unwrap();
     connection
         .execute("UPDATE bodies SET json = 'not-json'", [])
         .unwrap();
     drop(connection);
+    let engine = Engine::open(&root).unwrap();
+    let mut old = engine.session().unwrap();
     let found = lookup(&mut old, "🍡日本", 7);
     assert_eq!(found.hits[0].hit.term, "日本");
     assert!(old.load_article(&found.hits[0].hit.entry).is_err());

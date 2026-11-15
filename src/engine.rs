@@ -69,6 +69,76 @@ impl Engine {
         self
     }
 
+    /// Loads a frequency ZIP as an immutable prior for [`Self::with_frequency_dictionary`]. `Ok(None)` means the
+    /// archive is valid but neither it nor `mode` gives a direction, so its numbers cannot rank.
+    ///
+    /// When the same archive is installed here (equal SHA-256, disabled dictionaries included), the prior comes
+    /// from the installed index and the ZIP is only hashed, not parsed. Otherwise the ZIP is parsed as by
+    /// [`FrequencyDictionary::open_yomitan_with_mode`]. Nothing is written to disk.
+    #[cfg(feature = "import")]
+    pub fn open_frequency_archive(
+        &self,
+        path: impl AsRef<Path>,
+        mode: Option<FrequencyMode>,
+    ) -> Result<Option<Arc<FrequencyDictionary>>, Error> {
+        let path = path.as_ref();
+        if let Some(prior) = self.installed_archive_prior(path, mode)? {
+            return Ok(Some(prior));
+        }
+        Ok(FrequencyDictionary::open_yomitan_with_mode(path, mode)?.map(Arc::new))
+    }
+
+    /// `None` sends the caller to the ZIP, which also reports every malformed archive: a missing or invalid
+    /// direction, an oversized file and an installed dictionary without usable values all end up there.
+    #[cfg(feature = "import")]
+    fn installed_archive_prior(
+        &self,
+        path: &Path,
+        mode: Option<FrequencyMode>,
+    ) -> Result<Option<Arc<FrequencyDictionary>>, Error> {
+        let Some(digest) = FrequencyDictionary::archive_sha256(path)? else {
+            return Ok(None);
+        };
+        let _snapshots = self.location.lock_snapshots(false)?;
+        let mut connection = catalog::open(&self.location, false)?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
+        let active = catalog::active(&transaction, false)?;
+        for (dictionary, snapshot) in &active {
+            let (info, metadata) = sqlite::read_info(&self.location, dictionary, snapshot)?;
+            if info.source_sha256 != digest || !info.kinds.contains(&DictionaryKind::Frequency) {
+                continue;
+            }
+            let Some(mode) = mode.or_else(|| FrequencyDictionary::declared_mode(&info)) else {
+                return Ok(None);
+            };
+            return self.installed_prior(&info, &metadata, mode);
+        }
+        Ok(None)
+    }
+
+    /// Scans the catalog and every active snapshot, including disabled dictionaries. Checks SQLite integrity,
+    /// decompresses and parses every article, and verifies filters and row counts. Returns the snapshot count.
+    /// This is an explicit diagnostic scan, not a checksum of the original imported bytes.
+    pub fn verify_integrity(&self) -> Result<u64, Error> {
+        let _snapshots = self.location.lock_snapshots(false)?;
+        let mut connection = catalog::open(&self.location, false)?;
+        let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
+        crate::storage::verify_integrity(&transaction)?;
+        let active = catalog::active(&transaction, false)?;
+        for (dictionary, snapshot) in &active {
+            let reader = Reader::open(&self.location, dictionary, snapshot, None)?;
+            reader.verify_integrity()?;
+            FrequencyDictionary::from_installed(
+                &self.location,
+                &reader.info,
+                &reader.metadata,
+                FrequencyDictionary::declared_mode(&reader.info).unwrap_or(FrequencyMode::Rank),
+            )?;
+        }
+        transaction.commit()?;
+        Ok(active.len() as u64)
+    }
+
     /// Use the preferred enabled frequency dictionary, falling back to installation order.
     /// Selection and values are pinned with the other snapshots when a session opens.
     /// Dictionaries without a known `frequencyMode` are skipped; see [`Self::with_installed_frequency_dictionary_with_mode`].

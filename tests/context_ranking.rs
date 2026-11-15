@@ -1099,7 +1099,6 @@ fn the_word_of_the_analyzer_is_given_for_unknown_words_with_sudachi() {
 
     let config = jp_dictionary::contract::HostEngineConfig {
         sudachi_dictionary: Some(system_dic.to_str().unwrap().to_owned()),
-        ..Default::default()
     };
 
     let engine = jp_dictionary::contract::HostEngine::open_with(&root, &config).unwrap();
@@ -1145,7 +1144,6 @@ fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
 
     let config = jp_dictionary::contract::HostEngineConfig {
         sudachi_dictionary: Some(system_dic.to_str().unwrap().to_owned()),
-        ..Default::default()
     };
 
     let engine = jp_dictionary::contract::HostEngine::open_with(&root, &config).unwrap();

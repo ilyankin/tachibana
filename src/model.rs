@@ -273,31 +273,11 @@ impl Serialize for TermEntry {
 pub struct Entry {
     source: SourceLocation,
     record: TermEntry,
-    raw_json: Option<String>,
 }
 
 impl Entry {
-    #[cfg(feature = "import")]
     pub(crate) fn new(source: SourceLocation, record: TermEntry) -> Self {
-        Self {
-            source,
-            record,
-            raw_json: None,
-        }
-    }
-    pub(crate) fn with_raw_json(
-        source: SourceLocation,
-        record: TermEntry,
-        raw_json: String,
-    ) -> Self {
-        Self {
-            source,
-            record,
-            raw_json: Some(raw_json),
-        }
-    }
-    pub(crate) fn raw_json(&self) -> Option<&str> {
-        self.raw_json.as_deref()
+        Self { source, record }
     }
     pub fn source(&self) -> SourceLocation {
         self.source

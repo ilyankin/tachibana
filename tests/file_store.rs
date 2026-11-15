@@ -384,3 +384,55 @@ fn concurrent_imports_in_store_succeed() {
     let hits = session.lookup_exact("語1", 10).unwrap().hits;
     assert_eq!(hits.len(), 3);
 }
+
+#[test]
+fn a_missing_or_uninitialized_store_catalog_preserves_snapshot_files() {
+    for uninitialized in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, host) = store(dir.path());
+        let installer = HostInstaller::open_store(host.clone()).unwrap();
+        add(&installer, dir.path(), "preserved", 3);
+        drop(installer);
+        let names = snapshot_files(&store);
+        let bytes = fs::read(store.file(&names[0])).unwrap();
+        store.remove("catalog.sqlite3").unwrap();
+        if uninitialized {
+            fs::write(store.file("catalog.sqlite3"), []).unwrap();
+        }
+        for _ in 0..2 {
+            let error = HostInstaller::open_store(host.clone()).err().unwrap();
+            assert_eq!(error.code, ContractErrorCode::CorruptData);
+            assert_eq!(snapshot_files(&store), names);
+            assert_eq!(fs::read(store.file(&names[0])).unwrap(), bytes);
+        }
+    }
+}
+
+/// SQLite itself notices a header that promises more pages than the file has, so the store needs no size from the
+/// host for whole missing pages. A cut inside the last page is not noticed by it or by `verify_integrity`, and the
+/// store has no file size to compare (decisions 0029 and 0031, README).
+#[test]
+fn whole_missing_pages_of_a_store_snapshot_fail_when_a_session_opens() {
+    for pages in [1u64, 2] {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, host) = store(dir.path());
+        let installer = HostInstaller::open_store(host.clone()).unwrap();
+        add(&installer, dir.path(), "a", 400);
+        let path = store.file(&snapshot_files(&store)[0]);
+        let len = fs::metadata(&path).unwrap().len();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(len - pages * 4096)
+            .unwrap();
+        let engine =
+            HostEngine::open_store_with(host.clone(), &HostEngineConfig::default()).unwrap();
+        let error = engine.session().unwrap_err();
+        assert_eq!(
+            error.code,
+            ContractErrorCode::CorruptData,
+            "{pages} pages: {error}"
+        );
+    }
+}

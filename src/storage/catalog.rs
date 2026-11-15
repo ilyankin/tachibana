@@ -46,11 +46,22 @@ pub(crate) fn create(location: &Location) -> Result<(), Error> {
 }
 
 #[cfg(feature = "import")]
+fn require_no_snapshots(location: &Location) -> Result<(), Error> {
+    if !location.snapshot_entries()?.is_empty() {
+        return Err(Error::InvalidStore(
+            "catalog is missing or uninitialized but snapshots exist; restore the catalog before opening the installer".into(),
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(feature = "import")]
 fn create_in_directory(location: &Location, root: &std::path::Path) -> Result<(), Error> {
     if root.join(FILE).try_exists()? {
         open(location, true)?;
         return Ok(());
     }
+    require_no_snapshots(location)?;
     let temporary = tempfile::Builder::new()
         .prefix(".catalog-")
         .tempfile_in(root)?;
@@ -88,6 +99,7 @@ fn create_in_store(location: &Location) -> Result<(), Error> {
             return Ok(());
         }
     }
+    require_no_snapshots(location)?;
     let connection = rusqlite::Connection::open(location.database(FILE))?;
     connection.pragma_update(None, "journal_mode", "DELETE")?;
     connection.pragma_update(None, "synchronous", "FULL")?;

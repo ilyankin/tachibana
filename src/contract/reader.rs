@@ -217,15 +217,10 @@ pub struct ContractReaderSection {
     pub snapshot_id: String,
     pub dictionary_id: String,
     pub title: String,
-    pub articles: Vec<ContractReaderArticle>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
-pub struct ContractReaderArticle {
-    pub article: ContractArticle,
-    /// `article.definition_tags` resolved against the tag bank of the dictionary.
-    pub definition_tags: Vec<ContractTag>,
+    /// The definitions, from the tag bank of this dictionary, of the names in the `definition_tags` of the articles
+    /// below, each name once in the order of first use (decision 0050). A name the bank lacks keeps empty fields.
+    pub tags: Vec<ContractTag>,
+    pub articles: Vec<ContractArticle>,
 }
 
 /// [`ReaderLookupResponse`] with the cards built: what a reader shows for a tap, in one call.
@@ -244,9 +239,22 @@ pub struct ReaderCardsResponse {
     /// and outside every token.
     #[serde(default)]
     pub token: Option<ContractTokenInfo>,
-    /// Every analyzer token of the request text, in order, with its reading. Empty without an analyzer or when
-    /// analysis fails; dictionary cards remain available in every profile.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+}
+
+/// The analyzer's tokens of a text, for a sentence furigana or an export. A tap does not carry them: the list grows
+/// with the text, while the cards do not (decision 0048).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct AnalyzeTextRequest {
+    pub request_id: u64,
+    pub text: String,
+}
+
+/// Every analyzer token of the request text, in order, each with its reading. Empty without an analyzer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+pub struct AnalyzeTextResponse {
+    pub request_id: u64,
     pub tokens: Vec<ContractTokenInfo>,
 }
 
@@ -405,22 +413,22 @@ pub(super) fn reader_card(
     let sections = order
         .into_iter()
         .filter_map(|snapshot| {
-            let articles: Vec<ContractReaderArticle> = word
+            let articles: Vec<ContractArticle> = word
                 .hits
                 .iter()
                 .filter(|hit| hit.hit.entry.snapshot_id == snapshot)
-                .map(|hit| {
-                    let article = articles[&hit.hit.entry].clone();
-                    let definition_tags =
-                        tag_chips(article.definition_tags.as_deref(), bank(snapshot));
-                    ContractReaderArticle {
-                        article,
-                        definition_tags,
-                    }
-                })
+                .map(|hit| articles[&hit.hit.entry].clone())
                 .collect();
             if articles.is_empty() {
                 return None;
+            }
+            let mut tags: Vec<ContractTag> = Vec::new();
+            for article in &articles {
+                for tag in tag_chips(article.definition_tags.as_deref(), bank(snapshot)) {
+                    if !tags.iter().any(|known| known.name == tag.name) {
+                        tags.push(tag);
+                    }
+                }
             }
             let info = dictionaries
                 .iter()
@@ -431,6 +439,7 @@ pub(super) fn reader_card(
                     .map(|info| info.dictionary_id.clone())
                     .unwrap_or_default(),
                 title: info.map(|info| info.title.clone()).unwrap_or_default(),
+                tags,
                 articles,
             })
         })

@@ -3,7 +3,7 @@ use crate::common;
 use jp_dictionary::{
     Engine, FrequencyDictionary, FrequencyMode, ImportOptions, Importer, JapaneseLookupOptions,
     JapaneseRanking,
-    contract::{ContractErrorCode, HostEngine, HostEngineConfig, HostInstaller},
+    contract::{HostEngine, HostInstaller},
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -388,13 +388,11 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
             host.lookup_japanese(&request).unwrap().hits[0].hit.reading,
             expected
         );
-        let config = HostEngineConfig {
-            frequency_dictionary: Some(archive.to_str().unwrap().to_owned()),
-            frequency_mode: Some(mode),
-            ..Default::default()
-        };
-        let archive_host = HostEngine::open_with(&root, &config)
+        let prior = engine
+            .open_frequency_archive(&archive, Some(mode))
             .unwrap()
+            .unwrap();
+        let archive_host = HostEngine::from_engine(engine.clone().with_frequency_dictionary(prior))
             .session()
             .unwrap();
         assert_eq!(
@@ -412,25 +410,14 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
             .reading,
         "しょう"
     );
-    let error = HostEngine::open_with(
-        &root,
-        &HostEngineConfig {
-            frequency_mode: Some(FrequencyMode::Rank),
-            ..Default::default()
-        },
-    )
-    .expect_err("a direction without a dictionary must not be ignored");
-    assert_eq!(error.code, ContractErrorCode::InvalidLookupOptions);
-    let undirected = HostEngine::open_with(
-        &root,
-        &HostEngineConfig {
-            frequency_dictionary: Some(archive.to_str().unwrap().to_owned()),
-            ..Default::default()
-        },
-    )
-    .unwrap()
-    .session()
-    .unwrap();
+    // A ZIP without a direction is valid but cannot rank, so no prior is attached.
+    assert!(
+        engine
+            .open_frequency_archive(&archive, None)
+            .unwrap()
+            .is_none()
+    );
+    let undirected = HostEngine::from_engine(engine.clone()).session().unwrap();
     assert!(!undirected.has_frequency_dictionary());
     assert_eq!(
         undirected.reader_options().ranking,

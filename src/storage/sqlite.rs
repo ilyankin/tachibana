@@ -399,7 +399,7 @@ type OpenedCodec = (
     super::filter::TermFilter,
 );
 
-fn open_codec(connection: &Connection) -> Result<OpenedCodec, Error> {
+fn open_codec(connection: &Connection, info: &DictionaryInfo) -> Result<OpenedCodec, Error> {
     let codec: String = connection.query_row(
         "SELECT value FROM metadata WHERE key='bodies_codec'",
         [],
@@ -413,6 +413,13 @@ fn open_codec(connection: &Connection) -> Result<OpenedCodec, Error> {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })?;
     let decompressor = super::codec::Decompressor::new(&dictionary)?;
+    if (info.entry_count > 0 && filter_bytes.is_empty())
+        || (info.meta_count > 0 && meta_filter_bytes.is_empty())
+    {
+        return Err(Error::InvalidStore(
+            "missing filter for a nonempty dictionary".into(),
+        ));
+    }
     let filter = super::filter::TermFilter::from_bytes(&filter_bytes)?;
     let meta_filter = super::filter::TermFilter::from_bytes(&meta_filter_bytes)?;
     Ok((std::sync::Mutex::new(decompressor), filter, meta_filter))
@@ -484,6 +491,9 @@ impl Reader {
     ) -> Result<Self, Error> {
         let pin = location.pin(snapshot.as_str());
         let connection = open_existing(location, &snapshot_name(snapshot), false)?;
+        // Snapshots are never written, so the connection keeps its shared lock instead of taking and
+        // releasing it for every statement (decision 0052).
+        connection.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
         validate(&connection, SNAPSHOT_APP, "snapshot")?;
         connection.create_collation("jp_score", compare_scores)?;
         connection.create_scalar_function(
@@ -500,7 +510,7 @@ impl Reader {
             },
         )?;
         let (info, metadata) = load_summary(&connection, dictionary, snapshot)?;
-        let (bodies, filter, meta_filter) = open_codec(&connection)?;
+        let (bodies, filter, meta_filter) = open_codec(&connection, &info)?;
         Ok(Self {
             connection,
             _pin: pin,
@@ -784,18 +794,69 @@ impl Reader {
     }
 
     pub fn article(&self, reference: &EntryRef) -> Result<Entry, Error> {
-        let row = self.connection.query_row(
-            "SELECT e.bank,e.row,b.json FROM entries e JOIN bodies b ON b.entry_id=e.id WHERE e.id=?1",
-            [reference.entry.0],|row| Ok((row.get::<_,u64>(0)?,row.get::<_,usize>(1)?,row.get::<_,rusqlite::types::Value>(2)?))
-        ).optional()?.ok_or(Error::EntryNotFound(reference.entry.0))?;
-        let source = SourceLocation {
-            bank: row.0,
-            row: row.1,
-        };
-        let json = self.body_json(row.2)?;
-        let raw_json = String::from_utf8(json).map_err(|e| Error::InvalidStore(e.to_string()))?;
-        let record: TermEntry = serde_json::from_str(&raw_json).map_err(json_error)?;
-        Ok(Entry::with_raw_json(source, record, raw_json))
+        // LEFT JOIN: an entry row without a body is a damaged snapshot, not a missing entry.
+        let mut statement = self.connection.prepare_cached(
+            "SELECT e.bank,e.row,b.json FROM entries e LEFT JOIN bodies b ON b.entry_id=e.id WHERE e.id=?1",
+        )?;
+        let (bank, row, json) = statement
+            .query_row([reference.entry.0], |row| {
+                Ok((
+                    row.get::<_, u64>(0)?,
+                    row.get::<_, usize>(1)?,
+                    self.body_json(row.get_ref(2)?),
+                ))
+            })
+            .optional()?
+            .ok_or(Error::EntryNotFound(reference.entry.0))?;
+        let source = SourceLocation { bank, row };
+        let record: TermEntry = serde_json::from_slice(&json?).map_err(json_error)?;
+        Ok(Entry::new(source, record))
+    }
+
+    pub fn verify_integrity(&self) -> Result<(), Error> {
+        super::verify_integrity(&self.connection)?;
+        let mut statement = self.connection.prepare(
+            "SELECT e.term, e.reading, b.json FROM entries e LEFT JOIN bodies b ON b.entry_id=e.id",
+        )?;
+        let mut rows = statement.query([])?;
+        let mut entries = 0;
+        while let Some(row) = rows.next()? {
+            let term: String = row.get(0)?;
+            let reading: String = row.get(1)?;
+            let record: TermEntry =
+                serde_json::from_slice(&self.body_json(row.get_ref(2)?)?).map_err(json_error)?;
+            if (term.is_empty() && reading.is_empty())
+                || (!term.is_empty() && !self.filter.contains(&term))
+                || (!reading.is_empty() && !self.filter.contains(&reading))
+                || record.term != term
+                || record.reading != reading
+            {
+                return Err(Error::InvalidStore(
+                    "inconsistent entry body or term filter".into(),
+                ));
+            }
+            entries += 1;
+        }
+        let mut statement = self
+            .connection
+            .prepare("SELECT term, data FROM term_meta")?;
+        let mut rows = statement.query([])?;
+        let mut meta_rows = 0;
+        while let Some(row) = rows.next()? {
+            let term: String = row.get(0)?;
+            let data: String = row.get(1)?;
+            let _: serde_json::Value = serde_json::from_str(&data).map_err(json_error)?;
+            if term.is_empty() || !self.meta_filter.contains(&term) {
+                return Err(Error::InvalidStore("inconsistent metadata filter".into()));
+            }
+            meta_rows += 1;
+        }
+        if entries != self.info.entry_count || meta_rows != self.info.meta_count {
+            return Err(Error::InvalidStore(
+                "manifest row counts do not match the snapshot".into(),
+            ));
+        }
+        Ok(())
     }
 
     /// Raw `(mode, reading, data)` rows of a term in insertion order; empty for snapshots without metadata.
@@ -828,8 +889,8 @@ impl Reader {
     }
 
     /// JSON bytes of a stored zstd frame; any other storage type is a corrupt snapshot.
-    fn body_json(&self, stored: rusqlite::types::Value) -> Result<Vec<u8>, Error> {
-        let rusqlite::types::Value::Blob(frame) = stored else {
+    fn body_json(&self, stored: rusqlite::types::ValueRef<'_>) -> Result<Vec<u8>, Error> {
+        let rusqlite::types::ValueRef::Blob(frame) = stored else {
             return Err(Error::InvalidStore(
                 "article body has an unexpected storage type".into(),
             ));
@@ -837,7 +898,7 @@ impl Reader {
         self.bodies
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .decompress(&frame, MAX_BODY_BYTES)
+            .decompress(frame, MAX_BODY_BYTES)
             .map_err(Error::InvalidStore)
     }
 

@@ -19,6 +19,7 @@ mod coordinates;
 mod error;
 #[cfg(feature = "import")]
 mod installer;
+mod limits;
 mod model;
 mod reader;
 mod requests;
@@ -37,6 +38,7 @@ pub use installer::{
     ContractImportPhase, ContractImportProgress, ContractInstalledDictionary, HostInstaller,
     ImportJob,
 };
+pub use limits::{MAX_LOOKUP_RUBY_COUNT, MAX_LOOKUP_RUBY_READING_BYTES, MAX_LOOKUP_TEXT_BYTES};
 pub use model::{
     ContractArticle, ContractDictionaryInfo, ContractDictionaryKind, ContractEntryRef,
     ContractFormOfLink, ContractFormOfOutcome, ContractFormOfPath, ContractFormOfStep,
@@ -45,9 +47,9 @@ pub use model::{
     ContractSourceLocation, ContractTag, ContractTermMeta, ContractTextLookupHit, TermKey,
 };
 pub use reader::{
-    ContractReaderArticle, ContractReaderCard, ContractReaderSection, ContractReaderWord,
-    ContractRuby, ContractTokenInfo, ReaderCardsResponse, ReaderLookupConfig, ReaderLookupProfile,
-    ReaderLookupRequest, ReaderLookupResponse,
+    AnalyzeTextRequest, AnalyzeTextResponse, ContractReaderCard, ContractReaderSection,
+    ContractReaderWord, ContractRuby, ContractTokenInfo, ReaderCardsResponse, ReaderLookupConfig,
+    ReaderLookupProfile, ReaderLookupRequest, ReaderLookupResponse,
 };
 pub use requests::{
     ArticleRequest, ArticleResponse, ContractFormOfOptions, ContractJapaneseLookupOptions,

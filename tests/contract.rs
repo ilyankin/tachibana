@@ -146,7 +146,7 @@ fn write_frequency_profile(path: &Path, rows: Value) {
 }
 
 #[test]
-fn host_engine_config_attaches_the_frequency_prior_required_by_guarded_ranking() {
+fn guarded_ranking_requires_an_attached_frequency_prior() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install_fixture(
@@ -195,14 +195,18 @@ fn host_engine_config_attaches_the_frequency_prior_required_by_guarded_ranking()
         ["看る", "見る"]
     );
 
-    let config = HostEngineConfig {
-        frequency_dictionary: Some(frequency.to_str().unwrap().to_owned()),
-        ..Default::default()
-    };
-    let session = HostEngine::open_with(&root, &config)
+    let prior = Engine::open(&root)
         .unwrap()
-        .session()
+        .open_frequency_archive(&frequency, None)
+        .unwrap()
         .unwrap();
+    let session = HostEngine::from_engine(
+        Engine::open(&root)
+            .unwrap()
+            .with_frequency_dictionary(prior),
+    )
+    .session()
+    .unwrap();
     assert_eq!(
         terms(session.lookup_japanese(&request).unwrap()),
         ["見る", "看る"]
@@ -416,15 +420,9 @@ fn host_engine_config_reports_missing_components_with_stable_codes() {
         .to_owned();
     let open = |config: HostEngineConfig| HostEngine::open_with(&root, &config).unwrap_err();
 
-    let frequency = open(HostEngineConfig {
-        frequency_dictionary: Some(missing.clone()),
-        ..Default::default()
-    });
-    assert_eq!(frequency.code, ContractErrorCode::Io);
     // Without the `sudachi` feature the analyzer is unavailable; with it the file is missing.
     let sudachi = open(HostEngineConfig {
         sudachi_dictionary: Some(missing),
-        ..Default::default()
     });
     assert_eq!(sudachi.code, ContractErrorCode::ContextAnalysis);
     assert_eq!(sudachi.request_id, None);
@@ -853,7 +851,10 @@ fn utf16_and_utf8_position_lookups_produce_identical_dual_spans_and_provenance()
         .unwrap();
     assert_eq!(article_resp.request_id, 40);
     assert_eq!(article_resp.article.term, "食べる");
-    assert!(article_resp.article.raw_json.contains("есть, кушать"));
+    assert!(matches!(
+        &article_resp.article.glossary[0],
+        ContractGlossaryItem::StructuredContent { raw_json } if raw_json.contains("есть, кушать")
+    ));
     assert_eq!(article_resp.article.score, "20");
     assert_eq!(article_resp.article.score_f64, Some(20.0));
     assert!(matches!(
@@ -909,6 +910,19 @@ fn contract_enforces_two_phase_lazy_bodies_and_structured_error_codes() {
         ]),
         None,
     );
+
+    // Corrupt bodies in the old snapshot before a session opens, because a session keeps its snapshot locked
+    // against writers: Phase-1 lookup still succeeds, Phase-2 load_article returns CorruptData
+    let snapshot_dir = std::fs::read_dir(root.join("snapshots"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    rusqlite::Connection::open(snapshot_dir.join("dictionary.sqlite3"))
+        .unwrap()
+        .execute("UPDATE bodies SET json = 'corrupted'", [])
+        .unwrap();
 
     let host_engine = HostEngine::open(&root).unwrap();
     let old_session = host_engine.session().unwrap();
@@ -1058,16 +1072,6 @@ fn contract_enforces_two_phase_lazy_bodies_and_structured_error_codes() {
         .unwrap();
     assert_eq!(resolved.paths[0].steps[0].target.term, "食べる");
 
-    // Corrupt bodies in the old snapshot: Phase-1 lookup still succeeds, Phase-2 load_article returns CorruptData
-    let db_path = root
-        .join("snapshots")
-        .join(&old_snapshot_id)
-        .join("dictionary.sqlite3");
-    rusqlite::Connection::open(db_path)
-        .unwrap()
-        .execute("UPDATE bodies SET json = 'corrupted'", [])
-        .unwrap();
-
     let still_headers = old_session
         .lookup_exact(&ExactLookupRequest {
             request_id: 108,
@@ -1187,6 +1191,7 @@ fn cancellation_and_concurrent_session_access_are_thread_safe() {
     }
 }
 
+#[cfg(feature = "cli")]
 #[test]
 fn cli_supports_utf16_search_at_and_rejects_mid_surrogate_offset() {
     let temp = tempfile::tempdir().unwrap();
@@ -1220,7 +1225,7 @@ fn cli_supports_utf16_search_at_and_rejects_mid_surrogate_offset() {
         .unwrap();
     assert!(ok_out.status.success());
     let stdout = String::from_utf8_lossy(&ok_out.stdout);
-    assert!(stdout.contains("4..19: 食べました → 食べる [たべる]"));
+    assert!(stdout.contains("2..7: 食べました → 食べる [たべる]"));
 
     // UTF-16 unit 1 is inside '🍡' surrogate pair -> must fail
     let bad_out = std::process::Command::new(bin)

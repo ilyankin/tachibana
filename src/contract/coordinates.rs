@@ -207,6 +207,54 @@ pub(super) fn map_dual_span(
     })
 }
 
+/// Validates both boundaries through one precomputed map instead of rescanning the text for every ruby.
+pub(super) fn map_span(
+    map: &TextCoordinateMap,
+    span: ContractSpan,
+    unit: CoordinateUnit,
+    request_id: u64,
+) -> Result<DualSpan, ContractError> {
+    let start = span.start as usize;
+    let end = span.end as usize;
+    let invalid = || {
+        ContractError::from_engine(
+            Some(request_id),
+            match unit {
+                CoordinateUnit::Utf8Bytes => Error::InvalidSpan { start, end },
+                CoordinateUnit::Utf16CodeUnits => Error::InvalidUtf16Span { start, end },
+            },
+        )
+    };
+    if start > end {
+        return Err(invalid());
+    }
+    let (utf8, utf16) = match unit {
+        CoordinateUnit::Utf8Bytes => {
+            let from = map.utf8_to_utf16(start).map_err(|_| invalid())?;
+            let to = map.utf8_to_utf16(end).map_err(|_| invalid())?;
+            (
+                span,
+                ContractSpan::new(
+                    checked_u32_span(from.get(), Some(request_id))?,
+                    checked_u32_span(to.get(), Some(request_id))?,
+                ),
+            )
+        }
+        CoordinateUnit::Utf16CodeUnits => {
+            let from = map.utf16_to_utf8(start).map_err(|_| invalid())?;
+            let to = map.utf16_to_utf8(end).map_err(|_| invalid())?;
+            (
+                ContractSpan::new(
+                    checked_u32_span(from.get(), Some(request_id))?,
+                    checked_u32_span(to.get(), Some(request_id))?,
+                ),
+                span,
+            )
+        }
+    };
+    Ok(DualSpan { utf8, utf16 })
+}
+
 pub(super) fn checked_u32_offset(
     value: usize,
     request_id: Option<u64>,

@@ -8,6 +8,7 @@ use rusqlite::{Connection, OpenFlags};
 use std::{
     fmt,
     fs::{File, OpenOptions},
+    io::Read,
     path::{Path, PathBuf},
     sync::MutexGuard,
     time::Duration,
@@ -208,7 +209,12 @@ impl Location {
         match self {
             Self::Directory(root) => {
                 let mut names = Vec::new();
-                for entry in std::fs::read_dir(root.join(SNAPSHOTS))? {
+                let entries = match std::fs::read_dir(root.join(SNAPSHOTS)) {
+                    Ok(entries) => entries,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(names),
+                    Err(error) => return Err(error.into()),
+                };
+                for entry in entries {
                     names.push(entry?.file_name().to_string_lossy().into_owned());
                 }
                 Ok(names)
@@ -252,10 +258,41 @@ pub(crate) fn open_existing(
     match location {
         Location::Directory(root) => {
             let path = root.join(name);
-            if !path.metadata()?.is_file() {
+            let mut file = File::open(&path)?;
+            let metadata = file.metadata()?;
+            if !metadata.is_file() {
                 return Err(Error::InvalidStore(format!(
                     "not a file: {}",
                     path.display()
+                )));
+            }
+            let mut header = [0; 100];
+            if metadata.len() < header.len() as u64 {
+                return Err(Error::InvalidStore(format!("truncated database: {name}")));
+            }
+            file.read_exact(&mut header)?;
+            if &header[..16] != b"SQLite format 3\0" {
+                return Err(Error::InvalidStore(format!(
+                    "invalid SQLite header: {name}"
+                )));
+            }
+            let page_size = match u16::from_be_bytes([header[16], header[17]]) {
+                1 => 65_536,
+                value => u64::from(value),
+            };
+            if !(512..=65_536).contains(&page_size)
+                || !page_size.is_power_of_two()
+                || !metadata.len().is_multiple_of(page_size)
+            {
+                return Err(Error::InvalidStore(format!(
+                    "invalid database page size or length: {name}"
+                )));
+            }
+            // Snapshots are immutable and have no WAL: their committed page count must match the whole file.
+            let pages = u32::from_be_bytes([header[28], header[29], header[30], header[31]]);
+            if name.starts_with("snapshots/") && u64::from(pages) * page_size != metadata.len() {
+                return Err(Error::InvalidStore(format!(
+                    "snapshot page count does not match its length: {name}"
                 )));
             }
         }
@@ -287,6 +324,17 @@ pub(crate) fn validate(connection: &Connection, app: i64, kind: &'static str) ->
     let found: i64 = connection.pragma_query_value(None, "application_id", |row| row.get(0))?;
     if found != app {
         return Err(Error::InvalidStore(format!("not a {kind} database")));
+    }
+    Ok(())
+}
+
+/// Explicit scan; opening a large immutable snapshot must not scan all of its pages.
+pub(crate) fn verify_integrity(connection: &Connection) -> Result<(), Error> {
+    let result: String = connection.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
+    if result != "ok" || connection.prepare("PRAGMA foreign_key_check")?.exists([])? {
+        return Err(Error::InvalidStore(format!(
+            "database integrity check failed: {result}"
+        )));
     }
     Ok(())
 }

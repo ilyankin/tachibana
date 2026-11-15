@@ -7,13 +7,28 @@ use jp_dictionary::{
     AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Engine, Error,
     Utf8Span,
     contract::{
-        ContractReaderCard, ContractRuby, ContractSpan, ContractTag, CoordinateUnit, HostEngine,
-        HostInstaller, HostSession, ImportJob, ReaderCardsResponse, ReaderLookupConfig,
-        ReaderLookupProfile, ReaderLookupRequest,
+        AnalyzeTextRequest, ContractErrorCode, ContractReaderCard, ContractRuby, ContractSpan,
+        ContractTag, CoordinateUnit, HostEngine, HostInstaller, HostSession, ImportJob,
+        MAX_LOOKUP_TEXT_BYTES, ReaderCardsResponse, ReaderLookupConfig, ReaderLookupProfile,
+        ReaderLookupRequest,
     },
 };
 use serde_json::{Value, json};
 use std::{path::Path, sync::Arc};
+
+/// The readings of the tokens `analyze_text` returns for `text`, in order.
+fn readings(session: &HostSession, text: &str) -> Vec<String> {
+    session
+        .analyze_text(&AnalyzeTextRequest {
+            request_id: 1,
+            text: text.to_owned(),
+        })
+        .unwrap()
+        .tokens
+        .into_iter()
+        .map(|token| token.reading)
+        .collect()
+}
 
 /// Installs one dictionary per `(title, term rows, tag bank)`, in this order.
 fn install(root: &Path, dictionaries: &[(&str, Value, Value)]) {
@@ -271,11 +286,111 @@ fn sentence_analysis_failure_preserves_dictionary_cards_in_every_profile() {
             expected
         );
     }
-    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 4);
+    // `Extended` and `Recall` keep the dictionaries' cards and never call the analyzer; the other two ask once each,
+    // and a failure is not cached.
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+}
+
+/// Counts the analyses and returns one token for the whole text.
+#[derive(Debug)]
+struct CountingAnalyzer(Arc<std::sync::atomic::AtomicUsize>);
+
+impl ContextAnalyzer for CountingAnalyzer {
+    fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(vec![AnalyzedToken::new(
+            text,
+            text,
+            text,
+            ["名詞", "*", "*", "*", "*", "*"]
+                .map(str::to_owned)
+                .to_vec(),
+            Utf8Span::new(text, 0..text.len())?,
+            false,
+        )])
+    }
 }
 
 #[test]
-fn sentence_readings_are_available_without_context_ranking_and_missing_readings_stay_empty() {
+fn analyze_text_is_empty_without_an_analyzer_and_an_error_when_the_analyzer_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "A",
+            json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""]]),
+            json!([]),
+        )],
+    );
+    let request = AnalyzeTextRequest {
+        request_id: 9,
+        text: "猫です".to_owned(),
+    };
+    let plain = HostEngine::open(&root).unwrap().session().unwrap();
+    assert!(plain.analyze_text(&request).unwrap().tokens.is_empty());
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let failing = HostEngine::from_engine(
+        Engine::open(&root)
+            .unwrap()
+            .with_context_analyzer(Arc::new(FailingAnalyzer(calls))),
+    )
+    .session()
+    .unwrap();
+    let error = failing.analyze_text(&request).unwrap_err();
+    assert_eq!(error.code, ContractErrorCode::ContextAnalysis);
+    assert_eq!(error.request_id, Some(9));
+    let long = AnalyzeTextRequest {
+        request_id: 9,
+        text: "あ".repeat(MAX_LOOKUP_TEXT_BYTES as usize / 3 + 1),
+    };
+    assert_eq!(
+        plain.analyze_text(&long).unwrap_err().code,
+        ContractErrorCode::LimitExceeded
+    );
+}
+
+#[test]
+fn a_tap_and_the_tokens_of_the_same_text_analyze_it_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "A",
+            json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""]]),
+            json!([]),
+        )],
+    );
+    let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let session = HostEngine::from_engine(
+        Engine::open(&root)
+            .unwrap()
+            .with_context_analyzer(Arc::new(CountingAnalyzer(calls.clone()))),
+    )
+    .session()
+    .unwrap();
+    let contextual = ReaderLookupConfig {
+        profile: ReaderLookupProfile::Contextual,
+        ..Default::default()
+    };
+    let tapped = session
+        .lookup_reader_cards_with(&tap("猫", 0), &contextual)
+        .unwrap();
+    assert!(tapped.token.is_some());
+    let tokens = session
+        .analyze_text(&AnalyzeTextRequest {
+            request_id: 2,
+            text: "猫".to_owned(),
+        })
+        .unwrap()
+        .tokens;
+    assert_eq!(tokens.len(), 1);
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[test]
+fn analyze_text_gives_sentence_readings_whatever_the_profile_and_missing_readings_stay_empty() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     install(
@@ -308,19 +423,13 @@ fn sentence_readings_are_available_without_context_ranking_and_missing_readings_
             )
             .unwrap();
         assert_eq!(
-            response
-                .tokens
-                .iter()
-                .map(|token| token.reading.as_str())
-                .collect::<Vec<_>>(),
-            ["", "です"]
-        );
-        assert_eq!(
             response.token.as_ref().map(|token| token.reading.as_str()),
             (profile == ReaderLookupProfile::Contextual).then_some("")
         );
         assert_eq!(terms(&response), [("猫", "ねこ")]);
     }
+    // The tokens are a call of their own, whatever profile the taps use.
+    assert_eq!(readings(&session, "猫です"), ["", "です"]);
 }
 
 #[test]
@@ -361,6 +470,63 @@ fn tags_keep_their_names_and_take_everything_else_from_the_bank() {
         ]
     );
     assert_eq!(response.cards[0].term_tags[0].notes, "popular term");
+}
+
+#[test]
+fn a_section_defines_each_definition_tag_of_its_articles_once_from_its_own_bank() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[
+            (
+                "A",
+                json!([
+                    ["猫", "ねこ", "n uk", "", 0, ["cat"], 1, ""],
+                    ["猫", "ねこ", "n zzz", "", 0, ["feline"], 2, ""]
+                ]),
+                json!([
+                    ["n", "partOfSpeech", 0, "noun", 0],
+                    ["uk", "", 1, "usually kana", 0]
+                ]),
+            ),
+            (
+                "B",
+                json!([["猫", "ねこ", "n", "", 0, ["кошка"], 1, ""]]),
+                json!([["n", "partOfSpeech", 0, "существительное", 0]]),
+            ),
+        ],
+    );
+    let response = HostEngine::open(&root)
+        .unwrap()
+        .session()
+        .unwrap()
+        .lookup_reader_cards(&tap("猫", 0))
+        .unwrap();
+    let sections = &response.cards[0].sections;
+    assert_eq!(sections.len(), 2);
+    // Each name once, in the order of first use; a name the bank lacks keeps empty fields; the bank of the section
+    // gives the notes, not the bank of another dictionary.
+    let defined =
+        |section: &jp_dictionary::contract::ContractReaderSection| -> Vec<(String, String)> {
+            section
+                .tags
+                .iter()
+                .map(|tag| (tag.name.clone(), tag.notes.clone()))
+                .collect()
+        };
+    assert_eq!(
+        defined(&sections[0]),
+        [
+            ("n".to_owned(), "noun".to_owned()),
+            ("uk".to_owned(), "usually kana".to_owned()),
+            ("zzz".to_owned(), String::new())
+        ]
+    );
+    assert_eq!(
+        defined(&sections[1]),
+        [("n".to_owned(), "существительное".to_owned())]
+    );
 }
 
 #[test]
@@ -674,7 +840,7 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
                 let texts = section
                     .articles
                     .iter()
-                    .map(|article| match &article.article.glossary[0] {
+                    .map(|article| match &article.glossary[0] {
                         jp_dictionary::contract::ContractGlossaryItem::Text { text } => {
                             text.clone()
                         }
@@ -881,14 +1047,7 @@ fn cards_that_cover_the_token_stay_and_take_its_part_of_speech() {
     let response = session.lookup_reader_cards(&tap("猫です", 0)).unwrap();
     assert_eq!(terms(&response), [("猫", "ねこ")]);
     // Every token carries its own reading for a sentence furigana.
-    assert_eq!(
-        response
-            .tokens
-            .iter()
-            .map(|token| token.reading.as_str())
-            .collect::<Vec<_>>(),
-        ["ねこ", "です"]
-    );
+    assert_eq!(readings(&session, "猫です"), ["ねこ", "です"]);
     assert_eq!(response.cards[0].sections[0].title, "A");
     assert_eq!(
         tags(&response.cards[0]),
@@ -1021,4 +1180,45 @@ fn a_fragment_that_is_a_unit_of_the_token_stays_and_has_no_tags_of_the_token() {
     assert_eq!(token.lemma, "国際連合");
     assert_eq!(token.span.utf8.end, 12);
     assert_eq!(token_tags(&token.tags), [("名詞", "partOfSpeech", 0)]);
+}
+
+#[test]
+fn many_ruby_bases_preserve_reader_results_in_both_coordinate_units() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "ruby",
+            json!([["猫", "ねこ", "", "", 0, ["cat"], 1, ""]]),
+            json!([]),
+        )],
+    );
+    let session = HostEngine::open(&root).unwrap().session().unwrap();
+    let text = format!("🍡{}", "猫".repeat(60_000));
+    for (unit, offset, width) in [
+        (CoordinateUnit::Utf8Bytes, 4, 3),
+        (CoordinateUnit::Utf16CodeUnits, 2, 1),
+    ] {
+        let mut request = ReaderLookupRequest {
+            request_id: 82,
+            text: text.clone(),
+            position: offset,
+            unit,
+            ruby: vec![ContractRuby {
+                base: ContractSpan::new(offset, offset + width),
+                reading: "ねこ".into(),
+            }],
+        };
+        let expected = session.lookup_reader_at(&request).unwrap();
+        request.ruby = (0..16_000)
+            .map(|i| ContractRuby {
+                base: ContractSpan::new(offset + i * width, offset + (i + 1) * width),
+                reading: "ねこ".into(),
+            })
+            .collect();
+        let actual = session.lookup_reader_at(&request).unwrap();
+        assert_eq!(actual, expected);
+        assert_eq!(actual.words[0].term, "猫");
+    }
 }

@@ -98,7 +98,7 @@ impl fmt::Display for Error {
             Self::InvalidLookupOptions(message) => write!(f, "invalid lookup options: {message}"),
             Self::InvalidArchive(message) => write!(f, "invalid archive: {message}"),
             Self::LimitExceeded { what, limit } => {
-                write!(f, "import limit exceeded: {what} ({limit})")
+                write!(f, "limit exceeded: {what} ({limit})")
             }
             Self::Cancelled => write!(f, "operation cancelled"),
             Self::ContextAnalysis(source) => write!(f, "context analysis failed: {source}"),

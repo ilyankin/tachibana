@@ -137,6 +137,16 @@ impl ContractError {
             {
                 ContractErrorCode::DiskFull
             }
+            Error::Storage(ref source)
+                if matches!(
+                    source
+                        .downcast_ref::<rusqlite::Error>()
+                        .and_then(rusqlite::Error::sqlite_error_code),
+                    Some(rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase)
+                ) =>
+            {
+                ContractErrorCode::CorruptData
+            }
             Error::Storage(_) => ContractErrorCode::Storage,
             Error::ContextAnalysis(_) => ContractErrorCode::ContextAnalysis,
             #[cfg(feature = "import")]

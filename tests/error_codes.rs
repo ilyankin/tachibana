@@ -99,3 +99,13 @@ fn store_corruption_keeps_the_corrupt_data_code() {
         ContractErrorCode::CorruptData
     );
 }
+
+#[test]
+fn sqlite_corruption_codes_preserve_request_correlation() {
+    for sqlite_code in [rusqlite::ffi::SQLITE_CORRUPT, rusqlite::ffi::SQLITE_NOTADB] {
+        let source = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(sqlite_code), None);
+        let error = ContractError::from_engine(Some(91), source.into());
+        assert_eq!(error.code, ContractErrorCode::CorruptData);
+        assert_eq!(error.request_id, Some(91));
+    }
+}

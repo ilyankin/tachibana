@@ -17,6 +17,7 @@ mod context_ranking;
 mod contract;
 #[path = "contract_compatibility.rs"]
 mod contract_compatibility;
+mod contract_limits;
 #[path = "deinflection.rs"]
 mod deinflection;
 #[path = "dictionary.rs"]
@@ -58,6 +59,7 @@ mod reader_cards;
 mod rendaku;
 #[path = "session_meta.rs"]
 mod session_meta;
+mod storage_integrity;
 #[cfg(feature = "sudachi")]
 #[path = "sudachi_bytes.rs"]
 mod sudachi_bytes;
