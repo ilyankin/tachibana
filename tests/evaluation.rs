@@ -1,14 +1,16 @@
 use jp_dictionary::{
     AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, Utf8Span,
     eval::{
-        AcceptedEntry, AnnotationStatus, DatasetSplit, DictionarySnapshotRef, EvalCase, EvalReport,
+        AcceptedEntry, AnnotationStatus, DatasetSplit, DictionarySnapshotRef, EvalCase,
         EvalVariant, FailureBucket, OffsetUnit, evaluate_store, load_dataset_jsonl,
         parse_dataset_jsonl,
     },
 };
 use serde_json::{Value, json};
-use std::{fs::File, io::Write, path::Path, process::Command};
+use std::{fs::File, io::Write, path::Path};
 use zip::{ZipWriter, write::SimpleFileOptions};
+#[cfg(feature = "cli")]
+use {jp_dictionary::eval::EvalReport, std::process::Command};
 
 #[derive(Debug)]
 struct ReaderAnalyzer;
@@ -114,10 +116,11 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
             reading_ranking: true,
             particle_pairs: true,
             rendaku: true,
+            hiragana_min: true,
         },
     )
     .unwrap();
-    assert_eq!(experiments.variants.len(), 13);
+    assert_eq!(experiments.variants.len(), 15);
     for (name, variant) in &experiments.variants {
         let options = variant.reader_options.as_ref().unwrap();
         let contextual = name.starts_with("reader_contextual");
@@ -150,6 +153,14 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
             "{name}"
         );
         assert_eq!(options.rendaku, name.ends_with("rendaku"), "{name}");
+        assert_eq!(
+            options
+                .normalization
+                .as_ref()
+                .map(|n| n.hiragana_to_katakana_min_chars),
+            Some(if name.ends_with("hira_min") { 4 } else { 0 }),
+            "{name}"
+        );
         assert_eq!(
             options.transformation_ranking != jp_dictionary::TransformationRanking::PathLength,
             profile || name.contains("weighted"),
@@ -214,9 +225,20 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
     assert_eq!(extended.variants.len(), 1);
     assert_eq!(extended.metadata.result_limit, 16);
     assert!(!extended.metadata.has_context_analyzer);
+    assert_eq!(extended.metadata.sdk_commit.as_deref().unwrap().len(), 40);
+    assert!(extended.metadata.sdk_dirty.is_some());
+    assert!(extended.metadata.rustc.starts_with("rustc "));
+    assert!(extended.metadata.rustc.contains("commit-hash:"));
+    assert!(extended.metadata.target.contains(std::env::consts::ARCH));
     assert_eq!(
         extended.variants["reader_extended"].reader_options,
         Some(ContractJapaneseLookupOptions::reader(false, false))
+    );
+    assert_eq!(
+        extended.variants["reader_extended"].query_options,
+        Some(jp_dictionary::eval::EvalQueryOptions::Japanese {
+            lookup: ContractJapaneseLookupOptions::reader(false, false)
+        })
     );
 
     let engine = engine.with_context_analyzer(Arc::new(ReaderAnalyzer));
@@ -240,47 +262,73 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
     assert_eq!(comparison.top_1_in_dict.improved_cases, 1);
     assert_eq!(comparison.top_1_in_dict.regressed_cases, 0);
 
-    let dataset_path = temporary.path().join("reader.jsonl");
-    std::fs::write(&dataset_path, serde_json::to_string(&case).unwrap()).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_jpdict"))
-        .arg("eval")
-        .arg(&store)
-        .arg(&dataset_path)
-        .arg("--reader-profiles")
-        .args(["--format", "json"])
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let json: Value = serde_json::from_slice(&output.stdout).unwrap();
-    let cli: EvalReport = serde_json::from_value(json["result"].clone()).unwrap();
-    assert_eq!(
-        cli.variants["reader_extended"].overall,
-        extended.variants["reader_extended"].overall
-    );
-    let output = Command::new(env!("CARGO_BIN_EXE_jpdict"))
-        .arg("eval")
-        .arg(&store)
-        .arg(&dataset_path)
-        .args(["--context", "unused.dic"])
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
-    let error = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        error.contains("required") && error.contains("--reader-profiles"),
-        "{error}"
-    );
-
+    #[cfg(feature = "cli")]
+    {
+        let dataset_path = temporary.path().join("reader.jsonl");
+        std::fs::write(&dataset_path, serde_json::to_string(&case).unwrap()).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_jpdict"))
+            .arg("eval")
+            .arg(&store)
+            .arg(&dataset_path)
+            .arg("--reader-profiles")
+            .args(["--format", "json"])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let cli: EvalReport = serde_json::from_value(json["result"].clone()).unwrap();
+        assert_eq!(
+            cli.variants["reader_extended"].overall,
+            extended.variants["reader_extended"].overall
+        );
+        let output = Command::new(env!("CARGO_BIN_EXE_jpdict"))
+            .arg("eval")
+            .arg(&store)
+            .arg(&dataset_path)
+            .args(["--context", "unused.dic"])
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            error.contains("required") && error.contains("--reader-profiles"),
+            "{error}"
+        );
+    }
     let mut incompatible = dataset.clone();
     incompatible.cases[0].dictionary_snapshot.source_sha256 = "different".into();
     assert!(matches!(
         evaluate_reader_profiles(&engine, &incompatible),
         Err(Error::InvalidArchive(_))
     ));
+    assert!(matches!(
+        evaluate_store(&store, &incompatible),
+        Err(Error::InvalidArchive(_))
+    ));
+    #[cfg(feature = "cli")]
+    {
+        let dataset_path = temporary.path().join("incompatible.jsonl");
+        std::fs::write(
+            &dataset_path,
+            serde_json::to_string(&incompatible.cases[0]).unwrap(),
+        )
+        .unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_jpdict"))
+            .arg("eval")
+            .arg(&store)
+            .arg(&dataset_path)
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(
+            String::from_utf8_lossy(&output.stderr)
+                .contains("does not match an installed dictionary snapshot")
+        );
+    }
     incompatible.cases.clear();
     assert!(matches!(
         evaluate_reader_profiles(&engine, &incompatible),
@@ -497,6 +545,116 @@ fn rejects_document_split_leakage_and_invalid_utf8_coordinates() {
         parse_dataset_jsonl(&bad_jsonl, "bad_pos.jsonl"),
         Err(Error::InvalidPosition { offset: 1 })
     ));
+}
+
+fn validation_case() -> Value {
+    json!({
+        "id": "case", "document_id": "document", "domain": "prose", "split": "tuning",
+        "source_text": "猫がいる", "position": 0, "offset_unit": "utf8_bytes",
+        "accepted_spans": [[0, 3]], "accepted_lemmas": ["猫"], "accepted_readings": ["ねこ"],
+        "accepted_entries": [{"bank": 1, "row": 1, "term": "猫", "reading": "ねこ"}],
+        "dictionary_snapshot": {"title": "test", "revision": "1", "source_sha256": "00"},
+        "phenomena": [], "annotation_status": "verified", "reviewer": "test",
+        "source_ref": "synthetic", "usage_terms": "CC0"
+    })
+}
+
+#[test]
+fn dataset_typos_domains_and_missing_positive_answers_are_rejected() {
+    for path in ["case", "snapshot", "entry"] {
+        let mut case = validation_case();
+        match path {
+            "case" => case["forbiden_lemmas"] = json!(["犬"]),
+            "snapshot" => case["dictionary_snapshot"]["soruce_sha256"] = json!("00"),
+            _ => case["accepted_entries"][0]["rows"] = json!(2),
+        }
+        assert!(matches!(
+            parse_dataset_jsonl(&case.to_string(), "typo"),
+            Err(Error::Json { .. })
+        ));
+    }
+    for domain in ["", "negativ", " prose "] {
+        let mut case = validation_case();
+        case["domain"] = json!(domain);
+        assert!(matches!(
+            parse_dataset_jsonl(&case.to_string(), "domain"),
+            Err(Error::InvalidArchive(_))
+        ));
+    }
+    let mut case = validation_case();
+    case["accepted_spans"] = json!([]);
+    assert!(matches!(
+        parse_dataset_jsonl(&case.to_string(), "answers"),
+        Err(Error::InvalidArchive(_))
+    ));
+    case["domain"] = json!("negative");
+    parse_dataset_jsonl(&case.to_string(), "negative").unwrap();
+}
+
+#[test]
+fn split_leakage_cannot_be_hidden_by_ids_or_text_variants() {
+    let case = validation_case();
+    for field in ["id", "document_id"] {
+        for value in ["", " ", "document ", "\u{3000}document"] {
+            let mut bad = case.clone();
+            bad[field] = json!(value);
+            assert!(parse_dataset_jsonl(&bad.to_string(), "id").is_err());
+        }
+    }
+    for (source, duplicate) in [
+        ("猫がいる", "猫がいる"),
+        ("猫 がいる", "猫\tがいる "),
+        ("ガ", "カ\u{3099}"),
+    ] {
+        let mut first = case.clone();
+        first["source_text"] = json!(source);
+        let mut second = first.clone();
+        second["id"] = json!("other");
+        second["document_id"] = json!("another-document");
+        second["source_text"] = json!(duplicate);
+        let same_split = format!("{first}\n{second}");
+        parse_dataset_jsonl(&same_split, "same split").unwrap();
+        second["split"] = json!("held_out");
+        assert!(
+            matches!(parse_dataset_jsonl(&format!("{first}\n{second}"), "leak"), Err(Error::InvalidArchive(message)) if message.contains("source text"))
+        );
+    }
+}
+
+#[test]
+fn a_unimorph_lemma_stays_in_one_split_while_other_domains_may_share_lemmas() {
+    for (domain, shared) in [("unimorph", false), ("prose", true)] {
+        let mut first = validation_case();
+        first["domain"] = json!(domain);
+        let mut second = first.clone();
+        second["id"] = json!("other");
+        second["document_id"] = json!("another-document");
+        second["source_text"] = json!("猫が寝る");
+        parse_dataset_jsonl(&format!("{first}\n{second}"), "same split").unwrap();
+        second["split"] = json!("held_out");
+        let parsed = parse_dataset_jsonl(&format!("{first}\n{second}"), "lemma");
+        if shared {
+            parsed.unwrap();
+        } else {
+            assert!(
+                matches!(parsed, Err(Error::InvalidArchive(message)) if message.contains("unimorph lemma 猫"))
+            );
+        }
+    }
+}
+
+#[test]
+fn programmatic_datasets_are_validated_before_evaluation() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("store");
+    let snapshot = install_synthetic(&store);
+    let mut case = validation_case();
+    case["dictionary_snapshot"] = serde_json::to_value(snapshot).unwrap();
+    let mut dataset = parse_dataset_jsonl(&case.to_string(), "valid").unwrap();
+    dataset.cases[0].domain = "negativ".into();
+    assert!(
+        matches!(evaluate_store(store, &dataset), Err(Error::InvalidArchive(message)) if message.contains("domain"))
+    );
 }
 
 #[test]
@@ -740,6 +898,33 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
     let report = evaluate_store(&store, &dataset).unwrap();
     let report_again = evaluate_store(&store, &dataset).unwrap();
 
+    use jp_dictionary::eval::EvalQueryOptions;
+    let Some(EvalQueryOptions::SourceText { lookup, form_of }) =
+        &report.variants["A"].query_options
+    else {
+        panic!("A must record its direct lookup options")
+    };
+    assert_eq!(lookup.max_candidates, 1024);
+    assert_eq!(form_of.max_depth, 8);
+    for name in ["B", "C", "C_lexical", "C_morphology"] {
+        let Some(EvalQueryOptions::Japanese { lookup }) = &report.variants[name].query_options
+        else {
+            panic!("{name} must record its Japanese lookup options")
+        };
+        assert_eq!(lookup.limit, 20);
+        assert_eq!(lookup.normalization.is_some(), name != "B");
+        assert_eq!(lookup.extended_morphology, name == "C_morphology");
+        assert!(
+            !lookup.stem_morphology
+                && !lookup.connective_morphology
+                && !lookup.auxiliary_morphology
+                && !lookup.kansai_morphology
+        );
+        if let Some(normalization) = &lookup.normalization {
+            assert!(normalization.hiragana_to_katakana);
+        }
+    }
+
     // Verify deterministic bootstrap confidence intervals across runs.
     assert_eq!(report.paired_comparisons, report_again.paired_comparisons);
 
@@ -794,105 +979,107 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
     assert_eq!(vb.false_positive_rate.count, 0);
     assert_eq!(vc.false_positive_rate.count, 1);
 
-    // Verify CLI subcommand `jpdict eval`
-    let output_json = temporary.path().join("report.json");
-    let status = Command::new(env!("CARGO_BIN_EXE_jpdict"))
-        .arg("eval")
-        .arg(&store)
-        .arg(&dataset_path)
-        .arg("--output")
-        .arg(&output_json)
-        .status()
-        .unwrap();
-    assert!(status.success());
-    let loaded: EvalReport = serde_json::from_slice(&std::fs::read(&output_json).unwrap()).unwrap();
-    assert_eq!(loaded.metadata.dataset_sha256, dataset.sha256);
-    assert_eq!(
-        loaded.variants[EvalVariant::VariantC.code()]
-            .overall
-            .top_1_in_dict
-            .count,
-        6
-    );
-    assert!(loaded.metadata.frequency.is_none());
-    assert!(!loaded.variants.contains_key("C_frequency"));
-    assert!(loaded.variants.contains_key("C_morphology"));
+    #[cfg(feature = "cli")]
+    {
+        // Verify CLI subcommand `jpdict eval`
+        let output_json = temporary.path().join("report.json");
+        let status = Command::new(env!("CARGO_BIN_EXE_jpdict"))
+            .arg("eval")
+            .arg(&store)
+            .arg(&dataset_path)
+            .arg("--output")
+            .arg(&output_json)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let loaded: EvalReport =
+            serde_json::from_slice(&std::fs::read(&output_json).unwrap()).unwrap();
+        assert_eq!(loaded.metadata.dataset_sha256, dataset.sha256);
+        assert_eq!(
+            loaded.variants[EvalVariant::VariantC.code()]
+                .overall
+                .top_1_in_dict
+                .count,
+            6
+        );
+        assert!(loaded.metadata.frequency.is_none());
+        assert!(!loaded.variants.contains_key("C_frequency"));
+        assert!(loaded.variants.contains_key("C_morphology"));
 
-    let frequency_path = temporary.path().join("frequency.zip");
-    let mut zip = ZipWriter::new(File::create(&frequency_path).unwrap());
-    for (name, value) in [
-        (
-            "index.json",
-            json!({"title":"Eval Frequencies", "revision":"1", "format":3, "frequencyMode":"rank-based"}),
-        ),
-        (
-            "term_meta_bank_1.json",
-            json!([["看る", "freq", 1000], ["見る", "freq", 10]]),
-        ),
-    ] {
-        zip.start_file(name, SimpleFileOptions::default()).unwrap();
-        zip.write_all(&serde_json::to_vec(&value).unwrap()).unwrap();
+        let frequency_path = temporary.path().join("frequency.zip");
+        let mut zip = ZipWriter::new(File::create(&frequency_path).unwrap());
+        for (name, value) in [
+            (
+                "index.json",
+                json!({"title":"Eval Frequencies", "revision":"1", "format":3, "frequencyMode":"rank-based"}),
+            ),
+            (
+                "term_meta_bank_1.json",
+                json!([["看る", "freq", 1000], ["見る", "freq", 10]]),
+            ),
+        ] {
+            zip.start_file(name, SimpleFileOptions::default()).unwrap();
+            zip.write_all(&serde_json::to_vec(&value).unwrap()).unwrap();
+        }
+        zip.finish().unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_jpdict"))
+            .args(["--format", "json", "--quiet"])
+            .arg("eval")
+            .arg(&store)
+            .arg(&dataset_path)
+            .arg("--frequency")
+            .arg(&frequency_path)
+            .arg("--output")
+            .arg(&output_json)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let loaded: EvalReport =
+            serde_json::from_slice(&std::fs::read(&output_json).unwrap()).unwrap();
+        let envelope: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(envelope["command"], "eval");
+        let saved: Value = serde_json::from_slice(&std::fs::read(&output_json).unwrap()).unwrap();
+        assert_eq!(envelope["result"], saved);
+        assert!(output.stderr.is_empty());
+        assert_eq!(loaded.variants.len(), 9);
+        assert_eq!(
+            loaded.metadata.frequency.as_ref().unwrap().title,
+            "Eval Frequencies"
+        );
+        assert_eq!(
+            loaded.variants["C_frequency"].overall.top_1_in_dict.count,
+            7
+        );
+        assert_eq!(
+            loaded.variants["C_morphology_frequency_guarded"]
+                .overall
+                .top_1_in_dict
+                .count,
+            7
+        );
+        for name in ["A", "B", "C", "C_lexical", "C_morphology"] {
+            assert_eq!(loaded.variants[name].overall, report.variants[name].overall);
+        }
+        assert!(
+            loaded
+                .paired_comparisons
+                .iter()
+                .any(|c| c.candidate == EvalVariant::VariantCMorphologyFrequency)
+        );
     }
-    zip.finish().unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_jpdict"))
-        .args(["--format", "json", "--quiet"])
-        .arg("eval")
-        .arg(&store)
-        .arg(&dataset_path)
-        .arg("--frequency")
-        .arg(&frequency_path)
-        .arg("--output")
-        .arg(&output_json)
-        .output()
-        .unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let loaded: EvalReport = serde_json::from_slice(&std::fs::read(&output_json).unwrap()).unwrap();
-    let envelope: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(envelope["command"], "eval");
-    let saved: Value = serde_json::from_slice(&std::fs::read(&output_json).unwrap()).unwrap();
-    assert_eq!(envelope["result"], saved);
-    assert!(output.stderr.is_empty());
-    assert_eq!(loaded.variants.len(), 9);
-    assert_eq!(
-        loaded.metadata.frequency.as_ref().unwrap().title,
-        "Eval Frequencies"
-    );
-    assert_eq!(
-        loaded.variants["C_frequency"].overall.top_1_in_dict.count,
-        7
-    );
-    assert_eq!(
-        loaded.variants["C_morphology_frequency_guarded"]
-            .overall
-            .top_1_in_dict
-            .count,
-        7
-    );
-    for name in ["A", "B", "C", "C_lexical", "C_morphology"] {
-        assert_eq!(loaded.variants[name].overall, report.variants[name].overall);
-    }
-    assert!(
-        loaded
-            .paired_comparisons
-            .iter()
-            .any(|c| c.candidate == EvalVariant::VariantCMorphologyFrequency)
-    );
 }
 
 #[test]
 fn frozen_guarded_control_has_disjoint_documents_and_target_lexemes() {
     use std::collections::HashSet;
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/datasets");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/eval");
     let old = load_dataset_jsonl(root.join("sdk-eval-v1.jsonl")).unwrap();
-    let control =
-        load_dataset_jsonl(root.join("frequency-guarded/sdk-eval-guarded-v2-kolobok.jsonl"))
-            .unwrap();
-    let nyars =
-        load_dataset_jsonl(root.join("frequency-guarded/sdk-eval-guarded-v2-nyars.jsonl")).unwrap();
+    let control = load_dataset_jsonl(root.join("sdk-eval-guarded-v2-kolobok.jsonl")).unwrap();
+    let nyars = load_dataset_jsonl(root.join("sdk-eval-guarded-v2-nyars.jsonl")).unwrap();
     let old_documents: HashSet<_> = old.cases.iter().map(|c| &c.source_text).collect();
     let old_lemmas: HashSet<_> = old.cases.iter().flat_map(|c| &c.accepted_lemmas).collect();
     let old_readings: HashSet<_> = old
@@ -930,7 +1117,7 @@ fn frozen_guarded_control_has_disjoint_documents_and_target_lexemes() {
 
 #[test]
 fn validates_committed_corpus_evaluation_dataset_schema_and_splits() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/datasets/sdk-eval-v1.jsonl");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/eval/sdk-eval-v1.jsonl");
     let dataset = load_dataset_jsonl(&path).unwrap();
     assert_eq!(dataset.cases.len(), 360);
     assert_eq!(

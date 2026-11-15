@@ -1,0 +1,187 @@
+{
+ "clone_commit": "ccac3b6d7eea91286c09ddd501af036e3f1f1af5",
+ "clone_state": "HEAD of the main repo, without the owner's uncommitted changes, plus kata-variants.patch",
+ "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+ "profile": "release",
+ "features": [
+  "sudachi",
+  "zstd-c (default)"
+ ],
+ "platform": "macOS 27.0.1 arm64",
+ "binaries": {
+  "jpdict-var": "e13f283c18d9c5e574c9cc11d9814e2ecbc49f525a7cb89e4e84cd2c8fc46982",
+  "kata_scan": "13941446bd7c4a52ab44bc1074dd95386daf074ac74b7265f81e1fc897dab59a",
+  "jpdict-base (HEAD, no patch)": "9efd3c14c83e56782b9b43af8d213bf548a2cf480d776ea30ba1f2ccfe0c40df"
+ },
+ "dictionaries": {
+  "kolobok_zip_sha256": "f0e8a6d8823398401994d0c7738aee4dca83b225bf276f9b08282cafbbac68b7",
+  "kolobok_store": "copy of jp-dictionary/data/kolobok (snapshot as in the main repo)",
+  "nyars_zip_sha256": "38e10dbe9d3d74462f9ed9157b3076575702af3207f7f259037c39c21fd8df89",
+  "nyars_store": "re-imported from the ZIP into store/nyars by the clone binary, because data/nyars has an older storage layout (error: missing field meta_rows)"
+ },
+ "frequency": {
+  "file": "docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip",
+  "sha256": "579e07a99d71eb20a7350515b9187b3687ce7b3014fcc72f13427cc7b80ea226",
+  "mode": "rank-based (Jiten 26-10-18)"
+ },
+ "sudachi_dictionary": {
+  "edition": "small 20261015",
+  "sha256": "c5e2bb9988cc88b05c37734d985eac59c9c4b35353187f068c605f3d3908716a"
+ },
+ "eval_command": "jpdict -q eval STORE DATASET --reader-profiles --context system.dic --frequency jiten.zip --output REPORT (run-sets.sh); env: JP_KATA_VARIANT=V1..V6, JP_KATA_RANK=N",
+ "options": "reader_extended and reader_contextual as defined by ContractJapaneseLookupOptions::reader (decision 0039), limit 16, word_hits 16; no experimental flags",
+ "eval_sets": {
+  "sdk-eval-v1": {
+   "store": "kolobok",
+   "path": "<collection>/docs/datasets/sdk-eval-v1.jsonl",
+   "sha256": "fa5aa4cee57b4ff3923e5c25497c458076c23542c65d7dfa5c2aec9203e66dd7"
+  },
+  "sdk-eval-v1-nyars": {
+   "store": "nyars",
+   "path": "<collection>/docs/datasets/frequency-guarded/sdk-eval-v1-nyars.jsonl",
+   "sha256": "849e8bd891fe3e542a34aff2d29ac9fe169a6eef2eac2c813594c237b2023f3d"
+  },
+  "aux-particle-v1_aux-kolobok": {
+   "store": "kolobok",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/aux-particle-v1/aux-kolobok.jsonl",
+   "sha256": "a9d08df798e2640b3a57b3d223468926977b719df22785df5aae6a1ff18bc8cc"
+  },
+  "aux-particle-v1_aux-nyars": {
+   "store": "nyars",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/aux-particle-v1/aux-nyars.jsonl",
+   "sha256": "9d666ae44e6d36cb3f7e7f2d003a985f606cd457ae727366609bfcb521c3298f"
+  },
+  "compound-start-v1_start-kolobok": {
+   "store": "kolobok",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/compound-start-v1/start-kolobok.jsonl",
+   "sha256": "5e98324d2c54a5d14918ac50380e80c1a12e1b1b5d831f528ed221a37d92ba36"
+  },
+  "compound-start-v1_start-nyars": {
+   "store": "nyars",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/compound-start-v1/start-nyars.jsonl",
+   "sha256": "d91dcefbdf099677d9ace83a2d75a161833fbe9caece027e48840a57d02aacb2"
+  },
+  "fresh-v1_boundaries-kolobok": {
+   "store": "kolobok",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/fresh-v1/boundaries-kolobok.jsonl",
+   "sha256": "c57083475763d0eb7e9822f464c2239461f9f258667c5a8349cf46299008ad42"
+  },
+  "fresh-v1_boundaries-nyars": {
+   "store": "nyars",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/fresh-v1/boundaries-nyars.jsonl",
+   "sha256": "3624b8c8d119e85abaab1799d098a10b0e93b78ba07e893bc671292bf6df5f07"
+  },
+  "fresh-v1_inflection-kolobok": {
+   "store": "kolobok",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/fresh-v1/inflection-kolobok.jsonl",
+   "sha256": "5931949451bc55cb5486be135f5d5668bcc3a0d375265c0f9f670ec256d6a637"
+  },
+  "fresh-v1_inflection-nyars": {
+   "store": "nyars",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/fresh-v1/inflection-nyars.jsonl",
+   "sha256": "53dc2b2e411ca950dfe3f99f7401b1856ceca0dce76020b08f3a00010f3d12d8"
+  },
+  "fresh-v1_katakana-kolobok": {
+   "store": "kolobok",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/fresh-v1/katakana-kolobok.jsonl",
+   "sha256": "c2cab55fb8a162014e676a2800b4f0e81e3cb9f8002c41cf1e53834cf8d770e5"
+  },
+  "fresh-v1_katakana-nyars": {
+   "store": "nyars",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/fresh-v1/katakana-nyars.jsonl",
+   "sha256": "4608f16d5977a81fb980cd2a51b13aee6bf6349086d62d41da3c1022fe4e1bb2"
+  },
+  "fresh-v1_names-kolobok": {
+   "store": "kolobok",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/fresh-v1/names-kolobok.jsonl",
+   "sha256": "9455449fb9ebaba56d8a94175ee940039422c98589efdef04b25a222aa262405"
+  },
+  "fresh-v1_names-nyars": {
+   "store": "nyars",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/fresh-v1/names-nyars.jsonl",
+   "sha256": "44566e98d3479e24e17b2dc4440dcb9f39564a58a16d117486e588af94260fb1"
+  },
+  "fresh-v1_nested-kolobok": {
+   "store": "kolobok",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/fresh-v1/nested-kolobok.jsonl",
+   "sha256": "3b064e4df7e0a0a6ec8bad7a0e926e304898ac9dbf47c6611866e636eb6e5573"
+  },
+  "fresh-v1_nested-nyars": {
+   "store": "nyars",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/fresh-v1/nested-nyars.jsonl",
+   "sha256": "64863dd533af2da7f106abb491f826c6efab2270c45ca33b14ab789e97e22a3a"
+  },
+  "particle-pair-v1_pair-kolobok": {
+   "store": "kolobok",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/particle-pair-v1/pair-kolobok.jsonl",
+   "sha256": "99dc28bb558db662ae546ebb6397c71fe3283aa844cead1239d42d453342ce2f"
+  },
+  "particle-pair-v1_pair-nyars": {
+   "store": "nyars",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/particle-pair-v1/pair-nyars.jsonl",
+   "sha256": "24a7785a6f457cf487cead037c436a0761f846150feda5df2cae36fd6e005346"
+  },
+  "rendaku-v1_control-kolobok": {
+   "store": "kolobok",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/rendaku-v1/control-kolobok.jsonl",
+   "sha256": "667ff0a25bb5e029d2b98fbb1a2e9be6340fdbefa3e99de75d4beb6b4fb89163"
+  },
+  "rendaku-v1_control-nyars": {
+   "store": "nyars",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/rendaku-v1/control-nyars.jsonl",
+   "sha256": "c3fe2858769c2b4e2a344ce487ba96388eff10767ffab864668f65336f256870"
+  },
+  "rendaku-v1_positive-kolobok": {
+   "store": "kolobok",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/rendaku-v1/positive-kolobok.jsonl",
+   "sha256": "8469658e6f42163415ddadb2f8f0fbce36bb8a474679126c68822af9103b3ba7"
+  },
+  "rendaku-v1_positive-nyars": {
+   "store": "nyars",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/rendaku-v1/positive-nyars.jsonl",
+   "sha256": "e8d4953bc7e377a08559f32aba2a8c7be0c923c384b65c45fc3a3428af10b530"
+  },
+  "rendaku-v2_control-kolobok": {
+   "store": "kolobok",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/rendaku-v2/control-kolobok.jsonl",
+   "sha256": "1b315a7aecea1f5cfde983c9c88dc4e2146ec64ab73444de9191f37805190dd1"
+  },
+  "rendaku-v2_control-nyars": {
+   "store": "nyars",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/rendaku-v2/control-nyars.jsonl",
+   "sha256": "6c039590e07009efbecf901d7f03bb09e603ccf29d09c71bcfe9bc7eae82145f"
+  },
+  "rendaku-v2_positive-kolobok": {
+   "store": "kolobok",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/rendaku-v2/positive-kolobok.jsonl",
+   "sha256": "1c685ca07d4de4aed2f30a65aab0329d4d1a30b9432556f29c95953dcae618c8"
+  },
+  "rendaku-v2_positive-nyars": {
+   "store": "nyars",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/rendaku-v2/positive-nyars.jsonl",
+   "sha256": "3c02f7d80ee4c443ec397a5e472abc7bbf777cf2027a13e960f07b4b18300f91"
+  },
+  "review-v1-model-review-kolobok": {
+   "store": "kolobok",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/review-v1-model/eval/review-kolobok.jsonl",
+   "sha256": "06970cb504cfd7ed3610c08b4064cba88a7d1ca76fd5c58aaf894c9c8e1765cb"
+  },
+  "wsd-review-model-wsd-kolobok": {
+   "store": "kolobok",
+   "path": "<collection>/jp-dictionary/docs/evaluation/horizon-3/wsd-review-model/eval/wsd-kolobok.jsonl",
+   "sha256": "09c09ebdc7bbf4881f293f053ceb37266d326f25a41ef5e20b5e0cf764672381"
+  }
+ },
+ "own_datasets": {
+  "hira-control-v1.jsonl": "5a767561c17fb0d89e2232eef064d12e0058677a1db4de2c7d24d482824ed0bc",
+  "hira-control-v1-full.jsonl": "7987f005762712dfcdb0047b989f95af19e7e4db6a31a7718d2f2f5fde7fd9fe",
+  "tatoeba-sample.jsonl": "155f6ec227d0981f4872ad75b023ad51e0987876e706e0e8d54d5d20c2361540",
+  "informal-sample.jsonl": "133ee4238057e51300a47746cf48f4c81bf05767be08911f83877b0b9dd8006e",
+  "hira-fresh-queue-v1.jsonl": "1a9fa0fb00e3b6c97f2fd7bd3a6dcb275c7a3a371a43735b64b1972718739dbd",
+  "known-examples.jsonl": "403f30f92412ee79772d9d4637bf39a9d34bfc8fd8e578fb07d07b7b74bdccf0"
+ },
+ "tatoeba_dump": {
+  "file": "docs/datasets/context-holdout-sources/raw/tatoeba/jpn_sentences_detailed.tsv.bz2",
+  "sha256": "d0b6dc2384b04bf160811209e1a58c30a0fa57bc1872aa87e380566d008f83fe"
+ }
+}

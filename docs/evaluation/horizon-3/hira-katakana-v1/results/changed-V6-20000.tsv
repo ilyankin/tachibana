@@ -1,0 +1,38 @@
+set	profile	id	split	domain	text_with_tap	base_first	base_top1	new_first	new_top1	verdict
+sdk-eval-v1	reader_extended	eval-0082	held_out	prose	心が[な]いんだ。	ナイン/ナイン[6, 15]	False	ない/ない[6, 12]	False	same
+sdk-eval-v1	reader_contextual	eval-0082	held_out	prose	心が[な]いんだ。	ナイン/ナイン[6, 15]	False	ない/ない[6, 12]	False	same
+sdk-eval-v1-nyars	reader_extended	eval-0082	held_out	prose	心が[な]いんだ。	ナイン/ナイン[6, 15]	False	地震/ない[6, 12]	False	same
+sdk-eval-v1-nyars	reader_contextual	eval-0082	held_out	prose	心が[な]いんだ。	ナイン/ナイン[6, 15]	False	地震/ない[6, 12]	False	same
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0002	held_out	prose	2004年の推計では100,771人に減少し[て]いる。	テイル/テイル[44, 53]	False	弟/てい[44, 50]	False	same
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0005	held_out	prose	フェレット装甲車の設計と形状は前任のダイムラー偵察車との共通点が多いが、フェレット装甲車はダイムラー偵察車よりも戦闘区画が広く小さな機関銃付の砲塔を装備し[て]いる。	テイル/テイル[231, 240]	False	弟/てい[231, 237]	False	same
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0008	held_out	prose	そのほかアダナ近郊のシルケリ・ホユックでは彼の名が刻まれた摩崖碑文が発見され[て]いるが、こうした屋外のヒッタイト碑文としては最古の例とされる。	テイル/テイル[114, 123]	False	弟/てい[114, 120]	False	same
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0010	held_out	prose	目標が超音速飛行し[て]いる場合においても、その時だけ短時間飛行できれば問題無く、長時間の超音速飛行によって追尾する必要は無いからである。	テイル/テイル[27, 36]	False	弟/てい[27, 33]	False	same
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0013	held_out	prose	ヨーロッパで重要なロマネスク建築の一つで、ユネスコの世界遺産に登録され[て]いる。	テイル/テイル[105, 114]	False	弟/てい[105, 111]	False	same
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0015	held_out	prose	なお同馬はこのレースに於いて発走枠入りを再三嫌がり、出走を遅らせたため一定期間出走停止とゲート再試験が科せられ[て]いる。	テイル/テイル[165, 174]	False	弟/てい[165, 171]	False	same
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0019	held_out	prose	まさか松田氏は,男性が倒れる前から消防に通報していたとで[も]いうつもりだったのでしょうか。	モイ/モイ[82, 88]	False	も/も[82, 85]	True	better
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0023	held_out	prose	木炭デッサンにおいて消しゴムは硬くて紙を傷めるために使用できず、柔らかく油分の少ない食パンを代用し[て]いる。	テイル/テイル[147, 156]	False	弟/てい[147, 153]	False	same
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0032	held_out	prose	同コーナーの放送開始と終了時には、この定点カメラの映像とは別に部屋全体を映す別の固定カメラの映像を使用し[て]いる。	テイル/テイル[156, 165]	False	弟/てい[156, 162]	False	same
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0044	held_out	prose	当時は調騎分離される前だったこともあり、調教師の清水茂次が20戦中19戦に騎乗し[て]いる。	テイル/テイル[112, 121]	False	弟/てい[112, 118]	False	same
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0051	held_out	prose	彼女たちは「負け犬」を自称しながら、その実オタクを恋愛対象にしようとせずヒエラルキーの下位におき、自己の精神的安寧を得ているに過ぎず、そのオタクを否定する価値観も「恋愛資本主義」に洗脳され[て]いるに過ぎないと主張した。	テイル/テイル[282, 291]	False	弟/てい[282, 288]	False	same
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0064	held_out	prose	一方、BOφWY、JUDY AND MARYなど人気バンドが解散し[て]いくなかで、こうしたバンドのファンが新たにコピーバンドを結成するケースも目立つように各地で活動を継続している。	テイク/テイク[64, 73]	False	弟/てい[64, 70]	False	same
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0069	held_out	prose	また、攻撃手法としてはJava Scriptの難読化による手口や、PDFを利用した攻撃が引き続き増加しており、フィッシング詐欺の発生件数は2009年のピーク時に比べて82%減少したが、依然として金融機関が主要ターゲットとして脅威に晒され[て]いるとしている。	テイル/テイル[312, 321]	False	弟/てい[312, 318]	False	same
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0075	held_out	prose	マイクスタンドは彼の背後から伸び、頭上を通って眼前に降ろす可動式のものを使用、必要に応じて都度、ドラム・テクがマイクスタンドを操作し[て]いる。	テイル/テイル[198, 207]	False	弟/てい[198, 204]	False	same
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0079	held_out	prose	右奥に見える重機が,我々に何かを物語っている気がしないで[も]ありません。	モア/モア[82, 88]	False	も/も[82, 85]	True	better
+aux-particle-v1_aux-kolobok	reader_contextual	h3a-aux-0081	held_out	prose	オーストラリア、カナダ、メキシコでも、それぞれの国の労働者が転職先を見つけることができる[と]の回答が高いことがわかりました	キルト/キルト[126, 135]	False	と/と[132, 135]	True	better
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0089	held_out	prose	宇高航路においては、初の車載客船で[も]あった。	モア/モア[51, 57]	False	も/も[51, 54]	True	better
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0192	held_out	prose	白馬に入る入り口のスキー場で[も]あってとても奇麗でやることいっぱい!	モア/モア[42, 48]	False	も/も[42, 45]	True	better
+aux-particle-v1_aux-kolobok	reader_extended	h3a-aux-0194	held_out	prose	戦死後に彼の妻から譲られる「ナイトシールド」は、彼の形見で[も]ある。	モア/モア[87, 93]	False	も/も[87, 90]	True	better
+aux-particle-v1_aux-nyars	reader_contextual	h3a-aux-0038	held_out	prose	製品生産者たちはまだ自らのウェブサイトで広告する[と]いう手段を持っておらず、宣伝には「AOL Key words」を利用していた。	スルト/スルト[66, 75]	False	十/と[72, 75]	False	same
+aux-particle-v1_aux-nyars	reader_contextual	h3a-aux-0052	held_out	prose	信号変換効率を向上する[と]ともに、超低域の歪みを改善し、低域から高域まで、すぐれた周波数特性を実現している。	スルト/スルト[27, 36]	False	十/と[33, 36]	False	same
+aux-particle-v1_aux-nyars	reader_contextual	h3a-aux-0084	held_out	prose	また,この養護教諭は,砂糖玉をレメディーに変換する[と]いう装置を保健室に持ち込んでいた。	スルト/スルト[65, 74]	False	十/と[71, 74]	False	same
+aux-particle-v1_aux-nyars	reader_contextual	h3a-aux-0104	held_out	prose	バトルに敗北する[と]どうなるかは作品ごとに決められている。	スルト/スルト[18, 27]	False	とど/とど[24, 30]	False	same
+aux-particle-v1_aux-nyars	reader_contextual	h3a-aux-0115	held_out	prose	市政委員会が火薬は植民地の財産であり、イギリス国王のものではない[と]主張して、火薬の返還を要求した。	ナイト/ナイト[90, 99]	False	十/と[96, 99]	False	same
+aux-particle-v1_aux-nyars	reader_contextual	h3a-aux-0175	held_out	prose	しかし、憲法訴訟という類型自体が存在しない[と]しても、憲法判断の重要性から、憲法訴訟に特有の理論を考察する学問分野がある。	ナイト/ナイト[57, 66]	False	十/と[63, 66]	False	same
+aux-particle-v1_aux-nyars	reader_contextual	h3a-aux-0196	held_out	prose	ボルバキアという共生細菌がいない[と]正常な成長や繁殖が困難であることが研究で明らかにされた。	ナイト/ナイト[42, 51]	False	十/と[48, 51]	False	same
+fresh-v1_boundaries-kolobok	reader_extended	h3f-boundaries-0001	held_out	prose	でもこのくらい年収が[あ]ると,消費者被害の救済に,出家状態で取り組めそうです。	アルト/アルト[30, 39]	False	有る/ある[30, 36]	True	better
+fresh-v1_boundaries-kolobok	reader_contextual	h3f-boundaries-0001	held_out	prose	でもこのくらい年収が[あ]ると,消費者被害の救済に,出家状態で取り組めそうです。	アルト/アルト[30, 39]	False	有る/ある[30, 36]	True	better
+fresh-v1_boundaries-nyars	reader_extended	h3f-boundaries-0001	held_out	prose	でもこのくらい年収が[あ]ると,消費者被害の救済に,出家状態で取り組めそうです。	アルト/アルト[30, 39]	False	ある/ある[30, 36]	False	same
+fresh-v1_boundaries-nyars	reader_contextual	h3f-boundaries-0001	held_out	prose	でもこのくらい年収が[あ]ると,消費者被害の救済に,出家状態で取り組めそうです。	アルト/アルト[30, 39]	False	ある/ある[30, 36]	False	same
+rendaku-v2_control-kolobok	reader_extended	h3dv2-control-0015	held_out	prose	3年[ぶ]りにボランチでプレーしたので自己評価は出来ない。	ブリニ/ブリニ[4, 13]	False	振り/ぶり[4, 10]	True	better
+rendaku-v2_control-nyars	reader_extended	h3dv2-control-0015	held_out	prose	3年[ぶ]りにボランチでプレーしたので自己評価は出来ない。	ブリニ/ブリニ[4, 13]	False	ぶり/ぶり[4, 10]	False	same
+rendaku-v2_control-nyars	reader_contextual	h3dv2-control-0015	held_out	prose	3年[ぶ]りにボランチでプレーしたので自己評価は出来ない。	ブリニ/ブリニ[4, 13]	False	ぶり/ぶり[4, 10]	False	same

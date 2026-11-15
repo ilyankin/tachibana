@@ -229,6 +229,57 @@ fn a_kana_counterpart_is_found_from_every_tapped_character_and_only_with_its_fla
     }
 }
 #[test]
+fn a_minimum_length_keeps_short_hiragana_from_becoming_katakana_words() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(
+        &root,
+        json!([
+            row("タイプ", "タイプ", ""),
+            row("バランス", "バランス", ""),
+            row("ナイン", "ナイン", ""),
+        ]),
+        None,
+    );
+    let mut session = Engine::open(&root).unwrap().session().unwrap();
+    let mut options = JapaneseLookupOptions::default();
+    options.normalization = Some(NormalizationOptions::default());
+    let found = |session: &mut jp_dictionary::LookupSession,
+                 options: &JapaneseLookupOptions,
+                 surface: &str,
+                 term: &str| {
+        session
+            .lookup_japanese(surface, options)
+            .unwrap()
+            .hits
+            .iter()
+            .any(|hit| hit.hit.term == term)
+    };
+    // Without a minimum every fragment is also searched as katakana.
+    for (surface, term) in [
+        ("たいぷ", "タイプ"),
+        ("ばらんす", "バランス"),
+        ("ないん", "ナイン"),
+    ] {
+        assert!(found(&mut session, &options, surface, term), "{surface}");
+    }
+    // At four characters the three-character fragments stay as written; the longer one is still found.
+    options
+        .normalization
+        .as_mut()
+        .unwrap()
+        .hiragana_to_katakana_min_chars = 4;
+    assert!(!found(&mut session, &options, "たいぷ", "タイプ"));
+    assert!(!found(&mut session, &options, "ないん", "ナイン"));
+    assert!(found(&mut session, &options, "ばらんす", "バランス"));
+    // The default leaves the behaviour unchanged.
+    assert_eq!(
+        NormalizationOptions::default().hiragana_to_katakana_min_chars,
+        0
+    );
+}
+
+#[test]
 fn span_diversification_retains_short_ranges_before_truncation_and_preserves_the_first_hit() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
@@ -866,16 +917,16 @@ fn remains_header_only_and_uses_the_sessions_old_rules_after_replacement() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     let info = install(&root, rows(), None);
-    let mut old = Engine::open(&root).unwrap().session().unwrap();
-    let connection = rusqlite::Connection::open(
+    // A session keeps its snapshot locked against writers, so the damage goes in before it opens.
+    rusqlite::Connection::open(
         root.join("snapshots")
             .join(info.snapshot_id.as_str())
             .join("dictionary.sqlite3"),
     )
+    .unwrap()
+    .execute("UPDATE bodies SET json='broken-json'", [])
     .unwrap();
-    connection
-        .execute("UPDATE bodies SET json='broken-json'", [])
-        .unwrap();
+    let mut old = Engine::open(&root).unwrap().session().unwrap();
     let found = lookup(&mut old, "食べました");
     assert_eq!(found.hits[0].hit.term, "食べる");
     assert!(old.load_article(&found.hits[0].hit.entry).is_err());

@@ -1,0 +1,21 @@
+variant group | n top1 base->var | top3 | span | FP | changed first hits
+reader_contextual_hira_min  ALL                    n=2566 top1 1986->1988 top3 2340->2344 span 2209->2213 fp 131->131/270 changed 24
+reader_contextual_hira_min  frozen-kolobok         n=1352 top1 991->993 top3 1220->1221 span 1098->1100 fp 91->91/95 changed 2
+reader_contextual_hira_min  frozen-nyars           n= 760 top1 575->575 top3 678->680 span 672->674 fp 35->35/95 changed 20
+reader_contextual_hira_min  sdk-eval-v1-nyars/held_out n=  71 top1 66->66 top3 67->67 span 70->70 fp 1->1/20 changed 1
+reader_contextual_hira_min  sdk-eval-v1-nyars/tuning n=  79 top1 76->76 top3 77->77 span 78->78 fp 0->0/20 changed 0
+reader_contextual_hira_min  sdk-eval-v1/held_out   n= 152 top1 132->132 top3 147->148 span 143->143 fp 2->2/20 changed 1
+reader_contextual_hira_min  sdk-eval-v1/tuning     n= 152 top1 146->146 top3 151->151 span 148->148 fp 2->2/20 changed 0
+reader_extended_hira_min    ALL                    n=2566 top1 1816->1818 top3 2253->2259 span 2058->2062 fp 131->131/270 changed 38
+reader_extended_hira_min    frozen-kolobok         n=1352 top1 823->825 top3 1141->1145 span 945->947 fp 91->91/95 changed 20
+reader_extended_hira_min    frozen-nyars           n= 760 top1 577->577 top3 673->674 span 677->679 fp 35->35/95 changed 16
+reader_extended_hira_min    sdk-eval-v1-nyars/held_out n=  71 top1 65->65 top3 67->67 span 70->70 fp 1->1/20 changed 1
+reader_extended_hira_min    sdk-eval-v1-nyars/tuning n=  79 top1 76->76 top3 77->77 span 78->78 fp 0->0/20 changed 0
+reader_extended_hira_min    sdk-eval-v1/held_out   n= 152 top1 129->129 top3 147->148 span 141->141 fp 2->2/20 changed 1
+reader_extended_hira_min    sdk-eval-v1/tuning     n= 152 top1 146->146 top3 148->148 span 147->147 fp 2->2/20 changed 0
+reader_contextual_hira_min Top-1 improvements 2 regressions 0
+  + ('aux-particle-v1_aux-kolobok', 'h3a-aux-0081', 'ud-gsd-test:test-s172', 'キルト', 'と')
+  + ('fresh-v1_boundaries-kolobok', 'h3f-boundaries-0001', 'ud-gsd:train-s4767', 'アルト', '有る')
+reader_extended_hira_min Top-1 improvements 2 regressions 0
+  + ('fresh-v1_boundaries-kolobok', 'h3f-boundaries-0001', 'ud-gsd:train-s4767', 'アルト', '有る')
+  + ('rendaku-v2_control-kolobok', 'h3dv2-control-0015', 'ud-gsd-test:test-s121', 'ブリニ', '振り')

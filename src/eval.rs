@@ -4,7 +4,8 @@ use crate::{
     DictionaryInfo, Engine, Error, FormOfOptions, FormOfPath, FrequencyDictionary, FrequencyInfo,
     JapaneseLookupLimit, JapaneseLookupOptions, JapaneseRanking, LookupAtLimit, LookupAtOptions,
     LookupHit, LookupSession, NormalizationOptions, Utf8Offset, Utf8Span,
-    contract::ContractJapaneseLookupOptions, form_of,
+    contract::{ContractFormOfOptions, ContractJapaneseLookupOptions, ContractLookupAtOptions},
+    form_of,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -15,6 +16,7 @@ use std::{
     sync::Arc,
     time::Instant,
 };
+use unicode_normalization::UnicodeNormalization;
 
 pub const DEFAULT_BOOTSTRAP_ITERATIONS: usize = 2000;
 pub const DEFAULT_BOOTSTRAP_SEED: u64 = 0x5EED_2026_1021;
@@ -42,6 +44,7 @@ pub enum AnnotationStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DictionarySnapshotRef {
     pub title: String,
     pub revision: String,
@@ -49,6 +52,7 @@ pub struct DictionarySnapshotRef {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AcceptedEntry {
     pub bank: u64,
     pub row: usize,
@@ -83,6 +87,7 @@ impl AcceptedEntry {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct EvalCase {
     pub id: String,
     pub document_id: String,
@@ -173,6 +178,11 @@ pub enum EvalVariant {
     ReaderExtendedRendaku,
     #[serde(rename = "reader_contextual_rendaku")]
     ReaderContextualRendaku,
+    /// The baseline extended profile plus `hiragana_to_katakana_min_chars` (decision 0051).
+    #[serde(rename = "reader_extended_hira_min")]
+    ReaderExtendedHiraMin,
+    #[serde(rename = "reader_contextual_hira_min")]
+    ReaderContextualHiraMin,
 }
 
 impl EvalVariant {
@@ -212,6 +222,8 @@ impl EvalVariant {
             Self::ReaderContextualPairs => "reader_contextual_pairs",
             Self::ReaderExtendedRendaku => "reader_extended_rendaku",
             Self::ReaderContextualRendaku => "reader_contextual_rendaku",
+            Self::ReaderExtendedHiraMin => "reader_extended_hira_min",
+            Self::ReaderContextualHiraMin => "reader_contextual_hira_min",
         }
     }
 
@@ -326,12 +338,27 @@ pub struct VariantReport {
     /// Exact reader options; historical A/B/C configurations retain their original definitions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reader_options: Option<ContractJapaneseLookupOptions>,
+    /// The same primary query options used by execute_query, including historical A/B/C variants.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query_options: Option<EvalQueryOptions>,
     #[serde(default)]
     pub session_open_ms: f64,
     pub latency: LatencySummary,
     pub overall: MetricsSlice,
     pub by_split: BTreeMap<String, MetricsSlice>,
     pub by_domain: BTreeMap<String, MetricsSlice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "pipeline", rename_all = "snake_case")]
+pub enum EvalQueryOptions {
+    SourceText {
+        lookup: ContractLookupAtOptions,
+        form_of: ContractFormOfOptions,
+    },
+    Japanese {
+        lookup: ContractJapaneseLookupOptions,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -420,6 +447,18 @@ impl From<&DictionaryInfo> for EvalDictionaryMetadata {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EvalMetadata {
     pub sdk_version: String,
+    #[serde(default)]
+    pub sdk_commit: Option<String>,
+    #[serde(default)]
+    pub sdk_dirty: Option<bool>,
+    #[serde(default)]
+    pub rustc: String,
+    #[serde(default)]
+    pub target: String,
+    #[serde(default)]
+    pub opt_level: String,
+    #[serde(default)]
+    pub debug_info: String,
     pub build_profile: String,
     pub os: String,
     pub arch: String,
@@ -476,9 +515,6 @@ pub fn parse_dataset_jsonl(content: &str, label: &str) -> Result<EvalDataset, Er
     let sha256 = hex_digest(&hasher.finalize());
 
     let mut cases = Vec::new();
-    let mut seen_ids = HashSet::new();
-    let mut doc_splits: BTreeMap<String, DatasetSplit> = BTreeMap::new();
-
     for (line_idx, raw_line) in content.lines().enumerate() {
         let trimmed = raw_line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -488,7 +524,47 @@ pub fn parse_dataset_jsonl(content: &str, label: &str) -> Result<EvalDataset, Er
             file: format!("{label}:{}", line_idx + 1),
             source,
         })?;
-        if !seen_ids.insert(case.id.clone()) {
+        cases.push(case);
+    }
+    validate_cases(&cases)?;
+    Ok(EvalDataset { cases, sha256 })
+}
+
+fn validate_cases(cases: &[EvalCase]) -> Result<(), Error> {
+    if cases.is_empty() {
+        return Err(Error::InvalidArchive(
+            "evaluation dataset contains no cases".into(),
+        ));
+    }
+    let mut seen_ids = HashSet::new();
+    let mut doc_splits = BTreeMap::new();
+    let mut text_splits = BTreeMap::new();
+    let mut unimorph_lemma_splits = BTreeMap::new();
+    for case in cases {
+        for (name, value) in [("id", &case.id), ("document_id", &case.document_id)] {
+            if value.is_empty() || value.trim() != value {
+                return Err(Error::InvalidArchive(format!(
+                    "evaluation case {}: {name} must be nonempty without surrounding whitespace",
+                    case.id
+                )));
+            }
+        }
+        if !matches!(
+            case.domain.as_str(),
+            "prose" | "unimorph" | "subtitles" | "colloquial" | "negative" | "wsd_pilot"
+        ) {
+            return Err(Error::InvalidArchive(format!(
+                "evaluation case {} has unknown domain: {}",
+                case.id, case.domain
+            )));
+        }
+        if !case.is_negative() && case.accepted_spans.is_empty() {
+            return Err(Error::InvalidArchive(format!(
+                "positive evaluation case {} needs accepted_spans",
+                case.id
+            )));
+        }
+        if !seen_ids.insert(&case.id) {
             return Err(Error::InvalidArchive(format!(
                 "duplicate evaluation case id: {}",
                 case.id
@@ -502,7 +578,39 @@ pub fn parse_dataset_jsonl(content: &str, label: &str) -> Result<EvalDataset, Er
                 )));
             }
         } else {
-            doc_splits.insert(case.document_id.clone(), case.split);
+            doc_splits.insert(&case.document_id, case.split);
+        }
+        // Reused sentences must stay in one split even when their document IDs differ. NFC and whitespace
+        // canonicalization close accidental variants without changing the source text or its annotated offsets.
+        let text_key: String = case
+            .source_text
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .nfc()
+            .collect();
+        if let Some(previous) = text_splits.insert(text_key, case.split)
+            && previous != case.split
+        {
+            return Err(Error::InvalidArchive(format!(
+                "source text of evaluation case {} appears in both splits",
+                case.id
+            )));
+        }
+        // J-UniMorph cases are generated forms of one lemma, so a lemma on both sides would let the rules be tuned on
+        // the very words the held-out split measures (docs/EVALUATION.md, "Разделение выборок").
+        if case.domain == "unimorph" {
+            for lemma in &case.accepted_lemmas {
+                let key: String = lemma.nfc().collect();
+                if let Some(previous) = unimorph_lemma_splits.insert(key, case.split)
+                    && previous != case.split
+                {
+                    return Err(Error::InvalidArchive(format!(
+                        "unimorph lemma {lemma} of evaluation case {} appears in both splits",
+                        case.id
+                    )));
+                }
+            }
         }
         let pos = Utf8Offset::new(&case.source_text, case.position)?;
         if pos.get() >= case.source_text.len() {
@@ -522,16 +630,8 @@ pub fn parse_dataset_jsonl(content: &str, label: &str) -> Result<EvalDataset, Er
                 return Err(Error::InvalidSpan { start, end });
             }
         }
-        cases.push(case);
     }
-
-    if cases.is_empty() {
-        return Err(Error::InvalidArchive(format!(
-            "evaluation dataset {label} contains no cases"
-        )));
-    }
-
-    Ok(EvalDataset { cases, sha256 })
+    Ok(())
 }
 
 pub fn evaluate_store(
@@ -595,7 +695,13 @@ pub struct ReaderExperiments {
     /// Add `reader_contextual_pairs`: the baseline contextual profile plus `particle_pairs`.
     pub particle_pairs: bool,
     pub rendaku: bool,
+    /// Add `reader_extended_hira_min` and, with an analyzer, `reader_contextual_hira_min`: the baseline plus
+    /// `hiragana_to_katakana_min_chars` = [`HIRAGANA_TO_KATAKANA_MIN_CHARS`].
+    pub hiragana_min: bool,
 }
+
+/// The fragment length measured by the `hira_min` variants (decision 0051).
+pub const HIRAGANA_TO_KATAKANA_MIN_CHARS: usize = 4;
 
 pub fn evaluate_reader_experiments(
     engine: &Engine,
@@ -613,19 +719,6 @@ pub fn evaluate_reader_experiments(
             "name-filter evaluation requires an attached analyzer",
         ));
     }
-    let dictionaries: Vec<_> = session.dictionaries().collect();
-    for case in &dataset.cases {
-        if !dictionaries.iter().any(|dictionary| {
-            dictionary.title == case.dictionary_snapshot.title
-                && dictionary.revision == case.dictionary_snapshot.revision
-                && dictionary.source_sha256 == case.dictionary_snapshot.source_sha256
-        }) {
-            return Err(Error::InvalidArchive(format!(
-                "evaluation case {} does not match an installed dictionary snapshot",
-                case.id
-            )));
-        }
-    }
     let contextual = session.context_analyzer().is_some();
     let mut variants = vec![EvalVariant::ReaderExtended];
     if contextual {
@@ -637,7 +730,8 @@ pub fn evaluate_reader_experiments(
         || experiments.nested_context
         || experiments.reading_ranking
         || experiments.particle_pairs
-        || experiments.rendaku;
+        || experiments.rendaku
+        || experiments.hiragana_min;
     if experiments.baseline || experimental {
         // Policies are measured against the profile as it was before the decision, not the one that includes them.
         variants.push(EvalVariant::ReaderExtendedBaseline);
@@ -672,6 +766,12 @@ pub fn evaluate_reader_experiments(
             variants.push(EvalVariant::ReaderContextualRendaku);
         }
     }
+    if experiments.hiragana_min {
+        variants.push(EvalVariant::ReaderExtendedHiraMin);
+        if contextual {
+            variants.push(EvalVariant::ReaderContextualHiraMin);
+        }
+    }
     drop(session);
     evaluate_engine(engine, dataset, &variants)
 }
@@ -681,11 +781,7 @@ fn evaluate_engine(
     dataset: &EvalDataset,
     variants: &[EvalVariant],
 ) -> Result<EvalReport, Error> {
-    if dataset.cases.is_empty() {
-        return Err(Error::InvalidArchive(
-            "evaluation dataset contains no cases".into(),
-        ));
-    }
+    validate_cases(&dataset.cases)?;
     let session = engine.session()?;
     let frequency_info = session.frequency_dictionary().map(|f| f.info().clone());
     let has_context_analyzer = session.context_analyzer().is_some();
@@ -693,6 +789,18 @@ fn evaluate_engine(
         .dictionaries()
         .map(EvalDictionaryMetadata::from)
         .collect::<Vec<_>>();
+    for case in &dataset.cases {
+        if !dictionaries.iter().any(|dictionary| {
+            dictionary.title == case.dictionary_snapshot.title
+                && dictionary.revision == case.dictionary_snapshot.revision
+                && dictionary.source_sha256 == case.dictionary_snapshot.source_sha256
+        }) {
+            return Err(Error::InvalidArchive(format!(
+                "evaluation case {} does not match an installed dictionary snapshot",
+                case.id
+            )));
+        }
+    }
     drop(session);
 
     let defaults = JapaneseLookupOptions::default();
@@ -723,6 +831,11 @@ fn evaluate_engine(
         let (outcomes, latency) = run_variant(&mut session, &dataset.cases, variant)?;
         let mut report = build_variant_report(variant, latency, &dataset.cases, &outcomes);
         report.reader_options = reader_options(variant, frequency_info.is_some());
+        let limit = report
+            .reader_options
+            .as_ref()
+            .map_or(defaults.limit, |options| options.limit as usize);
+        report.query_options = Some(query_options(variant, frequency_info.is_some(), limit));
         report.session_open_ms = session_open_ms;
         variant_reports.insert(variant.code().to_owned(), report);
         variant_outcomes.insert(variant, outcomes);
@@ -858,11 +971,15 @@ fn evaluate_engine(
     Ok(EvalReport {
         metadata: EvalMetadata {
             sdk_version: env!("CARGO_PKG_VERSION").to_owned(),
-            build_profile: if cfg!(debug_assertions) {
-                "debug".to_owned()
-            } else {
-                "release".to_owned()
-            },
+            sdk_commit: option_env!("JPDICT_BUILD_COMMIT").map(str::to_owned),
+            sdk_dirty: option_env!("JPDICT_BUILD_DIRTY").and_then(|value| value.parse().ok()),
+            rustc: option_env!("JPDICT_BUILD_RUSTC")
+                .unwrap_or("unknown")
+                .to_owned(),
+            target: env!("JPDICT_BUILD_TARGET").to_owned(),
+            opt_level: env!("JPDICT_BUILD_OPT_LEVEL").to_owned(),
+            debug_info: env!("JPDICT_BUILD_DEBUG").to_owned(),
+            build_profile: env!("JPDICT_BUILD_PROFILE").to_owned(),
             os: std::env::consts::OS.to_owned(),
             arch: std::env::consts::ARCH.to_owned(),
             dataset_sha256: dataset.sha256.clone(),
@@ -881,6 +998,8 @@ fn evaluate_engine(
             frequency: frequency_info,
             has_context_analyzer,
             build_features: [
+                (cfg!(feature = "cli"), "cli"),
+                (cfg!(feature = "import"), "import"),
                 (cfg!(feature = "zstd-c"), "zstd-c"),
                 (cfg!(feature = "sudachi"), "sudachi"),
                 (cfg!(feature = "typescript"), "typescript"),
@@ -975,6 +1094,7 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<ContractJapan
             | ReaderContextualNested
             | ReaderContextualReading
             | ReaderContextualRendaku
+            | ReaderContextualHiraMin
     );
     // The two profiles are the real reader policy. Every other variant is the baseline, the profile as it was
     // before decision 0039, plus the one policy it names.
@@ -992,7 +1112,9 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<ContractJapan
         | ReaderContextualReading
         | ReaderContextualPairs
         | ReaderExtendedRendaku
-        | ReaderContextualRendaku => {
+        | ReaderContextualRendaku
+        | ReaderExtendedHiraMin
+        | ReaderContextualHiraMin => {
             ContractJapaneseLookupOptions::reader_baseline(contextual, frequency)
         }
         _ => return None,
@@ -1003,6 +1125,11 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<ContractJapan
     options.reading_ranking = variant == ReaderContextualReading;
     options.particle_pairs = variant == ReaderContextualPairs;
     options.rendaku = matches!(variant, ReaderExtendedRendaku | ReaderContextualRendaku);
+    if matches!(variant, ReaderExtendedHiraMin | ReaderContextualHiraMin)
+        && let Some(normalization) = options.normalization.as_mut()
+    {
+        normalization.hiragana_to_katakana_min_chars = HIRAGANA_TO_KATAKANA_MIN_CHARS;
+    }
     if matches!(
         variant,
         ReaderExtendedWeightedTie | ReaderContextualWeightedTie
@@ -1012,6 +1139,48 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<ContractJapan
     Some(options)
 }
 
+fn query_options(variant: EvalVariant, frequency: bool, limit: usize) -> EvalQueryOptions {
+    if variant == EvalVariant::VariantA {
+        return EvalQueryOptions::SourceText {
+            lookup: ContractLookupAtOptions {
+                limit: limit as u32,
+                ..Default::default()
+            },
+            form_of: ContractFormOfOptions::default(),
+        };
+    }
+    let mut lookup =
+        reader_options(variant, frequency).unwrap_or_else(|| ContractJapaneseLookupOptions {
+            normalization: (variant != EvalVariant::VariantB)
+                .then(NormalizationOptions::context_retrieval_v3),
+            ranking: if matches!(
+                variant,
+                EvalVariant::VariantCFrequencyGuarded
+                    | EvalVariant::VariantCMorphologyFrequencyGuarded
+            ) {
+                JapaneseRanking::FrequencyGuarded
+            } else if variant.uses_frequency() {
+                JapaneseRanking::Frequency
+            } else if matches!(
+                variant,
+                EvalVariant::VariantCLexical | EvalVariant::VariantCMorphology
+            ) {
+                JapaneseRanking::Lexical
+            } else {
+                JapaneseRanking::SourceOrder
+            },
+            form_of: Some(ContractFormOfOptions::default()),
+            extended_morphology: variant.uses_extended_morphology(),
+            stem_morphology: false,
+            connective_morphology: false,
+            auxiliary_morphology: false,
+            kansai_morphology: false,
+            ..Default::default()
+        });
+    lookup.limit = limit as u32;
+    EvalQueryOptions::Japanese { lookup }
+}
+
 fn execute_query(
     session: &mut LookupSession,
     text: &str,
@@ -1019,14 +1188,21 @@ fn execute_query(
     variant: EvalVariant,
     limit: usize,
 ) -> Result<RawQueryResult, Error> {
-    match variant {
-        EvalVariant::VariantA => {
+    match query_options(variant, session.frequency_dictionary().is_some(), limit) {
+        EvalQueryOptions::SourceText { lookup, form_of } => {
             let options = LookupAtOptions {
-                limit,
+                limit: lookup.limit as usize,
+                max_word_chars: lookup.max_word_chars as usize,
+                max_candidates: lookup.max_candidates as usize,
                 ..Default::default()
             };
             let result = session.lookup_at(text, position, &options)?;
-            let form_of_options = FormOfOptions::default();
+            let form_of_options = FormOfOptions {
+                max_depth: form_of.max_depth as usize,
+                max_links: form_of.max_links as usize,
+                max_targets: form_of.max_targets as usize,
+                ..Default::default()
+            };
             let mut budget = form_of::FormOfBudget::default();
             let mut hits = Vec::with_capacity(result.hits.len());
             for item in &result.hits {
@@ -1052,62 +1228,8 @@ fn execute_query(
                 results_truncated: result.limits_reached.contains(&LookupAtLimit::Results),
             })
         }
-        EvalVariant::VariantB
-        | EvalVariant::VariantC
-        | EvalVariant::VariantCLexical
-        | EvalVariant::VariantCMorphology
-        | EvalVariant::VariantCFrequency
-        | EvalVariant::VariantCMorphologyFrequency
-        | EvalVariant::VariantCFrequencyGuarded
-        | EvalVariant::VariantCMorphologyFrequencyGuarded
-        | EvalVariant::ReaderExtended
-        | EvalVariant::ReaderContextual
-        | EvalVariant::ReaderContextualNameFiltered
-        | EvalVariant::ReaderExtendedWeightedTie
-        | EvalVariant::ReaderContextualWeightedTie
-        | EvalVariant::ReaderExtendedBoundaries
-        | EvalVariant::ReaderContextualNested
-        | EvalVariant::ReaderContextualReading
-        | EvalVariant::ReaderContextualPairs
-        | EvalVariant::ReaderExtendedRendaku
-        | EvalVariant::ReaderContextualRendaku
-        | EvalVariant::ReaderExtendedBaseline
-        | EvalVariant::ReaderContextualBaseline => {
-            let mut options = if let Some(options) =
-                reader_options(variant, session.frequency_dictionary().is_some())
-            {
-                options.to_engine(Default::default())
-            } else {
-                JapaneseLookupOptions {
-                    limit,
-                    normalization: (variant != EvalVariant::VariantB)
-                        .then(NormalizationOptions::context_retrieval_v3),
-                    ranking: if matches!(
-                        variant,
-                        EvalVariant::VariantCFrequencyGuarded
-                            | EvalVariant::VariantCMorphologyFrequencyGuarded
-                    ) {
-                        JapaneseRanking::FrequencyGuarded
-                    } else if variant.uses_frequency() {
-                        JapaneseRanking::Frequency
-                    } else if matches!(
-                        variant,
-                        EvalVariant::VariantCLexical | EvalVariant::VariantCMorphology
-                    ) {
-                        JapaneseRanking::Lexical
-                    } else {
-                        JapaneseRanking::SourceOrder
-                    },
-                    form_of: Some(FormOfOptions::default()),
-                    extended_morphology: variant.uses_extended_morphology(),
-                    stem_morphology: false,
-                    connective_morphology: false,
-                    auxiliary_morphology: false,
-                    kansai_morphology: false,
-                    ..Default::default()
-                }
-            };
-            options.limit = limit;
+        EvalQueryOptions::Japanese { lookup } => {
+            let options = lookup.to_engine(Default::default());
             let result = session.lookup_japanese_at(text, position, &options)?;
             let hits = result
                 .hits
@@ -1382,6 +1504,7 @@ fn build_variant_report(
     VariantReport {
         variant,
         reader_options: None,
+        query_options: None,
         session_open_ms: 0.0,
         latency,
         overall,

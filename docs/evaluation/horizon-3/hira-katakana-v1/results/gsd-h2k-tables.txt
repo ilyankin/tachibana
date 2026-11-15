@@ -1,0 +1,24 @@
+extended base examples wrong [('train:train-s12', 'のあ', 'ノア', 'のある店。'), ('train:train-s18', 'ている', 'テイル', 'ているのですが、'), ('train:train-s21', 'もい', 'モイ', 'もいけますね。'), ('train:train-s33', 'ている', 'テイル', 'ていることなどが'), ('train:train-s34', 'ている', 'テイル', 'ている。'), ('train:train-s41', 'あると', 'アルト', 'あるという。'), ('train:train-s42', 'ている', 'テイル', 'ている次代のエー'), ('train:train-s45', 'もい', 'モイ', 'もいるが、たいて')]
+extended base examples unaligned [('train:train-s6', 'ぐら', 'グラ', 'ぐら大橋南詰現道'), ('train:train-s27', 'りは', 'リハ', 'りは大型のブリス'), ('train:train-s27', 'りが', 'リガ', 'りが強く漂うモデ'), ('train:train-s79', 'すに', 'スニ', 'すに至った。'), ('train:train-s87', 'りや', 'リヤ', 'りや私語、途中離'), ('train:train-s89', 'りは', 'リハ', 'りは開催日の22'), ('train:train-s155', 'けると', 'ケルト', 'けると蹴りかかっ'), ('train:train-s208', 'りが', 'リガ', 'りがひどく、吐き')]
+extended base examples correct [('train:train-s5619', 'ちゃんねる', 'チャンネル', 'ちゃんねる型のも'), ('dev:dev-s340', 'ちゃんねる', 'チャンネル', 'ちゃんねるの幸福')]
+contextual base examples wrong [('train:train-s12', 'のあ', 'ノア', 'のある店。'), ('train:train-s41', 'あると', 'アルト', 'あるという。'), ('train:train-s45', 'もい', 'モイ', 'もいるが、たいて'), ('train:train-s96', 'もい', 'モイ', 'もいい感じで進ん'), ('train:train-s130', 'あると', 'アルト', 'あると止まる。'), ('train:train-s177', 'はいすくーる', 'ハイスクール', 'はいすくーる落書'), ('train:train-s177', 'はいすくーる', 'ハイスクール', 'はいすくーる落書'), ('train:train-s177', 'はいすくーる', 'ハイスクール', 'はいすくーる落書')]
+contextual base examples unaligned [('train:train-s6', 'ぐら', 'グラ', 'ぐら大橋南詰現道'), ('train:train-s27', 'りは', 'リハ', 'りは大型のブリス'), ('train:train-s27', 'りが', 'リガ', 'りが強く漂うモデ'), ('train:train-s79', 'すに', 'スニ', 'すに至った。'), ('train:train-s87', 'りや', 'リヤ', 'りや私語、途中離'), ('train:train-s89', 'りは', 'リハ', 'りは開催日の22'), ('train:train-s155', 'けると', 'ケルト', 'けると蹴りかかっ'), ('train:train-s208', 'りが', 'リガ', 'りがひどく、吐き')]
+contextual base examples correct [('train:train-s5619', 'ちゃんねる', 'チャンネル', 'ちゃんねる型のも'), ('dev:dev-s340', 'ちゃんねる', 'チャンネル', 'ちゃんねるの幸福')]
+
+profile variant taps h2k_first correct wrong unaligned | train dev test: wrong
+extended   base      172919  1962 ok= 2 wrong=1777 unal= 183 | 1530 113 134  correct by split: 1 1 0
+extended   V1        172919   411 ok= 0 wrong= 242 unal= 169 |  201  17  24  correct by split: 0 0 0
+extended   V2        172919   483 ok= 2 wrong= 301 unal= 180 |  250  20  31  correct by split: 1 1 0
+extended   V3-20000  172919   429 ok= 2 wrong= 250 unal= 177 |  207  18  25  correct by split: 1 1 0
+extended   V3-40000  172919  1791 ok= 2 wrong=1611 unal= 178 | 1390 102 119  correct by split: 1 1 0
+extended   V4-20000  172919   488 ok= 2 wrong= 305 unal= 181 |  254  20  31  correct by split: 1 1 0
+extended   V5        172919   424 ok= 0 wrong= 254 unal= 170 |  213  17  24  correct by split: 0 0 0
+extended   V6-20000  172919   429 ok= 2 wrong= 250 unal= 177 |  207  18  25  correct by split: 1 1 0
+contextual base      172919   520 ok= 2 wrong= 322 unal= 196 |  264  22  36  correct by split: 1 1 0
+contextual V1        172919   419 ok= 2 wrong= 244 unal= 173 |  203  17  24  correct by split: 1 1 0
+contextual V2        172919   447 ok= 2 wrong= 258 unal= 187 |  212  18  28  correct by split: 1 1 0
+contextual V3-20000  172919   430 ok= 2 wrong= 249 unal= 179 |  205  18  26  correct by split: 1 1 0
+contextual V3-40000  172919   433 ok= 2 wrong= 252 unal= 179 |  207  18  27  correct by split: 1 1 0
+contextual V4-20000  172919   449 ok= 2 wrong= 260 unal= 187 |  213  18  29  correct by split: 1 1 0
+contextual V5        172919   421 ok= 2 wrong= 244 unal= 175 |  203  17  24  correct by split: 1 1 0
+contextual V6-20000  172919   419 ok= 2 wrong= 244 unal= 173 |  203  17  24  correct by split: 1 1 0

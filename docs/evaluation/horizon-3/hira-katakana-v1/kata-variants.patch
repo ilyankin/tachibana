@@ -1,0 +1,400 @@
+diff --git i/Cargo.toml w/Cargo.toml
+index c4769e4..61fa55e 100644
+--- i/Cargo.toml
++++ w/Cargo.toml
+@@ -114,3 +114,7 @@ debug = false
+ # A skipped test says why and what it needs; a should_panic test names the panic it expects.
+ ignore_without_reason = "warn"
+ should_panic_without_expect = "warn"
++
++[[example]]
++name = "kata_scan"
++required-features = ["import"]
+diff --git i/examples/kata_scan.rs w/examples/kata_scan.rs
+new file mode 100644
+index 0000000..e55196c
+--- /dev/null
++++ w/examples/kata_scan.rs
+@@ -0,0 +1,134 @@
++//! PROTOTYPE (katakana-variant experiment): runs reader-profile taps from a JSONL file in one session and prints,
++//! for each tap, the returned hits with their spans, normalization rules and transformation counts.
++//!
++//! With the optional sixth argument `tokens`, an input row has no `position`: the text is analyzed with the Sudachi
++//! dictionary and every token that is not a symbol or space is tapped at its start; the output row carries the token.
++//!
++//! Arguments: profile (`extended` | `contextual`), store, input JSONL (`id`, `text`, `position` in UTF-8 bytes),
++//! frequency ZIP (`-` for none), Sudachi system dictionary (`-` for none). Output: one JSON line per tap on stdout.
++
++use jp_dictionary::{
++    Engine, FrequencyDictionary,
++    contract::{
++        ContractJapaneseLookupOptions, CoordinateUnit, HostEngine, JapanesePositionLookupRequest,
++    },
++};
++use serde_json::{Value, json};
++use std::{
++    io::{BufRead, Write},
++    path::PathBuf,
++    sync::Arc,
++};
++
++#[cfg(feature = "sudachi")]
++fn analyzer(
++    path: &str,
++) -> Result<Arc<dyn jp_dictionary::ContextAnalyzer>, Box<dyn std::error::Error>> {
++    Ok(Arc::new(jp_dictionary::SudachiAnalyzer::open(path)?))
++}
++
++#[cfg(not(feature = "sudachi"))]
++fn analyzer(
++    _: &str,
++) -> Result<Arc<dyn jp_dictionary::ContextAnalyzer>, Box<dyn std::error::Error>> {
++    Err("requires --features sudachi".into())
++}
++
++fn args_has_tokens() -> bool {
++    std::env::args().nth(6).is_some_and(|arg| arg == "tokens")
++}
++
++fn main() -> Result<(), Box<dyn std::error::Error>> {
++    let mut args = std::env::args().skip(1);
++    let mut value = |name: &str| args.next().ok_or(format!("missing {name}"));
++    let profile = value("profile")?;
++    let store = PathBuf::from(value("store")?);
++    let input = PathBuf::from(value("input")?);
++    let frequency = value("frequency")?;
++    let context = value("context")?;
++    let tokens_mode = args_has_tokens();
++    let use_frequency = frequency != "-";
++    let contextual = match profile.as_str() {
++        "extended" => false,
++        "contextual" => true,
++        other => return Err(format!("unknown profile {other}").into()),
++    };
++    let mut engine = Engine::open(&store)?;
++    if use_frequency {
++        engine = engine
++            .with_frequency_dictionary(Arc::new(FrequencyDictionary::open_yomitan(&frequency)?));
++    }
++    let tokenizer = if context != "-" {
++        let analyzer = analyzer(&context)?;
++        engine = engine.with_context_analyzer(analyzer.clone());
++        Some(analyzer)
++    } else {
++        None
++    };
++    let session = HostEngine::from_engine(engine).session()?;
++    let options = ContractJapaneseLookupOptions::reader(contextual, use_frequency);
++    let mut out = std::io::BufWriter::new(std::io::stdout().lock());
++    for line in std::io::BufReader::new(std::fs::File::open(input)?).lines() {
++        let line = line?;
++        if line.trim().is_empty() {
++            continue;
++        }
++        let case: Value = serde_json::from_str(&line)?;
++        let text = case["text"].as_str().ok_or("text")?.to_owned();
++        let mut taps: Vec<(u32, Value)> = Vec::new();
++        if tokens_mode {
++            let analyzer = tokenizer
++                .as_ref()
++                .ok_or("tokens mode needs a Sudachi dictionary")?;
++            for token in analyzer.analyze(&text)? {
++                if token
++                    .pos
++                    .first()
++                    .is_some_and(|p| p == "補助記号" || p == "空白")
++                {
++                    continue;
++                }
++                let start = token.span.start().get() as u32;
++                taps.push((
++                    start,
++                    json!({"surface": token.surface, "lemma": token.lemma, "normalized": token.normalized,
++                           "reading": token.reading, "pos": token.pos, "start": start,
++                           "end": token.span.end().get(), "oov": token.oov}),
++                ));
++            }
++        } else {
++            taps.push((
++                case["position"].as_u64().ok_or("position")? as u32,
++                Value::Null,
++            ));
++        }
++        for (position, token) in taps {
++            let response = session.lookup_japanese_at(&JapanesePositionLookupRequest {
++                request_id: 1,
++                text: text.clone(),
++                position,
++                unit: CoordinateUnit::Utf8Bytes,
++                options: options.clone(),
++            })?;
++            let hits: Vec<Value> = response
++                .hits
++                .iter()
++                .map(|hit| {
++                    json!({
++                        "term": hit.hit.term, "reading": hit.hit.reading,
++                        "start": hit.span.utf8.start, "end": hit.span.utf8.end,
++                        "norm": hit.normalizations.iter().map(|s| format!("{:?}", s.rule)).collect::<Vec<_>>(),
++                        "trans": hit.transformations.len(),
++                        "entry": [hit.hit.source.bank, hit.hit.source.row],
++                    })
++                })
++                .collect();
++            writeln!(
++                out,
++                "{}",
++                json!({"id": case["id"], "text": text, "position": position, "token": token, "hits": hits})
++            )?;
++        }
++    }
++    Ok(())
++}
+diff --git i/src/content.rs w/src/content.rs
+index 4820245..b656be3 100644
+--- i/src/content.rs
++++ w/src/content.rs
+@@ -7,6 +7,38 @@ const GLOSSARY_MARKER: &str = "glossary";
+ /// `data.content` of the node that holds a note on a sense, which also reads as a translation (Jitendex).
+ const NOTE_MARKER: &str = "info-gloss-content";
+ 
++/// `data.content` of the node that names a part of speech; its `data.code` is the JMdict code (Jitendex).
++const PART_OF_SPEECH_MARKER: &str = "part-of-speech-info";
++
++/// JMdict part-of-speech codes of the entry, read from the nodes that Jitendex marks with
++/// [`PART_OF_SPEECH_MARKER`]. A dictionary without that convention gives an empty list.
++pub fn part_of_speech_codes(record: &TermEntry) -> serde_json::Result<Vec<String>> {
++    let mut codes = Vec::new();
++    for gloss in &record.glossary {
++        if matches!(gloss.kind(), GlossaryKind::StructuredContent) {
++            collect_codes(&gloss.json()?, &mut codes);
++        }
++    }
++    Ok(codes)
++}
++
++fn collect_codes(node: &Value, codes: &mut Vec<String>) {
++    match node {
++        Value::Array(nodes) => nodes.iter().for_each(|node| collect_codes(node, codes)),
++        Value::Object(object) => {
++            if node.pointer("/data/content").and_then(Value::as_str) == Some(PART_OF_SPEECH_MARKER)
++                && let Some(code) = node.pointer("/data/code").and_then(Value::as_str)
++            {
++                codes.push(code.to_owned());
++            }
++            if let Some(content) = object.get("content") {
++                collect_codes(content, codes);
++            }
++        }
++        _ => {}
++    }
++}
++
+ /// Translations of the glossary items that carry semantic markers: plain text items, and the nodes of structured
+ /// content marked by `data.content` as [`GLOSSARY_MARKER`] or [`NOTE_MARKER`]. These markers are the convention of
+ /// Jitendex and of the dictionaries built on it (Колобок); the Yomitan format does not define them. A dictionary
+diff --git i/src/engine.rs w/src/engine.rs
+index 183032e..58765f7 100644
+--- i/src/engine.rs
++++ w/src/engine.rs
+@@ -585,6 +585,11 @@ impl LookupSession {
+         self.reader(snapshot)?.resource(path)
+     }
+ 
++    /// PROTOTYPE (katakana-variant experiment): article read through a shared reference.
++    pub(crate) fn article_ref(&self, reference: &EntryRef) -> Result<Entry, Error> {
++        self.reader(reference.snapshot())?.article(reference)
++    }
++
+     fn reader(&self, snapshot: &SnapshotId) -> Result<&Reader, Error> {
+         self.readers
+             .iter()
+diff --git i/src/japanese_lookup.rs w/src/japanese_lookup.rs
+index 31d3712..4c198e8 100644
+--- i/src/japanese_lookup.rs
++++ w/src/japanese_lookup.rs
+@@ -515,6 +515,15 @@ pub(crate) fn lookup(
+             }
+         }
+     }
++    if let Some(variant) = KatakanaVariant::from_env() {
++        demote_katakana_variant(
++            session,
++            text,
++            &mut result.hits,
++            variant,
++            analysis.as_deref(),
++        );
++    }
+     if let Some(form_of_options) = &options.form_of {
+         let mut budget = form_of::FormOfBudget::default();
+         for found in &mut result.hits {
+@@ -1065,6 +1074,168 @@ fn voiced_back(hit: &JapaneseLookupHit) -> bool {
+         .any(|s| s.rule == crate::NormalizationRule::Rendaku)
+ }
+ 
++/// PROTOTYPE conditions for demoting a span reached only through `HiraganaToKatakana` (ないん → ナイン after ない).
++/// Selected by the env var `JP_KATA_VARIANT`; the frequency rank limit of V3 and V4 comes from `JP_KATA_RANK`.
++#[derive(Clone, Copy, Debug)]
++struct KatakanaVariant {
++    /// The competitor as written must be a grammatical word or a deinflection result.
++    grammatical_competitor: bool,
++    /// A katakana span whose word has a frequency rank at or below this limit keeps its place.
++    frequency_rank_limit: Option<i64>,
++    /// A katakana span keeps its place when its best frequency rank is better than that of the best
++    /// competitor as written (a word absent from the frequency list ranks last).
++    relative_rank: bool,
++    /// With an analysis, a katakana span keeps its place when a token of the analyzer has exactly that span; the
++    /// frequency limit applies only without an analysis.
++    analyzer_aware: bool,
++}
++
++impl KatakanaVariant {
++    fn from_env() -> Option<Self> {
++        let rank = || {
++            std::env::var("JP_KATA_RANK")
++                .ok()
++                .and_then(|value| value.parse::<i64>().ok())
++                .unwrap_or(i64::MAX)
++        };
++        match std::env::var("JP_KATA_VARIANT").ok()?.as_str() {
++            "V1" => Some(Self {
++                grammatical_competitor: false,
++                frequency_rank_limit: None,
++                relative_rank: false,
++                analyzer_aware: false,
++            }),
++            "V2" => Some(Self {
++                grammatical_competitor: true,
++                frequency_rank_limit: None,
++                relative_rank: false,
++                analyzer_aware: false,
++            }),
++            "V3" => Some(Self {
++                grammatical_competitor: false,
++                frequency_rank_limit: Some(rank()),
++                relative_rank: false,
++                analyzer_aware: false,
++            }),
++            "V4" => Some(Self {
++                grammatical_competitor: true,
++                frequency_rank_limit: Some(rank()),
++                relative_rank: false,
++                analyzer_aware: false,
++            }),
++            "V5" => Some(Self {
++                grammatical_competitor: false,
++                frequency_rank_limit: None,
++                relative_rank: true,
++                analyzer_aware: false,
++            }),
++            "V6" => Some(Self {
++                grammatical_competitor: false,
++                frequency_rank_limit: Some(rank()),
++                relative_rank: false,
++                analyzer_aware: true,
++            }),
++            _ => None,
++        }
++    }
++}
++
++/// JMdict codes of words that carry grammar rather than a lexical meaning (Jitendex marks them on the article).
++const GRAMMATICAL_POS: [&str; 6] = ["prt", "aux", "aux-v", "aux-adj", "conj", "cop"];
++
++fn grammatical_hit(session: &LookupSession, hit: &JapaneseLookupHit) -> bool {
++    if !hit.transformations.is_empty() {
++        return true;
++    }
++    session
++        .article_ref(&hit.hit.entry)
++        .ok()
++        .and_then(|entry| crate::content::part_of_speech_codes(entry.record()).ok())
++        .is_some_and(|codes| {
++            codes
++                .iter()
++                .any(|code| GRAMMATICAL_POS.contains(&code.as_str()))
++        })
++}
++
++fn demote_katakana_variant(
++    session: &LookupSession,
++    text: &str,
++    hits: &mut Vec<JapaneseLookupHit>,
++    variant: KatakanaVariant,
++    analysis: Option<&crate::ContextAnalysis>,
++) {
++    let written: FxHashSet<_> = hits
++        .iter()
++        .filter(|hit| !reverse_kana(hit))
++        .map(|hit| (hit.span.start(), hit.span.end()))
++        .collect();
++    let competes = |hit: &JapaneseLookupHit| {
++        written.contains(&(hit.span.start(), hit.span.end()))
++            && text[hit.span.range()].chars().count() >= 2
++            && (!variant.grammatical_competitor || grammatical_hit(session, hit))
++    };
++    if !hits.iter().any(|hit| !reverse_kana(hit) && competes(hit)) {
++        return;
++    }
++    let kana_only: FxHashSet<_> = hits
++        .iter()
++        .map(|hit| (hit.span.start(), hit.span.end()))
++        .filter(|span| !written.contains(span))
++        .collect();
++    let frequent = |hit: &JapaneseLookupHit| {
++        if variant.analyzer_aware
++            && let Some(analysis) = analysis
++        {
++            return analysis.tokens.iter().any(|token| token.span == hit.span);
++        }
++        let (Some(limit), Some(frequency)) =
++            (variant.frequency_rank_limit, session.frequency_dictionary())
++        else {
++            return false;
++        };
++        frequency
++            .order_key(&hit.hit.term, &hit.hit.reading)
++            .is_some_and(|key| key <= limit)
++    };
++    let rank_of = |hit: &JapaneseLookupHit| {
++        session
++            .frequency_dictionary()
++            .and_then(|frequency| frequency.order_key(&hit.hit.term, &hit.hit.reading))
++            .unwrap_or(i64::MAX)
++    };
++    let best_competitor = hits
++        .iter()
++        .filter(|hit| !reverse_kana(hit) && competes(hit))
++        .map(rank_of)
++        .min()
++        .unwrap_or(i64::MAX);
++    let mut best_kana: FxHashMap<_, i64> = FxHashMap::default();
++    for hit in hits.iter() {
++        let span = (hit.span.start(), hit.span.end());
++        if kana_only.contains(&span) {
++            let entry = best_kana.entry(span).or_insert(i64::MAX);
++            *entry = (*entry).min(rank_of(hit));
++        }
++    }
++    let kept: FxHashSet<_> = hits
++        .iter()
++        .filter(|hit| kana_only.contains(&(hit.span.start(), hit.span.end())))
++        .filter(|hit| {
++            frequent(hit)
++                || (variant.relative_rank
++                    && best_kana[&(hit.span.start(), hit.span.end())] < best_competitor)
++        })
++        .map(|hit| (hit.span.start(), hit.span.end()))
++        .collect();
++    let (front, back): (Vec<_>, Vec<_>) = std::mem::take(hits).into_iter().partition(|hit| {
++        let span = (hit.span.start(), hit.span.end());
++        !kana_only.contains(&span) || kept.contains(&span)
++    });
++    *hits = front;
++    hits.extend(back);
++}
++
+ fn reverse_kana(hit: &JapaneseLookupHit) -> bool {
+     hit.normalizations
+         .iter()

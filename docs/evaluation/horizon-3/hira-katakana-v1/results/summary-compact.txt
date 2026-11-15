@@ -1,0 +1,32 @@
+## reader_extended
+base sdk-eval-v1/held_out: n=152 Top1=129 Top3=147 Span=141 FP=2/20
+base sdk-eval-v1/tuning: n=152 Top1=146 Top3=148 Span=147 FP=2/20
+base sdk-eval-v1-nyars/held_out: n=71 Top1=65 Top3=67 Span=70 FP=1/20
+base sdk-eval-v1-nyars/tuning: n=79 Top1=76 Top3=77 Span=78 FP=0/20
+base frozen-kolobok: n=1352 Top1=823 Top3=1141 Span=945 FP=91/95
+base frozen-nyars: n=760 Top1=577 Top3=673 Span=677 FP=35/95
+V1 | T1+0 T3+1 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+7 T3+0 Sp+7 FP+0 ch20 | T1+0 T3+1 Sp+2 FP+0 ch5
+V2 | T1+0 T3+1 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+7 T3+0 Sp+7 FP+0 ch20 | T1+0 T3+0 Sp+0 FP+0 ch0
+V3-3000 | T1+0 T3+1 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+7 T3+0 Sp+7 FP+0 ch20 | T1+0 T3+1 Sp+2 FP+0 ch5
+V3-10000 | T1+0 T3+1 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+7 T3+0 Sp+7 FP+0 ch20 | T1+0 T3+1 Sp+2 FP+0 ch2
+V3-20000 | T1+0 T3+1 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+7 T3+0 Sp+7 FP+0 ch20 | T1+0 T3+1 Sp+2 FP+0 ch2
+V3-40000 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+3 T3+0 Sp+3 FP+0 ch3 | T1+0 T3+1 Sp+2 FP+0 ch2
+V4-20000 | T1+0 T3+1 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+7 T3+0 Sp+7 FP+0 ch20 | T1+0 T3+0 Sp+0 FP+0 ch0
+V5 | T1+0 T3+1 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+7 T3+0 Sp+7 FP+0 ch20 | T1+0 T3+1 Sp+2 FP+0 ch4
+V6-20000 | T1+0 T3+1 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+7 T3+0 Sp+7 FP+0 ch20 | T1+0 T3+1 Sp+2 FP+0 ch2
+## reader_contextual
+base sdk-eval-v1/held_out: n=152 Top1=132 Top3=147 Span=143 FP=0/20
+base sdk-eval-v1/tuning: n=152 Top1=146 Top3=151 Span=148 FP=0/20
+base sdk-eval-v1-nyars/held_out: n=71 Top1=66 Top3=67 Span=70 FP=0/20
+base sdk-eval-v1-nyars/tuning: n=79 Top1=76 Top3=77 Span=78 FP=0/20
+base frozen-kolobok: n=1352 Top1=993 Top3=1236 Span=1096 FP=38/95
+base frozen-nyars: n=760 Top1=581 Top3=680 Span=674 FP=10/95
+V1 | T1+0 T3+1 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+2 T3+1 Sp+2 FP+0 ch2 | T1+0 T3+2 Sp+2 FP+0 ch9
+V2 | T1+0 T3+1 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+1 T3+0 Sp+1 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0
+V3-3000 | T1+0 T3+1 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+2 T3+1 Sp+2 FP+0 ch2 | T1+0 T3+2 Sp+2 FP+0 ch9
+V3-10000 | T1+0 T3+1 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+2 T3+1 Sp+2 FP+0 ch2 | T1+0 T3+2 Sp+2 FP+0 ch6
+V3-20000 | T1+0 T3+1 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+2 T3+1 Sp+2 FP+0 ch2 | T1+0 T3+2 Sp+2 FP+0 ch6
+V3-40000 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+2 T3+1 Sp+2 FP+0 ch2 | T1+0 T3+2 Sp+2 FP+0 ch6
+V4-20000 | T1+0 T3+1 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+1 T3+0 Sp+1 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0
+V5 | T1+0 T3+1 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+2 T3+1 Sp+2 FP+0 ch2 | T1+0 T3+2 Sp+2 FP+0 ch8
+V6-20000 | T1+0 T3+1 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+0 T3+0 Sp+0 FP+0 ch1 | T1+0 T3+0 Sp+0 FP+0 ch0 | T1+2 T3+1 Sp+2 FP+0 ch2 | T1+0 T3+2 Sp+2 FP+0 ch9
