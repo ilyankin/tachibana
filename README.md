@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-14
+updated: 2026-11-15
 ---
 
 # Jp-dictionary
@@ -154,10 +154,28 @@ fn main() -> Result<(), jp_dictionary::Error> {
      --output docs/eval-results-lexical-v1.json
    ```
 
-Команда проверяет отсутствие утечки `document_id` между `tuning` и `held_out`, измеряет
+Команда сверяет title, revision и SHA-256 словаря с каждым примером во всех режимах.
+Она отклоняет неизвестные поля, пустые или обрамлённые пробелами ID, неизвестный `domain`
+и положительные примеры без `accepted_spans`. Допустимые домены: `prose`, `unimorph`,
+`subtitles`, `colloquial`, `negative`, `wsd_pilot`. `document_id` обозначает исходный документ,
+чьи предложения должны оставаться в одном split. Совпадения `document_id` и повторный текст
+(с учётом NFC и различий в пробельных символах) между `tuning` и `held_out` запрещены.
+Для `unimorph` так же запрещена общая лемма из `accepted_lemmas`. В `sdk-eval-v1` единица
+`document_id` разная: у `prose` это предложение UD GSD (в `ja_gsd-ud-*.conllu` у каждого
+предложения свой `# newdoc id`, равный `sent_id`, то есть границ документов в источнике нет),
+у `unimorph` лемма, у рукописных `subtitles`, `colloquial` и `negative` предложение. Предложения
+одной веб-страницы GSD в dev и test парсер поэтому отличить не может.
+Команда измеряет
 	 `Top-1`, `Top-3`, `Hit@5`, `Candidate recall`, `Span exact match`, `False-positive rate`,
 	 четыре корзины ошибок (`missing_entry`, `wrong_span`, `missing_candidate`, `ranking_error`),
 	 парные разницы с 95% bootstrap-интервалами по документам и задержки `cold`/`warm p50`/`p95`.
+
+JSON-отчёт фиксирует commit SDK, наличие локальных изменений, версию rustc, target,
+профиль и опции сборки, включённые features и `query_options` каждого варианта, включая A/B/C.
+Параметры отчёта и выполняемых запросов берутся из одной конфигурации. Старые опубликованные
+числа остаются историческими; условия и известное расхождение `eval-0082` записаны в
+[EVALUATION.md](../docs/EVALUATION.md), решение по нему — в
+[0051](docs/decisions/0051-hiragana-to-katakana-capture-is-a-known-error.md).
 
 Если `cargo` уже в PATH, префикс `mise exec rust@1.100.0 --` не нужен.
 Импорт не изменяет ZIP. Ошибка или отмена до публикации оставляет активную версию
@@ -174,10 +192,11 @@ fn main() -> Result<(), jp_dictionary::Error> {
 `jpdict reader <store> <offset> <text>` печатает карточки так, как их получит приложение:
 `lookup_reader_cards_with` с профилем (`--profile automatic|extended|contextual|recall`), лимитом
 (`--limit`), добором хитов (`--word-hits`, `0` выключает), ruby книги (`--ruby START..END=READING`),
-частотным словарём (`--frequency`) и анализатором (`--context <system.dic>`; с ним в ответе есть `token`
-и `tokens` — все токены текста с чтениями).
+частотным словарём (`--frequency`) и анализатором (`--context <system.dic>`; с ним у профилей,
+ранжирующих по контексту, в ответе есть `token`). Токены всего текста с чтениями печатает `jpdict analyze`.
 `--frequency-mode rank|occurrence` у `search`, `search-at`, `reader` и `eval` заменяет `frequencyMode` ZIP.
 Без обоих ZIP не даёт приора: поиск идёт как без `--frequency`, а stderr сообщает об этом.
+Если этот ZIP уже импортирован в `<store>`, `--frequency` не разбирает архив, а читает индекс из установки.
 Политики `--filter-katakana-names`, `--nested-context`, `--reading-ranking` и `--particle-pairs` принимают `true` или `false`;
 без них действует профиль. С `--format json` ответ контракта без изменений лежит в `result.response`,
 рядом с `result.text`.
@@ -234,7 +253,7 @@ JSON с полями `schema_version`, `command` и `error: { code, message, req
 
 `Engine` – клонируемый дескриптор пути с опциональным профилем частот из ZIP или выбором установленного словаря. `open` проверяет существующий каталог SQLite,
 не создаёт пустую базу. `session` открывает read-only базы активных snapshot и проверяет
-их версии. Каждая `LookupSession` владеет соединениями и используется последовательно;
+их идентификаторы и обязательные данные. Каждая `LookupSession` владеет соединениями и используется последовательно;
 для независимых запросов создавайте разные сессии. Обновление не меняет данные уже
 открытой сессии. Порядок словарей – порядок установки.
 
@@ -547,8 +566,10 @@ fn main() -> Result<(), jp_dictionary::Error> {
 [решении 0022](../docs/decisions/0022-inflected-expressions-that-start-on-a-particle-first-in-context-ranking.md).
 Если анализатор возвращает `Error::ContextAnalysis`, поиск сохраняет словарный и частотный порядок,
 а поле `context` остаётся `None`. Ошибки разбора не кэшируются: следующий запрос повторяет анализ.
-Прямой вызов `SudachiAnalyzer::analyze` по-прежнему сообщает ошибку на тексте длиннее 49 149 байт UTF-8;
-для контекста передавайте предложение или абзац. Tokenizer кэшируется в самом анализаторе,
+Прямой вызов `SudachiAnalyzer::analyze` сообщает ошибку при превышении 49 149 исходных
+байт UTF-8 или 65 535 байт после нормализации. Например, `㍿` расширяется в `株式会社`,
+поэтому 5462 таких символа превышают второй лимит уже при 16 386 исходных байтах.
+Для контекста передавайте предложение или абзац. Tokenizer кэшируется в самом анализаторе,
 поэтому удаление анализатора освобождает словарь даже при живых worker-потоках
 ([решение 0046](docs/decisions/0046-analysis-fallback-and-resource-lifetimes.md)). В CLI, при сборке с `--features sudachi`:
 `jpdict search-at <store> --diverse-spans --frequency <zip> --context <system.dic> <offset> <text>`.
@@ -689,8 +710,8 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 идентичность. `import_yomitan_with_progress` вызывает callback в потоке импортёра;
 `CancellationToken` можно клонировать и отменить из другого потока. Отмена проверяется
 между чтениями, строками и перед коммитом, но не прерывает отдельный SQL-вызов.
-`ImportLimits` ограничивает файлы, фактические распакованные байты, размер строки
-и число записей; настройки по умолчанию см. в [installation.rs](src/installation.rs).
+`ImportLimits` ограничивает файлы, фактические распакованные байты, размер строки,
+число записей и число строк метаданных (`max_meta_rows`, 5 млн); настройки по умолчанию см. в [installation.rs](src/installation.rs).
 
 ### Общий контракт интеграции (`jp_dictionary::contract`)
 
@@ -705,7 +726,13 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 - Ошибки возвращаются в виде `ContractError { code: ContractErrorCode, message, request_id }`.
 - `CONTRACT_SCHEMA_VERSION` задаёт версию сериализованного контракта. Идентификаторы правил,
   лимитов и ошибок закреплены методами `as_str()` и именами Serde; `Debug` предназначен для отладки.
+- Текст или запрос одного lookup ограничен `MAX_LOOKUP_TEXT_BYTES` (1 МиБ в UTF-8),
+  число ruby — `MAX_LOOKUP_RUBY_COUNT` (65 536), сумма их чтений —
+  `MAX_LOOKUP_RUBY_READING_BYTES` (1 МиБ в UTF-8). Превышение даёт `LimitExceeded`
+  с `request_id` до построения карты координат и копирования текста. Ruby используют
+  одну карту `TextCoordinateMap` на запрос; каждое преобразование занимает $O(\log N)$.
 - `ContractArticle::score` сохраняет точное число строкой, `score_f64` служит приближённым представлением.
+- `ContractArticle` не несёт строку записи целиком: содержимое статьи лежит в `glossary` один раз ([0049](docs/decisions/0049-article-without-raw-json.md)).
   Адаптеры должны сохранять точное значение, если клиент использует исходные оценки.
 - Подробное описание и сравнение с референсами — в [0006](../docs/decisions/0006-host-contract-and-utf16.md).
 
@@ -720,15 +747,20 @@ FormOf и новое ранжирование. `variant_c()` выбирает `S
 То же для `context_ranking`.
 
 `ContractJapaneseLookupOptions::contextual()` повторяет проверенный профиль. Ему нужны
-частотный словарь и анализатор Sudachi. Хост передаёт пути к ним в
-`HostEngine::open_with(root, &HostEngineConfig { frequency_dictionary, sudachi_dictionary })`.
-`HostEngine::open(root)` открывает установку без них, и тогда `FrequencyGuarded` и
-`context_ranking` возвращают `InvalidLookupOptions`. Если частотный ZIP не найден,
-`open_with` возвращает `Io`. Поле `frequency_mode` (`"rank-based"` или `"occurrence-based"`) заменяет
-`frequencyMode` ZIP; без обоих ZIP не подключается, и `has_frequency_dictionary()` возвращает `false`.
-`frequency_mode` без `frequency_dictionary` даёт `InvalidLookupOptions`. Ошибка открытия Sudachi или сборка без feature `sudachi` дают
+частотный словарь и анализатор Sudachi. Частоты хост ставит импортом, как любой словарь, и выбирает
+через `HostEngine::with_installed_frequency_dictionary` (ниже); `HostEngineConfig` частотный ZIP не принимает
+(решение 0047). Путь к Sudachi хост передаёт в
+`HostEngine::open_with(root, &HostEngineConfig { sudachi_dictionary })`.
+`HostEngine::open(root)` открывает установку без анализатора, и тогда `context_ranking`
+возвращает `InvalidLookupOptions`. Без установленного частотного словаря `FrequencyGuarded` возвращает
+`InvalidLookupOptions` по той же причине. Rust-код и CLI подключают ZIP явно:
+`Engine::open_frequency_archive(path, mode)` разбирает его, только если этого архива нет в установке.
+Если он импортирован (совпадает SHA-256 файла, словарь может быть
+выключен), движок читает готовый индекс из снимка и ZIP лишь хеширует: на Jiten (7,8 МиБ, Apple Silicon,
+release, 9 запусков, медиана) открытие занимает около 46 мс вместо 470 мс, пик RSS около 48 МиБ вместо 100.
+Тот же путь у `--frequency` в CLI. Ошибка открытия Sudachi или сборка без feature `sudachi` дают
 `ContextAnalysis`. Сбой уже подключённого анализатора оставляет словарный ответ доступным,
-включая карточки профилей `Automatic` и `Contextual`; `token` и `tokens` при этом пусты.
+включая карточки профилей `Automatic` и `Contextual`; `token` при этом пусто.
 Флаг перестановки и правила отката приходят в
 `JapaneseLookupResponse::context`. Rust-хост может собрать `Engine` сам и передать
 его в `HostEngine::from_engine`.
@@ -756,6 +788,11 @@ FormOf и новое ранжирование. `variant_c()` выбирает `S
 `score`, список идёт по `order`, затем по имени. Стиль по категории (`popular`, `frequent`,
 `partOfSpeech`) задаёт хост.
 
+Теги определений статьи (`definition_tags`) карточка не разворачивает на каждую статью: статья несёт только имена,
+а секция словаря (`ContractReaderSection::tags`) один раз определяет каждое имя по `tag_bank` своего словаря, в порядке
+первого употребления. Имя, которого нет в банке, остаётся с пустыми полями. Хост ищет определение по имени среди тегов
+секции ([0050](docs/decisions/0050-definition-tags-once-per-section.md)).
+
 С анализатором и профилем, который ранжирует по контексту (`Automatic` с анализатором и `Contextual`; `Extended` и `Recall` карточки словарей не трогают и `token` не дают), `lookup_reader_cards` смотрит на слово под пальцем. На местоимении, частице,
 союзе, междометии и определении карточки, существующие только как изменённая форма,
 отбрасываются. Если ни одна карточка не покрывает слово анализатора целиком, первыми идут
@@ -774,6 +811,13 @@ FormOf и новое ранжирование. `variant_c()` выбирает `S
 спряжения) и признак `oov`. Без анализатора `token` пусто, а карточки несут только теги
 словарей; ничего в ответе не требует `token`. Названия тегов остаются именами UniDic, подписи
 на своём языке подбирает хост.
+
+Токены всего текста (для фуриганы предложения и экспорта) тап не несёт: `HostSession::analyze_text`
+принимает `AnalyzeTextRequest { request_id, text }` и возвращает `AnalyzeTextResponse` со списком
+`ContractTokenInfo` в порядке текста, каждый с диапазоном UTF-8 и UTF-16 и чтением. Вызов использует тот же
+разбор, что тап по этому тексту, поэтому тап и следом `analyze_text` анализируют текст один раз. Без анализатора
+список пуст; сбой анализатора (в том числе текст длиннее предела Sudachi в 49 149 байт) даёт `ContextAnalysis`.
+Профили `Extended` и `Recall` анализатор при тапе не вызывают ([0048](docs/decisions/0048-tokens-leave-the-tap-response.md)).
 
 Для другого клиентского сценария доступны `ReaderLookupConfig { profile, limit }`,
 `reader_options_with`, `lookup_reader_at_with` и `lookup_reader_cards_with`.
@@ -818,9 +862,12 @@ FormOf и новое ранжирование. `variant_c()` выбирает `S
 `Recall` сохраняет прежние настройки. `search-at --weighted-costs` выбирает `WeightedTieBreak`,
 `--boundary-ranking` включает предпочтения границ, `--nested-context --context <system.dic>` —
 вложенные A/B/C-единицы. Для независимых ablation-вариантов evaluator принимает
-`--reader-profiles --baseline --transformation-costs --boundary-ranking --nested-context --reading-ranking --particle-pairs --rendaku --context <system.dic>`;
+`--reader-profiles --baseline --transformation-costs --boundary-ranking --nested-context --reading-ranking --particle-pairs --rendaku --hiragana-min --context <system.dic>`;
 `reader_extended` и `reader_contextual` в отчётах — профили, `reader_*_baseline` — профили до решений 0039, 0041 и 0044,
 остальные варианты — базовый профиль плюс одна политика (`reader_contextual_reading` — только тир чтения, `reader_contextual_pairs` — только пары частиц).
+`--hiragana-min` добавляет варианты `reader_extended_hira_min` и `reader_contextual_hira_min`: базовый профиль плюс
+`hiragana_to_katakana_min_chars = 4` (хирагана-фрагмент короче четырёх знаков не даёт катаканного варианта; опция в
+`NormalizationOptions`, по умолчанию 0, в профили не входит, [решение 0051](docs/decisions/0051-hiragana-to-katakana-capture-is-a-known-error.md)).
 `rendaku` (CLI `--rendaku`, опция `rendaku` в native/contract options и `ReaderLookupConfig`) сводит озвонченное начало
 второго элемента составного слова к глухому (`ガニ` → `カニ` → `蟹`); выключен по умолчанию
 ([решение 0038](docs/decisions/0038-add-rendaku-experiment.md), [отчёт](docs/evaluation/horizon-3/rendaku.md)).
@@ -873,6 +920,23 @@ read-only копии заранее закрой хосты и переведи 
 SQLite `application_id` отличает базы установки от посторонних файлов; таблицы и поля
 читаются в текущем формате. После изменения схемы локальную установку нужно создать
 заново импортом. Подробности хранения: [0002](../docs/decisions/0002-sqlite-installation.md).
+
+При отсутствии каталога и наличии файлов в `snapshots` импортёр и установщик возвращают
+`CorruptData`, сохраняя снимки. Восстанови каталог из согласованной резервной копии;
+повторное открытие не создаёт пустую замену и не запускает GC.
+
+При открытии directory-установки проверяются заголовок SQLite и длина файла:
+неполная страница и несовпадение числа страниц снимка с размером файла дают `CorruptData`.
+Для сканирования всех страниц вызови `Engine::verify_integrity`, `HostEngine::verify_integrity`
+или `jpdict verify <store>`. Проверка охватывает каталог и активные снимки, включая
+выключенные словари: SQLite `integrity_check`, внешние ключи, тела статей, фильтры и
+число записей в манифесте. Возвращается число проверенных снимков; команда завершается
+с кодом 0 при успехе и ненулевым при повреждении. Сканирование не является побайтовой
+контрольной суммой: изменение корректных значений и неиспользуемых байтов может его пройти.
+Проверка держит shared-блокировку снимков на всё время сканирования, поэтому удаление
+словаря, сборка мусора и `HostInstaller::open` ждут её окончания.
+Для `FileStore` доступна та же явная проверка. Физический размер файла SDK через этот
+trait не получает; обнаружение неполной последней страницы при открытии остаётся адаптеру VFS.
 
 Импорты строят снимки параллельно; транзакцию публикации в каталоге держит только
 короткий финал, и конкурирующий писатель может получить ошибку по таймауту. После
@@ -955,7 +1019,7 @@ jp-dictionary = { path = "../jp-dictionary", default-features = false }
 пустой архив, и линковка падает на всех `sqlite3_*`. Один раз поставь
 `rustup target add wasm32-unknown-unknown`, `rustup component add llvm-tools` и
 `cargo install wasm-bindgen-cli --version 0.2.129 --locked`; скрипт называет недостающее.
-Успех: `test result: ok. 2 passed`. Второй тест проверяет обучение непустого zstd-словаря
+Успех: `test result: ok. 4 passed`. Тест обучения требует непустой zstd-словарь
 на Rust и точное чтение сжатых статей. Замеры и причины — в
 [решении 0024](../docs/decisions/0024-pure-rust-zstd-reader.md) и
 [решении 0029](../docs/decisions/0029-installation-in-a-host-file-store.md), уровень сжатия и типы — в
@@ -1010,8 +1074,15 @@ small 20261015. Путь к словарю берётся из `JP_SDK_SUDACHI_D
 сначала выполните импорт в выбранный каталог. При `InvalidEntry` сообщение указывает
 банк и строку: такой источник не считается успешно установленным.
 После изменения схемы хранения создайте новую установку повторным импортом.
-При `InvalidPosition` передайте UTF-8 byte offset начала символа внутри строки,
-а не порядковый номер символа или UTF-16 offset. При `WordLength`/`Candidates`
+CLI экранирует управляющие символы в текстовом stdout и stderr, сохраняя переносы строк
+и табуляцию; экранируются также символы направления письма U+202A–U+202E и U+2066–U+2069
+и разделители строк U+2028 и U+2029. JSON сохраняет исходные строки с JSON-экранированием. `--utf16` выбирает
+кодовые единицы UTF-16 для входного OFFSET и текстовых диапазонов ответа; JSON всегда
+содержит обе единицы. При `InvalidPosition` передай смещение начала символа в выбранных
+единицах; позиция внутри UTF-8 символа или суррогатной пары UTF-16 недопустима.
+Пустая установка корректна для SDK. После неудачного первого импорта она может содержать
+каталог без словарей: `list` возвращает пустой список, поиск в CLI выдаёт `EmptyInstallation`
+и ненулевой код завершения. То же происходит, когда все словари выключены. При `WordLength`/`Candidates`
 увеличьте соответствующий бюджет в Rust API; `lookup_exact` остаётся способом
 проверить полное написание без оконного поиска.
 `MissingTarget` означает, что точной цели нет в исходном snapshot; наличие слова
