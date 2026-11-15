@@ -10,39 +10,73 @@ set -eu
 
 crate=$(cd "$(dirname "$0")/.." && pwd)
 checkout=${SUDACHI_RS:-$crate/../02-language/sudachi-rs}
-base=1c21940
+base=1c21940d1ca6b045eb211ecc1cdb767326f3783f
 check=false
-[ "${1:-}" = --check ] && check=true
+case "${1:-}" in
+    '') ;;
+    --check) check=true ;;
+    *) echo "usage: $0 [--check]" >&2; exit 2 ;;
+esac
+[ "$#" -le 1 ] || { echo "usage: $0 [--check]" >&2; exit 2; }
 
-head=$(git -C "$checkout" rev-parse --short=7 HEAD)
+head=$(git -C "$checkout" rev-parse HEAD)
 if [ "$head" != "$base" ]; then
     echo "sudachi-rs is at $head, the patches are made for $base" >&2
     exit 1
 fi
 
-status=0
-applied=0
+# Reconstruct the allowed index and worktree in temporary storage. Neither the checkout's index nor its
+# object database is written during validation, including --check failures.
+temporary=$(mktemp -d)
+trap 'rm -rf "$temporary"' EXIT HUP INT TERM
+mkdir "$temporary/objects"
+objects=$(git -C "$checkout" rev-parse --absolute-git-dir)/objects
+expected_git() {
+    GIT_INDEX_FILE="$temporary/index" GIT_OBJECT_DIRECTORY="$temporary/objects" \
+        GIT_ALTERNATE_OBJECT_DIRECTORIES="$objects" git -C "$checkout" "$@"
+}
+expected_git read-tree HEAD
+for patch in "$crate"/third_party/sudachi-rs/*.patch; do
+    if git -C "$checkout" apply --cached --reverse --check "$patch" 2>/dev/null; then
+        expected_git apply --cached "$patch"
+    fi
+done
+expected_git ls-files --stage > "$temporary/expected"
+git -C "$checkout" ls-files --stage > "$temporary/actual"
+if ! cmp -s "$temporary/expected" "$temporary/actual"; then
+    echo "sudachi-rs index has changes other than the expected patches" >&2
+    exit 1
+fi
+git -C "$checkout" ls-files --others --exclude-standard --exclude=.DS_Store > "$temporary/untracked"
+if [ -s "$temporary/untracked" ]; then
+    echo "sudachi-rs has unexpected untracked files:" >&2
+    cat "$temporary/untracked" >&2
+    exit 1
+fi
+
+expected_git read-tree HEAD
+: > "$temporary/missing"
 for patch in "$crate"/third_party/sudachi-rs/*.patch; do
     name=$(basename "$patch")
     if git -C "$checkout" apply --reverse --check "$patch" 2>/dev/null; then
         echo "$name: applied"
-        applied=$((applied + 1))
-    elif [ $applied = 0 ] && ! git -C "$checkout" diff --quiet; then
-        # A patch can apply over another local change and break the build with it, as the old one-line Android fix did.
-        echo "$name: missing, and the checkout has other changes; see git -C $checkout diff" >&2
-        exit 1
+        expected_git apply --cached "$patch"
     elif git -C "$checkout" apply --check "$patch" 2>/dev/null; then
-        if $check; then
-            echo "$name: missing"
-            status=1
-        else
-            git -C "$checkout" apply "$patch"
-            echo "$name: applied now"
-            applied=$((applied + 1))
-        fi
+        echo "$name: missing"
+        printf '%s\n' "$patch" >> "$temporary/missing"
     else
         echo "$name: does not apply; compare git -C $checkout diff with the patch" >&2
         exit 1
     fi
 done
-exit $status
+if ! expected_git diff --quiet --; then
+    echo "sudachi-rs worktree has changes other than the expected patches" >&2
+    exit 1
+fi
+if [ -s "$temporary/missing" ]; then
+    $check && exit 1
+    while IFS= read -r patch; do
+        git -C "$checkout" apply "$patch"
+        echo "$(basename "$patch"): applied now"
+    done < "$temporary/missing"
+fi
