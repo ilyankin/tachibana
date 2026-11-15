@@ -1,0 +1,4 @@
+[registry]
+# Dependency cooldown (Cargo 1.100): `cargo update` and new dependencies skip crates.io releases younger than this,
+# unless the version is already in Cargo.lock. A broken or malicious release is usually yanked within days.
+global-min-publish-age = "7 days"

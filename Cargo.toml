@@ -25,6 +25,8 @@ zstd = { path = "../06-import-compression/zstd-rs", default-features = false, fe
 # Derives the TypeScript declarations of the `typescript` feature from the serde attributes; its macro names wasm_bindgen.
 tsify = { version = "0.5.8", default-features = false, features = ["js"], optional = true }
 wasm-bindgen = { version = "0.2.129", optional = true }
+# UniFFI types of the contract DTOs for host binding crates; same pin as the hotaru engine.
+uniffi = { version = "=0.32.0", optional = true }
 # Sudachi analyzer for context ranking; path to the collection's upstream checkout.
 sudachi = { path = "../02-language/sudachi-rs/sudachi", optional = true }
 
@@ -62,15 +64,15 @@ required-features = ["import"]
 
 [[example]]
 name = "horizon3_diagnostics"
-required-features = ["import"]
+required-features = ["eval"]
 
 [[example]]
 name = "horizon3_order_diff"
-required-features = ["import"]
+required-features = ["eval"]
 
 [[example]]
 name = "horizon3_perf"
-required-features = ["import"]
+required-features = ["eval"]
 
 [[example]]
 name = "zstd_compare"
@@ -79,7 +81,7 @@ required-features = ["zstd-c"]
 [[test]]
 name = "it"
 path = "tests/it.rs"
-required-features = ["import"]
+required-features = ["eval"]
 
 [[test]]
 name = "wasm"
@@ -90,18 +92,22 @@ required-features = ["import"]
 name = "cases"
 path = "tests/cases/main.rs"
 harness = false
-required-features = ["import"]
+required-features = ["eval"]
 
 [features]
 default = ["cli", "zstd-c"]
-cli = ["dep:clap", "import"]
-# ZIP readers, installation management and offline evaluation. Disable defaults for a reader-only library.
+cli = ["dep:clap", "eval"]
+# ZIP readers and installation management. Disable defaults for a reader-only library.
 import = ["dep:zip", "dep:sha2", "dep:tempfile"]
+# Offline quality and latency evaluation (`eval` module and the evaluation presets); the library without it stays smaller.
+eval = ["import"]
 sudachi = ["dep:sudachi"]
 # Train and compress article bodies with C libzstd; without it the import is pure Rust (decision 0024).
 zstd-c = ["import", "dep:zstd"]
 # TypeScript declarations of the shared contract for browser adapters (decision 0031).
 typescript = ["dep:tsify", "dep:wasm-bindgen"]
+# UniFFI record and enum derives of the shared contract types for Kotlin/Swift binding crates.
+uniffi = ["dep:uniffi"]
 
 # Dependencies are built optimized in dev and test builds: the tests parse and compress whole dictionaries, and
 # unoptimized serde_json, memchr and zlib-rs made one of them 64 s instead of 25 s. The crate itself stays debuggable.
@@ -109,6 +115,14 @@ typescript = ["dep:tsify", "dep:wasm-bindgen"]
 opt-level = 2
 # Dependency debug info makes artifacts larger; this crate keeps full debug info.
 debug = false
+
+[lints.cargo]
+# A dependency that no target of its feature set uses (Cargo 1.100).
+unused_dependencies = "warn"
+
+[lints.rust]
+# An item that no path from the crate root reaches is not public API: `pub(crate)` says so.
+unreachable_pub = "warn"
 
 [lints.clippy]
 # A skipped test says why and what it needs; a should_panic test names the panic it expects.
