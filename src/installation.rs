@@ -335,4 +335,10 @@ pub struct ImportProgress {
     pub phase: ImportPhase,
     pub entries: u64,
     pub meta_rows: u64,
+    /// Uncompressed bytes of the archive's files read so far. Grows monotonically and equals `total_bytes` once every
+    /// file has been read.
+    pub processed_bytes: u64,
+    /// Uncompressed bytes of every file the import reads; 0 until the central directory is known, which is after the
+    /// checksum and the sampling of the first rows.
+    pub total_bytes: u64,
 }

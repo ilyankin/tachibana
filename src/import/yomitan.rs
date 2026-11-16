@@ -8,7 +8,7 @@ use serde::de::{self, Deserializer as _, SeqAccess, Visitor};
 use serde_json::value::RawValue;
 use std::{
     cell::Cell,
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fmt,
     io::{self, BufReader, Read, Seek},
 };
@@ -58,6 +58,14 @@ pub(crate) enum ArchiveItem<'a> {
         path: String,
         bytes: Vec<u8>,
     },
+    /// How far the visit has read, in uncompressed bytes of the archive's files. `total` is fixed for the visit and
+    /// known from the central directory before the first row. `checkpoint` marks the points a host should report at
+    /// whatever its row cadence is: the start and the end of each file. The others come with every row.
+    Bytes {
+        processed: u64,
+        total: u64,
+        checkpoint: bool,
+    },
 }
 
 pub(crate) struct ArchiveSummary {
@@ -101,6 +109,8 @@ pub(crate) fn visit_archive<R: Read + Seek>(
     }
     let mut seen = HashSet::new();
     let mut names = Vec::new();
+    // Declared sizes of the central directory: known before any file is read, so that the total is exact up front.
+    let mut sizes = HashMap::new();
     for index in 0..archive.len() {
         options.cancellation.check()?;
         let file = archive.by_index(index).map_err(Error::zip)?;
@@ -116,11 +126,13 @@ pub(crate) fn visit_archive<R: Read + Seek>(
             return Err(Error::InvalidArchive(format!("symlink: {name}")));
         }
         if !file.is_dir() {
+            sizes.insert(name.clone(), file.size());
             names.push(name);
         }
     }
     let mut total = 0;
     let bytes = read_file(archive, "index.json", options, &mut total)?;
+    let size_of = |name: &str| sizes.get(name).copied().unwrap_or(0);
     let metadata: Metadata = serde_json::from_slice(&bytes).map_err(|source| Error::Json {
         file: "index.json".into(),
         source,
@@ -159,15 +171,30 @@ pub(crate) fn visit_archive<R: Read + Seek>(
     if banks.is_empty() && meta_banks.is_empty() && !has_kanji {
         return Err(Error::MissingTermBanks);
     }
+    // Every file below is read once, a tag bank twice: as a bank and as a resource.
+    let total_bytes = [&banks, &meta_banks, &tag_banks]
+        .into_iter()
+        .flatten()
+        .map(|(_, name)| size_of(name))
+        .chain(resources.iter().map(|name| size_of(name)))
+        .fold(size_of("index.json"), u64::saturating_add);
+    let mut processed_bytes = size_of("index.json");
+    accept(ArchiveItem::Bytes {
+        processed: processed_bytes,
+        total: total_bytes,
+        checkpoint: true,
+    })?;
     let mut entries: u64 = 0;
     let mut form_of: u64 = 0;
     for (bank, name) in banks {
+        let size = size_of(&name);
         let bytes = read_file(archive, &name, options, &mut total)?;
         let rows: Vec<&RawValue> =
             serde_json::from_slice(&bytes).map_err(|source| Error::Json {
                 file: name.clone(),
                 source,
             })?;
+        let row_count = rows.len() as u128;
         for (index, raw) in rows.into_iter().enumerate() {
             if entries <= 64 || entries.is_multiple_of(256) {
                 options.cancellation.check()?;
@@ -198,18 +225,38 @@ pub(crate) fn visit_archive<R: Read + Seek>(
             }
             entries += 1;
             form_of += record.form_of().count() as u64;
+            // The bank is parsed as a whole, so its bytes are spread over its rows.
+            accept(ArchiveItem::Bytes {
+                processed: processed_bytes
+                    .saturating_add((u128::from(size) * (index as u128 + 1) / row_count) as u64),
+                total: total_bytes,
+                checkpoint: false,
+            })?;
             accept(ArchiveItem::Entry { location, record })?;
         }
+        processed_bytes = processed_bytes.saturating_add(size);
+        accept(ArchiveItem::Bytes {
+            processed: processed_bytes,
+            total: total_bytes,
+            checkpoint: true,
+        })?;
     }
     let mut counts = [0u64; 3];
     let mut meta_rows: u64 = 0;
     for (_, name) in meta_banks {
+        let size = size_of(&name);
+        let span = ByteSpan {
+            start: processed_bytes,
+            size,
+            total: total_bytes,
+        };
         stream_meta_bank(
             archive,
             &name,
             options,
             &mut total,
             &mut meta_rows,
+            span,
             |item| {
                 if let ArchiveItem::Meta { mode, .. } = &item {
                     counts[*mode as usize] += 1;
@@ -217,6 +264,12 @@ pub(crate) fn visit_archive<R: Read + Seek>(
                 accept(item)
             },
         )?;
+        processed_bytes = processed_bytes.saturating_add(size);
+        accept(ArchiveItem::Bytes {
+            processed: processed_bytes,
+            total: total_bytes,
+            checkpoint: true,
+        })?;
     }
     for (_, name) in tag_banks {
         let bytes = read_file(archive, &name, options, &mut total)?;
@@ -224,6 +277,12 @@ pub(crate) fn visit_archive<R: Read + Seek>(
             options.cancellation.check()?;
             accept(item)?;
         }
+        processed_bytes = processed_bytes.saturating_add(size_of(&name));
+        accept(ArchiveItem::Bytes {
+            processed: processed_bytes,
+            total: total_bytes,
+            checkpoint: true,
+        })?;
     }
     let mut uninterpreted_banks = Vec::new();
     let resource_count = resources.len() as u64;
@@ -231,8 +290,15 @@ pub(crate) fn visit_archive<R: Read + Seek>(
         if path.ends_with(".json") && path.contains("_bank_") {
             uninterpreted_banks.push(path.clone());
         }
+        let size = size_of(&path);
         let bytes = read_file(archive, &path, options, &mut total)?;
         accept(ArchiveItem::Resource { path, bytes })?;
+        processed_bytes = processed_bytes.saturating_add(size);
+        accept(ArchiveItem::Bytes {
+            processed: processed_bytes,
+            total: total_bytes,
+            checkpoint: true,
+        })?;
     }
     options.cancellation.check()?;
     let mut kinds = Vec::new();
@@ -347,17 +413,30 @@ impl<'de, F: FnMut(usize, Box<RawValue>) -> Result<(), Error>> Visitor<'de> for 
     }
 }
 
+/// Where a file lies among the bytes of the archive's visit.
+#[derive(Clone, Copy)]
+struct ByteSpan {
+    /// Bytes read before the file.
+    start: u64,
+    /// Declared uncompressed size of the file.
+    size: u64,
+    /// Bytes of the whole visit.
+    total: u64,
+}
+
 fn stream_meta_bank<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     name: &str,
     options: &ImportOptions,
     total: &mut u64,
     meta_rows: &mut u64,
+    span: ByteSpan,
     mut accept: impl FnMut(ArchiveItem<'_>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     options.cancellation.check()?;
     let exceeded = Cell::new(false);
     let counted = Cell::new(*total);
+    let decoded_before = *total;
     let file = archive.by_name(name).map_err(Error::zip)?;
     let counting = CountingReader {
         inner: file,
@@ -386,6 +465,13 @@ fn stream_meta_bank<R: Read + Seek>(
                     limit: options.limits.max_row_bytes as u64,
                 });
             }
+            // What the decoder has taken so far; the buffer reads a little ahead, which a declared size caps.
+            let read = (counted.get() - decoded_before).min(span.size);
+            accept(ArchiveItem::Bytes {
+                processed: span.start.saturating_add(read),
+                total: span.total,
+                checkpoint: false,
+            })?;
             if let Some(item) = meta_item(name, row, &raw)? {
                 accept(item)?;
             }

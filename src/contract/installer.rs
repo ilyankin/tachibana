@@ -70,6 +70,11 @@ pub struct ContractImportProgress {
     pub phase: ContractImportPhase,
     pub entries: u64,
     pub meta_rows: u64,
+    /// Uncompressed bytes of the archive's files read so far; `processed_bytes / total_bytes` is the progress of the
+    /// import, whatever mix of terms, meta rows and resources the archive holds.
+    pub processed_bytes: u64,
+    /// 0 until the archive's directory is read, which comes after the checksum and the sampling of the first rows.
+    pub total_bytes: u64,
 }
 
 impl From<InstalledDictionary> for ContractInstalledDictionary {
@@ -114,6 +119,8 @@ pub struct ImportJob {
     phase: AtomicU8,
     entries: AtomicU64,
     meta_rows: AtomicU64,
+    processed_bytes: AtomicU64,
+    total_bytes: AtomicU64,
 }
 
 impl ImportJob {
@@ -126,6 +133,8 @@ impl ImportJob {
             phase: ContractImportPhase::from_u8(self.phase.load(Ordering::Relaxed)),
             entries: self.entries.load(Ordering::Relaxed),
             meta_rows: self.meta_rows.load(Ordering::Relaxed),
+            processed_bytes: self.processed_bytes.load(Ordering::Relaxed),
+            total_bytes: self.total_bytes.load(Ordering::Relaxed),
         }
     }
 
@@ -145,6 +154,10 @@ impl ImportJob {
         self.phase.store(phase, Ordering::Relaxed);
         self.entries.store(progress.entries, Ordering::Relaxed);
         self.meta_rows.store(progress.meta_rows, Ordering::Relaxed);
+        self.processed_bytes
+            .store(progress.processed_bytes, Ordering::Relaxed);
+        self.total_bytes
+            .store(progress.total_bytes, Ordering::Relaxed);
     }
 
     fn finish(&self) {

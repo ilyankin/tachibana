@@ -530,3 +530,79 @@ fn an_import_request_can_replace_an_installed_dictionary_and_reports_progress() 
         .unwrap_err();
     assert_eq!(unknown.code, ContractErrorCode::UnknownDictionary);
 }
+
+#[test]
+fn import_reports_determinate_byte_progress_across_terms_meta_tags_and_resources() {
+    let dir = tempfile::tempdir().unwrap();
+    let zip = dir.path().join("mixed.zip");
+    let terms = serde_json::to_vec(&common::term_rows(700)).unwrap();
+    let meta = serde_json::to_vec(&serde_json::json!(
+        (0..600)
+            .map(|i| serde_json::json!([format!("語{i}"), "freq", i]))
+            .collect::<Vec<_>>()
+    ))
+    .unwrap();
+    let tags =
+        serde_json::to_vec(&serde_json::json!([["n", "partOfSpeech", 0, "noun", 0]])).unwrap();
+    common::write_zip(
+        &zip,
+        common::index("mixed"),
+        &[
+            ("term_bank_1.json", terms.clone()),
+            ("term_meta_bank_1.json", meta.clone()),
+            ("tag_bank_1.json", tags.clone()),
+            ("image.png", vec![7; 5000]),
+        ],
+    );
+    let index_len = serde_json::to_vec(&common::index("mixed")).unwrap().len() as u64;
+    // A tag bank is read as a bank and kept as a resource, so it counts twice.
+    let expected_total = index_len + (terms.len() + meta.len() + 2 * tags.len() + 5000) as u64;
+
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    let job = ImportJob::new();
+    let mut seen = Vec::new();
+    installer
+        .import(
+            std::fs::File::open(&zip).unwrap(),
+            &ImportRequest::default(),
+            &job,
+            |progress| seen.push(progress),
+        )
+        .unwrap();
+
+    // The totals come with the first read of the archive, and nothing precedes them but the first call.
+    assert_eq!(seen[0].total_bytes, 0);
+    let known: Vec<_> = seen.iter().filter(|p| p.total_bytes > 0).collect();
+    assert!(!known.is_empty());
+    for progress in &known {
+        assert_eq!(progress.total_bytes, expected_total);
+        assert!(progress.processed_bytes <= progress.total_bytes);
+    }
+    assert!(
+        seen.windows(2)
+            .all(|pair| pair[0].processed_bytes <= pair[1].processed_bytes),
+        "processed bytes never go back"
+    );
+    // Rows of the term bank and of the meta bank both move the value between file boundaries.
+    let terms_end = index_len + terms.len() as u64;
+    let during_terms = known
+        .iter()
+        .filter(|p| p.phase == ContractImportPhase::Terms)
+        .map(|p| p.processed_bytes)
+        .filter(|bytes| *bytes > index_len && *bytes < terms_end)
+        .count();
+    assert!(during_terms > 3, "term rows report partial bank bytes");
+    let during_meta = known
+        .iter()
+        .filter(|p| p.phase == ContractImportPhase::Meta)
+        .map(|p| p.processed_bytes)
+        .filter(|bytes| *bytes > terms_end && *bytes < terms_end + meta.len() as u64)
+        .count();
+    assert!(during_meta > 3, "meta rows report partial bank bytes");
+    // The resource phase ends on the full total: every file, tag bank twice, was counted.
+    let last = seen.last().unwrap();
+    assert_eq!(last.phase, ContractImportPhase::Done);
+    assert_eq!(last.processed_bytes, expected_total);
+    assert_eq!(job.progress().processed_bytes, expected_total);
+    assert_eq!(job.progress().total_bytes, expected_total);
+}

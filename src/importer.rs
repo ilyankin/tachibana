@@ -305,10 +305,15 @@ impl Importer {
         let mut entries = 0;
         let mut meta_rows = 0;
         let mut resources_started = false;
+        let mut phase = ImportPhase::Terms;
+        let mut processed_bytes = 0;
+        let mut total_bytes = 0;
         progress(ImportProgress {
-            phase: ImportPhase::Terms,
+            phase,
             entries,
             meta_rows,
+            processed_bytes,
+            total_bytes,
         });
         let summary = yomitan::visit_archive(&mut archive, options, |item| {
             match item {
@@ -320,6 +325,8 @@ impl Importer {
                             phase: ImportPhase::Terms,
                             entries,
                             meta_rows,
+                            processed_bytes,
+                            total_bytes,
                         });
                         options.cancellation.check()?;
                     }
@@ -333,11 +340,14 @@ impl Importer {
                 } => {
                     writer.meta(&term, &reading, mode.as_str(), data, freq_prior)?;
                     meta_rows += 1;
+                    phase = ImportPhase::Meta;
                     if meta_rows <= 64 || meta_rows.is_multiple_of(256) {
                         progress(ImportProgress {
-                            phase: ImportPhase::Meta,
+                            phase,
                             entries,
                             meta_rows,
+                            processed_bytes,
+                            total_bytes,
                         });
                         options.cancellation.check()?;
                     }
@@ -354,15 +364,36 @@ impl Importer {
                 }
                 ArchiveItem::Resource { path, bytes } => {
                     if !resources_started {
+                        phase = ImportPhase::Resources;
                         progress(ImportProgress {
-                            phase: ImportPhase::Resources,
+                            phase,
                             entries,
                             meta_rows,
+                            processed_bytes,
+                            total_bytes,
                         });
                         resources_started = true;
                     }
                     writer.resource(&path, &bytes)?;
                     options.cancellation.check()?;
+                }
+                ArchiveItem::Bytes {
+                    processed,
+                    total,
+                    checkpoint,
+                } => {
+                    processed_bytes = processed;
+                    total_bytes = total;
+                    // A file that ends, or a resource without rows, still moves the bar.
+                    if checkpoint {
+                        progress(ImportProgress {
+                            phase,
+                            entries,
+                            meta_rows,
+                            processed_bytes,
+                            total_bytes,
+                        });
+                    }
                 }
             }
             Ok(())
@@ -377,6 +408,8 @@ impl Importer {
             phase: ImportPhase::ReadyToPublish,
             entries,
             meta_rows,
+            processed_bytes,
+            total_bytes,
         });
         options.cancellation.check()?;
         let mut catalog = catalog::open(&self.location, true)?;
@@ -393,6 +426,8 @@ impl Importer {
             phase: ImportPhase::Publishing,
             entries,
             meta_rows,
+            processed_bytes,
+            total_bytes,
         });
         options.cancellation.check()?;
         transaction.commit()?;
