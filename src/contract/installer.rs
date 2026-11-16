@@ -22,7 +22,12 @@ use std::{
 pub struct ContractInstalledDictionary {
     pub dictionary_id: String,
     pub snapshot_id: String,
+    /// Original title from the imported archive (`index.json`), preserved across renames for catalog matching.
     pub title: String,
+    /// User-supplied display name set via [`HostInstaller::rename`]; `None` clears the override and uses `title`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub custom_title: Option<String>,
     pub revision: String,
     pub kinds: Vec<ContractDictionaryKind>,
     pub entry_count: u64,
@@ -83,6 +88,7 @@ impl From<InstalledDictionary> for ContractInstalledDictionary {
             dictionary_id: item.dictionary_id.to_string(),
             snapshot_id: item.snapshot_id.to_string(),
             title: item.title,
+            custom_title: item.custom_title,
             revision: item.revision,
             kinds: item
                 .kinds
@@ -255,6 +261,11 @@ impl HostInstaller {
     pub fn set_enabled(&self, id: &str, enabled: bool) -> Result<(), ContractError> {
         let id = id.parse().map_err(wrap)?;
         self.importer.set_enabled(&id, enabled).map_err(wrap)
+    }
+
+    pub fn rename(&self, id: &str, title: Option<&str>) -> Result<(), ContractError> {
+        let id = id.parse().map_err(wrap)?;
+        self.importer.rename(&id, title).map_err(wrap)
     }
 
     /// Removes the dictionary from the catalog, then its snapshot files. Open sessions keep reading; in a file store

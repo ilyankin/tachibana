@@ -229,6 +229,92 @@ fn disabled_dictionary_is_listed_but_absent_from_new_sessions() {
 }
 
 #[test]
+fn rename_changes_title_in_list_and_new_sessions() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    let a = add(&installer, dir.path(), "a", 3);
+    add(&installer, dir.path(), "b", 3);
+    assert_eq!(installer.list().unwrap()[0].custom_title, None);
+
+    installer.rename(&a, Some("  Custom A  ")).unwrap();
+    assert_eq!(titles(dir.path()), ["Custom A", "b"]);
+    let listed = installer.list().unwrap();
+    assert_eq!(listed[0].title, "a");
+    assert_eq!(listed[0].custom_title.as_deref(), Some("Custom A"));
+    assert_eq!(listed[1].title, "b");
+    assert_eq!(listed[1].custom_title, None);
+
+    let blank = installer.rename(&a, Some("   ")).unwrap_err();
+    assert_eq!(blank.code, ContractErrorCode::InvalidArgument);
+    let unknown = installer
+        .rename("00000000-0000-4000-8000-000000000000", Some("X"))
+        .unwrap_err();
+    assert_eq!(unknown.code, ContractErrorCode::UnknownDictionary);
+
+    installer.rename(&a, None).unwrap();
+    assert_eq!(titles(dir.path()), ["a", "b"]);
+    let reset = installer.list().unwrap();
+    assert_eq!(reset[0].title, "a");
+    assert_eq!(reset[0].custom_title, None);
+}
+
+#[test]
+fn catalog_without_title_column_migrates_and_stays_readable() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    let a = add(&installer, dir.path(), "a", 3);
+    add(&installer, dir.path(), "b", 3);
+    drop(installer);
+
+    let connection = rusqlite::Connection::open(dir.path().join("catalog.sqlite3")).unwrap();
+    connection
+        .execute("ALTER TABLE dictionaries DROP COLUMN title", [])
+        .unwrap();
+    drop(connection);
+
+    // Read-only sessions work before a writer opens and migrates the catalog.
+    assert_eq!(titles(dir.path()), ["a", "b"]);
+
+    // Concurrent writable opens race safely under BEGIN IMMEDIATE.
+    std::thread::scope(|scope| {
+        let one = scope.spawn(|| HostInstaller::open(dir.path()).unwrap().list().unwrap());
+        let two = scope.spawn(|| HostInstaller::open(dir.path()).unwrap().list().unwrap());
+        assert_eq!(one.join().unwrap().len(), 2);
+        assert_eq!(two.join().unwrap().len(), 2);
+    });
+
+    let reopened = HostInstaller::open(dir.path()).unwrap();
+    assert_eq!(reopened.list().unwrap()[0].custom_title, None);
+    reopened.rename(&a, Some("Migrated A")).unwrap();
+    assert_eq!(titles(dir.path()), ["Migrated A", "b"]);
+}
+
+#[test]
+fn replace_preserves_custom_title() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    let id = add(&installer, dir.path(), "a", 5);
+    installer.rename(&id, Some("Custom A")).unwrap();
+
+    let updated = dir.path().join("a-v2.zip");
+    common::synthetic_zip(&updated, "a v2", 2);
+    let replaced = installer
+        .import(
+            std::fs::File::open(&updated).unwrap(),
+            &ImportRequest {
+                replace: Some(id.clone()),
+            },
+            &ImportJob::new(),
+            |_| {},
+        )
+        .unwrap();
+    assert_eq!(replaced.dictionary_id, id);
+    assert_eq!(replaced.title, "a v2");
+    assert_eq!(replaced.custom_title.as_deref(), Some("Custom A"));
+    assert_eq!(titles(dir.path()), ["Custom A"]);
+}
+
+#[test]
 fn delete_keeps_an_open_session_working_and_hides_the_dictionary_from_new_ones() {
     let dir = tempfile::tempdir().unwrap();
     let installer = HostInstaller::open(dir.path()).unwrap();

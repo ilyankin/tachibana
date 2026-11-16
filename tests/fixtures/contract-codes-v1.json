@@ -117,6 +117,7 @@
     "InvalidSpan",
     "InvalidLimit",
     "InvalidLookupOptions",
+    "InvalidArgument",
     "InvalidId",
     "SnapshotUnavailable",
     "EntryNotFound",

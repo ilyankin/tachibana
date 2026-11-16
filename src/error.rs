@@ -77,6 +77,7 @@ pub enum Error {
         end: usize,
     },
     InvalidLookupOptions(&'static str),
+    InvalidArgument(&'static str),
     InvalidArchive(String),
     LimitExceeded {
         what: &'static str,
@@ -127,6 +128,7 @@ impl fmt::Display for Error {
                 write!(f, "invalid UTF-16 source span: {start}..{end}")
             }
             Self::InvalidLookupOptions(message) => write!(f, "invalid lookup options: {message}"),
+            Self::InvalidArgument(message) => write!(f, "invalid argument: {message}"),
             Self::InvalidArchive(message) => write!(f, "invalid archive: {message}"),
             Self::LimitExceeded { what, limit } => {
                 write!(f, "limit exceeded: {what} ({limit})")

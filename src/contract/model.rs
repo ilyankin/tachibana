@@ -87,6 +87,7 @@ impl From<SourceLocation> for ContractSourceLocation {
 pub struct ContractDictionaryInfo {
     pub dictionary_id: String,
     pub snapshot_id: String,
+    /// Effective display title for the session (`custom_title` when renamed, otherwise the archive title).
     pub title: String,
     pub revision: String,
     pub entry_count: u64,

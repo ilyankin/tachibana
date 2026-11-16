@@ -4,7 +4,7 @@ use rusqlite::Connection;
 #[cfg(feature = "import")]
 use {
     super::{initialize, open_path, sync_directory},
-    rusqlite::{OptionalExtension, params},
+    rusqlite::{OptionalExtension, TransactionBehavior, params},
 };
 
 pub(crate) const FILE: &str = "catalog.sqlite3";
@@ -12,14 +12,39 @@ pub(crate) const FILE: &str = "catalog.sqlite3";
 #[cfg(feature = "import")]
 const SCHEMA: &str = "
     CREATE TABLE dictionaries(id TEXT PRIMARY KEY, ordinal INTEGER NOT NULL UNIQUE,
-                              enabled INTEGER NOT NULL DEFAULT 1) STRICT;
+                              enabled INTEGER NOT NULL DEFAULT 1, title TEXT) STRICT;
     CREATE TABLE snapshots(id TEXT PRIMARY KEY, dictionary_id TEXT NOT NULL REFERENCES dictionaries(id)) STRICT;
     CREATE TABLE active(dictionary_id TEXT PRIMARY KEY REFERENCES dictionaries(id),
                         snapshot_id TEXT NOT NULL UNIQUE REFERENCES snapshots(id)) STRICT;
 ";
 
+fn has_title_column(connection: &Connection) -> Result<bool, Error> {
+    let mut statement = connection.prepare("PRAGMA table_info(dictionaries)")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        if row.get::<_, String>(1)? == "title" {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+#[cfg(feature = "import")]
+fn ensure_title_column(connection: &mut Connection) -> Result<(), Error> {
+    if has_title_column(connection)? {
+        return Ok(());
+    }
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if !has_title_column(&transaction)? {
+        transaction.execute("ALTER TABLE dictionaries ADD COLUMN title TEXT", [])?;
+    }
+    transaction.commit()?;
+    Ok(())
+}
+
 pub(crate) fn open(location: &Location, writable: bool) -> Result<Connection, Error> {
-    let connection = open_existing(location, FILE, writable)?;
+    #[cfg_attr(not(feature = "import"), allow(unused_mut))]
+    let mut connection = open_existing(location, FILE, writable)?;
     validate(&connection, CATALOG_APP, "catalog")?;
     // Readers can observe the last committed catalog after a publisher exits mid-transaction. The VFS of a file store
     // has no shared memory for WAL; there one connection works at a time and the rollback journal keeps commits atomic.
@@ -28,6 +53,8 @@ pub(crate) fn open(location: &Location, writable: bool) -> Result<Connection, Er
             connection.pragma_update(None, "journal_mode", "WAL")?;
         }
         connection.pragma_update(None, "synchronous", "FULL")?;
+        #[cfg(feature = "import")]
+        ensure_title_column(&mut connection)?;
     }
     let bad_links = connection.prepare("PRAGMA foreign_key_check")?.exists([])?;
     if bad_links {
@@ -118,6 +145,7 @@ pub(crate) struct CatalogRow {
     pub dictionary: DictionaryId,
     pub snapshot: SnapshotId,
     pub enabled: bool,
+    pub title: Option<String>,
 }
 
 /// Every dictionary in installation order.
@@ -125,39 +153,44 @@ pub(crate) struct CatalogRow {
 /// One statement both lists the dictionaries and finds those without an active snapshot: two statements would read
 /// two states of the catalog, and a commit of a concurrent import between them would look like a broken catalog.
 pub(crate) fn rows(connection: &Connection) -> Result<Vec<CatalogRow>, Error> {
-    let mut statement = connection.prepare(
-        "SELECT d.id, a.snapshot_id, d.enabled FROM dictionaries d
+    let mut statement = match connection.prepare(
+        "SELECT d.id, a.snapshot_id, d.enabled, d.title FROM dictionaries d
          LEFT JOIN active a ON a.dictionary_id=d.id ORDER BY d.ordinal,d.id",
-    )?;
+    ) {
+        Ok(statement) => statement,
+        Err(_error) if !has_title_column(connection)? => connection.prepare(
+            "SELECT d.id, a.snapshot_id, d.enabled, NULL FROM dictionaries d
+             LEFT JOIN active a ON a.dictionary_id=d.id ORDER BY d.ordinal,d.id",
+        )?,
+        Err(error) => return Err(error.into()),
+    };
     let found = statement.query_map([], |row| {
         Ok((
             row.get::<_, String>(0)?,
             row.get::<_, Option<String>>(1)?,
             row.get::<_, i64>(2)?,
+            row.get::<_, Option<String>>(3)?,
         ))
     })?;
     let mut result = Vec::new();
     for row in found {
-        let (dictionary, snapshot, enabled) = row?;
+        let (dictionary, snapshot, enabled, title) = row?;
         let snapshot = snapshot
             .ok_or_else(|| Error::InvalidStore("dictionary has no active snapshot".into()))?;
         result.push(CatalogRow {
             dictionary: dictionary.parse()?,
             snapshot: snapshot.parse()?,
             enabled: enabled != 0,
+            title,
         });
     }
     Ok(result)
 }
 
-/// Active snapshots in installation order; `enabled_only` drops dictionaries the user switched off.
-pub(crate) fn active(
-    connection: &Connection,
-    enabled_only: bool,
-) -> Result<Vec<(DictionaryId, SnapshotId)>, Error> {
+/// Active snapshots in installation order, including disabled dictionaries.
+pub(crate) fn active(connection: &Connection) -> Result<Vec<(DictionaryId, SnapshotId)>, Error> {
     Ok(rows(connection)?
         .into_iter()
-        .filter(|row| row.enabled || !enabled_only)
         .map(|row| (row.dictionary, row.snapshot))
         .collect())
 }

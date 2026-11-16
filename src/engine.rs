@@ -60,7 +60,7 @@ impl Engine {
 
     fn open_location(location: Location) -> Result<Self, Error> {
         let connection = catalog::open(&location, false)?;
-        catalog::active(&connection, false)?;
+        catalog::active(&connection)?;
         Ok(Self {
             location,
             frequency: None,
@@ -108,7 +108,7 @@ impl Engine {
         let _snapshots = self.location.lock_snapshots(false)?;
         let mut connection = catalog::open(&self.location, false)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
-        let active = catalog::active(&transaction, false)?;
+        let active = catalog::active(&transaction)?;
         for (dictionary, snapshot) in &active {
             let (info, metadata) = sqlite::read_info(&self.location, dictionary, snapshot)?;
             if info.source_sha256 != digest || !info.kinds.contains(&DictionaryKind::Frequency) {
@@ -130,7 +130,7 @@ impl Engine {
         let mut connection = catalog::open(&self.location, false)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
         crate::storage::verify_integrity(&transaction)?;
-        let active = catalog::active(&transaction, false)?;
+        let active = catalog::active(&transaction)?;
         for (dictionary, snapshot) in &active {
             let reader = Reader::open(&self.location, dictionary, snapshot, None)?;
             reader.verify_integrity()?;
@@ -157,7 +157,12 @@ impl Engine {
         let _snapshots = self.location.lock_snapshots(false)?;
         let mut connection = catalog::open(&self.location, false)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
-        let active = catalog::active(&transaction, true)?;
+        let mut rows = catalog::rows(&transaction)?;
+        rows.retain(|row| row.enabled);
+        let active: Vec<(DictionaryId, SnapshotId)> = rows
+            .iter()
+            .map(|row| (row.dictionary.clone(), row.snapshot.clone()))
+            .collect();
         let frequency = match &self.frequency {
             Some(FrequencySource::Archive(profile)) => Some(profile.clone()),
             Some(FrequencySource::Installed { preferred, mode }) => {
@@ -166,13 +171,17 @@ impl Engine {
             None => None,
         };
         let mut readers = Vec::new();
-        for (dictionary, snapshot) in active {
-            readers.push(Reader::open(
+        for row in rows {
+            let mut reader = Reader::open(
                 &self.location,
-                &dictionary,
-                &snapshot,
+                &row.dictionary,
+                &row.snapshot,
                 frequency.clone(),
-            )?);
+            )?;
+            if let Some(title) = row.title {
+                reader.info.title = title;
+            }
+            readers.push(reader);
         }
         transaction.commit()?;
         Ok(LookupSession {

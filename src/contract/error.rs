@@ -14,6 +14,7 @@ pub enum ContractErrorCode {
     InvalidSpan,
     InvalidLimit,
     InvalidLookupOptions,
+    InvalidArgument,
     InvalidId,
     SnapshotUnavailable,
     EntryNotFound,
@@ -38,6 +39,7 @@ impl ContractErrorCode {
             Self::InvalidSpan => "InvalidSpan",
             Self::InvalidLimit => "InvalidLimit",
             Self::InvalidLookupOptions => "InvalidLookupOptions",
+            Self::InvalidArgument => "InvalidArgument",
             Self::InvalidId => "InvalidId",
             Self::SnapshotUnavailable => "SnapshotUnavailable",
             Self::EntryNotFound => "EntryNotFound",
@@ -106,6 +108,7 @@ impl ContractError {
             }
             Error::InvalidLimit => ContractErrorCode::InvalidLimit,
             Error::InvalidLookupOptions(_) => ContractErrorCode::InvalidLookupOptions,
+            Error::InvalidArgument(_) => ContractErrorCode::InvalidArgument,
             Error::InvalidId(_) => ContractErrorCode::InvalidId,
             Error::SnapshotUnavailable(_) => ContractErrorCode::SnapshotUnavailable,
             Error::EntryNotFound(_) => ContractErrorCode::EntryNotFound,

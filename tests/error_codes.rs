@@ -46,6 +46,10 @@ fn format_and_limit_errors_have_their_own_codes() {
         }),
         ContractErrorCode::LimitExceeded
     );
+    assert_eq!(
+        code(Error::InvalidArgument("dictionary title cannot be empty")),
+        ContractErrorCode::InvalidArgument
+    );
 }
 
 #[test]

@@ -20,7 +20,10 @@ use std::{
 pub struct InstalledDictionary {
     pub dictionary_id: DictionaryId,
     pub snapshot_id: SnapshotId,
+    /// Original title from the imported archive (`index.json`), preserved across renames.
     pub title: String,
+    /// User-supplied display title when renamed; `None` when using the original archive title.
+    pub custom_title: Option<String>,
     pub revision: String,
     pub kinds: Vec<DictionaryKind>,
     pub entry_count: u64,
@@ -118,6 +121,7 @@ impl Importer {
                 dictionary_id: row.dictionary,
                 snapshot_id: row.snapshot,
                 title: info.title.clone(),
+                custom_title: row.title,
                 revision: info.revision.clone(),
                 kinds: info.kinds.clone(),
                 entry_count: info.entry_count,
@@ -170,6 +174,28 @@ impl Importer {
         let changed = connection.execute(
             "UPDATE dictionaries SET enabled = ?1 WHERE id = ?2",
             params![enabled as i64, id.as_str()],
+        )?;
+        if changed == 0 {
+            return Err(Error::UnknownDictionary(id.to_string()));
+        }
+        Ok(())
+    }
+
+    pub fn rename(&self, id: &DictionaryId, title: Option<&str>) -> Result<(), Error> {
+        let next = match title {
+            Some(value) => {
+                let trimmed = value.trim();
+                if trimmed.is_empty() {
+                    return Err(Error::InvalidArgument("dictionary title cannot be empty"));
+                }
+                Some(trimmed)
+            }
+            None => None,
+        };
+        let connection = catalog::open(&self.location, true)?;
+        let changed = connection.execute(
+            "UPDATE dictionaries SET title = ?1 WHERE id = ?2",
+            params![next, id.as_str()],
         )?;
         if changed == 0 {
             return Err(Error::UnknownDictionary(id.to_string()));
