@@ -1,4 +1,4 @@
-use crate::model::SourceLocation;
+use crate::{DictionaryId, model::SourceLocation};
 use std::{fmt, io};
 
 cfg_select! {
@@ -85,6 +85,25 @@ pub enum Error {
     },
     Cancelled,
     ContextAnalysis(Box<dyn std::error::Error + Send + Sync>),
+    /// An import without a dictionary to replace found the archive's dictionary installed already.
+    AlreadyInstalled(Box<AlreadyInstalled>),
+}
+
+/// The installed dictionary an import collides with, and what the archive says about itself. The two `title`s name
+/// the same dictionary; see `Importer::import_yomitan_reader` for how they are compared.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AlreadyInstalled {
+    pub dictionary_id: DictionaryId,
+    /// `title` of the installed version's `index.json`.
+    pub title: String,
+    /// The name the user gave the installed dictionary, if any.
+    pub custom_title: Option<String>,
+    /// `revision` of the installed version.
+    pub revision: String,
+    /// `title` of the archive's `index.json`.
+    pub archive_title: String,
+    /// `revision` of the archive's `index.json`.
+    pub archive_revision: String,
 }
 
 impl fmt::Display for Error {
@@ -135,6 +154,11 @@ impl fmt::Display for Error {
             }
             Self::Cancelled => write!(f, "operation cancelled"),
             Self::ContextAnalysis(source) => write!(f, "context analysis failed: {source}"),
+            Self::AlreadyInstalled(found) => write!(
+                f,
+                "dictionary {:?} (revision {:?}) is already installed as {} (revision {:?})",
+                found.archive_title, found.archive_revision, found.dictionary_id, found.revision
+            ),
         }
     }
 }

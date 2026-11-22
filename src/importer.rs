@@ -1,6 +1,6 @@
 use crate::{
-    DictionaryId, DictionaryInfo, DictionaryKind, Error, FrequencyDictionary, FrequencyMode,
-    HostStore, ImportOptions, ImportPhase, ImportProgress, SnapshotId,
+    AlreadyInstalled, DictionaryId, DictionaryInfo, DictionaryKind, Error, FrequencyDictionary,
+    FrequencyMode, HostStore, ImportOptions, ImportPhase, ImportProgress, Metadata, SnapshotId,
     import::yomitan::{self, ArchiveItem},
     installation::SnapshotPin,
     storage::{DirectoryLock, Location, SNAPSHOTS, catalog, snapshot_name, sqlite, sync_directory},
@@ -34,6 +34,14 @@ pub struct InstalledDictionary {
     pub attribution: String,
     pub size_bytes: u64,
     pub source_sha256: String,
+    /// `isUpdatable` of the active version's `index.json`.
+    pub is_updatable: bool,
+    /// `indexUrl` of the active version's `index.json`.
+    pub index_url: Option<String>,
+    /// `downloadUrl` of the active version's `index.json`.
+    pub download_url: Option<String>,
+    /// `author` of the active version's `index.json`.
+    pub author: Option<String>,
 }
 
 /// Installs independent versions and switches the active snapshot transactionally.
@@ -130,6 +138,10 @@ impl Importer {
                 frequency_mode: FrequencyDictionary::declared_mode(&info),
                 attribution: metadata.attribution().to_owned(),
                 source_sha256: info.source_sha256.clone(),
+                is_updatable: metadata.is_updatable(),
+                index_url: metadata.index_url().map(str::to_owned),
+                download_url: metadata.download_url().map(str::to_owned),
+                author: metadata.author().map(str::to_owned),
             });
         }
         Ok(result)
@@ -309,10 +321,18 @@ impl Importer {
         mut progress: impl FnMut(ImportProgress),
     ) -> Result<DictionaryInfo, Error> {
         options.cancellation.check()?;
+        // Both checks fail before the long write; they run again inside the publishing transaction.
         let dictionary = if let Some(id) = &options.dictionary_id {
-            // Fails before the long write; the same check runs again inside the publishing transaction.
             require_installed(&catalog::open(&self.location, false)?, id)?;
             id.clone()
+        } else if options.refuse_installed_title {
+            source.rewind()?;
+            let mut archive = zip::ZipArchive::new(&mut source).map_err(Error::zip)?;
+            let index = yomitan::read_index(&mut archive, options)?;
+            drop(archive);
+            let _snapshots = self.location.lock_snapshots(false)?;
+            self.require_new_title(&catalog::open(&self.location, false)?, &index)?;
+            DictionaryId::new()
         } else {
             DictionaryId::new()
         };
@@ -438,12 +458,24 @@ impl Importer {
             total_bytes,
         });
         options.cancellation.check()?;
+        // Titles are read from the snapshots, so a new dictionary takes the snapshot lock before the catalog, as `list`
+        // and `delete` do, and drops it once they are read: a progress callback below may call `list`.
+        let snapshots = match options.dictionary_id {
+            None if options.refuse_installed_title => Some(self.location.lock_snapshots(false)?),
+            _ => None,
+        };
         let mut catalog = catalog::open(&self.location, true)?;
         // One writer owns catalog publication while readers keep using committed data.
         let transaction = catalog.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if let Some(id) = &options.dictionary_id {
-            require_installed(&transaction, id)?;
+        match &options.dictionary_id {
+            Some(id) => require_installed(&transaction, id)?,
+            // A concurrent import of the same dictionary passed the first check too; only one of them commits.
+            None if options.refuse_installed_title => {
+                self.require_new_title(&transaction, &summary.metadata)?
+            }
+            None => {}
         }
+        drop(snapshots);
         let published = publish(staging, &snapshot)?;
         // A failure here never leaves a partial active version: a directory keeps an unreferenced complete snapshot for
         // garbage collection, a store removes it.
@@ -498,6 +530,68 @@ impl Importer {
                 Ok((staging, self.location.database(&name)))
             }
         }
+    }
+}
+
+impl Importer {
+    /// Refuses an archive of a dictionary the catalog already has, naming the first such one in the order. Existing
+    /// duplicates stay as they are. The caller holds the shared snapshot lock.
+    fn require_new_title(
+        &self,
+        connection: &rusqlite::Connection,
+        archive: &Metadata,
+    ) -> Result<(), Error> {
+        let key = title_key(archive.title());
+        for row in catalog::rows(connection)? {
+            let (info, _) = sqlite::read_info(&self.location, &row.dictionary, &row.snapshot)?;
+            if title_key(&info.title) == key {
+                return Err(Error::AlreadyInstalled(Box::new(AlreadyInstalled {
+                    dictionary_id: row.dictionary,
+                    title: info.title,
+                    custom_title: row.title,
+                    revision: info.revision,
+                    archive_title: archive.title().to_owned(),
+                    archive_revision: archive.revision().to_owned(),
+                })));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What names a dictionary in its `index.json` `title`: the title without surrounding spaces and without a build date
+/// in brackets at its end. НЯРС (`НЯРС [2026-10-21]`) and Jitendex put the day of the build there, so each release
+/// would otherwise look like a new dictionary. Anything else in brackets, such as `(English)`, stays part of the name.
+pub(crate) fn title_key(title: &str) -> &str {
+    let title = title.trim();
+    let open = match title.chars().last() {
+        Some(']') => '[',
+        Some(')') => '(',
+        _ => return title,
+    };
+    let Some(start) = title.rfind(open) else {
+        return title;
+    };
+    let name = title[..start].trim_end();
+    if !name.is_empty() && is_build_date(title[start + 1..title.len() - 1].trim()) {
+        name
+    } else {
+        title
+    }
+}
+
+/// `2026-10-21`, `2026.10.21`, `26-10-21` or `20261021`.
+fn is_build_date(text: &str) -> bool {
+    let digits = |part: &str, lengths: &[usize]| {
+        lengths.contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_digit())
+    };
+    let parts: Vec<&str> = text.split(['-', '.', '_', '/']).collect();
+    match parts.as_slice() {
+        [whole] => digits(whole, &[8]),
+        [year, month, day] => {
+            digits(year, &[2, 4]) && digits(month, &[1, 2]) && digits(day, &[1, 2])
+        }
+        _ => false,
     }
 }
 

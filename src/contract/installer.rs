@@ -38,6 +38,25 @@ pub struct ContractInstalledDictionary {
     pub attribution: String,
     pub size_bytes: u64,
     pub source_sha256: String,
+    /// `isUpdatable` of the active version's `index.json`: the author promises a newer `index.json` at
+    /// [`Self::index_url`]. Read from the snapshot, so dictionaries installed before the field existed have it too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
+    pub is_updatable: bool,
+    /// `indexUrl` of the active version's `index.json`: the address of the latest version's `index.json`. A host
+    /// compares its `revision` with [`Self::revision`] only for inequality, because authors write revisions in
+    /// formats of their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub index_url: Option<String>,
+    /// `downloadUrl` of the active version's `index.json`: the archive this version came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub download_url: Option<String>,
+    /// `author` of the active version's `index.json`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub author: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -102,6 +121,10 @@ impl From<InstalledDictionary> for ContractInstalledDictionary {
             attribution: item.attribution,
             size_bytes: item.size_bytes,
             source_sha256: item.source_sha256,
+            is_updatable: item.is_updatable,
+            index_url: item.index_url,
+            download_url: item.download_url,
+            author: item.author,
         }
     }
 }
@@ -206,7 +229,10 @@ impl HostInstaller {
     }
 
     /// Installs a Yomitan ZIP from a seekable reader, such as an opened file or the bytes the browser handed over.
-    /// Blocks until done, cancelled or failed. `observe` sees every update of the job on the importing thread, once
+    /// Blocks until done, cancelled or failed. Without `replace`, an archive of a dictionary that is installed already
+    /// fails with [`ContractErrorCode::AlreadyInstalled`] before the long write, and [`ContractError::conflict`] names
+    /// that dictionary: `title` of `index.json` decides, without a build date in brackets at its end, and the user's
+    /// name does not count. With `replace` no title is compared. `observe` sees every update of the job on the importing thread, once
     /// per row: a host whose only thread is busy with the import, such as a browser worker, reports progress from
     /// there; others poll [`ImportJob::progress`].
     pub fn import(
@@ -226,6 +252,7 @@ impl HostInstaller {
             dictionary_id,
             limits: ImportLimits::default(),
             cancellation: job.token.clone(),
+            refuse_installed_title: true,
         };
         let info = self
             .importer

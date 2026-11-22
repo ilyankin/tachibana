@@ -446,3 +446,49 @@ fn whole_missing_pages_of_a_store_snapshot_fail_when_a_session_opens() {
         );
     }
 }
+
+/// The browser's path of two imports of one dictionary: the one that publishes second leaves no snapshot in the store.
+#[test]
+fn a_refused_import_leaves_no_snapshot_in_the_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, host) = store(dir.path());
+    let installer = HostInstaller::open_store(host).unwrap();
+    let mut published = None;
+    let error = installer
+        .import(
+            Cursor::new(zip_bytes(dir.path(), "same", 3)),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |progress| {
+                if progress.phase == jp_dictionary::contract::ContractImportPhase::ReadyToPublish
+                    && published.is_none()
+                {
+                    published = Some(add(&installer, dir.path(), "same", 2));
+                }
+            },
+        )
+        .unwrap_err();
+
+    assert_eq!(error.code, ContractErrorCode::AlreadyInstalled);
+    let listed = installer.list().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(Some(&listed[0].dictionary_id), published.as_ref());
+    assert_eq!(
+        snapshot_files(&store),
+        [format!(
+            "snapshots/{}/dictionary.sqlite3",
+            listed[0].snapshot_id
+        )]
+    );
+    // A third copy is refused before anything is written.
+    let again = installer
+        .import(
+            Cursor::new(zip_bytes(dir.path(), "same", 1)),
+            &jp_dictionary::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
+        .unwrap_err();
+    assert_eq!(again.code, ContractErrorCode::AlreadyInstalled);
+    assert_eq!(snapshot_files(&store).len(), 1);
+}

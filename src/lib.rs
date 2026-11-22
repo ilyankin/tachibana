@@ -61,7 +61,7 @@ pub use context::{
 #[cfg(feature = "import")]
 pub use dictionary::Dictionary;
 pub use engine::{Engine, FrequencySource, LookupSession};
-pub use error::{Error, ZipError};
+pub use error::{AlreadyInstalled, Error, ZipError};
 pub use form_of::{
     FormOfLimit, FormOfLink, FormOfOptions, FormOfOutcome, FormOfPath, FormOfResolution, FormOfStep,
 };

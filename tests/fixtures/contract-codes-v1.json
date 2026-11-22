@@ -130,7 +130,8 @@
     "InvalidArchive",
     "UnsupportedFormat",
     "LimitExceeded",
-    "DiskFull"
+    "DiskFull",
+    "AlreadyInstalled"
   ],
   "CoordinateUnit": [
     "Utf8Bytes",

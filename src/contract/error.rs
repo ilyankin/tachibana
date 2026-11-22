@@ -1,6 +1,6 @@
 //! Stable error categories and request correlation for host callers.
 
-use crate::Error;
+use crate::{AlreadyInstalled, Error};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -29,6 +29,8 @@ pub enum ContractErrorCode {
     UnsupportedFormat,
     LimitExceeded,
     DiskFull,
+    /// An import without `replace` found its dictionary installed already; [`ContractError::conflict`] names it.
+    AlreadyInstalled,
 }
 
 impl ContractErrorCode {
@@ -53,6 +55,7 @@ impl ContractErrorCode {
             Self::UnsupportedFormat => "UnsupportedFormat",
             Self::LimitExceeded => "LimitExceeded",
             Self::DiskFull => "DiskFull",
+            Self::AlreadyInstalled => "AlreadyInstalled",
         }
     }
 }
@@ -66,6 +69,45 @@ pub struct ContractError {
     pub code: ContractErrorCode,
     pub message: String,
     pub request_id: Option<u64>,
+    /// Set with [`ContractErrorCode::AlreadyInstalled`] and only then, so that a host offers the replacement from typed
+    /// fields instead of parsing `message`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub conflict: Option<Box<ContractInstallConflict>>,
+}
+
+/// The installed dictionary an import collides with, and the version the archive holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct ContractInstallConflict {
+    /// Pass it as `ImportRequest::replace` to install the archive over this dictionary.
+    pub dictionary_id: String,
+    /// `title` of the installed version's `index.json`.
+    pub title: String,
+    /// The user's name for the installed dictionary; the host shows it instead of `title` when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub custom_title: Option<String>,
+    /// `revision` of the installed version.
+    pub revision: String,
+    /// `title` of the archive's `index.json`; it may differ from `title` by the build date in brackets.
+    pub archive_title: String,
+    /// `revision` of the archive's `index.json`; equal to `revision` when the same version is installed.
+    pub archive_revision: String,
+}
+
+impl From<AlreadyInstalled> for ContractInstallConflict {
+    fn from(found: AlreadyInstalled) -> Self {
+        Self {
+            dictionary_id: found.dictionary_id.to_string(),
+            title: found.title,
+            custom_title: found.custom_title,
+            revision: found.revision,
+            archive_title: found.archive_title,
+            archive_revision: found.archive_revision,
+        }
+    }
 }
 
 impl ContractError {
@@ -78,6 +120,7 @@ impl ContractError {
             code,
             message: message.into(),
             request_id,
+            conflict: None,
         }
     }
 
@@ -99,6 +142,7 @@ impl ContractError {
 
     pub fn from_engine(request_id: Option<u64>, error: Error) -> Self {
         let message = error.to_string();
+        let mut conflict = None;
         let code = match error {
             Error::InvalidPosition { .. } | Error::InvalidUtf16Position { .. } => {
                 ContractErrorCode::InvalidPosition
@@ -142,11 +186,16 @@ impl ContractError {
             Error::Json { .. } | Error::InvalidEntry { .. } | Error::InvalidStore(_) => {
                 ContractErrorCode::CorruptData
             }
+            Error::AlreadyInstalled(found) => {
+                conflict = Some(Box::new(ContractInstallConflict::from(*found)));
+                ContractErrorCode::AlreadyInstalled
+            }
         };
         Self {
             code,
             message,
             request_id,
+            conflict,
         }
     }
 }

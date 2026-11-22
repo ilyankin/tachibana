@@ -131,15 +131,8 @@ pub(crate) fn visit_archive<R: Read + Seek>(
         }
     }
     let mut total = 0;
-    let bytes = read_file(archive, "index.json", options, &mut total)?;
+    let metadata = read_index_counted(archive, options, &mut total)?;
     let size_of = |name: &str| sizes.get(name).copied().unwrap_or(0);
-    let metadata: Metadata = serde_json::from_slice(&bytes).map_err(|source| Error::Json {
-        file: "index.json".into(),
-        source,
-    })?;
-    if metadata.format() != 3 {
-        return Err(Error::UnsupportedFormat(metadata.format()));
-    }
 
     let mut banks = Vec::new();
     let mut meta_banks = Vec::new();
@@ -595,6 +588,30 @@ fn bank_number(name: &str, prefix: &str) -> Result<Option<u64>, Error> {
         )));
     }
     Ok(Some(number))
+}
+
+/// Only `index.json` of the archive, for checks that must not wait for the banks.
+pub(crate) fn read_index<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    options: &ImportOptions,
+) -> Result<Metadata, Error> {
+    read_index_counted(archive, options, &mut 0)
+}
+
+fn read_index_counted<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    options: &ImportOptions,
+    total: &mut u64,
+) -> Result<Metadata, Error> {
+    let bytes = read_file(archive, "index.json", options, total)?;
+    let metadata: Metadata = serde_json::from_slice(&bytes).map_err(|source| Error::Json {
+        file: "index.json".into(),
+        source,
+    })?;
+    if metadata.format() != 3 {
+        return Err(Error::UnsupportedFormat(metadata.format()));
+    }
+    Ok(metadata)
 }
 
 pub(crate) fn read_file<R: Read + Seek>(

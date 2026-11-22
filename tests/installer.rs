@@ -2,8 +2,8 @@ use crate::common;
 
 use jp_dictionary::Engine;
 use jp_dictionary::contract::{
-    ContractDictionaryKind, ContractErrorCode, ContractImportPhase, HostInstaller, ImportJob,
-    ImportRequest,
+    ContractDictionaryKind, ContractError, ContractErrorCode, ContractImportPhase,
+    ContractInstallConflict, HostInstaller, ImportJob, ImportRequest,
 };
 use std::path::Path;
 
@@ -691,4 +691,380 @@ fn import_reports_determinate_byte_progress_across_terms_meta_tags_and_resources
     assert_eq!(last.processed_bytes, expected_total);
     assert_eq!(job.progress().processed_bytes, expected_total);
     assert_eq!(job.progress().total_bytes, expected_total);
+}
+
+fn import_index(
+    installer: &HostInstaller,
+    root: &Path,
+    name: &str,
+    index: serde_json::Value,
+) -> String {
+    let zip = root.join(format!("{name}.zip"));
+    common::write_zip(
+        &zip,
+        index,
+        &[(
+            "term_bank_1.json",
+            serde_json::to_vec(&common::term_rows(2)).unwrap(),
+        )],
+    );
+    installer
+        .import(
+            std::fs::File::open(&zip).unwrap(),
+            &ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
+        .unwrap()
+        .dictionary_id
+}
+
+#[test]
+fn list_reports_the_update_fields_of_index_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    import_index(
+        &installer,
+        dir.path(),
+        "nyars",
+        serde_json::json!({
+            "title": "НЯРС [2026-10-21]", "revision": "nyars.2026-10-21", "format": 3,
+            "isUpdatable": true,
+            "indexUrl": "https://nyars.moe/static/export/nyars_yomitan_index.json",
+            "downloadUrl": "https://nyars.moe/static/export/nyars_yomitan_20261021.zip",
+            "author": "nyars.moe",
+        }),
+    );
+    let listed = &installer.list().unwrap()[0];
+    assert!(listed.is_updatable);
+    assert_eq!(
+        listed.index_url.as_deref(),
+        Some("https://nyars.moe/static/export/nyars_yomitan_index.json")
+    );
+    assert_eq!(
+        listed.download_url.as_deref(),
+        Some("https://nyars.moe/static/export/nyars_yomitan_20261021.zip")
+    );
+    assert_eq!(listed.author.as_deref(), Some("nyars.moe"));
+    assert_eq!(listed.revision, "nyars.2026-10-21");
+    // A reopened installation reads them from the snapshot again.
+    let reopened = HostInstaller::open(dir.path()).unwrap();
+    assert_eq!(reopened.list().unwrap()[0], *listed);
+}
+
+#[test]
+fn update_fields_are_absent_when_index_json_lacks_them_or_gives_other_types() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    add(&installer, dir.path(), "plain", 2);
+    import_index(
+        &installer,
+        dir.path(),
+        "odd",
+        serde_json::json!({
+            "title": "odd", "revision": "1", "format": 3,
+            "isUpdatable": "true", "indexUrl": 5, "downloadUrl": "  ", "author": null,
+        }),
+    );
+    for listed in installer.list().unwrap() {
+        assert!(!listed.is_updatable, "{}", listed.title);
+        assert_eq!(listed.index_url, None);
+        assert_eq!(listed.download_url, None);
+        assert_eq!(listed.author, None);
+        let json = serde_json::to_value(&listed).unwrap();
+        // Absent fields stay out of the JSON, so the records of older hosts read the same.
+        for key in ["is_updatable", "index_url", "download_url", "author"] {
+            assert!(json.get(key).is_none(), "{key} in {json}");
+        }
+    }
+}
+
+#[test]
+fn replace_keeps_the_place_and_switch_and_takes_the_new_revision() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    let a = add(&installer, dir.path(), "a", 2);
+    let b = import_index(
+        &installer,
+        dir.path(),
+        "b",
+        serde_json::json!({"title": "b", "revision": "b.2026-10-21", "format": 3,
+            "isUpdatable": true, "indexUrl": "https://example.org/b.json"}),
+    );
+    let c = add(&installer, dir.path(), "c", 2);
+    installer
+        .set_order(&[c.clone(), b.clone(), a.clone()])
+        .unwrap();
+    installer.set_enabled(&b, false).unwrap();
+    let before = installer.list().unwrap();
+
+    let updated = dir.path().join("b-v2.zip");
+    common::write_zip(
+        &updated,
+        serde_json::json!({"title": "b", "revision": "b.2026-11-16", "format": 3,
+            "isUpdatable": true, "indexUrl": "https://example.org/b.json",
+            "downloadUrl": "https://example.org/b-20261116.zip"}),
+        &[(
+            "term_bank_1.json",
+            serde_json::to_vec(&common::term_rows(4)).unwrap(),
+        )],
+    );
+    let replaced = installer
+        .import(
+            std::fs::File::open(&updated).unwrap(),
+            &ImportRequest {
+                replace: Some(b.clone()),
+            },
+            &ImportJob::new(),
+            |_| {},
+        )
+        .unwrap();
+
+    let after = installer.list().unwrap();
+    let ids = |items: &[jp_dictionary::contract::ContractInstalledDictionary]| {
+        items
+            .iter()
+            .map(|item| item.dictionary_id.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&after), [c, b.clone(), a]);
+    assert_eq!(ids(&after), ids(&before));
+    assert_eq!(replaced.dictionary_id, b);
+    assert!(!replaced.enabled);
+    assert_eq!(replaced.revision, "b.2026-11-16");
+    assert_eq!(replaced.entry_count, 4);
+    assert_eq!(
+        replaced.download_url.as_deref(),
+        Some("https://example.org/b-20261116.zip")
+    );
+    assert_ne!(replaced.snapshot_id, before[1].snapshot_id);
+    assert_eq!(after[1], replaced);
+}
+
+fn index_zip(root: &Path, name: &str, title: &str, revision: &str) -> std::path::PathBuf {
+    let zip = root.join(format!("{name}.zip"));
+    common::write_zip(
+        &zip,
+        serde_json::json!({"title": title, "revision": revision, "format": 3}),
+        &[(
+            "term_bank_1.json",
+            serde_json::to_vec(&common::term_rows(2)).unwrap(),
+        )],
+    );
+    zip
+}
+
+fn import_file(
+    installer: &HostInstaller,
+    zip: &Path,
+    replace: Option<&str>,
+) -> Result<jp_dictionary::contract::ContractInstalledDictionary, ContractError> {
+    installer.import(
+        std::fs::File::open(zip).unwrap(),
+        &ImportRequest {
+            replace: replace.map(str::to_owned),
+        },
+        &ImportJob::new(),
+        |_| {},
+    )
+}
+
+/// The snapshot directories, staging ones included.
+fn snapshot_entries(root: &Path) -> Vec<String> {
+    let mut names: Vec<_> = std::fs::read_dir(root.join("snapshots"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_second_copy_of_the_same_revision_is_refused_before_the_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    let first = index_zip(dir.path(), "first", "Jiten", "Jiten 26-10-18");
+    let installed = import_file(&installer, &first, None).unwrap();
+    let before = installer.list().unwrap();
+    let snapshots = snapshot_entries(dir.path());
+
+    // Other bytes of the same dictionary: another ZIP name and another order of the files would do the same.
+    let copy = index_zip(dir.path(), "copy", " Jiten ", "Jiten 26-10-18");
+    let mut updates = 0;
+    let error = installer
+        .import(
+            std::fs::File::open(&copy).unwrap(),
+            &ImportRequest::default(),
+            &ImportJob::new(),
+            |_| updates += 1,
+        )
+        .unwrap_err();
+
+    assert_eq!(error.code, ContractErrorCode::AlreadyInstalled);
+    assert_eq!(
+        error.conflict,
+        Some(Box::new(ContractInstallConflict {
+            dictionary_id: installed.dictionary_id,
+            title: "Jiten".into(),
+            custom_title: None,
+            revision: "Jiten 26-10-18".into(),
+            archive_title: " Jiten ".into(),
+            archive_revision: "Jiten 26-10-18".into(),
+        }))
+    );
+    assert_eq!(updates, 0, "the refusal comes before any row is read");
+    assert_eq!(installer.list().unwrap(), before);
+    assert_eq!(snapshot_entries(dir.path()), snapshots);
+    let json = serde_json::to_value(&error).unwrap();
+    assert_eq!(json["code"], "AlreadyInstalled");
+    assert_eq!(json["conflict"]["archive_revision"], "Jiten 26-10-18");
+}
+
+#[test]
+fn another_build_of_an_installed_dictionary_is_refused_with_both_revisions() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    let old = index_zip(dir.path(), "old", "НЯРС [2026-10-21]", "nyars.2026-10-21");
+    let installed = import_file(&installer, &old, None).unwrap();
+
+    let new = index_zip(dir.path(), "new", "НЯРС [2026-11-16]", "nyars.2026-11-16");
+    let conflict = import_file(&installer, &new, None)
+        .unwrap_err()
+        .conflict
+        .unwrap();
+
+    assert_eq!(conflict.dictionary_id, installed.dictionary_id);
+    assert_eq!(conflict.title, "НЯРС [2026-10-21]");
+    assert_eq!(conflict.revision, "nyars.2026-10-21");
+    assert_eq!(conflict.archive_title, "НЯРС [2026-11-16]");
+    assert_eq!(conflict.archive_revision, "nyars.2026-11-16");
+    assert_eq!(installer.list().unwrap().len(), 1);
+}
+
+#[test]
+fn only_a_build_date_in_brackets_is_left_out_of_the_title() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    for (name, title) in [
+        ("english", "JMdict (English)"),
+        ("russian", "JMdict (Russian)"),
+        ("volume", "Dictionary [2]"),
+        ("other-volume", "Dictionary [3]"),
+        ("version", "Kolobok [v1.0.1]"),
+        ("next-version", "Kolobok [v1.0.2]"),
+    ] {
+        import_file(&installer, &index_zip(dir.path(), name, title, "1"), None).unwrap();
+    }
+    for (name, title) in [
+        ("dotted", "JMdict (English) [2026.11.16]"),
+        ("short", "Dictionary [2] (26-11-16)"),
+        ("compact", "Kolobok [v1.0.1] [20261116]"),
+    ] {
+        let error =
+            import_file(&installer, &index_zip(dir.path(), name, title, "2"), None).unwrap_err();
+        assert_eq!(error.code, ContractErrorCode::AlreadyInstalled, "{title}");
+    }
+    assert_eq!(installer.list().unwrap().len(), 6);
+}
+
+#[test]
+fn the_users_name_does_not_take_part_in_the_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    let jiten = import_file(
+        &installer,
+        &index_zip(dir.path(), "jiten", "Jiten", "1"),
+        None,
+    )
+    .unwrap();
+    installer
+        .rename(&jiten.dictionary_id, Some("BCCWJ"))
+        .unwrap();
+
+    // The renamed dictionary is still Jiten, and its new name belongs to nobody.
+    let conflict = import_file(
+        &installer,
+        &index_zip(dir.path(), "again", "Jiten", "2"),
+        None,
+    )
+    .unwrap_err()
+    .conflict
+    .unwrap();
+    assert_eq!(conflict.dictionary_id, jiten.dictionary_id);
+    assert_eq!(conflict.custom_title.as_deref(), Some("BCCWJ"));
+    import_file(
+        &installer,
+        &index_zip(dir.path(), "bccwj", "BCCWJ", "1"),
+        None,
+    )
+    .unwrap();
+    assert_eq!(installer.list().unwrap().len(), 2);
+}
+
+#[test]
+fn replace_skips_the_check_and_existing_copies_stay_installed() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    // Copies installed before the rule: the plain importer still installs them.
+    let importer = jp_dictionary::Importer::new(dir.path()).unwrap();
+    let zip = index_zip(dir.path(), "nyars", "НЯРС [2026-11-16]", "nyars.2026-11-16");
+    let first = importer
+        .import_yomitan(&zip, &jp_dictionary::ImportOptions::default())
+        .unwrap();
+    let second = importer
+        .import_yomitan(&zip, &jp_dictionary::ImportOptions::default())
+        .unwrap();
+    installer
+        .set_order(&[
+            second.dictionary_id.to_string(),
+            first.dictionary_id.to_string(),
+        ])
+        .unwrap();
+
+    // The first of the copies in the order is the one named.
+    let older = index_zip(dir.path(), "older", "НЯРС [2026-10-21]", "nyars.2026-10-21");
+    let error = import_file(&installer, &older, None).unwrap_err();
+    assert_eq!(
+        error.conflict.unwrap().dictionary_id,
+        second.dictionary_id.as_str()
+    );
+
+    // An update of either copy installs over it; the other copy is not in the way.
+    let replaced = import_file(&installer, &older, Some(first.dictionary_id.as_str())).unwrap();
+    assert_eq!(replaced.dictionary_id, first.dictionary_id.as_str());
+    assert_eq!(replaced.revision, "nyars.2026-10-21");
+    assert_eq!(installer.list().unwrap().len(), 2);
+}
+
+/// Two imports of one dictionary both pass the check before the write; the one that publishes second finds the
+/// other in the catalog and leaves nothing behind. The first import runs inside the second one's progress callback,
+/// after the second has written its snapshot and before it opens the catalog.
+#[test]
+fn of_two_concurrent_imports_of_one_dictionary_only_the_first_to_publish_installs() {
+    let dir = tempfile::tempdir().unwrap();
+    let installer = HostInstaller::open(dir.path()).unwrap();
+    let late = index_zip(dir.path(), "late", "Jiten", "Jiten 26-11-16");
+    let early = index_zip(dir.path(), "early", "Jiten", "Jiten 26-10-18");
+    let mut published = None;
+    let error = installer
+        .import(
+            std::fs::File::open(&late).unwrap(),
+            &ImportRequest::default(),
+            &ImportJob::new(),
+            |progress| {
+                if progress.phase == ContractImportPhase::ReadyToPublish && published.is_none() {
+                    published = Some(import_file(&installer, &early, None).unwrap());
+                }
+            },
+        )
+        .unwrap_err();
+
+    let published = published.unwrap();
+    assert_eq!(error.code, ContractErrorCode::AlreadyInstalled);
+    let conflict = error.conflict.unwrap();
+    assert_eq!(conflict.dictionary_id, published.dictionary_id);
+    assert_eq!(conflict.revision, "Jiten 26-10-18");
+    assert_eq!(conflict.archive_revision, "Jiten 26-11-16");
+    assert_eq!(installer.list().unwrap(), std::slice::from_ref(&published));
+    assert_eq!(snapshot_entries(dir.path()), [published.snapshot_id]);
 }

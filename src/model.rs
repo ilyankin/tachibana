@@ -24,6 +24,16 @@ struct MetadataHeader {
     attribution: String,
     #[serde(default)]
     description: String,
+    // Yomitan's update fields. Kept as raw values: an archive that gives them another type still imports, and
+    // the accessors below treat such a value as absent.
+    #[serde(default, rename = "isUpdatable")]
+    is_updatable: Option<Value>,
+    #[serde(default, rename = "indexUrl")]
+    index_url: Option<Value>,
+    #[serde(default, rename = "downloadUrl")]
+    download_url: Option<Value>,
+    #[serde(default)]
+    author: Option<Value>,
 }
 
 impl Metadata {
@@ -46,9 +56,32 @@ impl Metadata {
     pub fn description(&self) -> &str {
         &self.header.description
     }
+    /// `isUpdatable` of `index.json`; anything but `true` is `false`.
+    pub fn is_updatable(&self) -> bool {
+        matches!(self.header.is_updatable, Some(Value::Bool(true)))
+    }
+    /// `indexUrl` of `index.json`: where the author publishes the `index.json` of the latest version.
+    pub fn index_url(&self) -> Option<&str> {
+        non_empty(self.header.index_url.as_ref())
+    }
+    /// `downloadUrl` of `index.json`: the archive of the version this one was built from.
+    pub fn download_url(&self) -> Option<&str> {
+        non_empty(self.header.download_url.as_ref())
+    }
+    pub fn author(&self) -> Option<&str> {
+        non_empty(self.header.author.as_ref())
+    }
     pub fn raw_json(&self) -> &RawValue {
         &self.raw
     }
+}
+
+/// A string field with text in it; a blank string or another JSON type counts as missing.
+fn non_empty(value: Option<&Value>) -> Option<&str> {
+    value
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
 }
 
 impl<'de> Deserialize<'de> for Metadata {

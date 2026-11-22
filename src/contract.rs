@@ -32,7 +32,7 @@ pub const CONTRACT_SCHEMA_VERSION: u32 = 1;
 pub use coordinates::{
     ContractSpan, CoordinateUnit, DualOffset, DualSpan, convert_offset, convert_span,
 };
-pub use error::{ContractError, ContractErrorCode};
+pub use error::{ContractError, ContractErrorCode, ContractInstallConflict};
 #[cfg(feature = "import")]
 pub use installer::{
     ContractImportPhase, ContractImportProgress, ContractInstalledDictionary, HostInstaller,

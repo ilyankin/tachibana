@@ -319,6 +319,10 @@ pub struct ImportOptions {
     pub dictionary_id: Option<DictionaryId>,
     pub limits: ImportLimits,
     pub cancellation: CancellationToken,
+    /// With `dictionary_id` `None`, refuse with [`crate::Error::AlreadyInstalled`] an archive of a dictionary the catalog
+    /// has: the same `index.json` title, a build date in brackets at its end aside. [`crate::contract::HostInstaller`]
+    /// always sets it; the default lets tools and tests install copies of one dictionary.
+    pub refuse_installed_title: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
