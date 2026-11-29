@@ -28,6 +28,8 @@ struct Expression<'a> {
     long: bool,
     /// The first token is a particle, an auxiliary or the negative ない.
     grammatical: bool,
+    /// No non-empty word token precedes the expression (start of text, or after punctuation/whitespace).
+    clause_start: bool,
     spelled_in_kana: bool,
     grammatical_start: bool,
 }
@@ -82,6 +84,20 @@ impl<'a> Expression<'a> {
         let long = candidate.surface.chars().count() >= 3
             || (particle_pairs && PARTICLE_PAIRS.contains(&candidate.surface));
         let grammatical = first.is_grammatical() || first.is_negative_adjective();
+        let clause_start = {
+            let mut before = tokens
+                .iter()
+                .rev()
+                .filter(|t| t.end() <= first.begin() && t.begin() < t.end());
+            match before.next() {
+                None => true,
+                Some(prev) if prev.is_closing_bracket() => {
+                    // `「行く。」すると` starts a new sentence; `「結婚」すると` and `「封じ込める」ため` do not.
+                    before.next().is_none_or(AnalyzedToken::is_clause_separator)
+                }
+                Some(prev) => prev.is_clause_separator(),
+            }
+        };
         let formal_noun = first.is_general_common_noun() && group.len() >= 3;
         // A kana spelling of a kanji headword (との事, かも知れない, ことが出来る) counts when the headword keeps the kana
         // of the text, a phrase that starts on a particle keeps that particle in kana (賀する for がする starts on a
@@ -95,9 +111,10 @@ impl<'a> Expression<'a> {
                 .into_iter()
                 .any(|form| form.chars().next() == initial)
             || (initial == Some('無') && matches!(first.lemma.as_str(), "ない" | "無い"));
+        let verb_phrase = first.word() == Word::Verb && group.len() >= 3;
         let spelled_in_kana = long
             && kana_spelling_of(candidate.term, key)
-            && ((grammatical && same_start) || formal_noun);
+            && ((grammatical && same_start) || formal_noun || verb_phrase);
         let grammatical_start = long && grammatical && (written || spelled_in_kana);
         Some(Self {
             candidate,
@@ -107,6 +124,7 @@ impl<'a> Expression<'a> {
             first,
             long,
             grammatical,
+            clause_start,
             spelled_in_kana,
             grammatical_start,
         })
@@ -123,7 +141,10 @@ impl<'a> Expression<'a> {
             0
         };
         for (index, token) in self.group.iter().enumerate().take(scan) {
-            if content && matches!(token.word(), Word::Verb | Word::Adjective) {
+            if content
+                && (matches!(token.word(), Word::Verb | Word::Adjective)
+                    || token.is_adjectival_suffix())
+            {
                 let prefix = &text[candidate.span.start..token.begin()];
                 let typed = format!("{prefix}{}", token.surface);
                 let agrees = self.key.starts_with(&typed)
@@ -149,6 +170,28 @@ impl<'a> Expression<'a> {
         false
     }
 
+    /// Exact predicate-initial expressions without a second predicate: verb phrases of 3+ tokens (言うなれば,
+    /// あるがまま), a clause-initial verb + grammatical tail (すると at sentence start, leaving 勉強すると as する),
+    /// a lexicalized verb + noun/suffix (見る目, 見やすい) or adjective + noun idiom (いい気味, 早い話が, 青い鳥),
+    /// or an adjective + grammatical tail of 3+ chars (少なくとも).
+    fn predicate_whole_tokens(&self) -> bool {
+        match self.first.word() {
+            Word::Verb => {
+                self.group.len() >= 3
+                    || (self.clause_start
+                        && self.group[1..]
+                            .iter()
+                            .all(|t| tail_token(t) || t.is_grammatical()))
+                    || matches!(self.group[1].word(), Word::Noun | Word::Suffix)
+            }
+            Word::Adjective => {
+                self.group[1].word() == Word::Noun
+                    || (self.long && self.group[1..].iter().all(|t| t.is_grammatical()))
+            }
+            _ => false,
+        }
+    }
+
     /// An exact key made of complete analyzer tokens needs no predicate: 一言二言 is `一言` + `二言`, 机上の空論 has
     /// の inside. A tap on the first token asks for the headword.
     /// A kana surface of a kanji headword is accepted for adverbs: あまりにも (余りにも), わずかに, はるかに are the
@@ -168,6 +211,7 @@ impl<'a> Expression<'a> {
                         | Word::Interjection
                         | Word::Prefix
                 ) || (self.long && self.grammatical)
+                    || self.predicate_whole_tokens()
             } else {
                 matches!(self.first.word(), Word::Adverb | Word::AdjectivalNoun)
                     || self.spelled_in_kana

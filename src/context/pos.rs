@@ -214,6 +214,24 @@ impl AnalyzedToken {
         self.word() == Word::Suffix && matches!(self.level(1), "名詞的" | "形状詞的")
     }
 
+    /// An adjectival suffix that inflects like an i-adjective (やすい, にくい, っぽい).
+    pub(super) fn is_adjectival_suffix(&self) -> bool {
+        self.word() == Word::Suffix && self.level(1) == "形容詞的"
+    }
+
+    /// Closing bracket/quote (」, 』, ）); does not start a new clause unless preceded by sentence-ending punctuation.
+    pub(super) fn is_closing_bracket(&self) -> bool {
+        self.word() == Word::Symbol && self.level(1) == "括弧閉"
+    }
+
+    /// A symbol that separates clauses (punctuation or opening brackets, excluding mid-word dots like `・`).
+    pub(super) fn is_clause_separator(&self) -> bool {
+        self.word() == Word::Blank
+            || (self.word() == Word::Symbol
+                && !self.is_closing_bracket()
+                && !matches!(self.surface.as_str(), "・" | "･"))
+    }
+
     /// The stem of an auxiliary such as そう in 降りそう.
     pub(super) fn is_auxiliary_stem(&self) -> bool {
         self.word() == Word::AdjectivalNoun && self.level(1) == "助動詞語幹"
