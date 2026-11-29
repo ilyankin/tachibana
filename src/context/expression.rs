@@ -10,9 +10,10 @@ use super::{
 /// their first token targets the full expression.
 ///
 /// Derived from UD Japanese GSD training pairs with at least 10 adjacent occurrences next to a dictionary headword
-/// where at least half form a single long unit (`docs/evaluation/horizon-3/particle-pair-v1/protocol.json`). `には` and
-/// `では` appear mostly split there and keep particle priority on tap.
-const PARTICLE_PAIRS: [&str; 4] = ["かも", "だが", "のだ", "ので"];
+/// where at least half form a single long unit (`docs/evaluation/horizon-3/particle-pair-v1/protocol.json`), plus the
+/// colloquial `んだ`/`んで` counterparts of `のだ`/`ので` (100% joined in GSD train, below the news-corpus count cutoff).
+/// `には` and `では` appear mostly split there and keep particle priority on tap.
+const PARTICLE_PAIRS: [&str; 6] = ["かも", "だが", "のだ", "ので", "んだ", "んで"];
 
 /// An exact dictionary key spanning complete analyzer tokens. The unchanged prefix and a lemma in the inflection chain
 /// must agree with the analyzer; a longer substring alone is not evidence of an expression.
@@ -83,8 +84,11 @@ impl<'a> Expression<'a> {
         // A phrase of three characters or more may start on a particle or an auxiliary (とはいえ, ざるを得ない,
         // じゃないか): a tap there asks for the grammar. Two characters (には, では) stay out, because a tap on the
         // particle itself is the usual request. ない at the start (ないと, ないといけない) works as an auxiliary.
-        let long = candidate.surface.chars().count() >= 3
-            || (particle_pairs && PARTICLE_PAIRS.contains(&candidate.surface));
+        // Colloquial んだ/んで only match the nominalizer particle ん (の), not the negative auxiliary ん (ぬ/ず) in 行かんで.
+        let particle_pair = particle_pairs
+            && PARTICLE_PAIRS.contains(&candidate.surface)
+            && !(matches!(candidate.surface, "んだ" | "んで") && first.word() != Word::Particle);
+        let long = candidate.surface.chars().count() >= 3 || particle_pair;
         let grammatical = first.is_grammatical() || first.is_negative_adjective();
         let clause_start = {
             let mut before = tokens
