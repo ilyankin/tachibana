@@ -71,7 +71,9 @@ impl<'a> Expression<'a> {
         let (&first, &last) = (group.first()?, group.last()?);
         if first.begin() != candidate.span.start
             || last.end() != candidate.span.end
-            || group.iter().any(|t| t.oov || t.begin() == t.end())
+            || group
+                .iter()
+                .any(|t| (t.oov && !t.is_numeral()) || t.begin() == t.end())
             || group
                 .windows(2)
                 .any(|pair| pair[0].end() != pair[1].begin())

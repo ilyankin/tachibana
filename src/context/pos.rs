@@ -242,6 +242,11 @@ impl AnalyzedToken {
         self.word() == Word::Noun && self.level(1) == "普通名詞" && self.level(2) == "一般"
     }
 
+    /// A numeral (名詞 数詞); Sudachi's numeric plugin emits these with `oov = true` even for kanji digits.
+    pub(super) fn is_numeral(&self) -> bool {
+        self.word() == Word::Noun && self.level(1) == "数詞"
+    }
+
     pub(super) fn is_te(&self) -> bool {
         matches!(self.surface.as_str(), "て" | "で")
     }
