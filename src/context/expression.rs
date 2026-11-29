@@ -111,10 +111,27 @@ impl<'a> Expression<'a> {
                 .into_iter()
                 .any(|form| form.chars().next() == initial)
             || (initial == Some('無') && matches!(first.lemma.as_str(), "ない" | "無い"));
+        let normalized_agrees = first.normalized == first.lemma || same_start;
         let verb_phrase = first.word() == Word::Verb && group.len() >= 3;
+        let kana_compound = normalized_agrees
+            && (matches!(first.word(), Word::Conjunction | Word::Prefix)
+                || (matches!(first.word(), Word::Noun | Word::Pronoun | Word::Verb)
+                    && group.get(1).is_some_and(|t| t.word() == Word::Suffix))
+                || (clause_start
+                    && first.word() == Word::Noun
+                    && group.len() >= 2
+                    && group[1..].iter().all(|t| t.is_grammatical())));
+        // A kana adverb/adjectival noun matches a kanji headword (余りにも, 良くする), not an unrelated homophone
+        // whose kanji contradicts the analyzer's normalized form (浴する for よく/良く + する).
+        let kana_adverb =
+            matches!(first.word(), Word::Adverb | Word::AdjectivalNoun) && normalized_agrees;
         let spelled_in_kana = long
             && kana_spelling_of(candidate.term, key)
-            && ((grammatical && same_start) || formal_noun || verb_phrase);
+            && ((grammatical && same_start)
+                || formal_noun
+                || verb_phrase
+                || kana_compound
+                || kana_adverb);
         let grammatical_start = long && grammatical && (written || spelled_in_kana);
         Some(Self {
             candidate,
@@ -213,8 +230,7 @@ impl<'a> Expression<'a> {
                 ) || (self.long && self.grammatical)
                     || self.predicate_whole_tokens()
             } else {
-                matches!(self.first.word(), Word::Adverb | Word::AdjectivalNoun)
-                    || self.spelled_in_kana
+                self.spelled_in_kana
             }
     }
 }
