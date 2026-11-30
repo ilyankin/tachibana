@@ -1013,7 +1013,13 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
     // Colloquial contraction of ちまった / じまった: やっちった, 死んじった.
     rules.push(Rule::new("ちった", "ちまう", Godan, Past));
     rules.push(Rule::new("じった", "じまう", Godan, Past));
-    push_guarded_renyokei_rules(rules, "なさい", PoliteImperative, Input::Ending);
+    for ending in ["なさい", "たまえ", "給え"] {
+        push_guarded_renyokei_rules(rules, ending, PoliteImperative, Input::Ending);
+    }
+    push_guarded_renyokei_rules(rules, "がち", Tendency, Input::Ending);
+    for ending in ["っぱなし", "っ放し"] {
+        push_guarded_renyokei_rules(rules, ending, LeftAsIs, Input::Ending);
+    }
     push_renyokei_rules(rules, "ませんで", PoliteNegativeTe, Input::Ending);
     for verb in [
         "いらっしゃる",
@@ -1120,15 +1126,68 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         ("げ", Seeming),
         // なさげ, よさげ keep さ like -そう.
         ("さげ", Seeming),
+        // Classical negative of an i-adjective: 遠からず, 少なからず, 安からぬ.
+        ("からず", ClassicalNegative),
+        ("からぬ", ClassicalNegative),
     ] {
         let mut rule = Rule::new(suffix, "い", IAdjective, reason);
         rule.guard = Guard::Adjective;
         rules.push(rule);
     }
-    for (suffix, reason) in [("み", Nominalized), ("め", Degree)] {
+    for (suffix, reason) in [("み", Nominalized), ("め", Degree), ("かれ", Imperative)] {
         let mut rule = Rule::new(suffix, "い", IAdjective, reason);
         rule.guard = Guard::LongAdjective;
         rules.push(rule);
+    }
+    // Single-kana-stem classical imperatives 良かれ/無かれ in kana: よかれ → よい, なかれ → ない.
+    for (surface, lemma) in [("よかれ", "よい"), ("なかれ", "ない")] {
+        let mut rule = Rule::new(surface, lemma, IAdjective, Imperative);
+        rule.empty_stem = true;
+        rule.guard = Guard::Exact;
+        rules.push(rule);
+    }
+    // Safe u-onbin of -しい adjectives (美しゅう, 嬉しゅう, よろしゅう) and polite -うございます forms.
+    rules.push(Rule::new("しゅう", "しい", IAdjective, Adverbial));
+    for (suffix, reason) in [
+        ("くございません", PoliteNegative),
+        ("くございませんでした", PoliteNegativePast),
+    ] {
+        let mut rule = Rule::with_input(suffix, "い", IAdjective, reason, ADJECTIVE_AUXILIARY);
+        rule.guard = Guard::Adjective;
+        rules.push(rule);
+    }
+    for (ending, reason) in [
+        ("ございます", AdjectivePolite),
+        ("ございました", PolitePast),
+        ("ございません", PoliteNegative),
+        ("ございませんでした", PoliteNegativePast),
+    ] {
+        for (stem_u, lemma_end) in [
+            ("う", "い"),
+            ("しゅう", "しい"),
+            ("きゅう", "きい"),
+            ("こう", "かい"),
+            ("こう", "こい"),
+            ("そう", "さい"),
+            ("そう", "そい"),
+            ("とう", "たい"),
+            ("とう", "とい"),
+            ("ろう", "らい"),
+            ("ろう", "ろい"),
+            ("よう", "やい"),
+            ("よう", "よい"),
+            ("もう", "まい"),
+            ("もう", "もい"),
+            ("ごう", "がい"),
+            ("ごう", "ごい"),
+            ("ぼう", "ばい"),
+            ("ぼう", "ぼい"),
+            ("のう", "ない"),
+        ] {
+            let mut rule = Rule::new(format!("{stem_u}{ending}"), lemma_end, IAdjective, reason);
+            rule.guard = Guard::Adjective;
+            rules.push(rule);
+        }
     }
     // Emphatic colloquial te-form of an i-adjective: 高くって, すごくって, 食べなくって.
     let mut kutte = Rule::with_input("くって", "い", IAdjective, Te, ADJECTIVE_AUXILIARY);
@@ -1368,10 +1427,21 @@ fn push_kansai_rules(rules: &mut Vec<Rule>) {
             ADJECTIVE_AUXILIARY,
         ));
     }
-    // Contracted -ておる / -でおる: 知っとる, 食べとる, 飲んどる.
-    let ichidan = rules.len();
-    push_te_stem_rules(rules, "とる", "どる", Progressive, GODAN_AUXILIARY);
-    rules[ichidan].guard = Guard::IchidanStem;
+    // Contracted -ておる/-でおる (知っとる), -てまう (食べてまう), -てやる (教えたる), -はる/-てはる (書きはる, 食べてはる), -よる.
+    for (unvoiced, voiced, reason, guard_ichidan) in [
+        ("とる", "どる", Progressive, true),
+        ("てまう", "でまう", Completion, false),
+        ("たる", "だる", Benefactive, true),
+        ("てはる", "ではる", Honorific, false),
+    ] {
+        let ichidan = rules.len();
+        push_te_stem_rules(rules, unvoiced, voiced, reason, GODAN_AUXILIARY);
+        if guard_ichidan {
+            rules[ichidan].guard = Guard::IchidanStem;
+        }
+    }
+    push_guarded_renyokei_rules(rules, "はる", Honorific, GODAN_AUXILIARY);
+    push_guarded_renyokei_rules(rules, "よる", Progressive, GODAN_AUXILIARY);
     for (suffix, reason) in [
         ("うて", Te),
         ("うた", Past),

@@ -67,7 +67,10 @@
     "Easy",
     "Hard",
     "Obligation",
-    "Degree"
+    "Degree",
+    "Tendency",
+    "LeftAsIs",
+    "Honorific"
   ],
   "NormalizationRule": [
     "HalfwidthKatakana",

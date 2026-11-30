@@ -1219,6 +1219,9 @@ fn auxiliary_depth(hit: &JapaneseLookupHit) -> usize {
                     | Hard
                     | Obligation
                     | Degree
+                    | Tendency
+                    | LeftAsIs
+                    | Honorific
             )
         })
         .count()

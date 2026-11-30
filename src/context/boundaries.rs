@@ -185,6 +185,13 @@ fn explains_tail(step: &DeinflectionStep) -> bool {
             | Hard
             | Obligation
             | Degree
+            | Tendency
+            | LeftAsIs
+            | Honorific
+            | AdjectivePolite
+            | PolitePast
+            | PoliteNegative
+            | PoliteNegativePast
     )
 }
 

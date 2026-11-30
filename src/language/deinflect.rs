@@ -190,6 +190,12 @@ pub enum Inflection {
     Obligation,
     /// Degree -め after an i-adjective stem: 大きめ, 早め.
     Degree,
+    /// Tendency -がち after a 連用形: 忘れがち, 休みがち.
+    Tendency,
+    /// State left unchanged -っぱなし/-っ放し after a 連用形: 開けっぱなし, 出しっ放し.
+    LeftAsIs,
+    /// Kansai honorific -はる/-てはる, conjugating as Godan: 書きはる, 食べてはった.
+    Honorific,
 }
 
 impl Inflection {
@@ -256,6 +262,9 @@ impl Inflection {
             Self::Hard => "Hard",
             Self::Obligation => "Obligation",
             Self::Degree => "Degree",
+            Self::Tendency => "Tendency",
+            Self::LeftAsIs => "LeftAsIs",
+            Self::Honorific => "Honorific",
         }
     }
 }
@@ -290,6 +299,7 @@ impl Inflection {
             Excessive,
             Contemptuous,
             ApparentDesire,
+            Honorific,
         ]);
         // What stands before an ending: a verb, its negative, desire, or ease/difficulty suffix.
         let endings = verb.with(&[
@@ -389,8 +399,10 @@ impl Inflection {
             CausativePassive => Inflections::of(&[Excessive]),
             // 食べやすすぎる, 読みにくすぎる.
             Excessive => Inflections::of(&[Easy, Hard]),
-            // 騙されやすい, 食べさせにくい.
-            Easy | Hard => Inflections::of(&[Causative, Passive]),
+            // 騙されやすい, 食べさせにくい, 忘れられがち, 開けられっぱなし.
+            Easy | Hard | Tendency | LeftAsIs => Inflections::of(&[Causative, Passive]),
+            // Kansai -はる/-てはる wraps voice and other te-constructions (食べてしまいはる, 書かせはる).
+            Honorific => verb.without(Progressive),
             // やっておくべき, 食べられるべき.
             Obligation => verb,
             // A sound change rewrites the written text: what follows takes it apart as the text itself.
@@ -435,7 +447,7 @@ impl Inflections {
 }
 
 // One bit per form: the last variant must fit into the set.
-const _: () = assert!((Inflection::Degree as u8) < 64);
+const _: () = assert!((Inflection::Honorific as u8) < 64);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
