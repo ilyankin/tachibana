@@ -20,7 +20,7 @@ mod pos;
 pub(crate) use katakana::name_spans as katakana_name_spans;
 
 use crate::{Error, JapaneseLookupHit, Utf8Offset, Utf8Span};
-use boundaries::{Context, extend_explained_tail, extend_negative};
+use boundaries::{Context, extend_explained_tail, extend_negative, extend_polite_prefix};
 use candidate::Candidate;
 use expression::prefer_expression_at_start;
 use guards::{confidence_guarded, particle_inside_literal_word, whole_entry_protection};
@@ -283,9 +283,12 @@ pub(crate) fn rerank(
         .iter()
         .map(|found| Candidate::new(text, found))
         .collect();
-    let context = extend_explained_tail(
+    let context = extend_polite_prefix(
         &candidates,
-        &extend_negative(&Context::new(position, tokens, reading_ranking)),
+        &extend_explained_tail(
+            &candidates,
+            &extend_negative(&Context::new(position, tokens, reading_ranking)),
+        ),
     );
     let mut fallbacks = Vec::new();
     let mut order = confidence_guarded(text, &candidates, &context, &mut fallbacks);

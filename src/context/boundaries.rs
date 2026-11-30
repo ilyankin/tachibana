@@ -188,6 +188,7 @@ fn explains_tail(step: &DeinflectionStep) -> bool {
             | Tendency
             | LeftAsIs
             | Honorific
+            | Humble
             | AdjectivePolite
             | PolitePast
             | PoliteNegative
@@ -239,6 +240,181 @@ pub(super) fn extend_explained_tail<'t>(
         }
     }
     context.clone().with_ends(added)
+}
+
+fn keigo_tail_token(tokens: &[AnalyzedToken], index: usize) -> bool {
+    let token = &tokens[index];
+    if tail_token(token) {
+        return true;
+    }
+    if token.surface == "に"
+        && token.particle() == Some(super::pos::Particle::Case)
+        && tokens.get(index + 1).is_some_and(|next| {
+            next.begin() == token.end()
+                && next.word() == Word::Verb
+                && matches!(next.lemma.as_str(), "なる" | "成る")
+        })
+    {
+        return true;
+    }
+    token.word() == Word::Verb
+        && matches!(
+            token.lemma.as_str(),
+            "なる"
+                | "成る"
+                | "くださる"
+                | "下さる"
+                | "なさる"
+                | "為さる"
+                | "する"
+                | "為る"
+                | "いたす"
+                | "致す"
+                | "いただく"
+                | "頂く"
+                | "いただける"
+                | "頂ける"
+                | "申し上げる"
+                | "もうしあげる"
+                | "願う"
+                | "ねがう"
+        )
+}
+
+fn keigo_end(
+    tokens: &[AnalyzedToken],
+    head_idx: usize,
+    candidates: &[Candidate],
+    start: usize,
+) -> Option<usize> {
+    let head_end = tokens[head_idx].end();
+    let mut best: Option<usize> = None;
+    for candidate in candidates.iter().filter(|candidate| {
+        candidate.span.start == start
+            && candidate.span.end > head_end
+            && candidate.steps.iter().any(|step| {
+                matches!(
+                    step.inflection,
+                    crate::Inflection::Honorific | crate::Inflection::Humble
+                )
+            })
+    }) {
+        let mut reached = head_end;
+        for index in (head_idx + 1)..tokens.len() {
+            let token = &tokens[index];
+            if token.begin() != reached
+                || !keigo_tail_token(tokens, index)
+                || reached >= candidate.span.end
+            {
+                break;
+            }
+            reached = token.end();
+        }
+        if reached == candidate.span.end {
+            best = Some(best.map_or(reached, |prev| prev.max(reached)));
+        }
+    }
+    best
+}
+
+fn has_polite_prefix(candidate: &Candidate) -> bool {
+    candidate
+        .normalizations
+        .iter()
+        .any(|step| step.rule == crate::NormalizationRule::PolitePrefix)
+}
+
+/// Extends a tap on お/ご/御 (or on the verb stem inside お〜になる/ください/する/いたす/いただく) to the full
+/// polite word or keigo construction, while preserving lexicalized entries like お茶 and お名前 for expression promotion.
+pub(super) fn extend_polite_prefix<'t>(
+    candidates: &[Candidate],
+    context: &Context<'t>,
+) -> Context<'t> {
+    let Some(target_idx) = context.target_index() else {
+        return context.clone();
+    };
+    let tokens = context.tokens;
+    let target = &tokens[target_idx];
+    if target.is_polite_prefix() {
+        let head_idx = target_idx + 1;
+        let Some(head) = tokens.get(head_idx) else {
+            return context.clone();
+        };
+        if head.begin() != target.end() || !head.is_content_word() {
+            return context.clone();
+        }
+        let keigo = keigo_end(tokens, head_idx, candidates, target.begin());
+        let exact_end = candidates
+            .iter()
+            .filter(|c| c.span.start == target.begin() && c.span.end > target.end() && c.exact())
+            .map(|c| c.span.end)
+            .max();
+        if let Some(end) = keigo
+            && end > exact_end.unwrap_or(0)
+        {
+            let mut updated = context.clone();
+            updated.ends = vec![end];
+            updated.lemmas.clear();
+            return updated;
+        }
+        if exact_end.is_some() {
+            return context.clone();
+        }
+        let mut head_ends = vec![head.end()];
+        for next in &tokens[head_idx + 1..] {
+            if next.word() != Word::Auxiliary && !next.is_te() {
+                break;
+            }
+            head_ends.push(next.end());
+        }
+        for candidate in candidates.iter().filter(|candidate| {
+            candidate.span.start == target.begin()
+                && has_polite_prefix(candidate)
+                && candidate.steps.iter().any(explains_tail)
+        }) {
+            let mut reached = head.end();
+            for token in &tokens[head_idx + 1..] {
+                if token.begin() != reached || !tail_token(token) || reached >= candidate.span.end {
+                    break;
+                }
+                reached = token.end();
+            }
+            if reached == candidate.span.end {
+                head_ends.push(reached);
+            }
+        }
+        head_ends.sort_unstable();
+        head_ends.dedup();
+        let has_hit = candidates.iter().any(|candidate| {
+            candidate.span.start == target.begin()
+                && has_polite_prefix(candidate)
+                && head_ends.contains(&candidate.span.end)
+        });
+        if has_hit {
+            let mut updated = context.clone();
+            updated.ends = head_ends;
+            updated.lemmas = vec![head.lemma.as_str()];
+            if head.normalized != head.lemma {
+                updated.lemmas.push(head.normalized.as_str());
+            }
+            return updated;
+        }
+        return context.clone();
+    }
+    if target_idx > 0 && target.is_content_word() {
+        let prev = &tokens[target_idx - 1];
+        if prev.is_polite_prefix()
+            && prev.end() == target.begin()
+            && let Some(end) = keigo_end(tokens, target_idx, candidates, prev.begin())
+        {
+            let mut updated = context.clone();
+            updated.start = Some(prev.begin());
+            updated.ends = vec![end];
+            updated.lemmas.clear();
+            return updated;
+        }
+    }
+    context.clone()
 }
 
 /// The hit starts at the tapped token and ends at an accepted boundary.

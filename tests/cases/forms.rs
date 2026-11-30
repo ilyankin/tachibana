@@ -31,14 +31,24 @@ pub(crate) fn whole<'a>(
         .filter(move |hit| hit.span.range() == (0..form.len()))
 }
 
-/// A trace explains the form step by step and ends at the headword or its reading.
+/// A trace explains the form step by step (normalizations, then inflections) and ends at the headword or its reading.
 pub(crate) fn coherent(hit: &JapaneseLookupHit, form: &str) -> bool {
-    let steps = &hit.transformations;
-    steps.first().is_none_or(|first| first.from == form)
-        && steps.windows(2).all(|pair| pair[0].to == pair[1].from)
-        && steps
-            .last()
-            .is_none_or(|last| last.to == hit.hit.term || last.to == hit.hit.reading)
+    let mut current = form;
+    for step in &hit.normalizations {
+        if step.from != current {
+            return false;
+        }
+        current = &step.to;
+    }
+    for step in &hit.transformations {
+        if step.from != current {
+            return false;
+        }
+        current = &step.to;
+    }
+    (hit.normalizations.is_empty() && hit.transformations.is_empty())
+        || current == hit.hit.term
+        || current == hit.hit.reading
 }
 
 /// Options with the default rule groups and the group the row names; `on == false` switches that group off instead.

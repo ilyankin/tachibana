@@ -255,4 +255,10 @@ impl AnalyzedToken {
     pub(super) fn is_te(&self) -> bool {
         matches!(self.surface.as_str(), "て" | "で")
     }
+
+    /// The polite prefix お, ご or 御 (UniDic normalizes all three to 御).
+    pub(super) fn is_polite_prefix(&self) -> bool {
+        self.word() == Word::Prefix
+            && (self.normalized == "御" || matches!(self.surface.as_str(), "お" | "ご" | "御"))
+    }
 }

@@ -1676,3 +1676,125 @@ fn zuru_tag_filter_precedes_limit() {
         count
     );
 }
+
+#[test]
+fn polite_prefix_stripping_resolves_inflections_and_respects_lexicalized_words() {
+    use jp_dictionary::{NormalizationOptions, NormalizationRule};
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(
+        &root,
+        json!([
+            row("お", "お", ""),
+            row("五", "ご", ""),
+            row("御", "ご", ""),
+            row("お茶", "おちゃ", ""),
+            row("茶", "ちゃ", ""),
+            row("家族", "かぞく", ""),
+            row("財布", "さいふ", ""),
+            row("忙しい", "いそがしい", "adj-i"),
+            row("五百", "いお", ""),
+            row("音", "おと", ""),
+            row("咎", "とが", ""),
+            row("起きる", "おきる", "v1"),
+            row("切る", "きる", "v5"),
+            row("極く", "ごく", ""),
+        ]),
+        None,
+    );
+    let session = Engine::open(&root).unwrap().session().unwrap();
+    let mut options = JapaneseLookupOptions::extended();
+    options.normalization = Some(NormalizationOptions::default());
+
+    // PolitePrefix chains with deinflection: お忙しかった → 忙しかった (PolitePrefix) → 忙しい (Past).
+    let adj = session
+        .lookup_japanese("お忙しかった", &options, &CancellationToken::default())
+        .unwrap();
+    let adj_hit = adj.hits.first().expect("お忙しかった hits");
+    assert_eq!(adj_hit.hit.term, "忙しい");
+    assert_eq!(adj_hit.normalizations.len(), 1);
+    assert_eq!(
+        adj_hit.normalizations[0].rule,
+        NormalizationRule::PolitePrefix
+    );
+    assert_eq!(adj_hit.normalizations[0].from, "お忙しかった");
+    assert_eq!(adj_hit.normalizations[0].to, "忙しかった");
+    assert_eq!(adj_hit.transformations.len(), 1);
+    assert_eq!(adj_hit.transformations[0].inflection, Inflection::Past);
+
+    // Lexicalized お茶 stays #1 ahead of stripped 茶.
+    let tea = session
+        .lookup_japanese("お茶", &options, &CancellationToken::default())
+        .unwrap();
+    assert_eq!(tea.hits[0].hit.term, "お茶");
+    assert!(tea.hits[0].normalizations.is_empty());
+
+    // Productive ご家族 beats single-char 五 [ご] at tap 0, while tapping 家 keeps 家族 on the base span.
+    let fam_prefix = session
+        .lookup_japanese_at(
+            "ご家族",
+            Utf8Offset::new("ご家族", 0).unwrap(),
+            &options,
+            &CancellationToken::default(),
+        )
+        .unwrap();
+    assert_eq!(fam_prefix.hits[0].hit.term, "家族");
+    assert_eq!(&"ご家族"[fam_prefix.hits[0].span.range()], "ご家族");
+    assert_eq!(
+        fam_prefix.hits[0].normalizations[0].rule,
+        NormalizationRule::PolitePrefix
+    );
+    let fam_stem = session
+        .lookup_japanese_at(
+            "ご家族",
+            Utf8Offset::new("ご家族", 3).unwrap(),
+            &options,
+            &CancellationToken::default(),
+        )
+        .unwrap();
+    assert_eq!(fam_stem.hits[0].hit.term, "家族");
+    assert_eq!(&"ご家族"[fam_stem.hits[0].span.range()], "家族");
+    assert!(fam_stem.hits[0].normalizations.is_empty());
+
+    // Preceding kana collision (いお = 五百) does not overshadow お財布 starting at the tap.
+    let wallet_text = "新しいお財布";
+    let wallet = session
+        .lookup_japanese_at(
+            wallet_text,
+            Utf8Offset::new(wallet_text, "新しい".len()).unwrap(),
+            &options,
+            &CancellationToken::default(),
+        )
+        .unwrap();
+    assert_eq!(wallet.hits[0].hit.term, "財布");
+    assert_eq!(&wallet_text[wallet.hits[0].span.range()], "お財布");
+
+    // Kana-only words starting with お or ご never trigger PolitePrefix.
+    for (text, expected) in [("おとが", "音"), ("おきる", "起きる"), ("ごく", "極く")]
+    {
+        let found = session
+            .lookup_japanese_at(
+                text,
+                Utf8Offset::new(text, 0).unwrap(),
+                &options,
+                &CancellationToken::default(),
+            )
+            .unwrap();
+        assert_eq!(found.hits[0].hit.term, expected, "{text}");
+        assert!(
+            found.hits.iter().all(|hit| !hit
+                .normalizations
+                .iter()
+                .any(|s| s.rule == NormalizationRule::PolitePrefix)),
+            "{text} unexpectedly triggered PolitePrefix"
+        );
+    }
+
+    // Disabling auxiliary disables PolitePrefix as well.
+    let mut no_aux = options.clone();
+    no_aux.morphology.auxiliary = false;
+    let disabled = session
+        .lookup_japanese("ご家族", &no_aux, &CancellationToken::default())
+        .unwrap();
+    assert!(disabled.hits.is_empty());
+}

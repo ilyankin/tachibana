@@ -1,7 +1,17 @@
 //! Conjugation rules, applicability guards and cached optional rule groups.
 
 use super::{Inflection, InflectionClass, Inflections, Node, RuleSet};
+use crate::language::normalize::is_kanji;
 use std::sync::OnceLock;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Prefix {
+    None,
+    /// Polite prefix お or 御 before a kanji-headed verb 連用形 (お読みになる, 御待ちください).
+    PoliteO,
+    /// Polite prefix ご, 御 or お before an all-kanji suru-noun (ご確認ください, 御説明いたす, お電話する).
+    PoliteSuru,
+}
 
 #[derive(Clone, Copy)]
 enum Guard {
@@ -34,6 +44,7 @@ enum Input {
 const ADJECTIVE_AUXILIARY: Input = Input::Auxiliary(InflectionClass::IAdjective);
 const ICHIDAN_AUXILIARY: Input = Input::Auxiliary(InflectionClass::Ichidan);
 const GODAN_AUXILIARY: Input = Input::Auxiliary(InflectionClass::Godan);
+const SURU_AUXILIARY: Input = Input::Auxiliary(InflectionClass::Suru);
 const KURU_AUXILIARY: Input = Input::Auxiliary(InflectionClass::Kuru);
 
 #[derive(Default)]
@@ -42,7 +53,7 @@ struct TrieNode {
     rules: Vec<u16>,
     ending_classes: u8,
     aux_classes: u8,
-    inflections: u64,
+    inflections: u128,
 }
 
 impl TrieNode {
@@ -149,6 +160,7 @@ pub(super) struct Rule {
     input: Input,
     empty_stem: bool,
     guard: Guard,
+    prefix: Prefix,
 }
 
 impl Rule {
@@ -176,6 +188,7 @@ impl Rule {
             input,
             empty_stem: matches!(class, InflectionClass::Suru | InflectionClass::Kuru),
             guard: Guard::None,
+            prefix: Prefix::None,
         }
     }
 
@@ -194,11 +207,33 @@ impl Rule {
     }
 
     pub(super) fn apply(&self, parent: &Node) -> Option<String> {
-        let stem = &parent.word[..parent.word.len() - self.suffix.len()];
+        let raw_stem = &parent.word[..parent.word.len() - self.suffix.len()];
+        let stem = match self.prefix {
+            Prefix::None => raw_stem,
+            Prefix::PoliteO => {
+                let rest = raw_stem
+                    .strip_prefix('お')
+                    .or_else(|| raw_stem.strip_prefix('御'))?;
+                if !rest.chars().next().is_some_and(is_kanji) {
+                    return None;
+                }
+                rest
+            }
+            Prefix::PoliteSuru => {
+                let rest = raw_stem
+                    .strip_prefix('ご')
+                    .or_else(|| raw_stem.strip_prefix('御'))
+                    .or_else(|| raw_stem.strip_prefix('お'))?;
+                if rest.is_empty() || !rest.chars().all(is_kanji) {
+                    return None;
+                }
+                rest
+            }
+        };
         if stem.is_empty() && !self.empty_stem {
             return None;
         }
-        if self.suffix == self.replacement {
+        if self.prefix == Prefix::None && self.suffix == self.replacement {
             return None;
         }
         match self.guard {
@@ -351,6 +386,7 @@ fn push_honorific_rules(rules: &mut Vec<Rule>) {
         "おっしゃる",
         "仰る",
         "なさる",
+        "為さる",
         "くださる",
         "下さる",
         "ござる",
@@ -1026,6 +1062,7 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         "おっしゃる",
         "仰る",
         "なさる",
+        "為さる",
         "くださる",
         "下さる",
         "ござる",
@@ -1366,6 +1403,54 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         ("んなさい", "りなさい", Godan),
     ] {
         rules.push(Rule::new(suffix, replacement, class, NContraction));
+    }
+
+    push_polite_keigo_rules(rules);
+}
+
+/// Honorific (尊敬語) and humble (謙譲語) circumfixes built on お/ご/御 + stem + auxiliary verb.
+fn push_polite_keigo_rules(rules: &mut Vec<Rule>) {
+    use Inflection::*;
+    use InflectionClass::*;
+    let shared = [
+        ("になる", Honorific, GODAN_AUXILIARY),
+        ("に成る", Honorific, GODAN_AUXILIARY),
+        ("くださる", Honorific, GODAN_AUXILIARY),
+        ("下さる", Honorific, GODAN_AUXILIARY),
+        ("なさる", Honorific, GODAN_AUXILIARY),
+        ("為さる", Honorific, GODAN_AUXILIARY),
+        ("する", Humble, SURU_AUXILIARY),
+        ("いたす", Humble, GODAN_AUXILIARY),
+        ("致す", Humble, GODAN_AUXILIARY),
+        ("いただく", Humble, GODAN_AUXILIARY),
+        ("頂く", Humble, GODAN_AUXILIARY),
+        ("申し上げる", Humble, ICHIDAN_AUXILIARY),
+        ("もうしあげる", Humble, ICHIDAN_AUXILIARY),
+        ("願う", Humble, GODAN_AUXILIARY),
+        ("ねがう", Humble, GODAN_AUXILIARY),
+    ];
+    for (ending, reason, input) in shared.into_iter().chain([
+        ("です", Honorific, Input::Ending),
+        ("でした", Honorific, Input::Ending),
+    ]) {
+        let mut ichidan = Rule::with_input(ending, "る", Ichidan, reason, input);
+        ichidan.guard = Guard::IchidanStem;
+        ichidan.prefix = Prefix::PoliteO;
+        rules.push(ichidan);
+        for (stem, lemma) in GODAN_I_ROW {
+            let mut godan =
+                Rule::with_input(format!("{stem}{ending}"), lemma, Godan, reason, input);
+            godan.prefix = Prefix::PoliteO;
+            rules.push(godan);
+        }
+    }
+    for (ending, reason, input) in shared {
+        for replacement in ["", "する"] {
+            let mut rule = Rule::with_input(ending, replacement, Suru, reason, input);
+            rule.empty_stem = false;
+            rule.prefix = Prefix::PoliteSuru;
+            rules.push(rule);
+        }
     }
 }
 

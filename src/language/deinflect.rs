@@ -194,8 +194,10 @@ pub enum Inflection {
     Tendency,
     /// State left unchanged -っぱなし/-っ放し after a 連用形: 開けっぱなし, 出しっ放し.
     LeftAsIs,
-    /// Kansai honorific -はる/-てはる, conjugating as Godan: 書きはる, 食べてはった.
+    /// Honorific verb forms: お〜になる, お〜くださる, お〜なさる, お〜です, ご〜になる, ご〜くださる, Kansai -はる.
     Honorific,
+    /// Humble verb forms: お〜する, お〜いたす, お〜いただく, お〜申し上げる, お〜願う, ご〜する, ご〜いたす, ご〜いただく.
+    Humble,
 }
 
 impl Inflection {
@@ -265,6 +267,7 @@ impl Inflection {
             Self::Tendency => "Tendency",
             Self::LeftAsIs => "LeftAsIs",
             Self::Honorific => "Honorific",
+            Self::Humble => "Humble",
         }
     }
 }
@@ -300,6 +303,7 @@ impl Inflection {
             Contemptuous,
             ApparentDesire,
             Honorific,
+            Humble,
         ]);
         // What stands before an ending: a verb, its negative, desire, or ease/difficulty suffix.
         let endings = verb.with(&[
@@ -384,7 +388,7 @@ impl Inflection {
                 verb.without(Progressive)
             }
             Passive => Inflections::of(&[Causative, Excessive]),
-            // 買っておける, 食べちゃえる, 食べていける, 黙っていられない, 書いてもらえる.
+            // 買っておける, 食べちゃえる, 食べていける, 黙っていられない, 書いてもらえる, お読みになれる, お読みいただける.
             Potential => Inflections::of(&[
                 Excessive,
                 Progressive,
@@ -395,14 +399,16 @@ impl Inflection {
                 DirectionalToward,
                 Benefactive,
                 FavorAsked,
+                Honorific,
+                Humble,
             ]),
             CausativePassive => Inflections::of(&[Excessive]),
             // 食べやすすぎる, 読みにくすぎる.
             Excessive => Inflections::of(&[Easy, Hard]),
             // 騙されやすい, 食べさせにくい, 忘れられがち, 開けられっぱなし.
             Easy | Hard | Tendency | LeftAsIs => Inflections::of(&[Causative, Passive]),
-            // Kansai -はる/-てはる wraps voice and other te-constructions (食べてしまいはる, 書かせはる).
-            Honorific => verb.without(Progressive),
+            // Honorific and humble forms wrap voice and non-progressive auxiliaries (お待たせいたしました, 食べてしまいはる).
+            Honorific | Humble => verb.without(Progressive).without(Honorific).without(Humble),
             // やっておくべき, 食べられるべき.
             Obligation => verb,
             // A sound change rewrites the written text: what follows takes it apart as the text itself.
@@ -414,12 +420,12 @@ impl Inflection {
 
 /// A set of [`Inflection`]s.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Inflections(pub(super) u64);
+pub(crate) struct Inflections(pub(super) u128);
 
 impl Inflections {
     const NONE: Self = Self(0);
     /// What the word as written may be: any form.
-    const ALL: Self = Self(u64::MAX);
+    const ALL: Self = Self(u128::MAX);
 
     fn of(inflections: &[Inflection]) -> Self {
         Self::NONE.with(inflections)
@@ -441,13 +447,13 @@ impl Inflections {
         self.0 & Self::bit(inflection) != 0
     }
 
-    pub(super) fn bit(inflection: Inflection) -> u64 {
+    pub(super) fn bit(inflection: Inflection) -> u128 {
         1 << inflection as u8
     }
 }
 
 // One bit per form: the last variant must fit into the set.
-const _: () = assert!((Inflection::Honorific as u8) < 64);
+const _: () = assert!((Inflection::Humble as u8) < 128);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
@@ -537,7 +543,7 @@ pub(crate) fn generate(
             parent: None,
         });
     }
-    if normalization.is_some() || rule_set.rendaku {
+    if normalization.is_some() || rule_set.rendaku || rule_set.auxiliary {
         'norm_spans: for &span in &spans {
             cancellation.check()?;
             let source = &text[span.range()];
@@ -547,6 +553,14 @@ pub(crate) fn generate(
             let mut variants = normalization
                 .map(|norm| normalize::expand(source, norm, rule_set.weighted, max_variants))
                 .unwrap_or_default();
+            if rule_set.auxiliary {
+                variants.extend(normalize::polite_prefix_variants(
+                    source,
+                    normalization,
+                    rule_set.weighted,
+                    max_variants.saturating_sub(variants.len()),
+                ));
+            }
             if rule_set.rendaku {
                 variants.extend(normalize::rendaku_variants(
                     text,

@@ -852,6 +852,7 @@ fn lookup_ranked(
                     .cmp(dict_b)
                     .then_with(|| reverse_kana(a).cmp(&reverse_kana(b)))
                     .then_with(|| voiced_back(a).cmp(&voiced_back(b)))
+                    .then_with(|| polite_prefix(a).cmp(&polite_prefix(b)))
                     .then_with(|| {
                         (a.hit.matched_as == MatchKind::Reading)
                             .cmp(&(b.hit.matched_as == MatchKind::Reading))
@@ -899,6 +900,9 @@ fn lookup_ranked(
     });
     if options.experimental.rendaku {
         demote_voiced_back(text, &groups, &mut positions);
+    }
+    if options.morphology.auxiliary {
+        demote_polite_prefix(text, position, &groups, &mut positions);
     }
     if positions.len() > limit {
         result.limits_reached.push(JapaneseLookupLimit::Results);
@@ -1127,6 +1131,61 @@ fn demote_voiced_back<S, D, F>(
     *positions = front;
 }
 
+/// Stripping a polite prefix (お/ご/御) supplies words missing with the prefix (ご家族, お忙しい, お薬) without
+/// displacing lexicalized entries starting at the same position (お茶, お名前, ご連絡) or a tapped base word
+/// (ご［家］族, お［薬］).
+fn demote_polite_prefix<S, D, F>(
+    text: &str,
+    position: Option<Utf8Offset>,
+    groups: &SpanGroups<S, D, F>,
+    positions: &mut Vec<(Utf8Offset, Utf8Offset)>,
+) {
+    let mut long_starts: FxHashSet<Utf8Offset> = FxHashSet::default();
+    let mut has_at_tap = false;
+    for (&(start, end), group) in groups {
+        if !group.iter().any(|item| !polite_prefix(&item.0)) {
+            continue;
+        }
+        if text[start.get()..end.get()].chars().count() >= 2 {
+            long_starts.insert(start);
+        }
+        if position == Some(start) {
+            has_at_tap = true;
+        }
+    }
+    let demoted: FxHashMap<_, usize> = groups
+        .iter()
+        .filter_map(|(&span, group)| {
+            let count = group.iter().filter(|item| polite_prefix(&item.0)).count();
+            if count == 0 {
+                return None;
+            }
+            let overshadowed = long_starts.contains(&span.0)
+                || (has_at_tap && position.is_some_and(|tap| span.0 < tap));
+            overshadowed.then_some((span, count))
+        })
+        .collect();
+    if demoted.is_empty() {
+        return;
+    }
+    let mut left: FxHashMap<_, usize> = FxHashMap::default();
+    for span in positions.iter() {
+        *left.entry(*span).or_default() += 1;
+    }
+    let (mut front, mut back) = (Vec::new(), Vec::new());
+    for &span in positions.iter() {
+        let remaining = left.get_mut(&span).expect("counted");
+        *remaining -= 1;
+        if demoted.get(&span).is_some_and(|&count| *remaining < count) {
+            back.push(span);
+        } else {
+            front.push(span);
+        }
+    }
+    front.extend(back);
+    *positions = front;
+}
+
 /// Keep dictionary compounds longer than the analyzer's widest unit ahead of nested units at compound start.
 ///
 /// Sudachi Core omits rare full compounds (`日本語教育`) and emits their primary splits (`日本語`, `教育`), so a
@@ -1181,6 +1240,13 @@ fn voiced_back(hit: &JapaneseLookupHit) -> bool {
         .any(|s| s.rule == crate::NormalizationRule::Rendaku)
 }
 
+/// A hit reached by stripping お/ご/御 never outranks a literal hit of the same span.
+fn polite_prefix(hit: &JapaneseLookupHit) -> bool {
+    hit.normalizations
+        .iter()
+        .any(|s| s.rule == crate::NormalizationRule::PolitePrefix)
+}
+
 fn reverse_kana(hit: &JapaneseLookupHit) -> bool {
     hit.normalizations
         .iter()
@@ -1222,6 +1288,7 @@ fn auxiliary_depth(hit: &JapaneseLookupHit) -> usize {
                     | Tendency
                     | LeftAsIs
                     | Honorific
+                    | Humble
             )
         })
         .count()

@@ -87,6 +87,8 @@ pub enum NormalizationRule {
     VariationSelector,
     /// 連濁: a voiced first kana of a compound's later element read back as unvoiced (ガニ → カニ).
     Rendaku,
+    /// Polite/honorific prefix お, ご or 御 stripped before a kanji stem (ご家族 → 家族, お忙しい → 忙しい).
+    PolitePrefix,
 }
 
 impl NormalizationRule {
@@ -104,6 +106,7 @@ impl NormalizationRule {
             Self::KanjiVariant => "KanjiVariant",
             Self::VariationSelector => "VariationSelector",
             Self::Rendaku => "Rendaku",
+            Self::PolitePrefix => "PolitePrefix",
         }
     }
 }
@@ -182,6 +185,50 @@ pub(crate) fn rendaku_variants(
         from: source.to_owned(),
         to: word.clone(),
         rule: NormalizationRule::Rendaku,
+    };
+    let mut variants = vec![NormalizedVariant {
+        word: word.clone(),
+        steps: vec![step.clone()],
+    }];
+    if let Some(options) = options {
+        for variant in expand(&word, options, weighted, max_variants - 1) {
+            let mut steps = vec![step.clone()];
+            steps.extend(variant.steps);
+            variants.push(NormalizedVariant {
+                word: variant.word,
+                steps,
+            });
+        }
+    }
+    variants
+}
+
+/// Strip a polite prefix (お, ご, 御) before a kanji stem so productive forms missing from the dictionary
+/// (ご家族, ご住所, お薬, お忙しい, 御理解) still resolve to their base word and its inflections.
+pub(crate) fn polite_prefix_variants(
+    source: &str,
+    options: Option<&NormalizationOptions>,
+    weighted: bool,
+    max_variants: usize,
+) -> Vec<NormalizedVariant> {
+    if max_variants == 0 {
+        return Vec::new();
+    }
+    let Some(rest) = source
+        .strip_prefix('お')
+        .or_else(|| source.strip_prefix('ご'))
+        .or_else(|| source.strip_prefix('御'))
+    else {
+        return Vec::new();
+    };
+    if !rest.chars().next().is_some_and(is_kanji) {
+        return Vec::new();
+    }
+    let word = rest.to_owned();
+    let step = NormalizationStep {
+        from: source.to_owned(),
+        to: word.clone(),
+        rule: NormalizationRule::PolitePrefix,
     };
     let mut variants = vec![NormalizedVariant {
         word: word.clone(),
@@ -827,7 +874,7 @@ fn is_katakana(ch: char) -> bool {
     matches!(ch, '\u{30a1}'..='\u{30fa}')
 }
 
-fn is_kanji(ch: char) -> bool {
+pub(crate) fn is_kanji(ch: char) -> bool {
     matches!(
         ch,
         '\u{3400}'..='\u{4dbf}'

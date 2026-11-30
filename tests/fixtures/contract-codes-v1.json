@@ -70,7 +70,8 @@
     "Degree",
     "Tendency",
     "LeftAsIs",
-    "Honorific"
+    "Honorific",
+    "Humble"
   ],
   "NormalizationRule": [
     "HalfwidthKatakana",
@@ -83,7 +84,8 @@
     "Nfkc",
     "KanjiVariant",
     "VariationSelector",
-    "Rendaku"
+    "Rendaku",
+    "PolitePrefix"
   ],
   "JapaneseLookupLimit": [
     "WordLength",
