@@ -14,6 +14,8 @@ enum Guard {
     IchidanStem,
     /// The stem is longer than one kana: -んな after み, そ, あ is みんな, そんな, あんな.
     LongStem,
+    /// The whole word matches the suffix: standalone くれ/呉れ must not match 遅れ or 隠れ.
+    Exact,
 }
 
 /// The word a rule takes apart.
@@ -213,6 +215,7 @@ impl Rule {
                     return None;
                 }
             }
+            Guard::Exact if !stem.is_empty() => return None,
             _ => {}
         }
         let to = format!("{stem}{}", self.replacement);
@@ -220,12 +223,14 @@ impl Rule {
             return None;
         }
         let excluded = match self.guard {
-            Guard::None | Guard::IchidanStem | Guard::LongStem => false,
+            Guard::None | Guard::IchidanStem | Guard::LongStem | Guard::Exact => false,
             // 深めていた is the past of 深めている, not of a く-verb 深めてく: -てく has its own rules.
             Guard::RegularKu => ["行く", "いく", "往く", "逝く", "ゆく", "てく", "でく"]
                 .iter()
                 .any(|end| to.ends_with(end)),
-            Guard::RegularU => ["問う", "請う", "乞う"].iter().any(|end| to.ends_with(end)),
+            Guard::RegularU => ["問う", "請う", "乞う", "厭う", "宣う"]
+                .iter()
+                .any(|end| to.ends_with(end)),
             Guard::AruNegative => ["ある", "有る", "在る"].iter().any(|end| to.ends_with(end)),
             Guard::Adjective => matches!(to.as_str(), "いい" | "かっこいい" | "格好いい"),
         };
@@ -417,9 +422,12 @@ fn push_te_stem_rules(
         ("いっ", "いく"),
         ("往っ", "往く"),
         ("逝っ", "逝く"),
+        ("ゆっ", "ゆく"),
         ("問う", "問う"),
         ("請う", "請う"),
         ("乞う", "乞う"),
+        ("厭う", "厭う"),
+        ("宣う", "宣う"),
     ] {
         let mut rule =
             Rule::with_input(format!("{surface}{unvoiced}"), lemma, Godan, reason, input);
@@ -603,6 +611,16 @@ fn rules(
         ICHIDAN_AUXILIARY,
     );
     rules.push(Rule::with_input(
+        "出来る",
+        "する",
+        Suru,
+        Potential,
+        ICHIDAN_AUXILIARY,
+    ));
+    let mut dekiru_noun = Rule::with_input("出来る", "", Suru, Potential, ICHIDAN_AUXILIARY);
+    dekiru_noun.empty_stem = false;
+    rules.push(dekiru_noun);
+    rules.push(Rule::with_input(
         "ぜられる",
         "ずる",
         Zuru,
@@ -706,6 +724,12 @@ fn rules(
     seyo_noun.empty_stem = false;
     rules.push(seyo_noun);
     rules.push(Rule::new("ぜよ", "ずる", Zuru, Imperative));
+    for (surface, lemma) in [("くれ", "くれる"), ("呉れ", "呉れる")] {
+        let mut rule = Rule::new(surface, lemma, Ichidan, Imperative);
+        rule.empty_stem = true;
+        rule.guard = Guard::Exact;
+        rules.push(rule);
+    }
 
     for (suffix, lemma, reason) in [
         ("かった", "い", Past),
@@ -747,13 +771,19 @@ fn rules(
             ApparentDesire,
             GODAN_AUXILIARY,
         ));
-        for suffix in ["だろう", "でしょう"] {
+        for suffix in ["だろう", "でしょう", "だろ", "でしょ"] {
             for class in InflectionClass::ALL {
                 rules.push(Rule::new(suffix, "", class, Conjectural));
             }
         }
-        // 高かったろう: the past of an adjective takes ろう without だ.
-        rules.push(Rule::new("かったろう", "かった", IAdjective, Conjectural));
+        // 高かったろう / 高かったろ: the past of an adjective takes ろう/ろ without だ.
+        for suffix in ["かったろう", "かったろ"] {
+            rules.push(Rule::new(suffix, "かった", IAdjective, Conjectural));
+        }
+        // 高かろう, よかろう, 食べなかろう: conjectural of an i-adjective.
+        let mut karou = Rule::new("かろう", "い", IAdjective, Conjectural);
+        karou.guard = Guard::Adjective;
+        rules.push(karou);
     }
     if stem {
         push_stem_rules(&mut rules);
@@ -766,6 +796,16 @@ fn rules(
     }
     if kansai {
         push_kansai_rules(&mut rules);
+    }
+    // Past/conditional/representative of negative -ん and Kansai -へん/-ひん: 知らんかった, 食べへんかった.
+    if auxiliary || kansai {
+        for (suffix, reason) in [
+            ("んかった", Past),
+            ("んかったら", PastConditional),
+            ("んかったり", Representative),
+        ] {
+            rules.push(Rule::new(suffix, "ん", IAdjective, reason));
+        }
     }
     rules
 }
@@ -884,7 +924,7 @@ fn push_stem_rules(rules: &mut Vec<Rule>) {
         Input::Ending,
     );
 
-    // Short causative -さす (v1) / -aす (v5) conjugates as Godan.
+    // Short causative -さす (v1/vs) / -aす (v5) / こさす (vk) conjugates as Godan.
     rules.push(Rule::with_input(
         "さす",
         "る",
@@ -901,6 +941,22 @@ fn push_stem_rules(rules: &mut Vec<Rule>) {
             GODAN_AUXILIARY,
         ));
     }
+    push_irregular_rules(
+        rules,
+        "さす".into(),
+        "ぜさす".into(),
+        "こさす".into(),
+        "来さす".into(),
+        ShortCausative,
+        GODAN_AUXILIARY,
+    );
+    rules.push(Rule::with_input(
+        "じさす",
+        "ずる",
+        Zuru,
+        ShortCausative,
+        GODAN_AUXILIARY,
+    ));
 }
 
 /// Pushes a 連用形 ending whose Ichidan rule must keep an Ichidan-like stem.
@@ -921,13 +977,20 @@ fn push_mizenkei_rules(
     ending: &str,
     (suru, zuru, kuru_kana, kuru_kanji): (&str, &str, &str, &str),
     reason: Inflection,
+    input: Input,
 ) {
     use InflectionClass::{Godan, Ichidan};
-    let mut ichidan = Rule::new(ending, "る", Ichidan, reason);
+    let mut ichidan = Rule::with_input(ending, "る", Ichidan, reason, input);
     ichidan.guard = Guard::IchidanStem;
     rules.push(ichidan);
     for (stem, lemma) in GODAN_A_ROW {
-        rules.push(Rule::new(format!("{stem}{ending}"), lemma, Godan, reason));
+        rules.push(Rule::with_input(
+            format!("{stem}{ending}"),
+            lemma,
+            Godan,
+            reason,
+            input,
+        ));
     }
     push_irregular_rules(
         rules,
@@ -936,18 +999,20 @@ fn push_mizenkei_rules(
         kuru_kana.into(),
         kuru_kanji.into(),
         reason,
-        Input::Ending,
+        input,
     );
 }
 
 /// Auxiliaries and suffixes: -ちまう, -なさい, -ぬ/-ざる/-ねば, -ん, -まい, -さ, -げ, -やがる, -やしない,
 /// -てください, -てみる, -ていく, -てくる, -てあげる/-てやる, -てくれる/-てくださる, -てもらう/-ていただく, -てある,
-/// and the colloquial sound changes. Contracted -てく is left out: it matches the past -ていた
-/// (深めていた → 深めてく).
+/// and the colloquial sound changes.
 fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
     use Inflection::*;
     use InflectionClass::*;
     push_te_stem_rules(rules, "ちまう", "じまう", Completion, GODAN_AUXILIARY);
+    // Colloquial contraction of ちまった / じまった: やっちった, 死んじった.
+    rules.push(Rule::new("ちった", "ちまう", Godan, Past));
+    rules.push(Rule::new("じった", "じまう", Godan, Past));
     push_guarded_renyokei_rules(rules, "なさい", PoliteImperative, Input::Ending);
     push_guarded_renyokei_rules(rules, "やがる", Contemptuous, GODAN_AUXILIARY);
     push_guarded_renyokei_rules(rules, "やしない", EmphaticNegative, ADJECTIVE_AUXILIARY);
@@ -958,29 +1023,48 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         "ぬ",
         ("せぬ", "ぜぬ", "こぬ", "来ぬ"),
         ClassicalNegative,
+        Input::Ending,
     );
     push_mizenkei_rules(
         rules,
         "ざる",
         ("せざる", "ぜざる", "こざる", "来ざる"),
         ClassicalNegative,
+        Input::Ending,
     );
     push_mizenkei_rules(
         rules,
         "ねば",
         ("せねば", "ぜねば", "こねば", "来ねば"),
         Conditional,
+        Input::Ending,
     );
-    push_mizenkei_rules(rules, "ん", ("せん", "ぜん", "こん", "来ん"), Negative);
+    // -ん accepts adjective-style past/conditional (-んかった, -んかったら) and polite です.
+    push_mizenkei_rules(
+        rules,
+        "ん",
+        ("せん", "ぜん", "こん", "来ん"),
+        Negative,
+        ADJECTIVE_AUXILIARY,
+    );
 
-    // -まい after the dictionary form, or after a v1 stem (食べまい) and す (すまい).
+    // -まい after the dictionary form, or after a v1 stem (食べまい), す (すまい), こ (こまい) and じ/ぜ (じまい).
     for class in [Ichidan, Godan, Suru, Kuru, Zuru] {
         rules.push(Rule::new("まい", "", class, NegativeVolitional));
     }
     let mut stem = Rule::new("まい", "る", Ichidan, NegativeVolitional);
     stem.guard = Guard::IchidanStem;
     rules.push(stem);
-    rules.push(Rule::new("すまい", "する", Suru, NegativeVolitional));
+    push_irregular_rules(
+        rules,
+        "すまい".into(),
+        "ぜまい".into(),
+        "こまい".into(),
+        "来まい".into(),
+        NegativeVolitional,
+        Input::Ending,
+    );
+    rules.push(Rule::new("じまい", "ずる", Zuru, NegativeVolitional));
 
     for (suffix, reason) in [
         ("さ", Nominalized),
@@ -992,6 +1076,10 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         rule.guard = Guard::Adjective;
         rules.push(rule);
     }
+    // Emphatic colloquial te-form of an i-adjective: 高くって, すごくって, 食べなくって.
+    let mut kutte = Rule::with_input("くって", "い", IAdjective, Te, ADJECTIVE_AUXILIARY);
+    kutte.guard = Guard::Adjective;
+    rules.push(kutte);
 
     // 食べないでください: the negative request, the negative te-form and ください in one step. Taken alone,
     // ないでください is still 薙いでください; the verb in front of ない is the context's business.
@@ -1118,6 +1206,28 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         ("べぇ", "ばい"),
         ("てえ", "たい"),
         ("てぇ", "たい"),
+        ("せえ", "そい"),
+        ("せぇ", "そい"),
+        ("めえ", "もい"),
+        ("めぇ", "もい"),
+        ("れえ", "ろい"),
+        ("れぇ", "ろい"),
+        ("ぜえ", "ざい"),
+        ("ぜぇ", "ざい"),
+        ("ええ", "やい"),
+        ("えぇ", "やい"),
+        ("けえ", "こい"),
+        ("けぇ", "こい"),
+        ("てえ", "とい"),
+        ("てぇ", "とい"),
+        ("りい", "るい"),
+        ("りぃ", "るい"),
+        ("きい", "くい"),
+        ("きぃ", "くい"),
+        ("げえ", "ぐい"),
+        ("げぇ", "ぐい"),
+        ("びい", "ぶい"),
+        ("びぃ", "ぶい"),
     ] {
         rules.push(Rule::new(suffix, replacement, IAdjective, SoundChange));
     }
@@ -1133,41 +1243,68 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
     }
 }
 
-/// Kansai negative -へん/-ひん and the う-onbin te/past forms of わ-row Godan verbs (買うて).
+/// Kansai negative -へん/-ひん, contracted progressive -とる/-どる, and う-onbin te/past forms of わ-row Godan verbs.
 fn push_kansai_rules(rules: &mut Vec<Rule>) {
     use Inflection::*;
     use InflectionClass::*;
     for ending in ["へん", "ひん"] {
-        let mut ichidan = Rule::new(ending, "る", Ichidan, KansaiNegative);
+        let mut ichidan =
+            Rule::with_input(ending, "る", Ichidan, KansaiNegative, ADJECTIVE_AUXILIARY);
         ichidan.guard = Guard::IchidanStem;
         rules.push(ichidan);
-        rules.push(Rule::new(
+        rules.push(Rule::with_input(
             format!("じ{ending}"),
             "ずる",
             Zuru,
             KansaiNegative,
+            ADJECTIVE_AUXILIARY,
         ));
     }
     for row in [GODAN_A_ROW, GODAN_E_ROW] {
         for (stem, lemma) in row {
-            rules.push(Rule::new(
+            rules.push(Rule::with_input(
                 format!("{stem}へん"),
                 lemma,
                 Godan,
                 KansaiNegative,
+                ADJECTIVE_AUXILIARY,
             ));
         }
     }
     for suru in ["せえへん", "せーへん", "しいひん"] {
-        rules.push(Rule::new(suru, "する", Suru, KansaiNegative));
-        let mut noun = Rule::new(suru, "", Suru, KansaiNegative);
+        rules.push(Rule::with_input(
+            suru,
+            "する",
+            Suru,
+            KansaiNegative,
+            ADJECTIVE_AUXILIARY,
+        ));
+        let mut noun = Rule::with_input(suru, "", Suru, KansaiNegative, ADJECTIVE_AUXILIARY);
         noun.empty_stem = false;
         rules.push(noun);
     }
     for kuru in ["けえへん", "こーへん", "きいひん"] {
-        rules.push(Rule::new(kuru, "くる", Kuru, KansaiNegative));
+        rules.push(Rule::with_input(
+            kuru,
+            "くる",
+            Kuru,
+            KansaiNegative,
+            ADJECTIVE_AUXILIARY,
+        ));
     }
-    rules.push(Rule::new("来へん", "来る", Kuru, KansaiNegative));
+    for kuru in ["来へん", "来ひん"] {
+        rules.push(Rule::with_input(
+            kuru,
+            "来る",
+            Kuru,
+            KansaiNegative,
+            ADJECTIVE_AUXILIARY,
+        ));
+    }
+    // Contracted -ておる / -でおる: 知っとる, 食べとる, 飲んどる.
+    let ichidan = rules.len();
+    push_te_stem_rules(rules, "とる", "どる", Progressive, GODAN_AUXILIARY);
+    rules[ichidan].guard = Guard::IchidanStem;
     for (suffix, reason) in [
         ("うて", Te),
         ("うた", Past),

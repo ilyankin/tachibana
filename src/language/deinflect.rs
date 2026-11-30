@@ -277,12 +277,24 @@ impl Inflection {
             ApparentDesire,
         ]);
         // What stands before an ending: a verb, its negative or its desire.
-        let endings = verb.with(&[Negative, EmphaticNegative, Desiderative]);
+        let endings = verb.with(&[Negative, KansaiNegative, EmphaticNegative, Desiderative]);
         match self {
             // A plain predicate before だろう: past, negative, desire or any verb.
-            Conjectural => verb.with(&[Past, Negative, EmphaticNegative, Desiderative]),
+            Conjectural => verb.with(&[
+                Past,
+                Negative,
+                KansaiNegative,
+                EmphaticNegative,
+                Desiderative,
+            ]),
             // です after an adjective: 高かったです, 食べないです, 食べたいです.
-            AdjectivePolite => Inflections::of(&[Past, Negative, EmphaticNegative, Desiderative]),
+            AdjectivePolite => Inflections::of(&[
+                Past,
+                Negative,
+                KansaiNegative,
+                EmphaticNegative,
+                Desiderative,
+            ]),
             // A bare -てい stem is mostly -ていく/-ていった, and -て itself is not a -てる stem. The 連用形 of the Godan
             // おる stays: 書いており.
             Continuative if class == InflectionClass::Ichidan => endings.without(Progressive),
@@ -333,8 +345,18 @@ impl Inflection {
                 verb.without(Progressive)
             }
             Passive => Inflections::of(&[Causative, Excessive]),
-            // 書いてもらえる is the potential of 書いてもらう.
-            Potential => Inflections::of(&[Excessive, FavorAsked]),
+            // 買っておける, 食べちゃえる, 食べていける, 黙っていられない, 書いてもらえる.
+            Potential => Inflections::of(&[
+                Excessive,
+                Progressive,
+                Completion,
+                Preparation,
+                Attempt,
+                DirectionalAway,
+                DirectionalToward,
+                Benefactive,
+                FavorAsked,
+            ]),
             CausativePassive => Inflections::of(&[Excessive]),
             // A sound change rewrites the written text: what follows takes it apart as the text itself.
             SoundChange | NContraction => Inflections::ALL,
