@@ -178,11 +178,18 @@ fn explains_tail(step: &DeinflectionStep) -> bool {
             | Prohibitive
             | SoundChange
             | NContraction
+            | ApparentDesire
+            | Desiderative
+            | PoliteNegativeTe
+            | Easy
+            | Hard
+            | Obligation
+            | Degree
     )
 }
 
 /// A grammatical token that can close an inflected word: auxiliary, conjunctive particle,
-/// たり, non-independent verb or adjective, nominal suffix or the stem of そう.
+/// たり, non-independent verb or adjective, nominal/adjectival/verbal suffix or the stem of そう.
 pub(super) fn tail_token(token: &AnalyzedToken) -> bool {
     match token.word() {
         Word::Auxiliary => true,
@@ -192,7 +199,9 @@ pub(super) fn tail_token(token: &AnalyzedToken) -> bool {
                     && matches!(token.surface.as_str(), "たり" | "だり"))
         }
         Word::Verb | Word::Adjective => token.is_non_independent(),
-        Word::Suffix => token.is_nominal_suffix(),
+        Word::Suffix => {
+            token.is_nominal_suffix() || token.is_adjectival_suffix() || token.is_verbal_suffix()
+        }
         Word::AdjectivalNoun => token.is_auxiliary_stem(),
         _ => false,
     }

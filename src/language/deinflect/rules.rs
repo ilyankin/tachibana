@@ -14,6 +14,8 @@ enum Guard {
     IchidanStem,
     /// The stem is longer than one kana: -んな after み, そ, あ is みんな, そんな, あんな.
     LongStem,
+    /// Combines `LongStem` and `Adjective`: -み/-め reject 1-kana stems (よみ, いみ, よめ, なめ) and いい.
+    LongAdjective,
     /// The whole word matches the suffix: standalone くれ/呉れ must not match 遅れ or 隠れ.
     Exact,
 }
@@ -208,7 +210,7 @@ impl Rule {
                     return None;
                 }
             }
-            Guard::LongStem => {
+            Guard::LongStem | Guard::LongAdjective => {
                 let mut chars = stem.chars();
                 let kana = |ch: char| ('\u{3041}'..='\u{30FF}').contains(&ch);
                 if chars.next().is_some_and(kana) && chars.next().is_none() {
@@ -232,7 +234,9 @@ impl Rule {
                 .iter()
                 .any(|end| to.ends_with(end)),
             Guard::AruNegative => ["ある", "有る", "在る"].iter().any(|end| to.ends_with(end)),
-            Guard::Adjective => matches!(to.as_str(), "いい" | "かっこいい" | "格好いい"),
+            Guard::Adjective | Guard::LongAdjective => {
+                matches!(to.as_str(), "いい" | "かっこいい" | "格好いい")
+            }
         };
         if excluded {
             return None;
@@ -763,14 +767,10 @@ fn rules(
         rules.push(Rule::with_input(suffix, "ない", IAdjective, reason, input));
     }
     if extended {
-        // -たがる conjugates as Godan; -たい is an i-adjective intermediate.
-        rules.push(Rule::with_input(
-            "たがる",
-            "たい",
-            IAdjective,
-            ApparentDesire,
-            GODAN_AUXILIARY,
-        ));
+        // -がる conjugates as Godan on any i-adjective (寒がる, 怖がる) and on -たい (食べたがる → 食べたい).
+        let mut garu = Rule::with_input("がる", "い", IAdjective, ApparentDesire, GODAN_AUXILIARY);
+        garu.guard = Guard::Adjective;
+        rules.push(garu);
         for suffix in ["だろう", "でしょう", "だろ", "でしょ"] {
             for class in InflectionClass::ALL {
                 rules.push(Rule::new(suffix, "", class, Conjectural));
@@ -866,9 +866,9 @@ fn push_connective_rules(rules: &mut Vec<Rule>) {
         rules.push(rule);
     }
 
-    let ichidan = rules.len();
-    push_renyokei_rules(rules, "ながら", Simultaneous, Input::Ending);
-    rules[ichidan].guard = Guard::IchidanStem;
+    for ending in ["ながら", "つつ"] {
+        push_guarded_renyokei_rules(rules, ending, Simultaneous, Input::Ending);
+    }
     // -すぎる conjugates as Ichidan, like -ている.
     for ending in ["すぎる", "過ぎる"] {
         let ichidan = rules.len();
@@ -1014,10 +1014,48 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
     rules.push(Rule::new("ちった", "ちまう", Godan, Past));
     rules.push(Rule::new("じった", "じまう", Godan, Past));
     push_guarded_renyokei_rules(rules, "なさい", PoliteImperative, Input::Ending);
+    push_renyokei_rules(rules, "ませんで", PoliteNegativeTe, Input::Ending);
+    for verb in [
+        "いらっしゃる",
+        "おっしゃる",
+        "仰る",
+        "なさる",
+        "くださる",
+        "下さる",
+        "ござる",
+        "御座る",
+    ] {
+        let mut rule = Rule::new(
+            format!("{}いませんで", verb.trim_end_matches('る')),
+            verb,
+            Godan,
+            PoliteNegativeTe,
+        );
+        rule.empty_stem = true;
+        rules.push(rule);
+    }
     push_guarded_renyokei_rules(rules, "やがる", Contemptuous, GODAN_AUXILIARY);
     push_guarded_renyokei_rules(rules, "やしない", EmphaticNegative, ADJECTIVE_AUXILIARY);
     push_guarded_renyokei_rules(rules, "やしません", EmphaticNegative, Input::Ending);
+    for (ending, reason) in [
+        ("やすい", Easy),
+        ("易い", Easy),
+        ("にくい", Hard),
+        ("難い", Hard),
+        ("づらい", Hard),
+        ("辛い", Hard),
+        ("がたい", Hard),
+    ] {
+        push_guarded_renyokei_rules(rules, ending, reason, ADJECTIVE_AUXILIARY);
+    }
 
+    push_mizenkei_rules(
+        rules,
+        "ずに",
+        ("せずに", "ぜずに", "こずに", "来ずに"),
+        NegativeContinuative,
+        Input::Ending,
+    );
     push_mizenkei_rules(
         rules,
         "ぬ",
@@ -1065,6 +1103,17 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         Input::Ending,
     );
     rules.push(Rule::new("じまい", "ずる", Zuru, NegativeVolitional));
+    // -べき/-べし/-べく after the dictionary form, or す/ず (すべき, 勉強すべき, 論ずべき).
+    for ending in ["べき", "べし", "べく"] {
+        for class in [Ichidan, Godan, Suru, Kuru, Zuru] {
+            rules.push(Rule::new(ending, "", class, Obligation));
+        }
+        rules.push(Rule::new(format!("す{ending}"), "する", Suru, Obligation));
+        let mut noun = Rule::new(format!("す{ending}"), "", Suru, Obligation);
+        noun.empty_stem = false;
+        rules.push(noun);
+        rules.push(Rule::new(format!("ず{ending}"), "ずる", Zuru, Obligation));
+    }
 
     for (suffix, reason) in [
         ("さ", Nominalized),
@@ -1076,10 +1125,26 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         rule.guard = Guard::Adjective;
         rules.push(rule);
     }
+    for (suffix, reason) in [("み", Nominalized), ("め", Degree)] {
+        let mut rule = Rule::new(suffix, "い", IAdjective, reason);
+        rule.guard = Guard::LongAdjective;
+        rules.push(rule);
+    }
     // Emphatic colloquial te-form of an i-adjective: 高くって, すごくって, 食べなくって.
     let mut kutte = Rule::with_input("くって", "い", IAdjective, Te, ADJECTIVE_AUXILIARY);
     kutte.guard = Guard::Adjective;
     rules.push(kutte);
+    // Negative te-form auxiliaries: 行かないでくれる, 行かないでくれ, 食べないでほしい.
+    for (suffix, reason, input) in [
+        ("ないでくれる", FavorReceived, ICHIDAN_AUXILIARY),
+        ("ないで呉れる", FavorReceived, ICHIDAN_AUXILIARY),
+        ("ないでくださる", FavorReceived, GODAN_AUXILIARY),
+        ("ないで下さる", FavorReceived, GODAN_AUXILIARY),
+        ("ないでほしい", Desiderative, ADJECTIVE_AUXILIARY),
+        ("ないで欲しい", Desiderative, ADJECTIVE_AUXILIARY),
+    ] {
+        rules.push(Rule::with_input(suffix, "ない", IAdjective, reason, input));
+    }
 
     // 食べないでください: the negative request, the negative te-form and ください in one step. Taken alone,
     // ないでください is still 薙いでください; the verb in front of ない is the context's business.
@@ -1125,6 +1190,8 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         ("ていただく", "でいただく", FavorAsked, GODAN_AUXILIARY),
         ("て頂く", "で頂く", FavorAsked, GODAN_AUXILIARY),
         ("てある", "である", Resultative, GODAN_AUXILIARY),
+        ("てほしい", "でほしい", Desiderative, ADJECTIVE_AUXILIARY),
+        ("て欲しい", "で欲しい", Desiderative, ADJECTIVE_AUXILIARY),
     ] {
         push_te_stem_rules(rules, unvoiced, voiced, reason, input);
     }

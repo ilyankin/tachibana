@@ -219,6 +219,11 @@ impl AnalyzedToken {
         self.word() == Word::Suffix && self.level(1) == "形容詞的"
     }
 
+    /// A verbal suffix that inflects like a verb (がる in 寒がる, 怖がる).
+    pub(super) fn is_verbal_suffix(&self) -> bool {
+        self.word() == Word::Suffix && self.level(1) == "動詞的"
+    }
+
     /// Closing bracket/quote (」, 』, ）); does not start a new clause unless preceded by sentence-ending punctuation.
     pub(super) fn is_closing_bracket(&self) -> bool {
         self.word() == Word::Symbol && self.level(1) == "括弧閉"

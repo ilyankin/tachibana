@@ -62,7 +62,12 @@
     "Prohibitive",
     "SoundChange",
     "NContraction",
-    "KansaiNegative"
+    "KansaiNegative",
+    "PoliteNegativeTe",
+    "Easy",
+    "Hard",
+    "Obligation",
+    "Degree"
   ],
   "NormalizationRule": [
     "HalfwidthKatakana",

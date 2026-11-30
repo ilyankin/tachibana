@@ -180,6 +180,16 @@ pub enum Inflection {
     NContraction,
     /// Kansai negative -へん/-ひん: 行かへん, 食べへん.
     KansaiNegative,
+    /// Polite negative te-form -ませんで: 食べませんで, 知りませんで.
+    PoliteNegativeTe,
+    /// Ease -やすい/-易い after a 連用形, conjugating as an i-adjective: 食べやすい, 読みやすかった.
+    Easy,
+    /// Difficulty -にくい/-難い/-づらい/-辛い/-がたい after a 連用形, conjugating as an i-adjective: 読みにくい, 言いづらい.
+    Hard,
+    /// Obligation -べき/-べし/-べく after a dictionary form or す/ず: すべき, 食べるべき.
+    Obligation,
+    /// Degree -め after an i-adjective stem: 大きめ, 早め.
+    Degree,
 }
 
 impl Inflection {
@@ -241,6 +251,11 @@ impl Inflection {
             Self::SoundChange => "SoundChange",
             Self::NContraction => "NContraction",
             Self::KansaiNegative => "KansaiNegative",
+            Self::PoliteNegativeTe => "PoliteNegativeTe",
+            Self::Easy => "Easy",
+            Self::Hard => "Hard",
+            Self::Obligation => "Obligation",
+            Self::Degree => "Degree",
         }
     }
 }
@@ -276,24 +291,35 @@ impl Inflection {
             Contemptuous,
             ApparentDesire,
         ]);
-        // What stands before an ending: a verb, its negative or its desire.
-        let endings = verb.with(&[Negative, KansaiNegative, EmphaticNegative, Desiderative]);
+        // What stands before an ending: a verb, its negative, desire, or ease/difficulty suffix.
+        let endings = verb.with(&[
+            Negative,
+            KansaiNegative,
+            EmphaticNegative,
+            Desiderative,
+            Easy,
+            Hard,
+        ]);
         match self {
-            // A plain predicate before だろう: past, negative, desire or any verb.
+            // A plain predicate before だろう: past, negative, desire, ease/difficulty or any verb.
             Conjectural => verb.with(&[
                 Past,
                 Negative,
                 KansaiNegative,
                 EmphaticNegative,
                 Desiderative,
+                Easy,
+                Hard,
             ]),
-            // です after an adjective: 高かったです, 食べないです, 食べたいです.
+            // です after an adjective: 高かったです, 食べないです, 食べたいです, 食べやすいです.
             AdjectivePolite => Inflections::of(&[
                 Past,
                 Negative,
                 KansaiNegative,
                 EmphaticNegative,
                 Desiderative,
+                Easy,
+                Hard,
             ]),
             // A bare -てい stem is mostly -ていく/-ていった, and -て itself is not a -てる stem. The 連用形 of the Godan
             // おる stays: 書いており.
@@ -305,6 +331,7 @@ impl Inflection {
             | PoliteNegativePast
             | PoliteVolitional
             | PoliteTe
+            | PoliteNegativeTe
             | Past
             | Te
             | Volitional
@@ -328,14 +355,16 @@ impl Inflection {
             // Only the causative stands inside the prohibitive (待たせんな): 忘れられんな is 忘れられん and な.
             Prohibitive => Inflections::of(&[Causative, ShortCausative]),
             Negative | ClassicalNegative | KansaiNegative | EmphaticNegative => {
-                verb.with(&[Desiderative])
+                verb.with(&[Desiderative, Easy, Hard])
             }
+            // ないでほしい is built on ないで: only the negative stands inside.
+            Desiderative if class == InflectionClass::IAdjective => Inflections::of(&[Negative]),
             // 着られたい is read as the passive under たい, not as the potential.
             Desiderative => verb.without(Potential),
-            // たがる is built on たい: 食べたがる → 食べたい → 食べる.
+            // たがる is built on たい (食べたがる → 食べたい → 食べる); -がる also attaches to plain i-adjectives (寒がる).
             ApparentDesire => Inflections::of(&[Desiderative]),
-            // ないでいる, ないでおく are built on ないで, the te-form of ない: only the negative stands inside.
-            Progressive | Preparation if class == InflectionClass::IAdjective => {
+            // ないでいる, ないでおく, ないでくれる are built on ないで: only the negative stands inside.
+            Progressive | Preparation | FavorReceived if class == InflectionClass::IAdjective => {
                 Inflections::of(&[Negative])
             }
             // ている stands outside the other te-constructions (食べてしまっている, なって来ていた): 待っていて来ない is
@@ -358,9 +387,15 @@ impl Inflection {
                 FavorAsked,
             ]),
             CausativePassive => Inflections::of(&[Excessive]),
+            // 食べやすすぎる, 読みにくすぎる.
+            Excessive => Inflections::of(&[Easy, Hard]),
+            // 騙されやすい, 食べさせにくい.
+            Easy | Hard => Inflections::of(&[Causative, Passive]),
+            // やっておくべき, 食べられるべき.
+            Obligation => verb,
             // A sound change rewrites the written text: what follows takes it apart as the text itself.
             SoundChange | NContraction => Inflections::ALL,
-            Causative | ShortCausative | Excessive | Contemptuous => Inflections::NONE,
+            Causative | ShortCausative | Contemptuous | Degree => Inflections::NONE,
         }
     }
 }
@@ -400,7 +435,7 @@ impl Inflections {
 }
 
 // One bit per form: the last variant must fit into the set.
-const _: () = assert!((Inflection::KansaiNegative as u8) < 64);
+const _: () = assert!((Inflection::Degree as u8) < 64);
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
