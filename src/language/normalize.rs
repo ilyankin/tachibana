@@ -867,10 +867,11 @@ fn convert_nfkc(input: &str) -> Option<String> {
 }
 
 /// Maps half-width ASCII alphanumerics to full-width so modern text matches JMdict/EDICT headwords
-/// (Tシャツ → Ｔシャツ, 3D → ３Ｄ, NHK → ＮＨＫ, 3人 → ３人). Skips pure ASCII digits (12345) so
-/// plain numbers do not match full-width digit entries like １２ or ９.
+/// (Tシャツ → Ｔシャツ, 3D → ３Ｄ, NHK → ＮＨＫ, 3人 → ３人). Skips single-char ASCII (q → ｑ) and
+/// pure ASCII digits (12345 → １２) so plain letters and numbers do not match alphabet/digit entries.
 fn convert_fullwidth_alphanumeric(input: &str) -> Option<String> {
-    if input.chars().count() > 12
+    let len = input.chars().count();
+    if !(2..=12).contains(&len)
         || !input.chars().any(|ch| ch.is_ascii_alphanumeric())
         || input.chars().all(|ch| ch.is_ascii_digit())
     {
@@ -1276,6 +1277,28 @@ pub(crate) fn is_word_end(text: &str, span: Utf8Span) -> bool {
         .is_some_and(|ch| is_hiragana(ch) || is_katakana(ch) || is_kanji(ch))
 }
 
+/// True when `span` does not split an ASCII alphanumeric token on either edge (e.g. `q` or `am` inside `qzxvw`/`america`).
+pub(crate) fn has_ascii_word_boundaries(text: &str, span: Utf8Span) -> bool {
+    let source = &text[span.range()];
+    let left_split = source
+        .chars()
+        .next()
+        .is_some_and(|ch| ch.is_ascii_alphanumeric())
+        && text[..span.start().get()]
+            .chars()
+            .next_back()
+            .is_some_and(|ch| ch.is_ascii_alphanumeric());
+    let right_split = source
+        .chars()
+        .next_back()
+        .is_some_and(|ch| ch.is_ascii_alphanumeric())
+        && text[span.end().get()..]
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_alphanumeric());
+    !left_split && !right_split
+}
+
 pub(crate) fn is_kanji(ch: char) -> bool {
     matches!(
         ch,
@@ -1586,6 +1609,16 @@ mod tests {
         assert_eq!(convert_fullwidth_alphanumeric("12"), None);
         assert_eq!(convert_fullwidth_alphanumeric("12345"), None);
         assert_eq!(convert_fullwidth_alphanumeric("9"), None);
+        assert_eq!(convert_fullwidth_alphanumeric("q"), None);
         assert_eq!(convert_fullwidth_alphanumeric("1234567890123人"), None);
+        let latin = "qzxvwを読む";
+        assert!(!has_ascii_word_boundaries(
+            latin,
+            Utf8Span::new(latin, 0..2).unwrap()
+        ));
+        assert!(has_ascii_word_boundaries(
+            latin,
+            Utf8Span::new(latin, 0..5).unwrap()
+        ));
     }
 }

@@ -559,11 +559,19 @@ pub(crate) fn generate(
             let source = &text[span.range()];
             let source_chars = source.chars().count();
             let at_word_end = normalize::is_word_end(text, span);
+            let ascii_bounds = normalize::has_ascii_word_boundaries(text, span);
             // One extra variant lets the loop report Candidates when normalization exhausts the shared budget.
             let max_variants = max_candidates - nodes.len() + 1;
             let mut variants = normalization
                 .map(|norm| normalize::expand(source, norm, rule_set.weighted, max_variants))
                 .unwrap_or_default();
+            if !ascii_bounds {
+                variants.retain(|v| {
+                    !v.steps
+                        .iter()
+                        .any(|s| s.rule == normalize::NormalizationRule::FullwidthAlphanumeric)
+                });
+            }
             if let Some(norm) = normalization {
                 variants.extend(normalize::emphatic_sokuon_variants(
                     text,
