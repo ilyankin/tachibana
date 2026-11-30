@@ -2,6 +2,20 @@
 
 All notable changes to `jp-dictionary` are documented in this file.
 
+## [1.1.0] - 2026-11-30
+
+### Highlights
+
+- **Importer & install contract**: added archive byte progress tracking (`bytes_processed` / `bytes_total`), custom dictionary display titles while preserving the archive title, duplicate installation conflict reporting, and Yomitan update metadata fields (`is_updatable`, `index_url`, `download_url`).
+- **Deinflection & keigo morphology**:
+  - Added honorific and humble keigo verb circumfixes (`お〜になる`, `お〜くださる`, `お〜なさる`, `お〜です`, `お〜する`/`いたす`/`いただく`/`申し上げる`/`願う`, `ご〜` suru-noun equivalents) and polite prefix stripping (`お`/`ご`/`御`) as additive `Inflection::Honorific`, `Inflection::Humble`, and `NormalizationRule::PolitePrefix`.
+  - Added `-やすい`/`-にくい` (`Easy`/`Hard`), `-べき` (`Obligation`), `-め` (`Degree`), `-がち` (`Tendency`), `-っぱなし` (`LeftAsIs`), `-ませんでした`/`-ませんで` (`PoliteNegativeTe`), `-がる`/`-み`, `-てほしい`, `-たまえ`, `-ていらっしゃる`/`-てらっしゃる`, `-てやがる`, classical/u-onbin adjective forms, exclamatory truncated `adj-i` (`すごっ`), `NContraction` chaining (`分かんなかった`), and expanded irregular/potential/Kansai coverage.
+  - Added regression guards on `出来る → する` (`SuruNounStem`), leaf rules (`-み`, exclamatory `っ → い`), and word-end boundaries.
+- **Orthographic & emphatic normalization**:
+  - Added additive `NormalizationRule::FullwidthAlphanumeric` (`Tシャツ → Ｔシャツ`, `3D → ３Ｄ`, skipping pure ASCII digits), `NormalizationRule::MiddleDot` with bounded internal `・`/`･`/`゠` span scanning (`<= 16` chars, preserving `WordLength` bounds), and `NormalizationRule::KanjiNumeral` (Arabic-to-kanji numerals in Japanese compounds plus `ヶ`/`ヵ`/`か`/`箇` counter unification).
+  - Extended `EmphaticSequence` and `CombiningVoicing` for repeated small/full vowels, katakana small vowels, standalone full-width `゛`/`゜`, and bounded emphatic `っ`/`ッ` stripping.
+- **Contextual ranking (`sudachi`)**: promoted predicate-initial expressions, adjectival suffix inflections, kana compounds with normalized headword agreement, numeral OOV tokens inside expressions, and colloquial `んだ`/`んで` particle pairs, while keeping inflected single-verb dictionary entries (`表立って`, `食べられる`, `忘れられない`) below their verb lemmas.
+
 ## [1.0.0] - 2026-11-15
 
 First stable `1.0.0` release of `jp-dictionary`.
