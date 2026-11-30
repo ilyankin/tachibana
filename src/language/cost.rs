@@ -29,8 +29,12 @@ pub(crate) fn normalization_cost(rule: NormalizationRule) -> u32 {
         NormalizationRule::HalfwidthKatakana
         | NormalizationRule::CombiningVoicing
         | NormalizationRule::VariationSelector
-        | NormalizationRule::Nfkc => 1,
-        NormalizationRule::IterationMarks | NormalizationRule::KanjiVariant => 5,
+        | NormalizationRule::Nfkc
+        | NormalizationRule::FullwidthAlphanumeric => 1,
+        NormalizationRule::IterationMarks
+        | NormalizationRule::KanjiVariant
+        | NormalizationRule::MiddleDot
+        | NormalizationRule::KanjiNumeral => 5,
         NormalizationRule::EmphaticSequence
         | NormalizationRule::ProlongedSound
         | NormalizationRule::Rendaku

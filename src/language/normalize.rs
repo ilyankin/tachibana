@@ -89,6 +89,12 @@ pub enum NormalizationRule {
     Rendaku,
     /// Polite/honorific prefix お, ご or 御 stripped before a kanji stem (ご家族 → 家族, お忙しい → 忙しい).
     PolitePrefix,
+    /// Half-width ASCII alphanumerics mapped to full-width (Tシャツ → Ｔシャツ, 3D → ３Ｄ, NHK → ＮＨＫ).
+    FullwidthAlphanumeric,
+    /// Mid-word separator ・ or ゠ removed from a compound (コカ・コーラ → コカコーラ).
+    MiddleDot,
+    /// Arabic digits mapped to kanji numerals and counter variants ヶ/ヵ/か/箇 unified (2人 → 二人, 1ヵ月 → 一ヶ月).
+    KanjiNumeral,
 }
 
 impl NormalizationRule {
@@ -107,6 +113,9 @@ impl NormalizationRule {
             Self::VariationSelector => "VariationSelector",
             Self::Rendaku => "Rendaku",
             Self::PolitePrefix => "PolitePrefix",
+            Self::FullwidthAlphanumeric => "FullwidthAlphanumeric",
+            Self::MiddleDot => "MiddleDot",
+            Self::KanjiNumeral => "KanjiNumeral",
         }
     }
 }
@@ -141,7 +150,7 @@ fn is_attached_mark(ch: char) -> bool {
     is_variation_selector(ch)
         || matches!(
             ch,
-            '\u{0300}'..='\u{036f}' | '\u{3099}'..='\u{309a}' | '\u{ff9e}'..='\u{ff9f}'
+            '\u{0300}'..='\u{036f}' | '\u{3099}'..='\u{309c}' | '\u{ff9e}'..='\u{ff9f}'
         )
 }
 
@@ -201,6 +210,112 @@ pub(crate) fn rendaku_variants(
         }
     }
     variants
+}
+
+/// Removes trailing emphatic っ/ッ at a word boundary (行くっ！ → 行く, すごいっ → すごい) or a single medial
+/// emphatic っ/ッ in a short word (すっごい → すごい, あっつい → あつい, 大っ好き → 大好き, スッゴイ → スゴイ).
+pub(crate) fn emphatic_sokuon_variants(
+    text: &str,
+    span: Utf8Span,
+    options: &NormalizationOptions,
+    weighted: bool,
+    max_variants: usize,
+) -> Vec<NormalizedVariant> {
+    if !options.emphatic_sequences || max_variants == 0 {
+        return Vec::new();
+    }
+    let source = &text[span.range()];
+    if !source.chars().any(|ch| matches!(ch, 'っ' | 'ッ'))
+        || source.chars().any(|ch| matches!(ch, '・' | '･' | '゠'))
+    {
+        return Vec::new();
+    }
+    let chars: Vec<char> = source.chars().collect();
+    if chars.len() < 2 || chars.len() > 10 {
+        return Vec::new();
+    }
+    // A trailing っ/ッ is only a glottal stop at the end of a word (EOF, punctuation, whitespace),
+    // not inside an ongoing verb or adverb like はうっている or もちっとした.
+    let at_word_end = !text[span.end().get()..]
+        .chars()
+        .next()
+        .is_some_and(|ch| is_hiragana(ch) || is_katakana(ch) || is_kanji(ch));
+    let raw = sokuon_reductions(&chars, at_word_end);
+    let mut variants = Vec::new();
+    for reduced in raw {
+        if variants.len() == max_variants {
+            break;
+        }
+        let step = NormalizationStep {
+            from: source.to_owned(),
+            to: reduced.clone(),
+            rule: NormalizationRule::EmphaticSequence,
+        };
+        variants.push(NormalizedVariant {
+            word: reduced.clone(),
+            steps: vec![step.clone()],
+        });
+        for nested in expand(&reduced, options, weighted, max_variants - variants.len()) {
+            let mut steps = vec![step.clone()];
+            steps.extend(nested.steps);
+            variants.push(NormalizedVariant {
+                word: nested.word,
+                steps,
+            });
+            if variants.len() == max_variants {
+                break;
+            }
+        }
+    }
+    variants
+}
+
+fn sokuon_reductions(chars: &[char], at_word_end: bool) -> Vec<String> {
+    let is_sokuon = |ch: char| matches!(ch, 'っ' | 'ッ');
+    let mut out = Vec::new();
+    let mut trailing_start = chars.len();
+    if at_word_end {
+        while trailing_start > 0 && is_sokuon(chars[trailing_start - 1]) {
+            trailing_start -= 1;
+        }
+    }
+    let has_trailing = trailing_start < chars.len() && trailing_start > 0;
+    if has_trailing {
+        out.push(chars[..trailing_start].iter().collect());
+    }
+    let medial_end = if has_trailing {
+        trailing_start
+    } else {
+        chars.len()
+    };
+    if medial_end >= 3 {
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        let mut i = 1;
+        while i + 1 < medial_end {
+            if is_sokuon(chars[i]) {
+                let start = i;
+                while i + 1 < medial_end && is_sokuon(chars[i]) {
+                    i += 1;
+                }
+                runs.push((start, i));
+            } else {
+                i += 1;
+            }
+        }
+        if runs.len() == 1 && !is_sokuon(chars[0]) && !is_sokuon(chars[medial_end - 1]) {
+            let (start, end) = runs[0];
+            out.push(chars[..start].iter().chain(&chars[end..]).collect());
+            if has_trailing {
+                out.push(
+                    chars[..start]
+                        .iter()
+                        .chain(&chars[end..medial_end])
+                        .collect(),
+                );
+            }
+        }
+    }
+    out
 }
 
 /// Strip a polite prefix (お, ご, 御) before a kanji stem so productive forms missing from the dictionary
@@ -443,8 +558,9 @@ pub(crate) fn expand(
         variants.truncate(max_variants);
         return variants;
     }
-    // Unlike the fixed stages, long-vowel alternatives can fill the request budget. Index them to avoid scanning
-    // all previous spellings for every new one, while retaining cheaper traces of repeated spellings.
+    // Unlike the fixed stages, width, middle-dot, numeral and long-vowel variants are emitted directly without
+    // multiplying every downstream seed stage. Index them to avoid scanning all previous spellings while retaining
+    // cheaper traces of repeated spellings.
     let mut indices = variants
         .iter()
         .enumerate()
@@ -454,6 +570,52 @@ pub(crate) fn expand(
         |list: &mut Vec<NormalizedVariant>, word: String, steps: Vec<NormalizationStep>| {
             push_variant(source, list, word, steps, weighted, Some(&mut indices));
         };
+    if options.nfkc {
+        for (current, steps) in &seeds {
+            if !steps.iter().any(|s| s.rule == NormalizationRule::Nfkc)
+                && let Some(converted) = convert_fullwidth_alphanumeric(current)
+            {
+                let mut next_steps = steps.clone();
+                next_steps.push(NormalizationStep {
+                    from: current.clone(),
+                    to: converted.clone(),
+                    rule: NormalizationRule::FullwidthAlphanumeric,
+                });
+                push_unique(&mut variants, converted, next_steps);
+                if variants.len() == max_variants {
+                    return variants;
+                }
+            }
+            if let Some(converted) = convert_middle_dots(current) {
+                let mut next_steps = steps.clone();
+                next_steps.push(NormalizationStep {
+                    from: current.clone(),
+                    to: converted.clone(),
+                    rule: NormalizationRule::MiddleDot,
+                });
+                push_unique(&mut variants, converted, next_steps);
+                if variants.len() == max_variants {
+                    return variants;
+                }
+            }
+        }
+    }
+    if options.kanji_variants {
+        for (current, steps) in &seeds {
+            for converted in convert_kanji_numerals(current) {
+                let mut next_steps = steps.clone();
+                next_steps.push(NormalizationStep {
+                    from: current.clone(),
+                    to: converted.clone(),
+                    rule: NormalizationRule::KanjiNumeral,
+                });
+                push_unique(&mut variants, converted, next_steps);
+                if variants.len() == max_variants {
+                    return variants;
+                }
+            }
+        }
+    }
     if options.prolonged_sound {
         for (current, steps) in &seeds {
             for converted in convert_prolonged_sound(current) {
@@ -560,6 +722,7 @@ fn convert_halfwidth_katakana(input: &str) -> Option<String> {
 
 fn halfwidth_base(ch: char) -> Option<char> {
     Some(match ch {
+        '\u{ff65}' => '・',
         '\u{ff66}' => 'ヲ',
         '\u{ff67}' => 'ァ',
         '\u{ff68}' => 'ィ',
@@ -623,7 +786,7 @@ fn halfwidth_base(ch: char) -> Option<char> {
 fn convert_combining_voicing(input: &str) -> Option<String> {
     if !input
         .chars()
-        .any(|ch| matches!(ch, '\u{3099}'..='\u{309a}' | '\u{ff9e}'..='\u{ff9f}'))
+        .any(|ch| matches!(ch, '\u{3099}'..='\u{309c}' | '\u{ff9e}'..='\u{ff9f}'))
     {
         return None;
     }
@@ -632,8 +795,8 @@ fn convert_combining_voicing(input: &str) -> Option<String> {
     let mut changed = false;
     while let Some(ch) = chars.next() {
         let combined = match chars.peek().copied() {
-            Some('\u{3099}' | '\u{ff9e}') => apply_dakuten(ch),
-            Some('\u{309a}' | '\u{ff9f}') => apply_handakuten(ch),
+            Some('\u{3099}' | '\u{309b}' | '\u{ff9e}') => apply_dakuten(ch),
+            Some('\u{309a}' | '\u{309c}' | '\u{ff9f}') => apply_handakuten(ch),
             _ => None,
         };
         if let Some(voiced) = combined {
@@ -681,7 +844,7 @@ fn convert_katakana_to_hiragana(input: &str, keep_script_boundary: bool) -> Opti
 /// Half-width katakana and voicing marks keep their own rules and traces.
 fn convert_nfkc(input: &str) -> Option<String> {
     if input.chars().all(|ch| {
-        matches!(ch, '\u{ff61}'..='\u{ff9f}' | '\u{3099}'..='\u{309a}')
+        matches!(ch, '\u{ff61}'..='\u{ff9f}' | '\u{3099}'..='\u{309c}')
             || unicode_normalization::is_nfkc_quick(std::iter::once(ch))
                 == unicode_normalization::IsNormalized::Yes
     }) {
@@ -689,13 +852,176 @@ fn convert_nfkc(input: &str) -> Option<String> {
     }
     let mut output = String::with_capacity(input.len());
     for ch in input.chars() {
-        if matches!(ch, '\u{ff61}'..='\u{ff9f}' | '\u{3099}'..='\u{309a}') {
+        if matches!(ch, '\u{ff61}'..='\u{ff9f}' | '\u{3099}'..='\u{309c}') {
             output.push(ch);
         } else {
             output.extend(std::iter::once(ch).nfkc());
         }
     }
     (output != input).then_some(output)
+}
+
+/// Maps half-width ASCII alphanumerics to full-width so modern text matches JMdict/EDICT headwords
+/// (Tシャツ → Ｔシャツ, 3D → ３Ｄ, NHK → ＮＨＫ, 3人 → ３人).
+fn convert_fullwidth_alphanumeric(input: &str) -> Option<String> {
+    if !input.chars().any(|ch| ch.is_ascii_alphanumeric()) {
+        return None;
+    }
+    let output: String = input
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() {
+                char::from_u32(ch as u32 + 0xFEE0).unwrap_or(ch)
+            } else {
+                ch
+            }
+        })
+        .collect();
+    (output != input).then_some(output)
+}
+
+/// Removes internal ・ or ゠ separators (コカ・コーラ → コカコーラ, イラン゠イラク → イランイラク).
+fn convert_middle_dots(input: &str) -> Option<String> {
+    let mut chars = input.chars();
+    let first = chars.next()?;
+    let last = chars.next_back().unwrap_or(first);
+    if matches!(first, '・' | '゠') || matches!(last, '・' | '゠') || input.chars().count() > 20
+    {
+        return None;
+    }
+    if !input.chars().any(|ch| matches!(ch, '・' | '゠')) {
+        return None;
+    }
+    let output: String = input
+        .chars()
+        .filter(|&ch| !matches!(ch, '・' | '゠'))
+        .collect();
+    (!output.is_empty() && output != input).then_some(output)
+}
+
+/// Maps Arabic numerals in Japanese compounds to positional kanji numerals (2人 → 二人, 20歳 → 二十歳, 100円 → 百円)
+/// and expands ヶ/ヵ/か/カ/箇 counter spellings (1ヵ月 → 一ヶ月, 一か月, 一箇月).
+fn convert_kanji_numerals(input: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut push = |candidate: String| {
+        if candidate != input && !out.contains(&candidate) {
+            out.push(candidate);
+        }
+    };
+    if let Some(kanji) = convert_arabic_to_kanji_numeral(input) {
+        for variant in convert_counter_markers(&kanji) {
+            push(variant);
+        }
+        push(kanji);
+    }
+    for variant in convert_counter_markers(input) {
+        push(variant);
+    }
+    out
+}
+
+fn convert_arabic_to_kanji_numeral(input: &str) -> Option<String> {
+    if !input.chars().any(|ch| ch.is_ascii_digit())
+        || !input
+            .chars()
+            .any(|ch| is_kanji(ch) || is_hiragana(ch) || is_katakana(ch))
+    {
+        return None;
+    }
+    let mut output = String::with_capacity(input.len() + 6);
+    let mut chars = input.chars().peekable();
+    let mut changed = false;
+    while let Some(ch) = chars.next() {
+        if ch.is_ascii_digit() {
+            let mut digits = String::new();
+            digits.push(ch);
+            while chars.peek().is_some_and(char::is_ascii_digit) {
+                digits.push(chars.next().unwrap());
+            }
+            if !digits.starts_with('0')
+                && digits.len() <= 4
+                && let Ok(value) = digits.parse::<u16>()
+                && (1..=9999).contains(&value)
+            {
+                push_kanji_number(&mut output, value);
+                changed = true;
+            } else {
+                output.push_str(&digits);
+            }
+        } else {
+            output.push(ch);
+        }
+    }
+    changed.then_some(output)
+}
+
+fn push_kanji_number(out: &mut String, mut value: u16) {
+    const DIGITS: [char; 10] = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+    for (unit, mark) in [(1000, '千'), (100, '百'), (10, '十')] {
+        let q = value / unit;
+        value %= unit;
+        if q > 0 {
+            if q > 1 {
+                out.push(DIGITS[q as usize]);
+            }
+            out.push(mark);
+        }
+    }
+    if value > 0 {
+        out.push(DIGITS[value as usize]);
+    }
+}
+
+fn convert_counter_markers(input: &str) -> Vec<String> {
+    if !input
+        .chars()
+        .any(|ch| matches!(ch, 'ヶ' | 'ヵ' | 'か' | 'カ' | '箇'))
+    {
+        return Vec::new();
+    }
+    let chars: Vec<char> = input.chars().collect();
+    if chars.len() < 3 {
+        return Vec::new();
+    }
+    let Some(pos) = (1..chars.len() - 1).find(|&i| {
+        matches!(chars[i], 'ヶ' | 'ヵ' | 'か' | 'カ' | '箇')
+            && is_quantifier_head(chars[i - 1])
+            && matches!(chars[i + 1], '月' | '所' | '国' | '國' | '年' | '条' | '條')
+    }) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for replacement in ['ヶ', 'か', '箇'] {
+        if replacement != chars[pos] {
+            let mut variant = chars.clone();
+            variant[pos] = replacement;
+            out.push(variant.into_iter().collect());
+        }
+    }
+    out
+}
+
+fn is_quantifier_head(ch: char) -> bool {
+    ch.is_ascii_digit()
+        || matches!(
+            ch,
+            '〇' | '一'
+                | '二'
+                | '三'
+                | '四'
+                | '五'
+                | '六'
+                | '七'
+                | '八'
+                | '九'
+                | '十'
+                | '百'
+                | '千'
+                | '万'
+                | '数'
+                | '何'
+                | '幾'
+        )
 }
 
 fn convert_kanji_variants(input: &str) -> Option<String> {
@@ -717,39 +1043,95 @@ fn convert_kanji_variants(input: &str) -> Option<String> {
     (output != input).then_some(output)
 }
 
-/// Collapses runs of the same っ/ッ/ー; 〜/～/~ after kana and repeated small vowels (すごぉい, うれしぃ) count as ー.
+/// Collapses runs of the same っ/ッ/ー, uncombined ゛ after kana, 〜/～/~ after kana, small vowels (すごぉい, スゴォイ),
+/// and runs of 2+ matching full vowels (すごおおおい, おおおおきい, ヤバアアイ) into ー.
 fn convert_emphatic_sequences(input: &str) -> Option<String> {
     if !input.chars().any(|ch| {
         matches!(
             ch,
-            'っ' | 'ッ' | 'ー' | '〜' | '～' | '~' | 'ぁ' | 'ぃ' | 'ぅ' | 'ぇ' | 'ぉ'
+            'っ' | 'ッ'
+                | 'ー'
+                | '〜'
+                | '～'
+                | '~'
+                | '\u{309b}'
+                | 'ぁ'
+                | 'ぃ'
+                | 'ぅ'
+                | 'ぇ'
+                | 'ぉ'
+                | 'ァ'
+                | 'ィ'
+                | 'ゥ'
+                | 'ェ'
+                | 'ォ'
+                | 'あ'
+                | 'い'
+                | 'う'
+                | 'え'
+                | 'お'
+                | 'ア'
+                | 'イ'
+                | 'ウ'
+                | 'エ'
+                | 'オ'
         )
     }) {
         return None;
     }
+    let chars: Vec<char> = input.chars().collect();
     let mut output = String::with_capacity(input.len());
     let mut prev: Option<char> = None;
     let mut last_vowel: Option<char> = None;
-    for ch in input.chars() {
-        let ch = match ch {
-            '〜' | '～' | '~'
-                if prev.is_some_and(|p| is_hiragana(p) || is_katakana(p) || p == 'ー') =>
-            {
-                'ー'
+    let mut index = 0;
+    while index < chars.len() {
+        let raw = chars[index];
+        if raw == '\u{309b}' && prev.is_some_and(is_kana) {
+            index += 1;
+            continue;
+        }
+        let is_full_hira_vowel = matches!(raw, 'あ' | 'い' | 'う' | 'え' | 'お');
+        let is_full_kata_vowel = matches!(raw, 'ア' | 'イ' | 'ウ' | 'エ' | 'オ');
+        if (is_full_hira_vowel || is_full_kata_vowel)
+            && prev.is_some_and(|p| {
+                p == 'ー'
+                    || (is_full_hira_vowel && is_hiragana(p))
+                    || (is_full_kata_vowel && is_katakana(p))
+            })
+            && last_vowel == kana_vowel(raw)
+            && chars.get(index + 1) == Some(&raw)
+        {
+            while chars.get(index) == Some(&raw) {
+                index += 1;
             }
+            if prev != Some('ー') {
+                output.push('ー');
+                prev = Some('ー');
+            }
+            continue;
+        }
+        let ch = match raw {
+            '〜' | '～' | '~' if prev.is_some_and(is_kana) => 'ー',
             'ぁ' | 'ぃ' | 'ぅ' | 'ぇ' | 'ぉ'
                 if prev.is_some_and(|p| is_hiragana(p) || p == 'ー')
-                    && last_vowel == hiragana_vowel(ch) =>
+                    && last_vowel == kana_vowel(raw) =>
             {
                 'ー'
             }
-            _ => ch,
+            'ァ' | 'ィ' | 'ゥ' | 'ェ' | 'ォ'
+                if prev.is_some_and(|p| is_katakana(p) || p == 'ー')
+                    && last_vowel == kana_vowel(raw) =>
+            {
+                'ー'
+            }
+            _ => raw,
         };
+        index += 1;
         if matches!(ch, 'っ' | 'ッ' | 'ー') && prev == Some(ch) {
             continue;
         }
         if ch != 'ー' {
-            last_vowel = hiragana_vowel(ch);
+            last_vowel = kana_vowel(ch);
         }
         output.push(ch);
         prev = Some(ch);
@@ -924,6 +1306,15 @@ fn strip_voicing(ch: char) -> char {
         'ヴ' => 'ウ',
         _ => ch,
     }
+}
+
+fn kana_vowel(ch: char) -> Option<char> {
+    let hira = if is_katakana(ch) && ('\u{30a1}'..='\u{30f6}').contains(&ch) {
+        char::from_u32(ch as u32 - 0x60)?
+    } else {
+        ch
+    };
+    hiragana_vowel(hira)
 }
 
 fn hiragana_vowel(ch: char) -> Option<char> {
@@ -1111,5 +1502,50 @@ mod tests {
             Some("急いでたくしー")
         );
         assert_eq!(convert_katakana_to_hiragana("かヷ", true), None);
+    }
+
+    #[test]
+    fn emphatic_sokuon_respects_word_boundaries_and_length_caps() {
+        let options = NormalizationOptions::default();
+        let sentence = "手段はうっている";
+        let span = Utf8Span::new(sentence, 6..15).unwrap(); // "はうっ" before "ている"
+        let words: Vec<_> = emphatic_sokuon_variants(sentence, span, &options, false, 16)
+            .into_iter()
+            .map(|v| v.word)
+            .collect();
+        assert!(
+            !words.contains(&"はう".to_owned()),
+            "mid-word っ before て must not strip as trailing glottal stop: {words:?}"
+        );
+
+        let exclaim = "行くっ！";
+        let span = Utf8Span::new(exclaim, 0..9).unwrap();
+        let words: Vec<_> = emphatic_sokuon_variants(exclaim, span, &options, false, 16)
+            .into_iter()
+            .map(|v| v.word)
+            .collect();
+        assert!(words.contains(&"行く".to_owned()), "{words:?}");
+
+        let stretched = "すっごーい";
+        let span = Utf8Span::new(stretched, 0..stretched.len()).unwrap();
+        let words: Vec<_> = emphatic_sokuon_variants(stretched, span, &options, false, 16)
+            .into_iter()
+            .map(|v| v.word)
+            .collect();
+        assert!(words.contains(&"すごい".to_owned()), "{words:?}");
+    }
+
+    #[test]
+    fn kanji_numerals_convert_japanese_counters_and_skip_plain_or_latin_numbers() {
+        assert_eq!(convert_kanji_numerals("2人"), vec!["二人"]);
+        assert_eq!(convert_kanji_numerals("20歳"), vec!["二十歳"]);
+        assert_eq!(convert_kanji_numerals("1000円"), vec!["千円"]);
+        assert_eq!(convert_kanji_numerals("1万円"), vec!["一万円"]);
+        assert!(convert_kanji_numerals("1ヵ月").contains(&"一ヶ月".to_owned()));
+        assert!(convert_kanji_numerals("1ヵ月").contains(&"一か月".to_owned()));
+        assert!(convert_kanji_numerals("1ヵ月").contains(&"一箇月".to_owned()));
+        assert!(convert_kanji_numerals("3D").is_empty());
+        assert!(convert_kanji_numerals("2026").is_empty());
+        assert!(convert_kanji_numerals("05人").is_empty());
     }
 }

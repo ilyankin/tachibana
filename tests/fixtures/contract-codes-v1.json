@@ -85,7 +85,10 @@
     "KanjiVariant",
     "VariationSelector",
     "Rendaku",
-    "PolitePrefix"
+    "PolitePrefix",
+    "FullwidthAlphanumeric",
+    "MiddleDot",
+    "KanjiNumeral"
   ],
   "JapaneseLookupLimit": [
     "WordLength",

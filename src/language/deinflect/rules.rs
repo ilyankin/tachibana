@@ -1078,6 +1078,40 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         rules.push(rule);
     }
     push_guarded_renyokei_rules(rules, "やがる", Contemptuous, GODAN_AUXILIARY);
+    push_te_stem_rules(rules, "てやがる", "でやがる", Contemptuous, GODAN_AUXILIARY);
+    push_te_stem_rules(
+        rules,
+        "ていらっしゃる",
+        "でいらっしゃる",
+        Progressive,
+        GODAN_AUXILIARY,
+    );
+    push_te_stem_rules(
+        rules,
+        "てらっしゃる",
+        "でらっしゃる",
+        Progressive,
+        GODAN_AUXILIARY,
+    );
+    for (stem, lemma) in [
+        ("てらっしゃい", "てらっしゃる"),
+        ("でらっしゃい", "でらっしゃる"),
+    ] {
+        for (ending, reason) in [
+            ("ます", Polite),
+            ("ました", PolitePast),
+            ("ません", PoliteNegative),
+            ("ませんでした", PoliteNegativePast),
+            ("ましょう", PoliteVolitional),
+            ("ましょ", PoliteVolitional),
+            ("まして", PoliteTe),
+            ("ませんで", PoliteNegativeTe),
+            ("ませ", PoliteImperative),
+            ("", Imperative),
+        ] {
+            rules.push(Rule::new(format!("{stem}{ending}"), lemma, Godan, reason));
+        }
+    }
     push_guarded_renyokei_rules(rules, "やしない", EmphaticNegative, ADJECTIVE_AUXILIARY);
     push_guarded_renyokei_rules(rules, "やしません", EmphaticNegative, Input::Ending);
     for (ending, reason) in [
@@ -1326,6 +1360,10 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         Input::Ending,
     );
 
+    // Exclamatory truncated i-adjective stem with っ: すごっ → すごい, あつっ → あつい, 高っ → 高い.
+    let mut excl_adj = Rule::new("っ", "い", IAdjective, SoundChange);
+    excl_adj.guard = Guard::LongAdjective;
+    rules.push(excl_adj);
     // The -え sound change of an i-adjective ending (ai/oi/ui → ee, ii), Yomitan's `-え`.
     for (suffix, replacement) in [
         ("ねえ", "ない"),
@@ -1395,9 +1433,16 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         rules.push(Rule::new(suffix, replacement, IAdjective, SoundChange));
     }
     // ら/れ/り turn into ん before な, Yomitan's `n-slang`.
+    for (suffix, replacement) in [("らんない", "られない"), ("んない", "らない")] {
+        rules.push(Rule::with_input(
+            suffix,
+            replacement,
+            IAdjective,
+            NContraction,
+            ADJECTIVE_AUXILIARY,
+        ));
+    }
     for (suffix, replacement, class) in [
-        ("らんない", "られない", IAdjective),
-        ("んない", "らない", IAdjective),
         ("んなきゃ", "らなきゃ", IAdjective),
         ("んなきゃ", "れなきゃ", IAdjective),
         ("んなさい", "りなさい", Godan),

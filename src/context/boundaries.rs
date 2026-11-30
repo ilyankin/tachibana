@@ -206,12 +206,19 @@ pub(super) fn tail_token(token: &AnalyzedToken) -> bool {
                 || (token.particle() == Some(super::pos::Particle::Adverbial)
                     && matches!(token.surface.as_str(), "たり" | "だり"))
         }
-        Word::Verb | Word::Adjective => token.is_non_independent(),
+        Word::Verb => {
+            token.is_non_independent()
+                || matches!(
+                    token.lemma.as_str(),
+                    "いらっしゃる" | "らっしゃる" | "やがる"
+                )
+        }
+        Word::Adjective => token.is_non_independent(),
         Word::Suffix => {
             token.is_nominal_suffix() || token.is_adjectival_suffix() || token.is_verbal_suffix()
         }
         Word::AdjectivalNoun => token.is_auxiliary_stem(),
-        _ => false,
+        _ => matches!(token.surface.as_str(), "っ" | "ッ"),
     }
 }
 

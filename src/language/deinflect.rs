@@ -305,7 +305,7 @@ impl Inflection {
             Honorific,
             Humble,
         ]);
-        // What stands before an ending: a verb, its negative, desire, or ease/difficulty suffix.
+        // What stands before an ending: a verb, its negative, desire, ease/difficulty suffix or n-contraction.
         let endings = verb.with(&[
             Negative,
             KansaiNegative,
@@ -313,6 +313,7 @@ impl Inflection {
             Desiderative,
             Easy,
             Hard,
+            NContraction,
         ]);
         match self {
             // A plain predicate before だろう: past, negative, desire, ease/difficulty or any verb.
@@ -324,8 +325,9 @@ impl Inflection {
                 Desiderative,
                 Easy,
                 Hard,
+                NContraction,
             ]),
-            // です after an adjective: 高かったです, 食べないです, 食べたいです, 食べやすいです.
+            // です after an adjective: 高かったです, 食べないです, 食べたいです, 食べやすいです, 分かんないです.
             AdjectivePolite => Inflections::of(&[
                 Past,
                 Negative,
@@ -334,6 +336,7 @@ impl Inflection {
                 Desiderative,
                 Easy,
                 Hard,
+                NContraction,
             ]),
             // A bare -てい stem is mostly -ていく/-ていった, and -て itself is not a -てる stem. The 連用形 of the Godan
             // おる stays: 書いており.
@@ -412,8 +415,10 @@ impl Inflection {
             // やっておくべき, 食べられるべき.
             Obligation => verb,
             // A sound change rewrites the written text: what follows takes it apart as the text itself.
-            SoundChange | NContraction => Inflections::ALL,
-            Causative | ShortCausative | Contemptuous | Degree => Inflections::NONE,
+            SoundChange => Inflections::ALL,
+            NContraction => Inflections::ALL.without(NContraction),
+            Contemptuous => Inflections::of(&[Causative, Passive]),
+            Causative | ShortCausative | Degree => Inflections::NONE,
         }
     }
 }
@@ -553,6 +558,15 @@ pub(crate) fn generate(
             let mut variants = normalization
                 .map(|norm| normalize::expand(source, norm, rule_set.weighted, max_variants))
                 .unwrap_or_default();
+            if let Some(norm) = normalization {
+                variants.extend(normalize::emphatic_sokuon_variants(
+                    text,
+                    span,
+                    norm,
+                    rule_set.weighted,
+                    max_variants.saturating_sub(variants.len()),
+                ));
+            }
             if rule_set.auxiliary {
                 variants.extend(normalize::polite_prefix_variants(
                     source,

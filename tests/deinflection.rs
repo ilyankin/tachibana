@@ -1798,3 +1798,134 @@ fn polite_prefix_stripping_resolves_inflections_and_respects_lexicalized_words()
         .unwrap();
     assert!(disabled.hits.is_empty());
 }
+
+#[test]
+fn emphatic_sokuon_and_middle_dot_never_displace_direct_or_inflected_hits() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(
+        &root,
+        json!([
+            scored_row("切る", "きる", "v5", "10"),
+            scored_row("北", "きた", "", "9999"),
+            scored_row("買う", "かう", "v5", "10"),
+            scored_row("方", "かた", "", "9999"),
+            scored_row("もっと", "もっと", "", "10"),
+            scored_row("元", "もと", "", "9999"),
+            scored_row("アイアン・ドーム", "アイアン・ドーム", "", "10"),
+            scored_row("アイアンドーム", "アイアンドーム", "", "9999"),
+        ]),
+        None,
+    );
+    let session = Engine::open(&root).unwrap().session().unwrap();
+    let options = JapaneseLookupOptions::extended();
+
+    for (query, expected) in [
+        ("きった", "切る"),
+        ("かった", "買う"),
+        ("もっと", "もっと"),
+        ("アイアン・ドーム", "アイアン・ドーム"),
+    ] {
+        let found = session
+            .lookup_japanese(query, &options, &CancellationToken::default())
+            .unwrap();
+        assert_eq!(found.hits[0].hit.term, expected, "{query}");
+    }
+}
+
+#[test]
+fn tapped_lookup_normalizes_fullwidth_ascii_kanji_numerals_and_trailing_sokuon() {
+    use jp_dictionary::NormalizationRule;
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(
+        &root,
+        json!([
+            scored_row("Ｔシャツ", "ティーシャツ", "", "100"),
+            scored_row("二人", "ふたり", "", "100"),
+            scored_row("二十歳", "はたち", "", "100"),
+            scored_row("一ヶ月", "いっかげつ", "", "100"),
+            scored_row("行く", "いく", "v5", "100"),
+            scored_row("打つ", "うつ", "v5", "100"),
+            scored_row("這う", "はう", "v5", "999"),
+        ]),
+        None,
+    );
+    let session = Engine::open(&root).unwrap().session().unwrap();
+    let options = JapaneseLookupOptions::extended();
+
+    for (text, offset, expected_term, expected_span, expected_rule) in [
+        (
+            "Tシャツを着る",
+            0,
+            "Ｔシャツ",
+            "Tシャツ",
+            NormalizationRule::FullwidthAlphanumeric,
+        ),
+        (
+            "2人で映画を見た",
+            0,
+            "二人",
+            "2人",
+            NormalizationRule::KanjiNumeral,
+        ),
+        (
+            "20歳になった",
+            0,
+            "二十歳",
+            "20歳",
+            NormalizationRule::KanjiNumeral,
+        ),
+        (
+            "1ヵ月前",
+            0,
+            "一ヶ月",
+            "1ヵ月",
+            NormalizationRule::KanjiNumeral,
+        ),
+        (
+            "行くっ！",
+            0,
+            "行く",
+            "行くっ",
+            NormalizationRule::EmphaticSequence,
+        ),
+    ] {
+        let found = session
+            .lookup_japanese_at(
+                text,
+                Utf8Offset::new(text, offset).unwrap(),
+                &options,
+                &CancellationToken::default(),
+            )
+            .unwrap();
+        assert_eq!(found.hits[0].hit.term, expected_term, "{text}");
+        assert_eq!(&text[found.hits[0].span.range()], expected_span, "{text}");
+        assert!(
+            found.hits[0]
+                .normalizations
+                .iter()
+                .any(|step| step.rule == expected_rule),
+            "{text}: {:?}",
+            found.hits[0].normalizations
+        );
+    }
+
+    // Mid-word っ before て in はうっている must not trigger trailing-っ stripping for 這う.
+    let sentence = "手段はうっている";
+    let found = session
+        .lookup_japanese_at(
+            sentence,
+            Utf8Offset::new(sentence, "手段は".len()).unwrap(),
+            &options,
+            &CancellationToken::default(),
+        )
+        .unwrap();
+    assert_eq!(found.hits[0].hit.term, "打つ");
+    assert!(
+        found
+            .hits
+            .iter()
+            .all(|hit| &sentence[hit.span.range()] != "はうっ")
+    );
+}

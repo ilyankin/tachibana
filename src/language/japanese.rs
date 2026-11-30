@@ -80,8 +80,9 @@ fn is_word_char(ch: char) -> bool {
         || super::normalize::is_variation_selector(ch)
         || matches!(ch,
             '\u{0300}'..='\u{036f}' // Combining accents in imported spellings.
-            | '\u{3099}'..='\u{309a}' // Combining Japanese voicing marks.
+            | '\u{3099}'..='\u{309c}' // Combining and full-width Japanese voicing marks.
             | '\u{ff9e}'..='\u{ff9f}' // Half-width voicing marks.
+            | '・' | '･' | '゠' // Mid-word separators in katakana compounds and idioms.
         )
 }
 

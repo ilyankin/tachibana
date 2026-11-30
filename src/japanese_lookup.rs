@@ -853,6 +853,8 @@ fn lookup_ranked(
                     .then_with(|| reverse_kana(a).cmp(&reverse_kana(b)))
                     .then_with(|| voiced_back(a).cmp(&voiced_back(b)))
                     .then_with(|| polite_prefix(a).cmp(&polite_prefix(b)))
+                    .then_with(|| emphatic_sequence(a).cmp(&emphatic_sequence(b)))
+                    .then_with(|| middle_dot(a).cmp(&middle_dot(b)))
                     .then_with(|| {
                         (a.hit.matched_as == MatchKind::Reading)
                             .cmp(&(b.hit.matched_as == MatchKind::Reading))
@@ -1245,6 +1247,20 @@ fn polite_prefix(hit: &JapaneseLookupHit) -> bool {
     hit.normalizations
         .iter()
         .any(|s| s.rule == crate::NormalizationRule::PolitePrefix)
+}
+
+/// An emphatic spelling reduction (dropping っ/ッ or stretching) never outranks a direct hit of the same span.
+fn emphatic_sequence(hit: &JapaneseLookupHit) -> bool {
+    hit.normalizations
+        .iter()
+        .any(|s| s.rule == crate::NormalizationRule::EmphaticSequence)
+}
+
+/// Stripping ・/゠ never outranks a headword that keeps the separator in the same span.
+fn middle_dot(hit: &JapaneseLookupHit) -> bool {
+    hit.normalizations
+        .iter()
+        .any(|s| s.rule == crate::NormalizationRule::MiddleDot)
 }
 
 fn reverse_kana(hit: &JapaneseLookupHit) -> bool {

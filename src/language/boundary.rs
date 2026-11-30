@@ -28,7 +28,10 @@ pub(crate) fn penalties<'a>(
                     crate::NormalizationRule::HalfwidthKatakana
                         | crate::NormalizationRule::CombiningVoicing
                         | crate::NormalizationRule::Nfkc
+                        | crate::NormalizationRule::FullwidthAlphanumeric
                         | crate::NormalizationRule::KanjiVariant
+                        | crate::NormalizationRule::KanjiNumeral
+                        | crate::NormalizationRule::MiddleDot
                         | crate::NormalizationRule::IterationMarks
                 )
             })

@@ -92,6 +92,11 @@
 | 報告 | ほうこく | vs |
 | 電話 | でんわ | vs |
 | 約束 | やくそく | vs |
+| 笑う | わらう | v5 |
+| 騙す | だます | v5 |
+| つまらない | つまらない | adj-i |
+| 暑い | あつい | adj-i |
+| 美味しい | おいしい | adj-i |
 | 猫 | ねこ | — |
 
 ## Основные спряжения
@@ -681,9 +686,42 @@
 | しびい | 渋い | SoundChange | вспомогательные |
 | 食べてえ | 食べる | Desiderative → SoundChange | вспомогательные |
 | 分かんない | 分かる | Negative → NContraction | вспомогательные |
+| 分かんなかった | 分かる | Negative → NContraction → Past | вспомогательные |
+| 分かんなくて | 分かる | Negative → NContraction → Te | вспомогательные |
+| 分かんなければ | 分かる | Negative → NContraction → Conditional | вспомогательные |
+| 分かんなかったら | 分かる | Negative → NContraction → PastConditional | вспомогательные |
+| 分かんないです | 分かる | Negative → NContraction → AdjectivePolite | вспомогательные |
+| 分かんないだろう | 分かる | Negative → NContraction → Conjectural | вспомогательные |
+| つまんなかった | つまらない | NContraction → Past | вспомогательные |
 | 食べらんない | 食べる | Potential → Negative → NContraction | вспомогательные |
+| 食べらんなかった | 食べる | Potential → Negative → NContraction → Past | вспомогательные |
 | 帰んなさい | 帰る | PoliteImperative → NContraction | вспомогательные |
 | 分かんねえ | 分かる | Negative → NContraction → SoundChange | вспомогательные |
+| すごっ | すごい | SoundChange | вспомогательные |
+| 高っ | 高い | SoundChange | вспомогательные |
+| 暑っ | 暑い | SoundChange | вспомогательные |
+| おいしっ | 美味しい | SoundChange | вспомогательные |
+| 笑ってやがる | 笑う | Contemptuous | вспомогательные |
+| 笑ってやがった | 笑う | Contemptuous → Past | вспомогательные |
+| 読んでやがる | 読む | Contemptuous | вспомогательные |
+| 食べてやがった | 食べる | Contemptuous → Past | вспомогательные |
+| 来てやがる | 来る | Contemptuous | вспомогательные |
+| 騙されやがった | 騙す | Passive → Contemptuous → Past | вспомогательные |
+| 待たせやがった | 待つ | Causative → Contemptuous → Past | вспомогательные |
+| 騙されてやがる | 騙す | Passive → Contemptuous | вспомогательные |
+| 待っていらっしゃる | 待つ | Progressive | вспомогательные |
+| 待っていらっしゃいます | 待つ | Progressive → Polite | вспомогательные |
+| 待っていらっしゃいました | 待つ | Progressive → PolitePast | вспомогательные |
+| 待っていらっしゃいません | 待つ | Progressive → PoliteNegative | вспомогательные |
+| 待っていらっしゃった | 待つ | Progressive → Past | вспомогательные |
+| 読んでいらっしゃいます | 読む | Progressive → Polite | вспомогательные |
+| 食べてらっしゃる | 食べる | Progressive | вспомогательные |
+| 食べてらっしゃいます | 食べる | Progressive → Polite | вспомогательные |
+| 食べてらっしゃいました | 食べる | Progressive → PolitePast | вспомогательные |
+| 食べてらっしゃいません | 食べる | Progressive → PoliteNegative | вспомогательные |
+| 食べてらっしゃった | 食べる | Progressive → Past | вспомогательные |
+| 読んでらっしゃいます | 読む | Progressive → Polite | вспомогательные |
+| 来てらっしゃいます | 来る | Progressive → Polite | вспомогательные |
 | 忘れんな | 忘れる | Prohibitive | вспомогательные |
 | 帰んな | 帰る | Prohibitive | вспомогательные |
 | すんな | する | Prohibitive | вспомогательные |
@@ -869,4 +907,5 @@
 | 忘れられんな | 忘れる | запрет -んな не надевается на потенциал и пассив: это 忘れられん и частица な |
 | よめ | よい | основа из одного знака каны не принимает -め (это повелительная форма 読む) |
 | いかれ | いい | いい не принимает -かれ (это основа страдательного залога 行く) |
+| よっ | よい | односложная основа на кану не принимает усечённое восклицательное -っ |
 | おそいです | 添う | это 遅い + AdjectivePolite, а не кеиго от 添う |
