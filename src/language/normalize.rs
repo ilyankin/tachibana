@@ -670,16 +670,19 @@ fn convert_kanji_variants(input: &str) -> Option<String> {
     (output != input).then_some(output)
 }
 
-/// Collapses runs of the same っ/ッ/ー; 〜/～/~ right after kana count as ー.
+/// Collapses runs of the same っ/ッ/ー; 〜/～/~ after kana and repeated small vowels (すごぉい, うれしぃ) count as ー.
 fn convert_emphatic_sequences(input: &str) -> Option<String> {
-    if !input
-        .chars()
-        .any(|ch| matches!(ch, 'っ' | 'ッ' | 'ー' | '〜' | '～' | '~'))
-    {
+    if !input.chars().any(|ch| {
+        matches!(
+            ch,
+            'っ' | 'ッ' | 'ー' | '〜' | '～' | '~' | 'ぁ' | 'ぃ' | 'ぅ' | 'ぇ' | 'ぉ'
+        )
+    }) {
         return None;
     }
     let mut output = String::with_capacity(input.len());
     let mut prev: Option<char> = None;
+    let mut last_vowel: Option<char> = None;
     for ch in input.chars() {
         let ch = match ch {
             '〜' | '～' | '~'
@@ -687,10 +690,19 @@ fn convert_emphatic_sequences(input: &str) -> Option<String> {
             {
                 'ー'
             }
+            'ぁ' | 'ぃ' | 'ぅ' | 'ぇ' | 'ぉ'
+                if prev.is_some_and(|p| is_hiragana(p) || p == 'ー')
+                    && last_vowel == hiragana_vowel(ch) =>
+            {
+                'ー'
+            }
             _ => ch,
         };
         if matches!(ch, 'っ' | 'ッ' | 'ー') && prev == Some(ch) {
             continue;
+        }
+        if ch != 'ー' {
+            last_vowel = hiragana_vowel(ch);
         }
         output.push(ch);
         prev = Some(ch);
