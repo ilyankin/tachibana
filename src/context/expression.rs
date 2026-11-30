@@ -197,15 +197,26 @@ impl<'a> Expression<'a> {
     /// あるがまま), a clause-initial verb + grammatical tail (すると at sentence start, leaving 勉強すると as する),
     /// a lexicalized verb + noun/suffix (見る目, 見やすい) or adjective + noun idiom (いい気味, 早い話が, 青い鳥),
     /// or an adjective + grammatical tail of 3+ chars (少なくとも).
-    fn predicate_whole_tokens(&self) -> bool {
+    /// When the top card already deinflects the exact same span (`same_span`), a verb followed solely by
+    /// auxiliaries/particles (表立って, 食べられる, 忘れられない) is an inflected entry of that verb, not a
+    /// multi-word expression to promote over its lemma.
+    fn predicate_whole_tokens(&self, same_span: bool) -> bool {
         match self.first.word() {
             Word::Verb => {
+                if matches!(self.group[1].word(), Word::Noun | Word::Suffix) {
+                    return true;
+                }
+                let pure_inflection = self.group[1..]
+                    .iter()
+                    .all(|t| matches!(t.word(), Word::Auxiliary | Word::Particle));
+                if same_span && pure_inflection {
+                    return false;
+                }
                 self.group.len() >= 3
                     || (self.clause_start
                         && self.group[1..]
                             .iter()
                             .all(|t| tail_token(t) || t.is_grammatical()))
-                    || matches!(self.group[1].word(), Word::Noun | Word::Suffix)
             }
             Word::Adjective => {
                 self.group[1].word() == Word::Noun
@@ -219,7 +230,7 @@ impl<'a> Expression<'a> {
     /// の inside. A tap on the first token asks for the headword.
     /// A kana surface of a kanji headword is accepted for adverbs: あまりにも (余りにも), わずかに, はるかに are the
     /// same word in kana, while ときには after たとき is plain grammar, not 時には.
-    fn whole_tokens(&self) -> bool {
+    fn whole_tokens(&self, same_span: bool) -> bool {
         self.candidate.exact()
             && self.group.len() >= 2
             && if self.written {
@@ -234,7 +245,7 @@ impl<'a> Expression<'a> {
                         | Word::Interjection
                         | Word::Prefix
                 ) || (self.long && self.grammatical)
-                    || self.predicate_whole_tokens()
+                    || self.predicate_whole_tokens(same_span)
             } else {
                 self.spelled_in_kana
             }
@@ -246,9 +257,11 @@ fn dictionary_expression(
     candidate: &Candidate,
     tokens: &[AnalyzedToken],
     particle_pairs: bool,
+    same_span: bool,
 ) -> bool {
-    Expression::new(candidate, tokens, particle_pairs)
-        .is_some_and(|expression| expression.ends_on_predicate(text) || expression.whole_tokens())
+    Expression::new(candidate, tokens, particle_pairs).is_some_and(|expression| {
+        expression.ends_on_predicate(text) || expression.whole_tokens(same_span)
+    })
 }
 
 /// A headword with kana (との事, かも知れない), not a plain noun such as 内海 for ないかい, whose kana appear in the
@@ -281,12 +294,13 @@ pub(super) fn prefer_expression_at_start(
     let inner = &candidates[first].span;
     let expression = (0..candidates.len()).find(|&index| {
         let c = &candidates[index];
+        let same_span = inner.end == c.span.end;
         index != first
             && context.start == Some(c.span.start)
             && c.span.start == inner.start
             && (inner.end < c.span.end
-                || (inner.end == c.span.end && c.steps.len() < candidates[first].steps.len()))
-            && dictionary_expression(text, c, context.tokens, particle_pairs)
+                || (same_span && c.steps.len() < candidates[first].steps.len()))
+            && dictionary_expression(text, c, context.tokens, particle_pairs, same_span)
     });
     let Some(expression) = expression else {
         return false;

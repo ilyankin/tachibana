@@ -364,11 +364,13 @@ impl Inflection {
             | Simultaneous
             | PoliteImperative
             | NegativeVolitional
-            | Nominalized
             | Seeming
             | PoliteRequest
             | NegativeRequest
             | ContractedConditional => endings,
+            // -さ attaches to base adjectives and ease/difficulty/negative auxiliaries (食べやすさ, 分からなさ);
+            // -み is a leaf rule in rules.rs so past verb + み (出来たみ) never chains into Desiderative (出来たい).
+            Nominalized => Inflections::of(&[Easy, Hard, Negative]),
             // Only the causative stands inside the prohibitive (待たせんな): 忘れられんな is 忘れられん and な.
             Prohibitive => Inflections::of(&[Causative, ShortCausative]),
             Negative | ClassicalNegative | KansaiNegative | EmphaticNegative => {
@@ -481,6 +483,8 @@ pub(super) struct Node {
     /// The word is still written text: the lookup text, what stands before だろう or です, or the text after a
     /// colloquial sound change (知らねえ → 知らない).
     pub written: bool,
+    /// True when the span ends at a word boundary (not immediately before kana or kanji).
+    pub at_word_end: bool,
     pub depth: usize,
     pub norm_id: u32,
     pub parent: Option<u32>,
@@ -543,6 +547,7 @@ pub(crate) fn generate(
             inflection: None,
             inner: Inflections::ALL,
             written: true,
+            at_word_end: normalize::is_word_end(text, span),
             depth: 0,
             norm_id: 0,
             parent: None,
@@ -553,6 +558,7 @@ pub(crate) fn generate(
             cancellation.check()?;
             let source = &text[span.range()];
             let source_chars = source.chars().count();
+            let at_word_end = normalize::is_word_end(text, span);
             // One extra variant lets the loop report Candidates when normalization exhausts the shared budget.
             let max_variants = max_candidates - nodes.len() + 1;
             let mut variants = normalization
@@ -599,6 +605,7 @@ pub(crate) fn generate(
                     inflection: None,
                     inner: Inflections::ALL,
                     written: true,
+                    at_word_end,
                     depth: 0,
                     norm_id,
                     parent: None,
@@ -653,14 +660,20 @@ pub(crate) fn generate(
                 source_chars: parent.source_chars,
                 class: Some(rule.class),
                 inflection: Some(rule.inflection),
-                inner: rule.inflection.inner(rule.class),
-                written: matches!(
-                    rule.inflection,
-                    Inflection::Conjectural
-                        | Inflection::AdjectivePolite
-                        | Inflection::SoundChange
-                        | Inflection::NContraction
-                ),
+                inner: if rule.leaf {
+                    Inflections::NONE
+                } else {
+                    rule.inflection.inner(rule.class)
+                },
+                written: !rule.leaf
+                    && matches!(
+                        rule.inflection,
+                        Inflection::Conjectural
+                            | Inflection::AdjectivePolite
+                            | Inflection::SoundChange
+                            | Inflection::NContraction
+                    ),
+                at_word_end: parent.at_word_end,
                 depth: parent.depth + 1,
                 norm_id: parent.norm_id,
                 parent: Some(index as u32),

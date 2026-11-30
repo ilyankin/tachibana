@@ -234,12 +234,7 @@ pub(crate) fn emphatic_sokuon_variants(
     if chars.len() < 2 || chars.len() > 10 {
         return Vec::new();
     }
-    // A trailing っ/ッ is only a glottal stop at the end of a word (EOF, punctuation, whitespace),
-    // not inside an ongoing verb or adverb like はうっている or もちっとした.
-    let at_word_end = !text[span.end().get()..]
-        .chars()
-        .next()
-        .is_some_and(|ch| is_hiragana(ch) || is_katakana(ch) || is_kanji(ch));
+    let at_word_end = is_word_end(text, span);
     let raw = sokuon_reductions(&chars, at_word_end);
     let mut variants = Vec::new();
     for reduced in raw {
@@ -572,8 +567,12 @@ pub(crate) fn expand(
         };
     if options.nfkc {
         for (current, steps) in &seeds {
-            if !steps.iter().any(|s| s.rule == NormalizationRule::Nfkc)
-                && let Some(converted) = convert_fullwidth_alphanumeric(current)
+            if !steps.iter().any(|s| {
+                matches!(
+                    s.rule,
+                    NormalizationRule::Nfkc | NormalizationRule::KatakanaToHiragana
+                )
+            }) && let Some(converted) = convert_fullwidth_alphanumeric(current)
             {
                 let mut next_steps = steps.clone();
                 next_steps.push(NormalizationStep {
@@ -602,6 +601,12 @@ pub(crate) fn expand(
     }
     if options.kanji_variants {
         for (current, steps) in &seeds {
+            if steps
+                .iter()
+                .any(|s| s.rule == NormalizationRule::KatakanaToHiragana)
+            {
+                continue;
+            }
             for converted in convert_kanji_numerals(current) {
                 let mut next_steps = steps.clone();
                 next_steps.push(NormalizationStep {
@@ -862,9 +867,13 @@ fn convert_nfkc(input: &str) -> Option<String> {
 }
 
 /// Maps half-width ASCII alphanumerics to full-width so modern text matches JMdict/EDICT headwords
-/// (Tシャツ → Ｔシャツ, 3D → ３Ｄ, NHK → ＮＨＫ, 3人 → ３人).
+/// (Tシャツ → Ｔシャツ, 3D → ３Ｄ, NHK → ＮＨＫ, 3人 → ３人). Skips pure ASCII digits (12345) so
+/// plain numbers do not match full-width digit entries like １２ or ９.
 fn convert_fullwidth_alphanumeric(input: &str) -> Option<String> {
-    if !input.chars().any(|ch| ch.is_ascii_alphanumeric()) {
+    if input.chars().count() > 12
+        || !input.chars().any(|ch| ch.is_ascii_alphanumeric())
+        || input.chars().all(|ch| ch.is_ascii_digit())
+    {
         return None;
     }
     let output: String = input
@@ -885,7 +894,7 @@ fn convert_middle_dots(input: &str) -> Option<String> {
     let mut chars = input.chars();
     let first = chars.next()?;
     let last = chars.next_back().unwrap_or(first);
-    if matches!(first, '・' | '゠') || matches!(last, '・' | '゠') || input.chars().count() > 20
+    if matches!(first, '・' | '゠') || matches!(last, '・' | '゠') || input.chars().count() > 16
     {
         return None;
     }
@@ -902,6 +911,9 @@ fn convert_middle_dots(input: &str) -> Option<String> {
 /// Maps Arabic numerals in Japanese compounds to positional kanji numerals (2人 → 二人, 20歳 → 二十歳, 100円 → 百円)
 /// and expands ヶ/ヵ/か/カ/箇 counter spellings (1ヵ月 → 一ヶ月, 一か月, 一箇月).
 fn convert_kanji_numerals(input: &str) -> Vec<String> {
+    if input.chars().count() > 10 {
+        return Vec::new();
+    }
     let mut out = Vec::new();
     let mut push = |candidate: String| {
         if candidate != input && !out.contains(&candidate) {
@@ -1252,8 +1264,16 @@ fn is_hiragana(ch: char) -> bool {
     matches!(ch, '\u{3041}'..='\u{3096}')
 }
 
-fn is_katakana(ch: char) -> bool {
+pub(crate) fn is_katakana(ch: char) -> bool {
     matches!(ch, '\u{30a1}'..='\u{30fa}')
+}
+
+/// True when `span` ends at EOF, punctuation, or whitespace rather than before another kana/kanji character.
+pub(crate) fn is_word_end(text: &str, span: Utf8Span) -> bool {
+    !text[span.end().get()..]
+        .chars()
+        .next()
+        .is_some_and(|ch| is_hiragana(ch) || is_katakana(ch) || is_kanji(ch))
 }
 
 pub(crate) fn is_kanji(ch: char) -> bool {
@@ -1547,5 +1567,25 @@ mod tests {
         assert!(convert_kanji_numerals("3D").is_empty());
         assert!(convert_kanji_numerals("2026").is_empty());
         assert!(convert_kanji_numerals("05人").is_empty());
+    }
+
+    #[test]
+    fn fullwidth_alphanumeric_skips_pure_ascii_digits_and_long_spans() {
+        assert_eq!(
+            convert_fullwidth_alphanumeric("Tシャツ").as_deref(),
+            Some("Ｔシャツ")
+        );
+        assert_eq!(
+            convert_fullwidth_alphanumeric("3D").as_deref(),
+            Some("３Ｄ")
+        );
+        assert_eq!(
+            convert_fullwidth_alphanumeric("3人").as_deref(),
+            Some("３人")
+        );
+        assert_eq!(convert_fullwidth_alphanumeric("12"), None);
+        assert_eq!(convert_fullwidth_alphanumeric("12345"), None);
+        assert_eq!(convert_fullwidth_alphanumeric("9"), None);
+        assert_eq!(convert_fullwidth_alphanumeric("1234567890123人"), None);
     }
 }

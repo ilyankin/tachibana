@@ -1,7 +1,7 @@
 //! Conjugation rules, applicability guards and cached optional rule groups.
 
 use super::{Inflection, InflectionClass, Inflections, Node, RuleSet};
-use crate::language::normalize::is_kanji;
+use crate::language::normalize::{is_kanji, is_katakana};
 use std::sync::OnceLock;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -26,6 +26,10 @@ enum Guard {
     LongStem,
     /// Combines `LongStem` and `Adjective`: -み/-め reject 1-kana stems (よみ, いみ, よめ, なめ) and いい.
     LongAdjective,
+    /// Combines `LongAdjective` with a word-end boundary: exclamatory っ → い (すごっ！) must not fire mid-word.
+    WordEndAdjective,
+    /// Non-empty kanji/katakana suru-noun stem (勉強出来る, アクセス出来る): rejects standalone 出来る and が出来る.
+    SuruNounStem,
     /// The whole word matches the suffix: standalone くれ/呉れ must not match 遅れ or 隠れ.
     Exact,
 }
@@ -159,6 +163,8 @@ pub(super) struct Rule {
     pub(super) inflection: Inflection,
     input: Input,
     empty_stem: bool,
+    /// Produced node matches lexical dictionary entries directly and does not chain further inflections.
+    pub(super) leaf: bool,
     guard: Guard,
     prefix: Prefix,
 }
@@ -187,6 +193,7 @@ impl Rule {
             inflection,
             input,
             empty_stem: matches!(class, InflectionClass::Suru | InflectionClass::Kuru),
+            leaf: false,
             guard: Guard::None,
             prefix: Prefix::None,
         }
@@ -245,10 +252,22 @@ impl Rule {
                     return None;
                 }
             }
-            Guard::LongStem | Guard::LongAdjective => {
+            Guard::LongStem | Guard::LongAdjective | Guard::WordEndAdjective => {
+                if matches!(self.guard, Guard::WordEndAdjective) && !parent.at_word_end {
+                    return None;
+                }
                 let mut chars = stem.chars();
                 let kana = |ch: char| ('\u{3041}'..='\u{30FF}').contains(&ch);
                 if chars.next().is_some_and(kana) && chars.next().is_none() {
+                    return None;
+                }
+            }
+            Guard::SuruNounStem => {
+                if !stem
+                    .chars()
+                    .last()
+                    .is_some_and(|ch| is_kanji(ch) || is_katakana(ch))
+                {
                     return None;
                 }
             }
@@ -260,7 +279,11 @@ impl Rule {
             return None;
         }
         let excluded = match self.guard {
-            Guard::None | Guard::IchidanStem | Guard::LongStem | Guard::Exact => false,
+            Guard::None
+            | Guard::IchidanStem
+            | Guard::LongStem
+            | Guard::SuruNounStem
+            | Guard::Exact => false,
             // 深めていた is the past of 深めている, not of a く-verb 深めてく: -てく has its own rules.
             Guard::RegularKu => ["行く", "いく", "往く", "逝く", "ゆく", "てく", "でく"]
                 .iter()
@@ -269,7 +292,7 @@ impl Rule {
                 .iter()
                 .any(|end| to.ends_with(end)),
             Guard::AruNegative => ["ある", "有る", "在る"].iter().any(|end| to.ends_with(end)),
-            Guard::Adjective | Guard::LongAdjective => {
+            Guard::Adjective | Guard::LongAdjective | Guard::WordEndAdjective => {
                 matches!(to.as_str(), "いい" | "かっこいい" | "格好いい")
             }
         };
@@ -650,15 +673,13 @@ fn rules(
         Potential,
         ICHIDAN_AUXILIARY,
     );
-    rules.push(Rule::with_input(
-        "出来る",
-        "する",
-        Suru,
-        Potential,
-        ICHIDAN_AUXILIARY,
-    ));
+    let mut dekiru_suru = Rule::with_input("出来る", "する", Suru, Potential, ICHIDAN_AUXILIARY);
+    dekiru_suru.empty_stem = false;
+    dekiru_suru.guard = Guard::SuruNounStem;
+    rules.push(dekiru_suru);
     let mut dekiru_noun = Rule::with_input("出来る", "", Suru, Potential, ICHIDAN_AUXILIARY);
     dekiru_noun.empty_stem = false;
+    dekiru_noun.guard = Guard::SuruNounStem;
     rules.push(dekiru_noun);
     rules.push(Rule::with_input(
         "ぜられる",
@@ -1205,9 +1226,14 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         rule.guard = Guard::Adjective;
         rules.push(rule);
     }
-    for (suffix, reason) in [("み", Nominalized), ("め", Degree), ("かれ", Imperative)] {
+    for (suffix, reason, leaf) in [
+        ("み", Nominalized, true),
+        ("め", Degree, true),
+        ("かれ", Imperative, false),
+    ] {
         let mut rule = Rule::new(suffix, "い", IAdjective, reason);
         rule.guard = Guard::LongAdjective;
+        rule.leaf = leaf;
         rules.push(rule);
     }
     // Single-kana-stem classical imperatives 良かれ/無かれ in kana: よかれ → よい, なかれ → ない.
@@ -1362,7 +1388,8 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
 
     // Exclamatory truncated i-adjective stem with っ: すごっ → すごい, あつっ → あつい, 高っ → 高い.
     let mut excl_adj = Rule::new("っ", "い", IAdjective, SoundChange);
-    excl_adj.guard = Guard::LongAdjective;
+    excl_adj.guard = Guard::WordEndAdjective;
+    excl_adj.leaf = true;
     rules.push(excl_adj);
     // The -え sound change of an i-adjective ending (ai/oi/ui → ee, ii), Yomitan's `-え`.
     for (suffix, replacement) in [
