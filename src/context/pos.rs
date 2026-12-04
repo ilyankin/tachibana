@@ -146,6 +146,36 @@ impl AnalyzedToken {
         self.word() == Word::Noun && self.level(2) == "副詞可能"
     }
 
+    /// 名詞,普通名詞,形状詞可能 (ばか, ふう): a noun that also takes the copula as an adjectival noun.
+    pub(super) fn is_adjectival_common_noun(&self) -> bool {
+        self.word() == Word::Noun && self.level(2) == "形状詞可能"
+    }
+
+    /// A formal noun (もの, こと, ところ): it stands for a clause before it, so もの+が+ある in 欲しいものがある is a
+    /// noun, a case particle and a verb, not 物がある. UniDic tags them as ordinary nouns of several third levels
+    /// (もの is サ変可能, こと is 一般), so the lemmas are listed.
+    pub(super) fn is_formal_noun(&self) -> bool {
+        self.word() == Word::Noun
+            && matches!(
+                self.lemma.as_str(),
+                "もの"
+                    | "こと"
+                    | "ところ"
+                    | "とき"
+                    | "ため"
+                    | "わけ"
+                    | "はず"
+                    | "ほう"
+                    | "よう"
+                    | "うち"
+                    | "まま"
+                    | "つもり"
+                    | "ほか"
+                    | "ふう"
+                    | "の"
+            )
+    }
+
     pub(super) fn is_conjunctive_particle(&self) -> bool {
         self.particle() == Some(Particle::Conjunctive)
     }

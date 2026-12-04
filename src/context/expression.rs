@@ -45,7 +45,7 @@ impl<'a> Expression<'a> {
         tokens: &'a [AnalyzedToken],
         particle_pairs: bool,
         kana_expressions: bool,
-        particle_kanji: bool,
+        loose: bool,
     ) -> Option<Self> {
         if !candidate.normalizations.is_empty() {
             return None;
@@ -140,7 +140,9 @@ impl<'a> Expression<'a> {
         // A kana phrase whose tokens spell the headword piece by piece, by surface or by the analyzer's normalized
         // form: いつ→何時 + も, その + まま→儘, なん→何 + で + も + ない. A case particle right after a noun keeps the noun
         // reading when it is the whole tail (なに+を, ところ+が, ため+に), when the noun is one a clause modifies
-        // (…たとき+に+は is "when", not 時には "sometimes"), or when a predicate follows (欲しいもの+が+あれば).
+        // (…たとき+に+は is "when", not 時には "sometimes"), or when a formal noun is followed by a predicate
+        // (欲しいもの+が+あれば). A content noun before a case particle and a predicate is an idiom (れんらく+を+とる for
+        // 連絡を取る, じかん+を+かせぐ for 時間を稼ぐ).
         let token_spelled = kana_expressions
             && group.len() >= 2
             && matches!(
@@ -155,9 +157,9 @@ impl<'a> Expression<'a> {
             && !(group[1].particle() == Some(Particle::Case)
                 && (group.len() == 2
                     || first.is_adverbial_noun()
-                    || (first.word() == Word::Noun
+                    || (first.is_formal_noun()
                         && matches!(group[2].word(), Word::Verb | Word::Adjective))))
-            && spells_headword(candidate.term, &group, particle_kanji);
+            && spells_headword(candidate.term, &group, loose);
         let spelled_in_kana = long
             && kana_spelling_of(candidate.term, key)
             && ((grammatical && same_start)
@@ -286,19 +288,12 @@ fn dictionary_expression(
     tokens: &[AnalyzedToken],
     particle_pairs: bool,
     kana_expressions: bool,
-    particle_kanji: bool,
+    loose: bool,
     same_span: bool,
 ) -> bool {
-    Expression::new(
-        candidate,
-        tokens,
-        particle_pairs,
-        kana_expressions,
-        particle_kanji,
+    Expression::new(candidate, tokens, particle_pairs, kana_expressions, loose).is_some_and(
+        |expression| expression.ends_on_predicate(text) || expression.whole_tokens(same_span),
     )
-    .is_some_and(|expression| {
-        expression.ends_on_predicate(text) || expression.whole_tokens(same_span)
-    })
 }
 
 /// Adverbial particles that dictionaries also write in kanji (それ程, 此処迄, どれ位, 此れ丈), while UniDic keeps them in
@@ -312,9 +307,9 @@ const PARTICLE_KANJI: [(&str, &str); 5] = [
 ];
 
 /// Each token, in order, starts the rest of the headword with its surface, normalized form or lemma; an inflected token
-/// may use its normalized stem with the typed ending (なく for 無く), and with `particle_kanji` an adverbial particle its
-/// kanji (ほど for 程).
-fn spells_headword(headword: &str, group: &[&AnalyzedToken], particle_kanji: bool) -> bool {
+/// may use its normalized stem with the typed ending (なく for 無く). With `loose`, an adverbial particle may also use its
+/// kanji (ほど for 程) and a kana content word the kanji it leaves out (かえる for 返る).
+fn spells_headword(headword: &str, group: &[&AnalyzedToken], loose: bool) -> bool {
     let mut rest = headword;
     for token in group {
         let mut forms = vec![
@@ -322,7 +317,7 @@ fn spells_headword(headword: &str, group: &[&AnalyzedToken], particle_kanji: boo
             token.normalized.clone(),
             token.lemma.clone(),
         ];
-        if particle_kanji
+        if loose
             && token.particle() == Some(Particle::Adverbial)
             && let Some(&(_, kanji)) = PARTICLE_KANJI
                 .iter()
@@ -343,16 +338,38 @@ fn spells_headword(headword: &str, group: &[&AnalyzedToken], particle_kanji: boo
             continue;
         }
         // Interrogative and demonstrative pronouns have ateji spellings that SudachiDict small leaves in kana: いつ
-        // for 何時, どこ for 何処, いずれ for 何れ. Their run of kanji stands for the token.
+        // for 何時, どこ for 何処, いずれ for 何れ. Their run of kanji stands for the token. A noun, verb or adjective
+        // that the analyzer leaves in kana because its kanji are ambiguous (かえる for 帰る/返る, いま) takes the run
+        // too, with the kana after it that end the token (かえる for 返る); the exact key already matched the
+        // headword's reading.
         let ateji = matches!(token.word(), Word::Pronoun | Word::Adnominal)
+            && super::is_kana(&token.normalized);
+        let kana_content = loose
+            && matches!(token.word(), Word::Noun | Word::Verb | Word::Adjective)
+            // ばか+に and ばか+な are the copula after an adjectival noun: 馬鹿に ("terribly") and そんな馬鹿な
+            // ("absurd!") are other words.
+            && !token.is_adjectival_common_noun()
+            && super::is_kana(&token.surface)
             && super::is_kana(&token.normalized);
         let kanji = rest
             .find(crate::language::kana::is_kana)
             .unwrap_or(rest.len());
-        if !ateji || kanji == 0 {
+        if !(ateji || kana_content) || kanji == 0 {
             return false;
         }
         rest = &rest[kanji..];
+        if kana_content {
+            let tail = rest
+                .find(|c: char| !crate::language::kana::is_kana(c))
+                .unwrap_or(rest.len());
+            let ending = (1..=tail)
+                .rev()
+                .filter(|&end| rest.is_char_boundary(end))
+                .find(|&end| token.surface.ends_with(&rest[..end]) && token.surface.len() > end);
+            if let Some(end) = ending {
+                rest = &rest[end..];
+            }
+        }
     }
     rest.is_empty()
 }
@@ -386,29 +403,36 @@ pub(super) fn prefer_expression_at_start(
         return false;
     };
     let inner = &candidates[first].span;
-    let find = |particle_kanji: bool| {
-        (0..candidates.len()).find(|&index| {
-            let c = &candidates[index];
-            let same_span = inner.end == c.span.end;
-            index != first
-                && context.start == Some(c.span.start)
-                && c.span.start == inner.start
-                && (inner.end < c.span.end
-                    || (same_span && c.steps.len() < candidates[first].steps.len()))
-                && dictionary_expression(
-                    text,
-                    c,
-                    context.tokens,
-                    particle_pairs,
-                    kana_expressions,
-                    particle_kanji,
-                    same_span,
-                )
-        })
+    let confirms = |index: usize, loose: bool| {
+        let c = &candidates[index];
+        let same_span = inner.end == c.span.end;
+        index != first
+            && context.start == Some(c.span.start)
+            && c.span.start == inner.start
+            && (inner.end < c.span.end
+                || (same_span && c.steps.len() < candidates[first].steps.len()))
+            && dictionary_expression(
+                text,
+                c,
+                context.tokens,
+                particle_pairs,
+                kana_expressions,
+                loose,
+                same_span,
+            )
     };
-    // A headword that keeps the particle in kana (其れだけ) is closer to the text than its kanji spelling (其れ丈), so
-    // the kanji of a particle only confirms an expression that has no such spelling (どの位 for どのくらい).
-    let expression = find(false).or_else(|| if kana_expressions { find(true) } else { None });
+    // The loose spelling picks the expression (どの位 for どのくらい, 我に返る for われにかえる). A headword of the same
+    // span that the tokens spell as they are (其れだけ, こと無く) is closer to the text than one that needs kanji the
+    // analyzer did not give (其れ丈, 事なく), so it comes first when there is one.
+    let expression = (0..candidates.len())
+        .find(|&index| confirms(index, kana_expressions))
+        .map(|found| {
+            (0..candidates.len())
+                .find(|&index| {
+                    candidates[index].span == candidates[found].span && confirms(index, false)
+                })
+                .unwrap_or(found)
+        });
     let Some(expression) = expression else {
         return false;
     };
