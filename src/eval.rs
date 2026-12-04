@@ -68,7 +68,7 @@ pub mod presets {
     }
 
     /// Pre-promotion reader policy: [`JapaneseLookupOptions::reader`] without the name filter, nested units,
-    /// reading tier, particle pairs, and `WeightedTieBreak`. Evaluation reports compare current profiles against this baseline.
+    /// reading tier, particle pairs, kana expressions, particle capture and `WeightedTieBreak`. Evaluation reports compare current profiles against this baseline.
     pub fn reader_baseline(context: bool, frequency: bool) -> JapaneseLookupOptions {
         let mut options = JapaneseLookupOptions {
             transformation_ranking: TransformationRanking::PathLength,
@@ -79,6 +79,7 @@ pub mod presets {
         options.context.reading_ranking = false;
         options.context.particle_pairs = false;
         options.context.kana_expressions = false;
+        options.context.particle_capture = false;
         options
     }
 
@@ -253,7 +254,7 @@ pub enum EvalVariant {
     /// Baseline contextual profile plus `kana_expressions` alone.
     #[serde(rename = "reader_contextual_kana")]
     ReaderContextualKana,
-    /// Current contextual profile plus `particle_capture`: the policy is measured against the profile it would join.
+    /// Baseline contextual profile plus `particle_capture` alone.
     #[serde(rename = "reader_contextual_particle_capture")]
     ReaderContextualParticleCapture,
     /// Baseline extended profile plus `hiragana_to_katakana_min_chars`.
@@ -772,7 +773,7 @@ pub struct ReaderExperiments {
     pub particle_pairs: bool,
     /// Add `reader_contextual_kana`: the baseline contextual profile plus `kana_expressions`.
     pub kana_expressions: bool,
-    /// Add `reader_contextual_particle_capture`: the current contextual profile plus `particle_capture`.
+    /// Add `reader_contextual_particle_capture`: the baseline contextual profile plus `particle_capture`.
     pub particle_capture: bool,
     /// Add `reader_extended_hira_min` and, with an analyzer, `reader_contextual_hira_min`: the baseline plus
     /// `hiragana_to_katakana_min_chars` = [`HIRAGANA_TO_KATAKANA_MIN_CHARS`].
@@ -1177,11 +1178,6 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<JapaneseLooku
         ReaderExtended | ReaderContextual => {
             return Some(JapaneseLookupOptions::reader(contextual, frequency));
         }
-        ReaderContextualParticleCapture => {
-            let mut options = JapaneseLookupOptions::reader(true, frequency);
-            options.context.particle_capture = true;
-            return Some(options);
-        }
         ReaderExtendedBaseline
         | ReaderContextualBaseline
         | ReaderContextualNameFiltered
@@ -1191,6 +1187,7 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<JapaneseLooku
         | ReaderContextualReading
         | ReaderContextualPairs
         | ReaderContextualKana
+        | ReaderContextualParticleCapture
         | ReaderExtendedHiraMin
         | ReaderContextualHiraMin => presets::reader_baseline(contextual, frequency),
         _ => return None,
@@ -1200,6 +1197,7 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<JapaneseLooku
     options.context.reading_ranking = variant == ReaderContextualReading;
     options.context.particle_pairs = variant == ReaderContextualPairs;
     options.context.kana_expressions = variant == ReaderContextualKana;
+    options.context.particle_capture = variant == ReaderContextualParticleCapture;
     if matches!(variant, ReaderExtendedHiraMin | ReaderContextualHiraMin)
         && let Some(normalization) = options.normalization.as_mut()
     {

@@ -878,25 +878,24 @@ release, 9 запусков, медиана) открытие занимает �
 ([отчёт](docs/evaluation/horizon-3/promotion.md)): `contextual` включает фильтр личных имён (`context.filter_katakana_names`),
 вложенные A/B/C-единицы (`context.nested_units`), тир чтения (`context.reading_ranking`)
 пары частиц (`context.particle_pairs`: тап на первый токен `ので`, `のだ`, `だが`, `かも` просит выражение целиком)
-и выражения каной (`context.kana_expressions`, [замер](docs/evaluation/horizon-3/kana-expression-v1/README.md)),
+выражения каной (`context.kana_expressions`, [замер](docs/evaluation/horizon-3/kana-expression-v1/README.md))
+и захват частицы (`context.particle_capture`, [замер](docs/evaluation/horizon-3/particle-capture/README.md)),
 а оба профиля `reader()` включают `transformation_ranking: WeightedTieBreak`. В `JapaneseLookupOptions::default()`
 все эти политики выключены.
 С `context.kana_expressions` тап на первый токен выражения, записанного каной (`いつも`, `なんでもない`), просит выражение
 с кандзи-заголовком (`何時も`, `何でもない`), если токены анализатора по очереди пишут этот заголовок.
-В `ReaderLookupConfig` эти шесть полей имеют тип `Option`: `None` следует профилю, `Some(false)` или `Some(PathLength)`
+С `context.particle_capture` нормализованный первый хит, который захватывает целый токен частицы у края (`は` + `いつ`
+как `ハイツ`, `ある` + `と` как `アルト`), не возвращает лексический порядок, и тап получает слово анализатора.
+В `ReaderLookupConfig` эти семь полей имеют тип `Option`: `None` следует профилю, `Some(false)` или `Some(PathLength)`
 выключает политику. Базовый профиль до переноса этих политик возвращает `eval::presets::reader_baseline`.
 `Recall` сохраняет прежние настройки. `search-at --weighted-costs` выбирает `WeightedTieBreak`,
 `--nested-context --context <system.dic>` — вложенные A/B/C-единицы. Для независимых ablation-вариантов evaluator принимает
-`--reader-profiles --baseline --transformation-costs --nested-context --reading-ranking --particle-pairs --kana-expressions --hiragana-min --context <system.dic>`.
+`--reader-profiles --baseline --transformation-costs --nested-context --reading-ranking --particle-pairs --kana-expressions --particle-capture --hiragana-min --context <system.dic>`.
 В отчётах `reader_extended` и `reader_contextual` означают действующие профили, `reader_*_baseline` — базовые профили до продвижения политик,
-а остальные варианты добавляют ровно одну политику (`reader_contextual_reading` — только тир чтения, `reader_contextual_pairs` — только пары частиц, `reader_contextual_kana` — только выражения каной).
+а остальные варианты добавляют ровно одну политику (`reader_contextual_reading` — только тир чтения, `reader_contextual_pairs` — только пары частиц, `reader_contextual_kana` — только выражения каной, `reader_contextual_particle_capture` — только захват частицы).
 `--hiragana-min` добавляет варианты `reader_extended_hira_min` и `reader_contextual_hira_min`: базовый профиль плюс
 `hiragana_to_katakana_min_chars = 4` (хирагана-фрагмент короче четырёх знаков не даёт катаканного варианта, опция в
 `NormalizationOptions` по умолчанию равна 0 и в профили не входит).
-Экспериментальная `context.particle_capture` выключена во всех профилях: при ней нормализованный первый хит, который
-захватывает целый токен частицы у края (`は` + `いつ` как `ハイツ`), не возвращает лексический порядок, и тап получает
-слово анализатора. Вариант `eval` — `--reader-profiles --particle-capture --context <system.dic>`
-([замер](docs/evaluation/horizon-3/particle-capture/README.md)).
 Ранний порядок `WeightedEarly` ухудшил v1 и удалён целиком. Политики `boundary_ranking` (предпочтения границ) и `rendaku`
 (сведение `ガニ` к `カニ`) удалены целиком после замеров на отложенных данных ([отчёт](docs/evaluation/horizon-3/experimental-removal.md)).
 Результаты и границы применения:

@@ -348,6 +348,7 @@ pub(crate) fn execute(
                 config.reading_ranking = options.reading_ranking;
                 config.particle_pairs = options.particle_pairs;
                 config.kana_expressions = options.kana_expressions;
+                config.particle_capture = options.particle_capture;
                 config
             };
             let start = Instant::now();

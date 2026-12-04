@@ -423,7 +423,8 @@
         "nested_units": null,
         "reading_ranking": null,
         "particle_pairs": null,
-        "kana_expressions": null
+        "kana_expressions": null,
+        "particle_capture": null
       },
       "ReaderLookupConfigCustom": {
         "profile": "Contextual",
@@ -434,7 +435,8 @@
         "nested_units": true,
         "reading_ranking": true,
         "particle_pairs": true,
-        "kana_expressions": true
+        "kana_expressions": true,
+        "particle_capture": true
       },
       "HostEngineConfig": {
         "sudachi_dictionary": null,

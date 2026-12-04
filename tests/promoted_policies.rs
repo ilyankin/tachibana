@@ -102,6 +102,23 @@ fn the_contextual_profile_carries_kana_expressions_and_the_others_do_not() {
 }
 
 #[test]
+fn the_contextual_profile_carries_particle_capture_and_the_others_do_not() {
+    // A tap on いつ of 彼はいつ keeps いつ instead of ハイツ (は + いつ); measured on Tatoeba and UD Japanese GSD.
+    assert!(Options::contextual().context.particle_capture);
+    for frequency in [false, true] {
+        assert!(Options::reader(true, frequency).context.particle_capture);
+        assert!(!Options::reader(false, frequency).context.particle_capture);
+        assert!(
+            !jp_dictionary::eval::presets::reader_baseline(true, frequency)
+                .context
+                .particle_capture
+        );
+    }
+    assert!(!Options::extended().context.particle_capture);
+    assert!(!Options::recall().context.particle_capture);
+}
+
+#[test]
 fn the_reader_profiles_use_weighted_tie_break_and_the_building_blocks_do_not() {
     for context in [false, true] {
         for frequency in [false, true] {
@@ -139,6 +156,7 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
         assert!(!baseline.context.reading_ranking);
         assert!(!baseline.context.particle_pairs);
         assert!(!baseline.context.kana_expressions);
+        assert!(!baseline.context.particle_capture);
         assert_eq!(
             baseline.transformation_ranking,
             TransformationRanking::PathLength
@@ -149,6 +167,7 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
         promoted.context.reading_ranking = false;
         promoted.context.particle_pairs = false;
         promoted.context.kana_expressions = false;
+        promoted.context.particle_capture = false;
         promoted.transformation_ranking = TransformationRanking::PathLength;
         assert_eq!(baseline, promoted);
     }

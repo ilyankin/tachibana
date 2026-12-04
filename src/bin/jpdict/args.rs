@@ -326,9 +326,10 @@ pub(crate) enum Command {
         kana_expressions: bool,
         /// [EXPERIMENTAL] Добавить вариант, где нормализованный хит с захваченной частицей не возвращает лексический порядок.
         ///
-        /// Добавляет reader_contextual_particle_capture: действующий Contextual плюс политика, по которой первый
-        /// хит с нормализацией, взявший целый токен частицы в начале или в конце (は + いつ как ハイツ), не отменяет
-        /// предложение анализатора. Сравнивается с reader_contextual. Требует --reader-profiles и --context.
+        /// Добавляет reader_contextual_particle_capture: базовый профиль плюс политика, по которой первый хит с
+        /// нормализацией, взявший целый токен частицы в начале или в конце (は + いつ как ハイツ), не отменяет
+        /// предложение анализатора. Политика уже входит в Contextual, вариант нужен для отдельного замера.
+        /// Требует --reader-profiles и --context.
         #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
         particle_capture: bool,
         /// Подключить Sudachi и добавить читательский Contextual.
@@ -414,6 +415,10 @@ pub(crate) struct ReaderOptions {
     /// Выражение каной с кандзи-заголовком (いつも, なんでもない) ведёт свой тап. Без флага следует профилю.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub kana_expressions: Option<bool>,
+    /// Нормализованный хит, захвативший частицу (は + いつ как ハイツ), не отменяет слово анализатора. Без флага
+    /// следует профилю.
+    #[arg(long, value_name = "BOOL", requires = "context")]
+    pub particle_capture: Option<bool>,
 }
 
 impl ReaderOptions {

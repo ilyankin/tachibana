@@ -126,13 +126,12 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
     for (name, variant) in &experiments.variants {
         let options = variant.reader_options.as_ref().unwrap();
         let contextual = name.starts_with("reader_contextual");
-        // The particle-capture variant is the current profile plus the policy.
-        let current = name == "reader_contextual" || name == "reader_contextual_particle_capture";
+        let current = name == "reader_contextual";
         let profile = name == "reader_extended" || current;
         // A profile carries the promoted policies; every other variant is the baseline plus one policy.
         assert_eq!(
             options.context.particle_capture,
-            name == "reader_contextual_particle_capture",
+            current || name.ends_with("particle_capture"),
             "{name}"
         );
         assert_eq!(

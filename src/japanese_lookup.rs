@@ -118,8 +118,8 @@ pub struct ContextPolicies {
     /// Keep the analyzer's proposal when the lexical first hit is a normalized spelling that takes in a whole particle
     /// token at its start or end (`は` + `いつ` read as `ハイツ`, `ある` + `と` read as `アルト`).
     ///
-    /// Without the policy such a hit keeps the lexical order through `UnsupportedNormalizedSpan`. Experimental: off
-    /// in every profile.
+    /// Without the policy such a hit keeps the lexical order through `UnsupportedNormalizedSpan`. Enabled in the
+    /// `contextual` reader profile.
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub particle_capture: bool,
 }
@@ -230,7 +230,7 @@ impl JapaneseLookupOptions {
                 reading_ranking: true,
                 particle_pairs: true,
                 kana_expressions: true,
-                particle_capture: false,
+                particle_capture: true,
             },
             ..Self::extended()
         }

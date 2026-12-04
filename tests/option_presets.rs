@@ -50,6 +50,7 @@ fn contextual_turns_on_the_analyzer_policies_and_extended_none() {
     assert!(contextual.context.reading_ranking);
     assert!(contextual.context.particle_pairs);
     assert!(contextual.context.kana_expressions);
+    assert!(contextual.context.particle_capture);
     assert_eq!(contextual.forward_span_chars, 0);
     let extended = JapaneseLookupOptions::extended();
     assert_eq!(extended.context, Default::default());

@@ -61,6 +61,10 @@ pub struct ReaderLookupConfig {
     /// follows the profile.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub kana_expressions: Option<bool>,
+    /// A normalized first hit that takes in a whole particle token (`ハイツ` over `は` + `いつ`) does not override the
+    /// analyzer's word. `None` follows the profile (`contextual` enables it).
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub particle_capture: Option<bool>,
 }
 
 impl Default for ReaderLookupConfig {
@@ -75,6 +79,7 @@ impl Default for ReaderLookupConfig {
             reading_ranking: None,
             particle_pairs: None,
             kana_expressions: None,
+            particle_capture: None,
         }
     }
 }
@@ -106,6 +111,9 @@ impl ReaderLookupConfig {
             }
             if let Some(kana) = self.kana_expressions {
                 options.context.kana_expressions = kana;
+            }
+            if let Some(capture) = self.particle_capture {
+                options.context.particle_capture = capture;
             }
         }
         // The size of the response, not a policy: every profile takes it, `Recall` included.

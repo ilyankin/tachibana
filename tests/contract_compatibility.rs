@@ -126,6 +126,7 @@ fn contract_inputs() -> Value {
         config.reading_ranking = Some(true);
         config.particle_pairs = Some(true);
         config.kana_expressions = Some(true);
+        config.particle_capture = Some(true);
         config
     };
     json!({
