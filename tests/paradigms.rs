@@ -6,7 +6,6 @@ use jp_dictionary::{
     Engine, ImportOptions, Importer, InflectionClass, JapaneseLookupOptions, Utf8Offset,
 };
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashSet};
 
 const FORMS: &str = include_str!("../third_party/j-unimorph/paradigms.tsv");
@@ -15,10 +14,7 @@ const PROVENANCE: &str = include_str!("../third_party/j-unimorph/provenance.json
 #[test]
 fn pinned_junimorph_paradigms_recover_the_lemma_and_its_class() {
     let metadata: Value = serde_json::from_str(PROVENANCE).unwrap();
-    assert_eq!(
-        format!("{:x}", Sha256::digest(FORMS)),
-        metadata["fixture_sha256"]
-    );
+    assert_eq!(crate::common::sha256_hex(FORMS), metadata["fixture_sha256"]);
     let lexemes: BTreeMap<String, InflectionClass> =
         serde_json::from_value(metadata["lexemes"].clone()).unwrap();
     let mut excluded: HashSet<_> = metadata["scope_exclusions"]

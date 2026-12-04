@@ -589,7 +589,7 @@ pub fn load_dataset_jsonl(path: impl AsRef<Path>) -> Result<EvalDataset, Error> 
 pub fn parse_dataset_jsonl(content: &str, label: &str) -> Result<EvalDataset, Error> {
     let mut hasher = Sha256::new();
     hasher.update(content.as_bytes());
-    let sha256 = hex_digest(&hasher.finalize());
+    let sha256 = crate::importer::hex_digest(&hasher.finalize());
 
     let mut cases = Vec::new();
     for (line_idx, raw_line) in content.lines().enumerate() {
@@ -1886,13 +1886,4 @@ impl SplitMix64 {
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         z ^ (z >> 31)
     }
-}
-
-fn hex_digest(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        use std::fmt::Write as _;
-        let _ = write!(&mut out, "{byte:02x}");
-    }
-    out
 }

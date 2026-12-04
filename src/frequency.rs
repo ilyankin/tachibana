@@ -224,7 +224,7 @@ impl FrequencyDictionary {
             }
             hash.update(&buffer[..n]);
         }
-        Ok(Some(format!("{:x}", hash.finalize())))
+        Ok(Some(crate::importer::hex_digest(&hash.finalize())))
     }
 
     #[cfg(feature = "import")]
@@ -328,7 +328,7 @@ impl FrequencyDictionary {
         let mut info = FrequencyInfo {
             title: string("title")?,
             revision: string("revision")?,
-            source_sha256: format!("{:x}", hash.finalize()),
+            source_sha256: crate::importer::hex_digest(&hash.finalize()),
             mode,
             entries: 0,
             rows: 0,

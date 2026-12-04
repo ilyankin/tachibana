@@ -646,5 +646,15 @@ fn checksum(file: &mut impl Read, options: &ImportOptions) -> Result<String, Err
         }
         digest.update(&buffer[..read]);
     }
-    Ok(format!("{:x}", digest.finalize()))
+    Ok(hex_digest(&digest.finalize()))
+}
+
+/// Lowercase hex of a digest; the `sha2` 0.11 output type has no `LowerHex`.
+pub(crate) fn hex_digest(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        use std::fmt::Write as _;
+        let _ = write!(&mut out, "{byte:02x}");
+    }
+    out
 }

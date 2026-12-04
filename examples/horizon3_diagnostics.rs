@@ -24,7 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "{}",
         serde_json::to_string_pretty(
-            &json!({"dictionary_sha256": format!("{:x}", Sha256::digest(std::fs::read(path)?)), "status":"diagnostic evidence; no human sense labels", "cases":cases})
+            &json!({"dictionary_sha256": Sha256::digest(std::fs::read(path)?).iter().map(|b| format!("{b:02x}")).collect::<String>(), "status":"diagnostic evidence; no human sense labels", "cases":cases})
         )?
     );
     Ok(())

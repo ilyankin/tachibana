@@ -9,6 +9,10 @@ All notable changes to `jp-dictionary` are documented in this file.
 - `ContextPolicies::kana_expressions`, on in `contextual` and `reader(true, _)`: a tap on the first token of an expression written in kana (`いつも`, `なんでもない`, `それほど`, `われにかえる`) leads with the kanji headword the tokens spell in order (`何時も`, `何でもない`, `それ程`, `我に返る`). A noun before a case particle keeps the noun reading after a formal noun or a modifier. `jpdict reader --kana-expressions` and the `reader_contextual_kana` eval variant expose it. On `kana-expression-v1`, `reader_contextual` Top-1 on Kolobok small rose from 444 to 718 of 781 ([report](docs/evaluation/horizon-3/kana-expression-v1/README.md)).
 - Experimental `ContextPolicies::particle_capture`, off in every profile: a normalized first hit that takes in a whole particle token at its edge (`は` + `いつ` read as `ハイツ`) no longer keeps the lexical order, so the analyzer's word leads the tap. `jpdict eval --reader-profiles --particle-capture` adds the `reader_contextual_particle_capture` variant ([report](docs/evaluation/horizon-3/particle-capture/README.md)).
 
+### Changed
+
+- Dependencies updated to their latest releases: `rusqlite` 0.43 (bundled SQLite from `libsqlite3-sys` 0.40), `sqlite-wasm-rs` 0.6 (the version `rusqlite` 0.43 requires), `structured-zstd` 0.4.4, `sha2` 0.11, `zip` 9.9 and `uniffi` 0.33. Host binding crates must move to `uniffi` 0.33 as well.
+
 ### Fixed
 
 - A lookup no longer panics when the noun + `に`/`で` expression rule meets a candidate over a single token (`呼ばれる` over `呼ばれ` in `お呼ばれ`).

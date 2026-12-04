@@ -69,3 +69,12 @@ pub(crate) fn open_frequency(
         )
     })
 }
+
+/// Lowercase hex SHA-256, the form `source_sha256` stores.
+pub(crate) fn sha256_hex(bytes: impl AsRef<[u8]>) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}

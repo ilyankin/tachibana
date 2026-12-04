@@ -47,6 +47,6 @@ fn export_frequency_probe_fixture() {
         .unwrap();
     println!(
         "{}",
-        serde_json::json!({"source_sha256":dictionary.info.source_sha256, "entries":dictionary.info.entries, "arena_bytes":dictionary.arena.len(), "entry_bytes":std::mem::size_of_val(dictionary.entries.as_ref()), "jpfi_bytes":raw.len(), "jpfi_sha256":format!("{:x}",Sha256::digest(&raw))})
+        serde_json::json!({"source_sha256":dictionary.info.source_sha256, "entries":dictionary.info.entries, "arena_bytes":dictionary.arena.len(), "entry_bytes":std::mem::size_of_val(dictionary.entries.as_ref()), "jpfi_bytes":raw.len(), "jpfi_sha256":crate::importer::hex_digest(&Sha256::digest(&raw))})
     );
 }

@@ -5,7 +5,6 @@ use jp_dictionary::{
     contract::{HostEngine, HostInstaller, JapaneseQueryLookupRequest},
 };
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::assert_matches;
 use std::{
     fs::File,
@@ -82,7 +81,7 @@ fn frequencies_keep_readings_separate_and_respect_the_declared_direction() {
         assert_eq!(dictionary.info().index["attribution"], "Fixture Author");
         assert_eq!(
             dictionary.info().source_sha256,
-            format!("{:x}", Sha256::digest(std::fs::read(path).unwrap()))
+            crate::common::sha256_hex(std::fs::read(path).unwrap())
         );
     }
 }

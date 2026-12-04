@@ -728,7 +728,6 @@ fn a_transient_analyzer_failure_is_retried_on_the_next_request() {
 fn replays_frozen_context_boundaries_v2_pools() {
     use jp_dictionary::SudachiAnalyzer;
     use serde_json::Value;
-    use sha2::{Digest, Sha256};
     use std::time::Instant;
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -749,7 +748,7 @@ fn replays_frozen_context_boundaries_v2_pools() {
         &std::fs::read_to_string(datasets.join("context-boundaries-v2/protocol.json")).unwrap(),
     )
     .unwrap();
-    let digest = format!("{:x}", Sha256::digest(std::fs::read(&dictionary).unwrap()));
+    let digest = crate::common::sha256_hex(std::fs::read(&dictionary).unwrap());
     assert_eq!(digest, protocol["analyzer_dictionary_sha256"]);
 
     let analyzer: Arc<dyn ContextAnalyzer> = Arc::new(SudachiAnalyzer::open(&dictionary).unwrap());

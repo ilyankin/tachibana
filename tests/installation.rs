@@ -4,7 +4,6 @@ use jp_dictionary::{
 };
 use rusqlite::Connection;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::assert_matches;
 use std::{
     fs::{self, File},
@@ -141,7 +140,7 @@ fn persists_source_records_resources_and_search_without_the_original_zip() {
             ("tag_bank_1.json", b"[]"),
         ],
     );
-    let expected_hash = format!("{:x}", Sha256::digest(fs::read(&source).unwrap()));
+    let expected_hash = crate::common::sha256_hex(fs::read(&source).unwrap());
     let baseline = Dictionary::open(&source).unwrap();
     let info = Importer::new(&root)
         .unwrap()

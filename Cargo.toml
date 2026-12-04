@@ -13,14 +13,14 @@ description = "Source-preserving Yomitan reader with immutable SQLite installati
 clap = { version = "4.6", features = ["derive", "wrap_help", "unicode"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value", "arbitrary_precision"] }
-zip = { version = "9.0.5", default-features = false, features = ["deflate"], optional = true }
-sha2 = { version = "0.10", optional = true }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"], optional = true }
+sha2 = { version = "0.11", optional = true }
 tempfile = { version = "3", optional = true }
 uuid = { version = "1", features = ["v4"] }
 unicode-normalization = "0.1"
 # Article bodies are zstd frames. structured-zstd decodes them in every build and encodes them without `zstd-c`
 # (WebAssembly). Pinned to an exact patch version because the crate releases every few days.
-structured-zstd = "=0.2.0"
+structured-zstd = "=0.4.4"
 # C libzstd for native imports runs ~10x faster on many small bodies than structured-zstd. Uses a local path checkout
 # because downstream consumers already mirror it alongside sudachi.
 zstd = { path = "../06-import-compression/zstd-rs", default-features = false, features = ["zdict_builder"], optional = true }
@@ -28,17 +28,17 @@ zstd = { path = "../06-import-compression/zstd-rs", default-features = false, fe
 tsify = { version = "0.5.8", default-features = false, features = ["js"], optional = true }
 wasm-bindgen = { version = "0.2.129", optional = true }
 # UniFFI types of the contract DTOs for host binding crates, pinned to match the host adapter.
-uniffi = { version = "=0.32.0", optional = true }
+uniffi = { version = "=0.33.0", optional = true }
 # Sudachi analyzer for context ranking via the local upstream checkout.
 sudachi = { path = "../02-language/sudachi-rs/sudachi", optional = true }
 
 # SQLite runs in every build: bundled C source natively, and sqlite-wasm-rs in browser WASM (with optional persistent
 # VFS). uuid reads entropy from browser crypto on wasm32-unknown-unknown.
 [target.'cfg(not(all(target_family = "wasm", target_os = "unknown")))'.dependencies]
-rusqlite = { version = "0.40", default-features = false, features = ["bundled", "cache", "fallible_uint", "collation", "functions"] }
+rusqlite = { version = "0.43", default-features = false, features = ["bundled", "cache", "fallible_uint", "collation", "functions"] }
 
 [target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
-rusqlite = { version = "0.40", default-features = false, features = ["ffi-sqlite-wasm-rs", "cache", "fallible_uint", "collation", "functions"] }
+rusqlite = { version = "0.43", default-features = false, features = ["ffi-sqlite-wasm-rs", "cache", "fallible_uint", "collation", "functions"] }
 uuid = { version = "1", features = ["v4", "js"] }
 
 [package.metadata.upstream.zstd-rs]
@@ -52,7 +52,7 @@ libtest-mimic = "0.8.2"
 # tests/wasm.rs exercises the library under Node using the in-memory VFS of sqlite-wasm-rs.
 [target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dev-dependencies]
 wasm-bindgen-test = "0.3"
-sqlite-wasm-rs = "0.5"
+sqlite-wasm-rs = "0.6"
 
 [[bin]]
 name = "jpdict"
