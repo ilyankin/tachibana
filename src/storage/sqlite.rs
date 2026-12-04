@@ -567,7 +567,7 @@ impl Reader {
             "SELECT id,bank,row,term,reading,rules_mask FROM entries
              WHERE (term = ?1 OR (reading != '' AND reading = ?1 AND ?4 = 0))
                AND (rules_mask & ?3) = ?3
-             ORDER BY id LIMIT ?2",
+             ORDER BY id LIMIT +?2",
         )?;
         let rows = statement.query_map(
             params![
@@ -626,7 +626,7 @@ impl Reader {
                  WHERE (term = q.q OR (reading != '' AND reading = q.q))
                    AND (rules_mask & q.mask) = q.mask
                  ORDER BY id
-                 LIMIT ?2
+                 LIMIT +?2
              )
              ORDER BY q.ord, e.id",
         )?;
@@ -680,6 +680,9 @@ impl Reader {
         let payload = serde_json::to_string(&filtered_queries).map_err(json_error)?;
         // Rank before LIMIT: a later row may be the preferred spelling or score.
         // The outer limit bounds all returned headers, not each query separately.
+        // `LIMIT +?2`, here and in the other queries: a bare `LIMIT ?2` lets SQLite plan with the bound value, so a
+        // new limit (the engine passes what is left of its budget) recompiles the cached statement on every call; the
+        // unary plus keeps one plan for every value.
         let mut statement = self.connection.prepare_cached(
             "WITH queries(ord, q, mask) AS (
                  SELECT key, value->>0, value->>1 FROM json_each(?1)
@@ -696,12 +699,12 @@ impl Reader {
                      score_frac COLLATE jp_score DESC,
                      (CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END) IS NULL,
                      CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END, id
-                 LIMIT ?2
+                 LIMIT +?2
              )
              ORDER BY q.ord, (e.term = q.q) DESC, e.score_int DESC,
                       (e.score_frac IS NOT NULL) DESC, e.score_frac COLLATE jp_score DESC,
                       frequency_key IS NULL, frequency_key, e.id
-             LIMIT ?2",
+             LIMIT +?2",
         )?;
         let rows = statement.query_map(params![payload, limit, frequency], |row| {
             Ok((
@@ -783,7 +786,7 @@ impl Reader {
         }
         let limit = i64::try_from(limit).map_err(|_| Error::InvalidLimit)?;
         let mut statement = self.connection.prepare_cached(
-            "SELECT position,term,rules_json FROM form_of WHERE entry_id=?1 ORDER BY position LIMIT ?2"
+            "SELECT position,term,rules_json FROM form_of WHERE entry_id=?1 ORDER BY position LIMIT +?2"
         )?;
         let rows = statement.query_map(params![source.entry.0, limit], |row| {
             Ok((
