@@ -216,7 +216,7 @@ impl JapaneseLookupOptions {
                 nested_units: true,
                 reading_ranking: true,
                 particle_pairs: true,
-                kana_expressions: false,
+                kana_expressions: true,
             },
             ..Self::extended()
         }

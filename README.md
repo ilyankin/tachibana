@@ -872,13 +872,13 @@ release, 9 запусков, медиана) открытие занимает �
 Политики Горизонта 3 прошли приёмку на автоматических и модельных метках и входят в читательские профили
 ([отчёт](docs/evaluation/horizon-3/promotion.md)): `contextual` включает фильтр личных имён (`context.filter_katakana_names`),
 вложенные A/B/C-единицы (`context.nested_units`), тир чтения (`context.reading_ranking`)
-и пары частиц (`context.particle_pairs`: тап на первый токен `ので`, `のだ`, `だが`, `かも` просит выражение целиком),
+пары частиц (`context.particle_pairs`: тап на первый токен `ので`, `のだ`, `だが`, `かも` просит выражение целиком)
+и выражения каной (`context.kana_expressions`, [замер](docs/evaluation/horizon-3/kana-expression-v1/README.md)),
 а оба профиля `reader()` включают `transformation_ranking: WeightedTieBreak`. В `JapaneseLookupOptions::default()`
 все эти политики выключены.
-Политика `context.kana_expressions` пока выключена во всех профилях: тап на первый токен выражения, записанного каной
-(`いつも`, `なんでもない`), просит выражение с кандзи-заголовком (`何時も`, `何でもない`), если токены анализатора по очереди
-пишут этот заголовок. Её проверяет набор `docs/evaluation/horizon-3/kana-expression-v1/` (`scripts/kana-expression-eval.py`).
-В `ReaderLookupConfig` эти пять полей имеют тип `Option`: `None` следует профилю, `Some(false)` или `Some(PathLength)`
+С `context.kana_expressions` тап на первый токен выражения, записанного каной (`いつも`, `なんでもない`), просит выражение
+с кандзи-заголовком (`何時も`, `何でもない`), если токены анализатора по очереди пишут этот заголовок.
+В `ReaderLookupConfig` эти шесть полей имеют тип `Option`: `None` следует профилю, `Some(false)` или `Some(PathLength)`
 выключает политику. Базовый профиль до переноса этих политик возвращает `eval::presets::reader_baseline`.
 Остальные эксперименты Горизонта 3 доступны отдельно от профилей: группа `experimental` (`boundary_ranking` и
 `rendaku`) в `JapaneseLookupOptions` и `ReaderLookupConfig`. Они выключены по умолчанию,

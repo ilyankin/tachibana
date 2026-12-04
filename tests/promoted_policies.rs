@@ -85,6 +85,23 @@ fn the_contextual_profile_carries_particle_pairs_and_the_others_do_not() {
 }
 
 #[test]
+fn the_contextual_profile_carries_kana_expressions_and_the_others_do_not() {
+    // A tap on いつ of いつも asks for 何時も; measured on kana-expression-v1. The policy needs the analyzer.
+    assert!(Options::contextual().context.kana_expressions);
+    for frequency in [false, true] {
+        assert!(Options::reader(true, frequency).context.kana_expressions);
+        assert!(!Options::reader(false, frequency).context.kana_expressions);
+        assert!(
+            !jp_dictionary::eval::presets::reader_baseline(true, frequency)
+                .context
+                .kana_expressions
+        );
+    }
+    assert!(!Options::extended().context.kana_expressions);
+    assert!(!Options::recall().context.kana_expressions);
+}
+
+#[test]
 fn the_reader_profiles_use_weighted_tie_break_and_the_building_blocks_do_not() {
     for context in [false, true] {
         for frequency in [false, true] {
@@ -121,6 +138,7 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
         assert!(!baseline.context.filter_katakana_names && !baseline.context.nested_units);
         assert!(!baseline.context.reading_ranking);
         assert!(!baseline.context.particle_pairs);
+        assert!(!baseline.context.kana_expressions);
         assert_eq!(
             baseline.transformation_ranking,
             TransformationRanking::PathLength
@@ -130,6 +148,7 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
         promoted.context.nested_units = false;
         promoted.context.reading_ranking = false;
         promoted.context.particle_pairs = false;
+        promoted.context.kana_expressions = false;
         promoted.transformation_ranking = TransformationRanking::PathLength;
         assert_eq!(baseline, promoted);
     }
