@@ -1,82 +1,81 @@
 # Tachibana
 
-Офлайн-библиотека на Rust для импорта словарей Yomitan v3 в SQLite и поиска японских слов.
-Поддерживает точный поиск, поиск по позиции в тексте, деинфлексию и контекстное ранжирование
-с подключаемым анализатором. Один движок используется в Rust, CLI, KMP/Swift и браузерном WebAssembly.
+Офлайн-движок на Rust для поиска японских слов по позиции в тексте. Импортирует словари Yomitan v3
+в SQLite и возвращает словарную форму, чтение и диапазон совпадения в исходной строке.
 
-## Быстрый старт
+Тап по первому символу в **食**べました。
 
-Из корня репозитория с Rust из [rust-toolchain.toml](rust-toolchain.toml) и архивом словаря:
-
-```sh
-cargo run -p tachibana-cli -- import dictionary.zip data/dictionaries
-cargo run -p tachibana-cli -- list data/dictionaries
-cargo run -p tachibana-cli -- lookup data/dictionaries 食べる
+```text
+0..15: 食べました → 食べる [たべる]
+    食べました → 食べる (PolitePast, v1)
 ```
 
-`list` показывает установленный словарь, а `lookup` — статью, если она есть в архиве.
-Для установок внутреннего `jp-dictionary` создайте новый каталог и повторите импорт.
+[Попробовать CLI](#попробовать-cli) · [Подключить из Rust](#подключить-из-rust) ·
+[Браузер и WebAssembly](examples/browser-worker/README.md) · [Контракт KMP и Swift](docs/api.md#общий-контракт-интеграции)
 
-## Подключение из Rust
+## Попробовать CLI
 
-Подключение из другого Cargo-проекта:
+Запускайте команды из корня checkout с [Rust 1.100.0](rust-toolchain.toml). Возьмите ZIP
+**Jitendex for Yomitan** со [страницы загрузок](https://jitendex.org/pages/downloads.html)
+и сохраните его целиком как `data/jitendex-yomitan.zip`.
+
+```sh
+cargo run --release --locked -p tachibana-cli -- import data/jitendex-yomitan.zip data/readme-demo
+cargo run --release --locked -p tachibana-cli -- --quiet search-at data/readme-demo 0 '食べました。'
+```
+
+Первая команда импортирует словарь в SQLite. Вторая ищет с позиции `0` в UTF-8 и показывает
+`食べました → 食べる [たべる]` среди совпадений. После импорта поиск работает офлайн и читает
+только установку `data/readme-demo`.
+
+Для примера подойдёт и другой Yomitan v3 ZIP со статьёй `食べる`. Для поиска с контекстным ранжированием
+можно отдельно подключить [Sudachi и его системный словарь](docs/api.md#контекстное-ранжирование).
+Другие команды, включая режим JSON для хостов, описаны в [справке CLI](docs/cli.md).
+
+## Подключить из Rust
+
+Если каталог вашего приложения находится рядом с checkout `tachibana`, добавьте в свой `Cargo.toml`
+локальную зависимость. Пример использует установку из быстрого старта.
 
 ```toml
 [dependencies]
-tachibana = "1.0"
+tachibana = { path = "../tachibana" }
 ```
 
-Для контекстного ранжирования можно подключить [анализатор Sudachi](docs/api.md#контекстное-ранжирование)
-из репозитория.
-
-По умолчанию включены features `import` и `zstd-c`. Остальные включаются явно:
-
-| Feature | Что добавляет |
-|---|---|
-| `import` | `Importer`, `HostInstaller`, чтение частотных ZIP |
-| `zstd-c` | импорт со сжатием C libzstd, включает `import`; не собирается для браузера |
-| `uniffi` | derive UniFFI на типах контракта для Kotlin и Swift |
-| `typescript` | объявления TypeScript для типов контракта |
-| `eval` | корпусная оценка `eval`, включает `import` |
-
-Хост, который только читает готовую установку, отключает default features: остаются поиск, статьи,
-ресурсы, установленные частотные словари и контракт читателя.
-
 ```rust,no_run
-use tachibana::{Engine, Importer, ImportOptions};
+use tachibana::{CancellationToken, Engine, JapaneseLookupOptions, Utf8Offset};
 
 fn main() -> Result<(), tachibana::Error> {
-    // Выполнить один раз. Без `ImportOptions::replace` каждый импорт создаёт отдельный словарь.
-    let installed = Importer::open("data/dictionaries")?.import_file(
-        "dictionary.zip",
-        &ImportOptions::default(),
-    )?;
-    println!("{}", installed.dictionary_id);
-
-    // Эти операции доступны и в другом процессе, без исходного ZIP.
-    let engine = Engine::open("data/dictionaries")?;
+    let engine = Engine::open("../tachibana/data/readme-demo")?;
     let session = engine.session()?;
-    let result = session.lookup_exact("食べる", 20)?;
-    for hit in result.hits {
-        let entry = session.load_article(&hit.entry)?;
-        println!("{} [{}]: {:?}", entry.term(), entry.reading(), entry.meanings());
+    let text = "食べました。";
+    let found = session.lookup_japanese_at(
+        text,
+        Utf8Offset::new(text, 0)?,
+        &JapaneseLookupOptions::default(),
+        &CancellationToken::default(),
+    )?;
+
+    if let Some(hit) = found.hits.first() {
+        let entry = session.load_article(&hit.hit.entry)?;
+        println!("{} [{}]", entry.term(), entry.reading());
     }
     Ok(())
 }
 ```
 
-## Где что находится
+[Справка по API](docs/api.md) описывает поиск, позиции UTF-8 и UTF-16 и настройки Cargo.
+[Справка по хранилищу](docs/storage.md) объясняет, как обновляются установки и снимки.
 
-| Часть | Код | Документация |
-|---|---|---|
-| Импорт и SQLite | [`src/import/`](src/import/), [`src/storage/`](src/storage/) | [Установки и снимки](docs/storage.md) |
-| Поиск и морфология | [`src/japanese_lookup.rs`](src/japanese_lookup.rs), [`src/language/`](src/language/), [`src/context/`](src/context/) | [Поиск и контракт хоста](docs/api.md) |
-| Хосты и платформы | [`src/contract/`](src/contract/), [`examples/browser-worker/`](examples/browser-worker/) | [Браузер и расширения](docs/platforms.md) |
-| CLI | [`crates/tachibana-cli/`](crates/tachibana-cli/) | [Командная строка](docs/cli.md) |
-| Sudachi | Адаптер в [`crates/tachibana-sudachi/`](crates/tachibana-sudachi/), исходники и патчи в [`third_party/sudachi-rs/`](third_party/sudachi-rs/) | [Обновление копии Sudachi](third_party/sudachi-rs/README.md) |
-| Проверки и решения | [`tests/`](tests/), [`docs/`](docs/) | [Запуск тестов](tests/README.md), [оценка качества](docs/evaluation/README.md), [решения](docs/decisions/README.md), [правила движка](docs/engine-principles.md), [работа с репозиторием](AGENTS.md) |
+## Разработка
+
+- [Тесты и CI](tests/README.md) · [протокол оценки](docs/evaluation/README.md)
+- [Правила движка](docs/engine-principles.md) · [архитектурные решения](docs/decisions/README.md) · [AGENTS.md](AGENTS.md)
+- [Адаптер Sudachi](crates/tachibana-sudachi/) · [исходники и патчи Sudachi](third_party/sudachi-rs/) ·
+  [обновление локальной копии](third_party/sudachi-rs/README.md)
 
 ## Лицензия
 
-[MIT](LICENSE-MIT) или [Apache-2.0](LICENSE-APACHE). Условия включённых материалов
-перечислены в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Код Tachibana распространяется по [MIT](LICENSE-MIT) или [Apache-2.0](LICENSE-APACHE).
+Условия сторонних материалов перечислены в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Для словаря действуют [условия Jitendex](https://jitendex.org/pages/legal.html).
