@@ -413,6 +413,7 @@ pub(crate) fn execute(
             reading_ranking,
             particle_pairs,
             kana_expressions,
+            particle_capture,
             context,
         } => {
             let dataset = eval::load_dataset_jsonl(dataset)?;
@@ -444,6 +445,7 @@ pub(crate) fn execute(
                         reading_ranking,
                         particle_pairs,
                         kana_expressions,
+                        particle_capture,
                         hiragana_min,
                     },
                 )?

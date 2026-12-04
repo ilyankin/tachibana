@@ -760,7 +760,7 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 
 Запросы контракта принимают те же `JapaneseLookupOptions`, `LookupAtOptions` и `FormOfOptions`, что и `LookupSession` (версия контракта `CONTRACT_SCHEMA_VERSION = 1`). Флаги сгруппированы:
 `morphology` (`extended`, `stem`, `connective`, `auxiliary`, `kansai`), `context` (`rerank`, `filter_katakana_names`,
-`nested_units`, `reading_ranking`, `particle_pairs`, `kana_expressions`). Поле, которого нет
+`nested_units`, `reading_ranking`, `particle_pairs`, `kana_expressions`, `particle_capture`). Поле, которого нет
 в JSON, получает значение по умолчанию. `JapaneseLookupOptions::extended()` включает все группы морфологии, кроме
 кансайской, как и значения по умолчанию. Профили оценки лежат в `eval::presets` (feature `eval`):
 `variant_c_lexical()` включает нормализацию, FormOf и новое ранжирование, `variant_c()` выбирает `SourceOrder` и
@@ -888,6 +888,10 @@ release, 9 запусков, медиана) открытие занимает �
 `--hiragana-min` добавляет варианты `reader_extended_hira_min` и `reader_contextual_hira_min`: базовый профиль плюс
 `hiragana_to_katakana_min_chars = 4` (хирагана-фрагмент короче четырёх знаков не даёт катаканного варианта, опция в
 `NormalizationOptions` по умолчанию равна 0 и в профили не входит).
+Экспериментальная `context.particle_capture` выключена во всех профилях: при ней нормализованный первый хит, который
+захватывает целый токен частицы у края (`は` + `いつ` как `ハイツ`), не возвращает лексический порядок, и тап получает
+слово анализатора. Вариант `eval` — `--reader-profiles --particle-capture --context <system.dic>`
+([замер](docs/evaluation/horizon-3/particle-capture/README.md)).
 Ранний порядок `WeightedEarly` ухудшил v1 и удалён целиком. Политики `boundary_ranking` (предпочтения границ) и `rendaku`
 (сведение `ガニ` к `カニ`) удалены целиком после замеров на отложенных данных ([отчёт](docs/evaluation/horizon-3/experimental-removal.md)).
 Результаты и границы применения:

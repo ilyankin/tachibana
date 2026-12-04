@@ -287,7 +287,8 @@
             "nested_units": true,
             "reading_ranking": true,
             "particle_pairs": true,
-            "kana_expressions": true
+            "kana_expressions": true,
+            "particle_capture": true
           },
           "word_hits": 8
         }
@@ -322,7 +323,8 @@
             "nested_units": false,
             "reading_ranking": false,
             "particle_pairs": false,
-            "kana_expressions": false
+            "kana_expressions": false,
+            "particle_capture": false
           },
           "word_hits": 0
         }
@@ -407,7 +409,8 @@
           "nested_units": false,
           "reading_ranking": false,
           "particle_pairs": false,
-          "kana_expressions": false
+          "kana_expressions": false,
+          "particle_capture": false
         },
         "word_hits": 0
       },

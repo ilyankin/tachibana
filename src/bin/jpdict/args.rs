@@ -324,6 +324,13 @@ pub(crate) enum Command {
         /// словом. Требует --reader-profiles и --context.
         #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
         kana_expressions: bool,
+        /// [EXPERIMENTAL] Добавить вариант, где нормализованный хит с захваченной частицей не возвращает лексический порядок.
+        ///
+        /// Добавляет reader_contextual_particle_capture: действующий Contextual плюс политика, по которой первый
+        /// хит с нормализацией, взявший целый токен частицы в начале или в конце (は + いつ как ハイツ), не отменяет
+        /// предложение анализатора. Сравнивается с reader_contextual. Требует --reader-profiles и --context.
+        #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
+        particle_capture: bool,
         /// Подключить Sudachi и добавить читательский Contextual.
         ///
         /// Требует --reader-profiles и сборку с --features sudachi.

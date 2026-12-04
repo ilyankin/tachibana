@@ -114,6 +114,7 @@ fn contract_inputs() -> Value {
             reading_ranking: true,
             particle_pairs: true,
             kana_expressions: true,
+            particle_capture: true,
         },
         word_hits: 8,
         ..Default::default()

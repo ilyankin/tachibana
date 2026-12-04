@@ -253,6 +253,9 @@ pub enum EvalVariant {
     /// Baseline contextual profile plus `kana_expressions` alone.
     #[serde(rename = "reader_contextual_kana")]
     ReaderContextualKana,
+    /// Current contextual profile plus `particle_capture`: the policy is measured against the profile it would join.
+    #[serde(rename = "reader_contextual_particle_capture")]
+    ReaderContextualParticleCapture,
     /// Baseline extended profile plus `hiragana_to_katakana_min_chars`.
     #[serde(rename = "reader_extended_hira_min")]
     ReaderExtendedHiraMin,
@@ -295,6 +298,7 @@ impl EvalVariant {
             Self::ReaderContextualReading => "reader_contextual_reading",
             Self::ReaderContextualPairs => "reader_contextual_pairs",
             Self::ReaderContextualKana => "reader_contextual_kana",
+            Self::ReaderContextualParticleCapture => "reader_contextual_particle_capture",
             Self::ReaderExtendedHiraMin => "reader_extended_hira_min",
             Self::ReaderContextualHiraMin => "reader_contextual_hira_min",
         }
@@ -768,6 +772,8 @@ pub struct ReaderExperiments {
     pub particle_pairs: bool,
     /// Add `reader_contextual_kana`: the baseline contextual profile plus `kana_expressions`.
     pub kana_expressions: bool,
+    /// Add `reader_contextual_particle_capture`: the current contextual profile plus `particle_capture`.
+    pub particle_capture: bool,
     /// Add `reader_extended_hira_min` and, with an analyzer, `reader_contextual_hira_min`: the baseline plus
     /// `hiragana_to_katakana_min_chars` = [`HIRAGANA_TO_KATAKANA_MIN_CHARS`].
     pub hiragana_min: bool,
@@ -786,7 +792,8 @@ pub fn evaluate_reader_experiments(
         || experiments.nested_context
         || experiments.reading_ranking
         || experiments.particle_pairs
-        || experiments.kana_expressions)
+        || experiments.kana_expressions
+        || experiments.particle_capture)
         && session.context_analyzer().is_none()
     {
         return Err(Error::InvalidLookupOptions(
@@ -804,6 +811,7 @@ pub fn evaluate_reader_experiments(
         || experiments.reading_ranking
         || experiments.particle_pairs
         || experiments.kana_expressions
+        || experiments.particle_capture
         || experiments.hiragana_min;
     if experiments.baseline || experimental {
         // Ablations compare against the pre-promotion baseline rather than the profile that already enables them.
@@ -832,6 +840,9 @@ pub fn evaluate_reader_experiments(
     }
     if experiments.kana_expressions {
         variants.push(EvalVariant::ReaderContextualKana);
+    }
+    if experiments.particle_capture {
+        variants.push(EvalVariant::ReaderContextualParticleCapture);
     }
     if experiments.hiragana_min {
         variants.push(EvalVariant::ReaderExtendedHiraMin);
@@ -967,6 +978,10 @@ fn evaluate_engine(
         (
             EvalVariant::ReaderContextualBaseline,
             EvalVariant::ReaderContextualKana,
+        ),
+        (
+            EvalVariant::ReaderContextual,
+            EvalVariant::ReaderContextualParticleCapture,
         ),
         (
             EvalVariant::ReaderExtendedBaseline,
@@ -1148,6 +1163,7 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<JapaneseLooku
         ReaderContextual
             | ReaderContextualPairs
             | ReaderContextualKana
+            | ReaderContextualParticleCapture
             | ReaderContextualBaseline
             | ReaderContextualNameFiltered
             | ReaderContextualWeightedTie
@@ -1160,6 +1176,11 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<JapaneseLooku
     let mut options = match variant {
         ReaderExtended | ReaderContextual => {
             return Some(JapaneseLookupOptions::reader(contextual, frequency));
+        }
+        ReaderContextualParticleCapture => {
+            let mut options = JapaneseLookupOptions::reader(true, frequency);
+            options.context.particle_capture = true;
+            return Some(options);
         }
         ReaderExtendedBaseline
         | ReaderContextualBaseline

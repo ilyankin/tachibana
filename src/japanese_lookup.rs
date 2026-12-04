@@ -102,6 +102,12 @@ pub struct ContextPolicies {
     /// The analyzer cuts these expressions into short units, so without the policy the tap shows a fragment
     /// (`いつ` for `いつも`). A noun with a lone case particle (`ところ` + `が`, `なに` + `を`) stays split.
     pub kana_expressions: bool,
+    /// Keep the analyzer's proposal when the lexical first hit is a normalized spelling that takes in a whole particle
+    /// token at its start or end (`は` + `いつ` read as `ハイツ`, `ある` + `と` read as `アルト`).
+    ///
+    /// Without the policy such a hit keeps the lexical order through `UnsupportedNormalizedSpan`. Experimental: off
+    /// in every profile.
+    pub particle_capture: bool,
 }
 
 /// Options of the Japanese morphological pipeline. The same type is the serialized contract option; a missing field
@@ -197,6 +203,7 @@ impl JapaneseLookupOptions {
                 reading_ranking: true,
                 particle_pairs: true,
                 kana_expressions: true,
+                particle_capture: false,
             },
             ..Self::extended()
         }
@@ -425,6 +432,11 @@ pub(crate) fn lookup(
     if options.context.kana_expressions && !options.context.rerank {
         return Err(Error::InvalidLookupOptions(
             "kana expressions require context ranking",
+        ));
+    }
+    if options.context.particle_capture && !options.context.rerank {
+        return Err(Error::InvalidLookupOptions(
+            "particle capture requires context ranking",
         ));
     }
     if options.context.rerank && session.context_analyzer().is_none() {
@@ -678,9 +690,7 @@ pub(crate) fn lookup(
                 position,
                 &analysis.tokens,
                 &mut result.hits,
-                options.context.reading_ranking,
-                options.context.particle_pairs,
-                options.context.kana_expressions,
+                &options.context,
             )?;
             if !units.is_empty() {
                 if promote_units(&units, Some(position), &mut result.hits) {

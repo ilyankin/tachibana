@@ -6,7 +6,8 @@
       "nested_units": true,
       "reading_ranking": true,
       "particle_pairs": true,
-      "kana_expressions": true
+      "kana_expressions": true,
+      "particle_capture": false
     },
     "diversify_spans": true,
     "form_of": {
@@ -52,7 +53,8 @@
       "nested_units": false,
       "reading_ranking": false,
       "particle_pairs": false,
-      "kana_expressions": false
+      "kana_expressions": false,
+      "particle_capture": false
     },
     "diversify_spans": true,
     "form_of": {
@@ -98,7 +100,8 @@
       "nested_units": false,
       "reading_ranking": false,
       "particle_pairs": false,
-      "kana_expressions": false
+      "kana_expressions": false,
+      "particle_capture": false
     },
     "diversify_spans": false,
     "form_of": null,
@@ -127,7 +130,8 @@
       "nested_units": false,
       "reading_ranking": false,
       "particle_pairs": false,
-      "kana_expressions": false
+      "kana_expressions": false,
+      "particle_capture": false
     },
     "diversify_spans": false,
     "form_of": {
@@ -173,7 +177,8 @@
       "nested_units": false,
       "reading_ranking": false,
       "particle_pairs": false,
-      "kana_expressions": false
+      "kana_expressions": false,
+      "particle_capture": false
     },
     "diversify_spans": false,
     "form_of": {
@@ -219,7 +224,8 @@
       "nested_units": false,
       "reading_ranking": false,
       "particle_pairs": false,
-      "kana_expressions": false
+      "kana_expressions": false,
+      "particle_capture": false
     },
     "diversify_spans": true,
     "form_of": {
@@ -265,7 +271,8 @@
       "nested_units": false,
       "reading_ranking": false,
       "particle_pairs": false,
-      "kana_expressions": false
+      "kana_expressions": false,
+      "particle_capture": false
     },
     "diversify_spans": true,
     "form_of": {
@@ -311,7 +318,8 @@
       "nested_units": false,
       "reading_ranking": false,
       "particle_pairs": false,
-      "kana_expressions": false
+      "kana_expressions": false,
+      "particle_capture": false
     },
     "diversify_spans": true,
     "form_of": {
@@ -357,7 +365,8 @@
       "nested_units": false,
       "reading_ranking": false,
       "particle_pairs": false,
-      "kana_expressions": false
+      "kana_expressions": false,
+      "particle_capture": false
     },
     "diversify_spans": false,
     "form_of": {
@@ -403,7 +412,8 @@
       "nested_units": false,
       "reading_ranking": false,
       "particle_pairs": false,
-      "kana_expressions": false
+      "kana_expressions": false,
+      "particle_capture": false
     },
     "diversify_spans": true,
     "form_of": {
@@ -449,7 +459,8 @@
       "nested_units": true,
       "reading_ranking": true,
       "particle_pairs": true,
-      "kana_expressions": true
+      "kana_expressions": true,
+      "particle_capture": false
     },
     "diversify_spans": true,
     "form_of": {
@@ -495,7 +506,8 @@
       "nested_units": true,
       "reading_ranking": true,
       "particle_pairs": true,
-      "kana_expressions": true
+      "kana_expressions": true,
+      "particle_capture": false
     },
     "diversify_spans": true,
     "form_of": {
@@ -541,7 +553,8 @@
       "nested_units": false,
       "reading_ranking": false,
       "particle_pairs": false,
-      "kana_expressions": false
+      "kana_expressions": false,
+      "particle_capture": false
     },
     "diversify_spans": false,
     "form_of": {
@@ -587,7 +600,8 @@
       "nested_units": false,
       "reading_ranking": false,
       "particle_pairs": false,
-      "kana_expressions": false
+      "kana_expressions": false,
+      "particle_capture": false
     },
     "diversify_spans": false,
     "form_of": {
@@ -633,7 +647,8 @@
       "nested_units": false,
       "reading_ranking": false,
       "particle_pairs": false,
-      "kana_expressions": false
+      "kana_expressions": false,
+      "particle_capture": false
     },
     "diversify_spans": false,
     "form_of": {

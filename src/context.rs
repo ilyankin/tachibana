@@ -275,9 +275,7 @@ pub(crate) fn rerank(
     position: Utf8Offset,
     tokens: &[AnalyzedToken],
     hits: &mut Vec<JapaneseLookupHit>,
-    reading_ranking: bool,
-    particle_pairs: bool,
-    kana_expressions: bool,
+    policies: &crate::ContextPolicies,
 ) -> Result<ContextRanking, Error> {
     validate_tokens(text, tokens)?;
     let candidates: Vec<_> = hits
@@ -288,11 +286,17 @@ pub(crate) fn rerank(
         &candidates,
         &extend_explained_tail(
             &candidates,
-            &extend_negative(&Context::new(position, tokens, reading_ranking)),
+            &extend_negative(&Context::new(position, tokens, policies.reading_ranking)),
         ),
     );
     let mut fallbacks = Vec::new();
-    let mut order = confidence_guarded(text, &candidates, &context, &mut fallbacks);
+    let mut order = confidence_guarded(
+        text,
+        &candidates,
+        &context,
+        policies.particle_capture,
+        &mut fallbacks,
+    );
     if particle_inside_literal_word(&candidates, &order, &context) {
         fallbacks.push(ContextFallback::ParticleInsideLiteralWord);
         order = (0..candidates.len()).collect();
@@ -308,8 +312,8 @@ pub(crate) fn rerank(
         &candidates,
         &context,
         &mut order,
-        particle_pairs,
-        kana_expressions,
+        policies.particle_pairs,
+        policies.kana_expressions,
     ) {
         promotions.push(ContextPromotion::DictionaryExpressionAtStart);
     }

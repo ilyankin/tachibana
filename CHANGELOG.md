@@ -4,6 +4,10 @@ All notable changes to `jp-dictionary` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Experimental `ContextPolicies::particle_capture`, off in every profile: a normalized first hit that takes in a whole particle token at its edge (`は` + `いつ` read as `ハイツ`) no longer keeps the lexical order, so the analyzer's word leads the tap. `jpdict eval --reader-profiles --particle-capture` adds the `reader_contextual_particle_capture` variant ([report](docs/evaluation/horizon-3/particle-capture/README.md)).
+
 ### Removed
 
 - Experimental policies `boundary_ranking` and `rendaku`, together with the `experimental` group of `JapaneseLookupOptions` and `ReaderLookupConfig`, `NormalizationRule::Rendaku`, the CLI flags `--boundary-ranking` and `--rendaku`, and their `eval` variants. Contract version 1 is unpublished, so `CONTRACT_SCHEMA_VERSION` stays 1 ([report](docs/evaluation/horizon-3/experimental-removal.md)).
