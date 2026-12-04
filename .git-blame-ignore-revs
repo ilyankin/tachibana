@@ -1,3 +1,3 @@
 # Formatting-only commits, skipped by git blame (git config blame.ignoreRevsFile .git-blame-ignore-revs).
 # style: format with cargo fmt
-a09e2e4ca03be7709e30b8e020042b9e63a2758f
+50bf67ffffee922ac064950f0ca74a2727c97c2a874d999e01423ea065dea1f6
