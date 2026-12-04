@@ -46,7 +46,9 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
     assert_eq!(extended.variants.len(), 1);
     assert_eq!(extended.metadata.result_limit, 16);
     assert!(!extended.metadata.has_context_analyzer);
-    assert_eq!(extended.metadata.sdk_commit.as_deref().unwrap().len(), 40);
+    let sdk_commit = extended.metadata.sdk_commit.as_deref().unwrap();
+    assert!(matches!(sdk_commit.len(), 40 | 64));
+    assert!(sdk_commit.bytes().all(|byte| byte.is_ascii_hexdigit()));
     assert!(extended.metadata.sdk_dirty.is_some());
     assert!(extended.metadata.rustc.starts_with("rustc "));
     assert!(extended.metadata.rustc.contains("commit-hash:"));
