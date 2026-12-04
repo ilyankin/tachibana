@@ -391,7 +391,7 @@ fn the_confirmed_phrase_leads_the_cards_of_its_span_over_an_inflected_homophone(
         .session()
         .unwrap();
     let tap = Utf8Offset::new(text, text.find("に").unwrap()).unwrap();
-    let mut plain = jp_dictionary::eval::presets::contextual_core();
+    let mut plain = crate::common::presets::contextual_core();
     plain.context.rerank = false;
     let before = session
         .lookup_japanese_at(text, tap, &plain, &CancellationToken::default())
@@ -411,7 +411,7 @@ fn the_confirmed_phrase_leads_the_cards_of_its_span_over_an_inflected_homophone(
         .lookup_japanese_at(
             text,
             tap,
-            &jp_dictionary::eval::presets::contextual_core(),
+            &crate::common::presets::contextual_core(),
             &CancellationToken::default(),
         )
         .unwrap();
@@ -756,12 +756,12 @@ fn replays_frozen_context_boundaries_v2_pools() {
     );
     // The frozen orders predate the optional morphology groups of ADR 0011-0013
     // and the orthographic normalizations of ADR 0014.
-    let mut contextual = jp_dictionary::eval::presets::contextual_core();
+    let mut contextual = crate::common::presets::contextual_core();
     contextual.morphology.stem = false;
     contextual.morphology.connective = false;
     contextual.morphology.auxiliary = false;
     contextual.morphology.kansai = false;
-    contextual.normalization = Some(jp_dictionary::eval::presets::context_retrieval_v3());
+    contextual.normalization = Some(crate::common::presets::context_retrieval_v3());
     let mut native = contextual.clone();
     native.context.rerank = false;
     let key = |bank: &Value, row: &Value, term: &Value, reading: &Value, span: Value| {

@@ -146,12 +146,12 @@ fn main() -> Result<(), jp_dictionary::Error> {
 	 словарные фрагменты. Для `search ... 行いた` ожидается пустая выдача.
 	 `lookup` остаётся точным, поэтому `lookup ... 食べました` по-прежнему ничего не находит.
 
-1. Запустите корпусную оценку A/B/C, `C_lexical` и `C_morphology` по [EVALUATION.md](../docs/EVALUATION.md):
+1. Запустите корпусную оценку читательских профилей по [EVALUATION.md](../docs/EVALUATION.md):
 
 	 ```sh
    mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
      --bin jpdict -- eval jp-dictionary/data/kolobok docs/datasets/sdk-eval-v1.jsonl \
-     --output docs/eval-results-lexical-v1.json
+     --output docs/eval-results-reader-v1.json
    ```
 
 Команда сверяет title, revision и SHA-256 словаря с каждым примером во всех режимах.
@@ -171,7 +171,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 	 парные разницы с 95% bootstrap-интервалами по документам и задержки `cold`/`warm p50`/`p95`.
 
 JSON-отчёт фиксирует commit SDK, наличие локальных изменений, версию rustc, target,
-профиль и опции сборки, включённые features и `query_options` каждого варианта, включая A/B/C.
+профиль и опции сборки, включённые features и `reader_options` каждого варианта.
 Параметры отчёта и выполняемых запросов берутся из одной конфигурации. Старые опубликованные
 числа остаются историческими, а известное расхождение `eval-0082` (перехват коротких хирагана-фрагментов катаканным преобразованием) записано в
 [EVALUATION.md](../docs/EVALUATION.md) и контролируется опцией `NormalizationOptions::hiragana_to_katakana_min_chars`.
@@ -181,7 +181,7 @@ JSON-отчёт фиксирует commit SDK, наличие локальных
 прежней. `HostInstaller::collect_garbage` удаляет заменённые снимки и остатки прерванных импортов;
 очистка также вызывается при открытии `HostInstaller`.
 
-`eval --reader-profiles` оценивает действующий профиль `Extended`; с `--context <system.dic>`
+`eval` оценивает действующий профиль `Extended`; с `--context <system.dic>`
 и feature `sudachi` добавляет `Contextual`. JSON сохраняет точные опции профилей, достигнутые лимиты
 и recall основного списка отдельно от диагностического поиска. Воспроизводимый запуск с хешами
 данных и замером native RSS описан в [baseline Горизонта 3](docs/evaluation/horizon-3/README.md).
@@ -196,7 +196,7 @@ JSON-отчёт фиксирует commit SDK, наличие локальных
 `--frequency-mode rank|occurrence` у `search`, `search-at`, `reader` и `eval` заменяет `frequencyMode` ZIP.
 Без обоих ZIP не даёт приора: поиск идёт как без `--frequency`, а stderr сообщает об этом.
 Если этот ZIP уже импортирован в `<store>`, `--frequency` не разбирает архив, а читает индекс из установки.
-Политики `--filter-katakana-names`, `--nested-context`, `--reading-ranking`, `--particle-pairs` и `--kana-expressions` принимают `true` или `false`;
+Политики `--filter-katakana-names`, `--nested-context`, `--reading-ranking`, `--particle-pairs`, `--kana-expressions` и `--particle-capture` принимают `true` или `false`;
 без них действует профиль. С `--format json` ответ контракта без изменений лежит в `result.response`,
 рядом с `result.text`.
 
@@ -476,8 +476,8 @@ U+3300–33FF, иначе они обрывали бы слово.
 собранной из `kanji-processor` (MIT) и Unicode Unihan `kJapaneseNewVariant`
 (Unicode License v3). Тексты лицензий лежат в
 [third_party/kanji-variants](third_party/kanji-variants), их нужно включить в
-уведомления приложения. `NormalizationOptions::context_retrieval_v3()` возвращает
-профиль без флагов решения 0014 и `variation_selectors`, на нём записаны замороженные пулы. Замеры — в
+уведомления приложения. Замороженные пулы записаны на профиле без флагов решения 0014 и `variation_selectors`
+(`context_retrieval_v3()` в `tests/common/mod.rs`). Замеры — в
 [решении 0014](../docs/decisions/0014-orthographic-normalization.md).
 
 `variation_selectors` включён в `NormalizationOptions::default()`: шаг `VariationSelector`
@@ -520,7 +520,7 @@ U+3300–33FF, иначе они обрывали бы слово.
 `ﾀﾍﾞﾙ` как название места. Генерационные бюджеты сохраняются, включая сообщения об их исчерпании.
 Число удалённых кандидатов возвращается в `katakana_name_candidates_filtered`.
 CLI: `search-at --context <system.dic> --filter-katakana-names`; для сравнения профилей:
-`eval --reader-profiles --context <system.dic> --filter-katakana-names`.
+`eval --context <system.dic> --filter-katakana-names`.
 Опция выключена по умолчанию, требует позицию в тексте и анализатор, подключённый
 к `Engine`. Без них поиск вернёт `InvalidLookupOptions`.
 
@@ -593,7 +593,6 @@ fn main() -> Result<(), jp_dictionary::Error> {
 `morphology.extended = true` по умолчанию добавляет `-たがる` через `-たい` и
 `-だろう`/`-でしょう` после простого сказуемого. Они используют те же классы и
 бюджеты; цепочка `食べたがらなかっただろう` состоит из пяти шагов и помещается в глубину 6 по умолчанию.
-Для исторических A/B/C/C_lexical в eval расширение явно выключено.
 
 `morphology.stem = true` по умолчанию снимает формы, которые кончаются на основе:
 голую основу 連用形 (`持ち歩き → 持ち歩く`, `話し → 話す`, `包まれ → 包む`),
@@ -692,9 +691,7 @@ mise exec rust@1.100.0 -- cargo run --offline --release --manifest-path jp-dicti
   --output /private/tmp/eval-results-frequency-guarded-v1.json
 ```
 
-При наличии профиля eval добавляет C_frequency, C_morphology_frequency,
-C_frequency_guarded и C_morphology_frequency_guarded. Старые варианты сохраняют
-свои настройки. [Решение 0009](../docs/decisions/0009-guarded-frequency-ranking.md)
+С частотным ZIP оба читательских профиля ранжируют через `FrequencyGuarded`. [Решение 0009](../docs/decisions/0009-guarded-frequency-ranking.md)
 содержит сравнение с Yomitan/Jiten, результаты на НЯРС и новой автоматической
 выборке; [протокол](../docs/datasets/frequency-guarded/README.md) объясняет её ограничения.
 
@@ -767,10 +764,8 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 `morphology` (`extended`, `stem`, `connective`, `auxiliary`, `kansai`), `context` (`rerank`, `filter_katakana_names`,
 `nested_units`, `reading_ranking`, `particle_pairs`, `kana_expressions`, `particle_capture`). Поле, которого нет
 в JSON, получает значение по умолчанию. `JapaneseLookupOptions::extended()` включает все группы морфологии, кроме
-кансайской, как и значения по умолчанию. Профили оценки лежат в `eval::presets` (feature `eval`):
-`variant_c_lexical()` включает нормализацию, FormOf и новое ранжирование, `variant_c()` выбирает `SourceOrder` и
-отключает все необязательные группы морфологии. Для повторения прежнего набора преобразований также задайте
-`eval::presets::context_retrieval_v3()` с `hiragana_to_katakana = false`. Значения всех профилей заморожены в
+кансайской, как и значения по умолчанию. Базовый профиль оценки `eval::presets::reader_baseline` (feature `eval`)
+повторяет читательский профиль без перенесённых политик. Значения всех профилей заморожены в
 [`tests/fixtures/option-presets.json`](tests/fixtures/option-presets.json).
 
 `JapaneseLookupOptions::contextual()` повторяет проверенный профиль. Ему нужны
@@ -890,7 +885,7 @@ release, 9 запусков, медиана) открытие занимает �
 выключает политику. Базовый профиль до переноса этих политик возвращает `eval::presets::reader_baseline`.
 `Recall` сохраняет прежние настройки. `search-at --weighted-costs` выбирает `WeightedTieBreak`,
 `--nested-context --context <system.dic>` — вложенные A/B/C-единицы. Для независимых ablation-вариантов evaluator принимает
-`--reader-profiles --baseline --transformation-costs --nested-context --reading-ranking --particle-pairs --kana-expressions --particle-capture --hiragana-min --context <system.dic>`.
+`--baseline --transformation-costs --nested-context --reading-ranking --particle-pairs --kana-expressions --particle-capture --hiragana-min --context <system.dic>`.
 В отчётах `reader_extended` и `reader_contextual` означают действующие профили, `reader_*_baseline` — базовые профили до продвижения политик,
 а остальные варианты добавляют ровно одну политику (`reader_contextual_reading` — только тир чтения, `reader_contextual_pairs` — только пары частиц, `reader_contextual_kana` — только выражения каной, `reader_contextual_particle_capture` — только захват частицы).
 `--hiragana-min` добавляет варианты `reader_extended_hira_min` и `reader_contextual_hira_min`: базовый профиль плюс

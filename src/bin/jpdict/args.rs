@@ -7,7 +7,7 @@ use std::ffi::OsString;
 #[command(
     name = "jpdict", version, propagate_version = true, color = clap::ColorChoice::Never,
     max_term_width = 100,
-    after_help = "Подробная справка: jpdict <command> --help или jpdict help <command>.\nЭкспериментальные опции выделены в Experimental options и выключены по умолчанию.\nРазделитель -- позволяет искать буквальные строки: jpdict lookup data/kolobok -- --help.",
+    after_help = "Подробная справка: jpdict <command> --help или jpdict help <command>.\nФлаги отдельных политик search-at собраны в Policy options, варианты абляции eval — в Ablation variants.\nРазделитель -- позволяет искать буквальные строки: jpdict lookup data/kolobok -- --help.",
 )]
 pub(crate) struct Cli {
     #[command(flatten)]
@@ -102,7 +102,7 @@ pub(crate) enum Command {
     /// Найти целый запрос с нормализацией, деинфлексией и FormOf.
     ///
     /// До 20 хитов на запрос. Без частотного словаря используется Lexical.
-    /// Для поиска по месту тапа и экспериментальных политик используйте search-at.
+    /// Для поиска по месту тапа с отдельными политиками используйте search-at.
     #[command(
         after_long_help = "Примеры:\n  jpdict search data/kolobok 食べなかった\n  jpdict search data/kolobok --frequency frequency.zip 食べた 読んだ"
     )]
@@ -125,10 +125,9 @@ pub(crate) enum Command {
     /// Найти слово под тапом с морфологией и настройками ранжирования.
     ///
     /// До 20 хитов. По умолчанию смещение задано в байтах UTF-8.
-    /// Несколько экспериментальных флагов включают политики одновременно;
-    /// в eval эксперименты сравниваются по отдельности.
+    /// Флаги политик включаются вместе; в eval каждая политика сравнивается отдельно.
     #[command(
-        after_long_help = "Примеры:\n  jpdict search-at data/kolobok 0 '食べなかった。'\n  jpdict search-at data/kolobok --utf16 2 '🍡猫'\n  jpdict search-at data/kolobok --weighted-costs 3 'はやめて'\n  jpdict search-at data/kolobok --context system.dic --filter-katakana-names 0 'トム'\n  jpdict search-at data/kolobok --context system.dic --nested-context 6 '国家公務員'\n\n[EXPERIMENTAL] включает политику в search-at. Фильтр личных имён, вложенные единицы и взвешенная стоимость уже включены в читательские профили (jpdict reader), а остальные политики проходят оценку качества и могут измениться.\nСборка с анализатором: cargo build --bin jpdict --features sudachi."
+        after_long_help = "Примеры:\n  jpdict search-at data/kolobok 0 '食べなかった。'\n  jpdict search-at data/kolobok --utf16 2 '🍡猫'\n  jpdict search-at data/kolobok --weighted-costs 3 'はやめて'\n  jpdict search-at data/kolobok --context system.dic --filter-katakana-names 0 'トム'\n  jpdict search-at data/kolobok --context system.dic --nested-context 6 '国家公務員'\n\nФлаги политик включают их в search-at без профиля; читательские профили с этими политиками даёт jpdict reader.\nСборка с анализатором: cargo build --bin jpdict --features sudachi."
     )]
     SearchAt {
         /// Каталог SQLite-установки.
@@ -225,12 +224,10 @@ pub(crate) enum Command {
     },
     /// Оценить поиск на размеченном JSONL и сравнить варианты.
     ///
-    /// По умолчанию оцениваются исторические A/B/C и их абляции.
-    /// С --reader-profiles сравниваются действующие читательские профили.
-    // `clap_derive` uses `///` comments verbatim in `--help`, including literal `[EXPERIMENTAL]` tags.
-    #[allow(rustdoc::broken_intra_doc_links)]
+    /// Сравнивает читательские Extended и, с --context, Contextual: лимит 16 хитов, затем добор до 16 хитов на слово
+    /// у словарей, где слова ещё нет (word_hits). Snapshot должен совпадать с датасетом.
     #[command(
-        after_long_help = "Примеры:\n  jpdict eval data/kolobok dataset.jsonl --output report.json\n  jpdict eval data/kolobok dataset.jsonl --reader-profiles --transformation-costs\n  jpdict eval data/kolobok dataset.jsonl --reader-profiles --context system.dic --frequency frequency.zip --filter-katakana-names --transformation-costs --nested-context --output report.json\n\nЭкспериментальные флаги добавляют отдельные варианты с неизменённым контролем,\nа не складывают политики. Они выключены по умолчанию и помечены [EXPERIMENTAL].\nОтчёт различает recall основного списка и отдельного диагностического поиска.\nРезультат на известном v1 — регрессионная проверка, не независимая приёмка качества."
+        after_long_help = "Примеры:\n  jpdict eval data/kolobok dataset.jsonl --output report.json\n  jpdict eval data/kolobok dataset.jsonl --transformation-costs\n  jpdict eval data/kolobok dataset.jsonl --context system.dic --frequency frequency.zip --filter-katakana-names --transformation-costs --nested-context --output report.json\n\nФлаги вариантов добавляют по одному варианту: базовый профиль плюс одна политика,\nа не складывают политики. Без флагов варианты не запускаются.\nОтчёт различает recall основного списка и отдельного диагностического поиска.\nРезультат на известном v1 — регрессионная проверка, не независимая приёмка качества."
     )]
     Eval {
         /// Каталог SQLite-установки.
@@ -252,91 +249,72 @@ pub(crate) enum Command {
         /// Направление частоты: ранг или число употреблений; переопределяет frequencyMode.
         #[arg(long, value_enum, value_name = "MODE", requires = "frequency")]
         frequency_mode: Option<FrequencyDirection>,
-        /// Сравнить читательские Extended и, с --context, Contextual.
+        /// Добавить вариант с фильтром личных имён.
         ///
-        /// Лимит — 16 хитов, затем добор до 16 хитов на слово у словарей, где слова ещё нет (word_hits);
-        /// snapshot должен совпадать с датасетом.
-        /// Без флага запускаются исторические варианты A/B/C и их абляции.
-        #[arg(long)]
-        reader_profiles: bool,
-        /// [EXPERIMENTAL] Добавить вариант с фильтром личных имён.
-        ///
-        /// Добавляет reader_contextual_name_filtered: фильтрацию путей
-        /// KatakanaToHiragana для личных имён. Требует --reader-profiles и --context.
-        /// Исходные профили остаются контролем; по умолчанию вариант не запускается.
-        #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
+        /// Добавляет reader_contextual_name_filtered: базовый профиль плюс фильтрация путей
+        /// KatakanaToHiragana для личных имён. Требует --context.
+        #[arg(long, requires = "context", help_heading = "Ablation variants")]
         filter_katakana_names: bool,
-        /// [EXPERIMENTAL] Добавить вариант со взвешенной стоимостью пути.
+        /// Добавить вариант со взвешенной стоимостью пути.
         ///
         /// WeightedTieBreak сравнивает стоимость после score/частоты. Добавляются
-        /// варианты для Extended и, с --context, Contextual. Требует --reader-profiles.
-        /// По умолчанию эти варианты не запускаются.
-        #[arg(
-            long,
-            requires = "reader_profiles",
-            help_heading = "Experimental options"
-        )]
+        /// варианты для базовых Extended и, с --context, Contextual.
+        #[arg(long, help_heading = "Ablation variants")]
         transformation_costs: bool,
         /// Добавить варианты reader_extended_baseline и reader_contextual_baseline.
         ///
-        /// Базовые читательские профили без фильтра имён, вложенных единиц и WeightedTieBreak.
-        /// Любой экспериментальный флаг добавляет их сам. Требует --reader-profiles.
-        #[arg(long, requires = "reader_profiles")]
+        /// Базовые читательские профили без перенесённых политик контекста и WeightedTieBreak.
+        /// Любой флаг варианта добавляет их сам.
+        #[arg(long)]
         baseline: bool,
-        /// [EXPERIMENTAL] Добавить варианты без катаканного перевода для коротких хирагана-фрагментов.
+        /// Добавить варианты без катаканного перевода для коротких хирагана-фрагментов.
         ///
         /// Добавляет reader_extended_hira_min и, при наличии --context, reader_contextual_hira_min:
         /// HiraganaToKatakana не применяется к фрагментам короче 4 знаков.
-        /// Требует --reader-profiles. По умолчанию выключено.
-        #[arg(
-            long,
-            requires = "reader_profiles",
-            help_heading = "Experimental options"
-        )]
+        #[arg(long, help_heading = "Ablation variants")]
         hiragana_min: bool,
-        /// [EXPERIMENTAL] Добавить вариант с вложенными A/B/C-единицами.
+        /// Добавить вариант с вложенными A/B/C-единицами.
         ///
-        /// Добавляет reader_contextual_nested с отбором компонентов до лимита хитов.
-        /// Требует --reader-profiles и --context. Эффект зависит от edition
-        /// и доступных разбиений. По умолчанию выключено.
-        #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
+        /// Добавляет reader_contextual_nested: базовый профиль плюс отбор компонентов до лимита хитов.
+        /// Требует --context. Эффект зависит от edition и доступных разбиений.
+        #[arg(long, requires = "context", help_heading = "Ablation variants")]
         nested_context: bool,
-        /// [EXPERIMENTAL] Добавить вариант с тиром чтения.
+        /// Добавить вариант с тиром чтения.
         ///
         /// Добавляет reader_contextual_reading: базовый профиль плюс тир, который ставит первой запись
         /// с чтением токена анализатора среди хитов его леммы. Тир уже входит в
-        /// Contextual, а вариант нужен для отдельного замера. Требует --reader-profiles и --context.
-        #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
+        /// Contextual, а вариант нужен для отдельного замера. Требует --context.
+        #[arg(long, requires = "context", help_heading = "Ablation variants")]
         reading_ranking: bool,
-        /// [EXPERIMENTAL] Добавить вариант, где пары ので, のだ, だが, かも ведут свой тап.
+        /// Добавить вариант, где пары ので, のだ, だが, かも ведут свой тап.
         ///
         /// Добавляет reader_contextual_pairs: базовый профиль плюс политика, по которой тап на первый токен
         /// двухсимвольного выражения из списка, которое UniDic читает одним словом, просит выражение целиком.
         /// Политика уже входит в Contextual, вариант нужен для отдельного замера.
-        /// Пары には, では остаются частицей. Требует --reader-profiles и --context.
-        #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
+        /// Пары には, では остаются частицей. Требует --context.
+        #[arg(long, requires = "context", help_heading = "Ablation variants")]
         particle_pairs: bool,
-        /// [EXPERIMENTAL] Добавить вариант, где кановое выражение кандзи-заголовка ведёт свой тап.
+        /// Добавить вариант, где кановое выражение кандзи-заголовка ведёт свой тап.
         ///
         /// Добавляет reader_contextual_kana: базовый профиль плюс политика, по которой тап на первый токен
         /// выражения каной (いつも, なんでもない, そのまま) просит выражение целиком, если токены по очереди
         /// пишут заголовок (いつ→何時 + も). Существительное с одним падежным показателем (ところ+が) остаётся
-        /// словом. Требует --reader-profiles и --context.
-        #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
+        /// словом. Требует --context.
+        #[arg(long, requires = "context", help_heading = "Ablation variants")]
         kana_expressions: bool,
-        /// [EXPERIMENTAL] Добавить вариант, где нормализованный хит с захваченной частицей не возвращает лексический порядок.
+        /// Добавить вариант, где нормализованный хит с захваченной частицей не возвращает лексический порядок.
         ///
         /// Добавляет reader_contextual_particle_capture: базовый профиль плюс политика, по которой первый хит с
         /// нормализацией, взявший целый токен частицы в начале или в конце (は + いつ как ハイツ), не отменяет
         /// предложение анализатора. Политика уже входит в Contextual, вариант нужен для отдельного замера.
-        /// Требует --reader-profiles и --context.
-        #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
+        /// Требует --context.
+        #[arg(long, requires = "context", help_heading = "Ablation variants")]
         particle_capture: bool,
         /// Подключить Sudachi и добавить читательский Contextual.
         ///
-        /// Требует --reader-profiles и сборку с --features sudachi.
+        /// Требует сборку с --features sudachi.
         /// Edition определяется переданным system.dic. Без флага контекстных вариантов нет.
-        #[arg(long, value_name = "SYSTEM.DIC", requires = "reader_profiles")]
+        #[arg(long, value_name = "SYSTEM.DIC")]
         context: Option<String>,
     },
 }
@@ -431,8 +409,6 @@ impl ReaderOptions {
     }
 }
 
-// `clap_derive` uses `///` comments verbatim in `--help`, including literal `[EXPERIMENTAL]` tags.
-#[allow(rustdoc::broken_intra_doc_links)]
 #[derive(Args, Default)]
 pub(crate) struct PositionOptions {
     /// Считать OFFSET и печатать текстовые диапазоны в кодовых единицах UTF-16 вместо байтов UTF-8. JSON содержит обе единицы.
@@ -462,27 +438,27 @@ pub(crate) struct PositionOptions {
     /// Первичный разбор — Mode C; edition определяется переданным system.dic.
     #[arg(long, value_name = "SYSTEM.DIC")]
     pub context: Option<String>,
-    /// [EXPERIMENTAL] Фильтровать ложные чтения личных имён катаканой.
+    /// Фильтровать ложные чтения личных имён катаканой.
     ///
     /// Удаляет KatakanaToHiragana-пути целого токена, который Sudachi считает
     /// личным именем без канонического написания кандзи. Прямые совпадения сохраняются.
-    /// Требует --context; по умолчанию выключено.
-    #[arg(long, requires = "context", help_heading = "Experimental options")]
+    /// Требует --context. Входит в профиль Contextual.
+    #[arg(long, requires = "context", help_heading = "Policy options")]
     pub filter_katakana_names: bool,
-    /// [EXPERIMENTAL] Ранжировать по взвешенной стоимости преобразований.
+    /// Ранжировать по взвешенной стоимости преобразований.
     ///
     /// Выбирает WeightedTieBreak: стоимость внутри диапазона сравнивается после
-    /// score/частоты; бюджеты не увеличиваются. По умолчанию используется PathLength.
+    /// score/частоты; бюджеты не увеличиваются. Без флага — PathLength; оба профиля reader берут WeightedTieBreak.
     /// Технические нормализации и обычные флексии стоят 1; знаки повтора/варианты
     /// кандзи — 5; эмфаза, растяжения и SoundChange/NContraction — 15; смена каны — 25.
-    #[arg(long, help_heading = "Experimental options")]
+    #[arg(long, help_heading = "Policy options")]
     pub weighted_costs: bool,
-    /// [EXPERIMENTAL] Учитывать вложенные A/B-единицы внутри именной C.
+    /// Учитывать вложенные A/B-единицы внутри именной C.
     ///
     /// Резервирует хиты компонентов до лимита: в начале — целое, внутри — компонент.
     /// Требует --context и доступного разбиения в словаре. OOV и отсутствие разбиения
-    /// сохраняют прежнюю политику. По умолчанию выключено.
-    #[arg(long, requires = "context", help_heading = "Experimental options")]
+    /// сохраняют прежнюю политику. Входит в профиль Contextual.
+    #[arg(long, requires = "context", help_heading = "Policy options")]
     pub nested_context: bool,
 }
 

@@ -77,7 +77,7 @@ def main():
     args.output.mkdir(parents=True)
     report = (args.output / "report.json").resolve()
     invocation = [str(binary), "eval", str(args.store.resolve()), str(inputs["dataset"]),
-                  "--reader-profiles", "--output", str(report)]
+                  "--output", str(report)]
     for name in ("frequency", "context"):
         if name in inputs:
             invocation.extend([f"--{name}", str(inputs[name])])

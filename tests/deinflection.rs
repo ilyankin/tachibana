@@ -578,7 +578,7 @@ fn lexical_preferences_do_not_promote_a_different_normalized_span() {
     let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
     // Without the script boundary, いｼｬ still reaches 医者 as a lower alternative.
-    options.normalization = Some(jp_dictionary::eval::presets::context_retrieval_v3());
+    options.normalization = Some(crate::common::presets::context_retrieval_v3());
     let text = "白いｼｬﾂを着る。";
     let found = session
         .lookup_japanese_at(
@@ -642,7 +642,7 @@ fn a_tap_keeps_the_normalized_characters_inside_the_span_and_stops_at_a_script_b
     };
     assert_eq!(at(&options, &session), 0);
     let mut legacy = options.clone();
-    legacy.normalization = Some(jp_dictionary::eval::presets::context_retrieval_v3());
+    legacy.normalization = Some(crate::common::presets::context_retrieval_v3());
     assert!(
         at(&legacy, &session) > 0,
         "the v3 profile crossed the boundary"

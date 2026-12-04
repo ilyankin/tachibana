@@ -1,10 +1,8 @@
 //! Reproducible quality and latency evaluation harness (see `docs/EVALUATION.md`).
 
 use crate::{
-    CancellationToken, DictionaryInfo, Engine, Error, FormOfOptions, FormOfPath,
-    FrequencyDictionary, FrequencyInfo, FrequencySource, JapaneseLookupLimit,
-    JapaneseLookupOptions, JapaneseRanking, LookupAtLimit, LookupAtOptions, LookupHit,
-    LookupSession, MorphologyGroups, Utf8Offset, Utf8Span, form_of,
+    CancellationToken, DictionaryInfo, Engine, Error, FormOfPath, FrequencyInfo,
+    JapaneseLookupLimit, JapaneseLookupOptions, LookupHit, LookupSession, Utf8Offset, Utf8Span,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -12,63 +10,18 @@ use std::{
     collections::{BTreeMap, HashSet},
     fs,
     path::Path,
-    sync::Arc,
     time::Instant,
 };
 use unicode_normalization::UnicodeNormalization;
 
-/// Option presets for historical evaluation variants and the pre-promotion reader baseline.
-///
-/// Public profiles live on [`JapaneseLookupOptions`]. These presets reproduce historical reports for comparison.
+/// The pre-promotion reader baseline that the ablation variants start from. Public profiles live on
+/// [`JapaneseLookupOptions`].
 pub mod presets {
-    use crate::{
-        FormOfOptions, JapaneseLookupOptions, JapaneseRanking, MorphologyGroups,
-        NormalizationOptions, TransformationRanking,
-    };
-
-    /// Preset corresponding to `Variant C` in `docs/EVALUATION.md`
-    /// (bounded deinflection + character-level normalization + inline `FormOf`).
-    pub fn variant_c() -> JapaneseLookupOptions {
-        JapaneseLookupOptions {
-            normalization: Some(NormalizationOptions::default()),
-            form_of: Some(FormOfOptions::default()),
-            ranking: JapaneseRanking::SourceOrder,
-            morphology: MorphologyGroups {
-                extended: false,
-                stem: false,
-                connective: false,
-                auxiliary: false,
-                kansai: false,
-            },
-            ..JapaneseLookupOptions::default()
-        }
-    }
-
-    /// Variant C transformations with lexical article ranking enabled.
-    pub fn variant_c_lexical() -> JapaneseLookupOptions {
-        JapaneseLookupOptions {
-            ranking: JapaneseRanking::Lexical,
-            ..variant_c()
-        }
-    }
-
-    /// The profile on which context ranking was first evaluated: Top-20, normalization, FormOf, `FrequencyGuarded`,
-    /// span diversification and context ranking, with the default morphology groups. Requires an attached frequency
-    /// dictionary and context analyzer.
-    pub fn contextual_core() -> JapaneseLookupOptions {
-        let mut options = JapaneseLookupOptions {
-            normalization: Some(NormalizationOptions::default()),
-            form_of: Some(FormOfOptions::default()),
-            ranking: JapaneseRanking::FrequencyGuarded,
-            diversify_spans: true,
-            ..JapaneseLookupOptions::default()
-        };
-        options.context.rerank = true;
-        options
-    }
+    use crate::{JapaneseLookupOptions, TransformationRanking};
 
     /// Pre-promotion reader policy: [`JapaneseLookupOptions::reader`] without the name filter, nested units,
-    /// reading tier, particle pairs, kana expressions, particle capture and `WeightedTieBreak`. Evaluation reports compare current profiles against this baseline.
+    /// reading tier, particle pairs, kana expressions, particle capture and `WeightedTieBreak`. Evaluation reports compare
+    /// current profiles against this baseline.
     pub fn reader_baseline(context: bool, frequency: bool) -> JapaneseLookupOptions {
         let mut options = JapaneseLookupOptions {
             transformation_ranking: TransformationRanking::PathLength,
@@ -81,19 +34,6 @@ pub mod presets {
         options.context.kana_expressions = false;
         options.context.particle_capture = false;
         options
-    }
-
-    /// The profile of the saved context-retrieval-v3 pools, before the orthographic additions of ADR 0014: no script
-    /// boundary, emphatic, NFKC, kanji-variant or variation-selector steps.
-    pub fn context_retrieval_v3() -> NormalizationOptions {
-        NormalizationOptions {
-            kana_script_boundary: false,
-            emphatic_sequences: false,
-            nfkc: false,
-            kanji_variants: false,
-            variation_selectors: false,
-            ..NormalizationOptions::default()
-        }
     }
 }
 
@@ -203,28 +143,6 @@ impl EvalCase {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum EvalVariant {
-    /// Direct source-text lookup around position (`lookup_at` + `FormOf`).
-    #[serde(rename = "A")]
-    VariantA,
-    /// A + POS-constrained morphological deinflection (`normalization = None`).
-    #[serde(rename = "B")]
-    VariantB,
-    /// B + bounded character-level normalization (`normalization = Some(default)`).
-    #[serde(rename = "C")]
-    VariantC,
-    /// C + lexical article ranking within each source span (without a context model).
-    #[serde(rename = "C_lexical")]
-    VariantCLexical,
-    #[serde(rename = "C_morphology")]
-    VariantCMorphology,
-    #[serde(rename = "C_frequency")]
-    VariantCFrequency,
-    #[serde(rename = "C_morphology_frequency")]
-    VariantCMorphologyFrequency,
-    #[serde(rename = "C_frequency_guarded")]
-    VariantCFrequencyGuarded,
-    #[serde(rename = "C_morphology_frequency_guarded")]
-    VariantCMorphologyFrequencyGuarded,
     /// Current reader policy without a context analyzer, with the reader's hit limit.
     #[serde(rename = "reader_extended")]
     ReaderExtended,
@@ -265,29 +183,8 @@ pub enum EvalVariant {
 }
 
 impl EvalVariant {
-    pub const ALL: [Self; 9] = [
-        Self::VariantA,
-        Self::VariantB,
-        Self::VariantC,
-        Self::VariantCLexical,
-        Self::VariantCMorphology,
-        Self::VariantCFrequency,
-        Self::VariantCMorphologyFrequency,
-        Self::VariantCFrequencyGuarded,
-        Self::VariantCMorphologyFrequencyGuarded,
-    ];
-
     pub fn code(self) -> &'static str {
         match self {
-            Self::VariantA => "A",
-            Self::VariantB => "B",
-            Self::VariantC => "C",
-            Self::VariantCLexical => "C_lexical",
-            Self::VariantCMorphology => "C_morphology",
-            Self::VariantCFrequency => "C_frequency",
-            Self::VariantCMorphologyFrequency => "C_morphology_frequency",
-            Self::VariantCFrequencyGuarded => "C_frequency_guarded",
-            Self::VariantCMorphologyFrequencyGuarded => "C_morphology_frequency_guarded",
             Self::ReaderExtended => "reader_extended",
             Self::ReaderExtendedBaseline => "reader_extended_baseline",
             Self::ReaderContextual => "reader_contextual",
@@ -303,24 +200,6 @@ impl EvalVariant {
             Self::ReaderExtendedHiraMin => "reader_extended_hira_min",
             Self::ReaderContextualHiraMin => "reader_contextual_hira_min",
         }
-    }
-
-    fn uses_frequency(self) -> bool {
-        matches!(
-            self,
-            Self::VariantCFrequency
-                | Self::VariantCMorphologyFrequency
-                | Self::VariantCFrequencyGuarded
-                | Self::VariantCMorphologyFrequencyGuarded
-        )
-    }
-    fn uses_extended_morphology(self) -> bool {
-        matches!(
-            self,
-            Self::VariantCMorphology
-                | Self::VariantCMorphologyFrequency
-                | Self::VariantCMorphologyFrequencyGuarded
-        )
     }
 }
 
@@ -413,30 +292,14 @@ pub struct MetricsSlice {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VariantReport {
     pub variant: EvalVariant,
-    /// Exact reader options; historical A/B/C configurations retain their original definitions.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reader_options: Option<JapaneseLookupOptions>,
-    /// The same primary query options used by execute_query, including historical A/B/C variants.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub query_options: Option<EvalQueryOptions>,
+    /// The exact lookup options of the variant.
+    pub reader_options: JapaneseLookupOptions,
     #[serde(default)]
     pub session_open_ms: f64,
     pub latency: LatencySummary,
     pub overall: MetricsSlice,
     pub by_split: BTreeMap<String, MetricsSlice>,
     pub by_domain: BTreeMap<String, MetricsSlice>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "pipeline", rename_all = "snake_case")]
-pub enum EvalQueryOptions {
-    SourceText {
-        lookup: LookupAtOptions,
-        form_of: FormOfOptions,
-    },
-    Japanese {
-        lookup: JapaneseLookupOptions,
-    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -712,32 +575,8 @@ fn validate_cases(cases: &[EvalCase]) -> Result<(), Error> {
     Ok(())
 }
 
-pub fn evaluate_store(
-    store_path: impl AsRef<Path>,
-    dataset: &EvalDataset,
-) -> Result<EvalReport, Error> {
-    evaluate_store_with_frequency(store_path, dataset, None)
-}
-
-pub fn evaluate_store_with_frequency(
-    store_path: impl AsRef<Path>,
-    dataset: &EvalDataset,
-    frequency: Option<Arc<FrequencyDictionary>>,
-) -> Result<EvalReport, Error> {
-    let mut engine = Engine::open(store_path)?;
-    let frequency_info = frequency.as_ref().map(|f| f.info().clone());
-    if let Some(frequency) = frequency {
-        engine = engine.with_frequency(FrequencySource::Archive(frequency));
-    }
-    let variants: Vec<_> = EvalVariant::ALL
-        .into_iter()
-        .filter(|variant| !variant.uses_frequency() || frequency_info.is_some())
-        .collect();
-    evaluate_engine(&engine, dataset, &variants)
-}
-
 /// Compare the current reader profiles on the same pinned dictionaries and frequency prior.
-/// An attached analyzer adds `reader_contextual`; historical A/B/C variants are unchanged.
+/// An attached analyzer adds `reader_contextual`.
 pub fn evaluate_reader_profiles(
     engine: &Engine,
     dataset: &EvalDataset,
@@ -907,14 +746,9 @@ fn evaluate_engine(
                 "dictionary snapshots changed during evaluation".into(),
             ));
         }
-        let (outcomes, latency) = run_variant(&session, &dataset.cases, variant)?;
-        let mut report = build_variant_report(variant, latency, &dataset.cases, &outcomes);
-        report.reader_options = reader_options(variant, frequency_info.is_some());
-        let limit = report
-            .reader_options
-            .as_ref()
-            .map_or(defaults.limit, |options| options.limit);
-        report.query_options = Some(query_options(variant, frequency_info.is_some(), limit));
+        let options = reader_options(variant, frequency_info.is_some());
+        let (outcomes, latency) = run_variant(&session, &dataset.cases, &options)?;
+        let mut report = build_variant_report(variant, options, latency, &dataset.cases, &outcomes);
         report.session_open_ms = session_open_ms;
         variant_reports.insert(variant.code().to_owned(), report);
         variant_outcomes.insert(variant, outcomes);
@@ -922,39 +756,6 @@ fn evaluate_engine(
 
     let mut paired_comparisons = Vec::new();
     for (baseline, candidate) in [
-        (EvalVariant::VariantA, EvalVariant::VariantB),
-        (EvalVariant::VariantB, EvalVariant::VariantC),
-        (EvalVariant::VariantA, EvalVariant::VariantC),
-        (EvalVariant::VariantC, EvalVariant::VariantCLexical),
-        (
-            EvalVariant::VariantCLexical,
-            EvalVariant::VariantCMorphology,
-        ),
-        (EvalVariant::VariantCLexical, EvalVariant::VariantCFrequency),
-        (
-            EvalVariant::VariantCMorphology,
-            EvalVariant::VariantCMorphologyFrequency,
-        ),
-        (
-            EvalVariant::VariantCFrequency,
-            EvalVariant::VariantCMorphologyFrequency,
-        ),
-        (
-            EvalVariant::VariantCLexical,
-            EvalVariant::VariantCFrequencyGuarded,
-        ),
-        (
-            EvalVariant::VariantCFrequency,
-            EvalVariant::VariantCFrequencyGuarded,
-        ),
-        (
-            EvalVariant::VariantCMorphology,
-            EvalVariant::VariantCMorphologyFrequencyGuarded,
-        ),
-        (
-            EvalVariant::VariantCMorphologyFrequency,
-            EvalVariant::VariantCMorphologyFrequencyGuarded,
-        ),
         (EvalVariant::ReaderExtended, EvalVariant::ReaderContextual),
         (
             EvalVariant::ReaderExtendedBaseline,
@@ -981,7 +782,7 @@ fn evaluate_engine(
             EvalVariant::ReaderContextualKana,
         ),
         (
-            EvalVariant::ReaderContextual,
+            EvalVariant::ReaderContextualBaseline,
             EvalVariant::ReaderContextualParticleCapture,
         ),
         (
@@ -1062,8 +863,7 @@ fn evaluate_engine(
             total_documents,
             bootstrap_iterations: DEFAULT_BOOTSTRAP_ITERATIONS,
             bootstrap_seed: DEFAULT_BOOTSTRAP_SEED,
-            result_limit: reader_options(variants[0], frequency_info.is_some())
-                .map_or(defaults.limit as usize, |options| options.limit as usize),
+            result_limit: reader_options(variants[0], frequency_info.is_some()).limit as usize,
             max_word_chars: defaults.max_word_chars as usize,
             max_source_candidates: defaults.max_source_candidates as usize,
             max_candidates: defaults.max_candidates as usize,
@@ -1157,7 +957,7 @@ struct RawQueryResult {
     results_truncated: bool,
 }
 
-fn reader_options(variant: EvalVariant, frequency: bool) -> Option<JapaneseLookupOptions> {
+fn reader_options(variant: EvalVariant, frequency: bool) -> JapaneseLookupOptions {
     use EvalVariant::*;
     let contextual = matches!(
         variant,
@@ -1176,7 +976,7 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<JapaneseLooku
     // and enables only the single policy it measures.
     let mut options = match variant {
         ReaderExtended | ReaderContextual => {
-            return Some(JapaneseLookupOptions::reader(contextual, frequency));
+            return JapaneseLookupOptions::reader(contextual, frequency);
         }
         ReaderExtendedBaseline
         | ReaderContextualBaseline
@@ -1190,7 +990,6 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<JapaneseLooku
         | ReaderContextualParticleCapture
         | ReaderExtendedHiraMin
         | ReaderContextualHiraMin => presets::reader_baseline(contextual, frequency),
-        _ => return None,
     };
     options.context.filter_katakana_names = variant == ReaderContextualNameFiltered;
     options.context.nested_units = variant == ReaderContextualNested;
@@ -1209,138 +1008,51 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<JapaneseLooku
     ) {
         options.transformation_ranking = crate::TransformationRanking::WeightedTieBreak;
     }
-    Some(options)
-}
-
-fn query_options(variant: EvalVariant, frequency: bool, limit: u32) -> EvalQueryOptions {
-    if variant == EvalVariant::VariantA {
-        return EvalQueryOptions::SourceText {
-            lookup: LookupAtOptions {
-                limit,
-                ..Default::default()
-            },
-            form_of: FormOfOptions::default(),
-        };
-    }
-    let mut lookup = reader_options(variant, frequency).unwrap_or_else(|| JapaneseLookupOptions {
-        normalization: (variant != EvalVariant::VariantB).then(presets::context_retrieval_v3),
-        ranking: if matches!(
-            variant,
-            EvalVariant::VariantCFrequencyGuarded | EvalVariant::VariantCMorphologyFrequencyGuarded
-        ) {
-            JapaneseRanking::FrequencyGuarded
-        } else if variant.uses_frequency() {
-            JapaneseRanking::Frequency
-        } else if matches!(
-            variant,
-            EvalVariant::VariantCLexical | EvalVariant::VariantCMorphology
-        ) {
-            JapaneseRanking::Lexical
-        } else {
-            JapaneseRanking::SourceOrder
-        },
-        form_of: Some(FormOfOptions::default()),
-        morphology: MorphologyGroups {
-            extended: variant.uses_extended_morphology(),
-            stem: false,
-            connective: false,
-            auxiliary: false,
-            kansai: false,
-        },
-        ..Default::default()
-    });
-    lookup.limit = limit;
-    EvalQueryOptions::Japanese { lookup }
+    options
 }
 
 fn execute_query(
     session: &LookupSession,
     text: &str,
     position: Utf8Offset,
-    variant: EvalVariant,
-    limit: u32,
+    lookup: &JapaneseLookupOptions,
 ) -> Result<RawQueryResult, Error> {
-    match query_options(variant, session.frequency_dictionary().is_some(), limit) {
-        EvalQueryOptions::SourceText { lookup, form_of } => {
-            let cancellation = CancellationToken::default();
-            let result = session.lookup_at(text, position, &lookup, &cancellation)?;
-            let mut budget = form_of::FormOfBudget::default();
-            let mut hits = Vec::with_capacity(result.hits.len());
-            for item in &result.hits {
-                let paths = form_of::resolve_with_budget(
-                    session,
-                    &item.hit.entry,
-                    &form_of,
-                    &cancellation,
-                    &mut budget,
-                )?;
-                hits.push(EvaluatedHit::from_parts(item.span, &item.hit, &paths));
-            }
-            Ok(RawQueryResult {
-                hits,
-                candidates_searched: result.candidates_searched as usize,
-                candidates_generated: None,
-                katakana_name_candidates_filtered: 0,
-                limits_reached: result
-                    .limits_reached
-                    .iter()
-                    .map(|limit| limit.as_str().to_owned())
-                    .collect(),
-                results_truncated: result.limits_reached.contains(&LookupAtLimit::Results),
-            })
-        }
-        EvalQueryOptions::Japanese { lookup } => {
-            let result = session.lookup_japanese_at(
-                text,
-                position,
-                &lookup,
-                &CancellationToken::default(),
-            )?;
-            let hits = result
-                .hits
-                .iter()
-                .map(|item| EvaluatedHit::from_parts(item.span, &item.hit, &item.form_of))
-                .collect();
-            Ok(RawQueryResult {
-                hits,
-                candidates_searched: result.stats.candidates_searched as usize,
-                candidates_generated: Some(result.stats.candidates_generated as usize),
-                katakana_name_candidates_filtered: result.stats.katakana_name_candidates_filtered
-                    as usize,
-                limits_reached: result
-                    .limits_reached
-                    .iter()
-                    .map(|limit| limit.as_str().to_owned())
-                    .collect(),
-                results_truncated: result
-                    .limits_reached
-                    .contains(&JapaneseLookupLimit::Results),
-            })
-        }
-    }
+    let result =
+        session.lookup_japanese_at(text, position, lookup, &CancellationToken::default())?;
+    let hits = result
+        .hits
+        .iter()
+        .map(|item| EvaluatedHit::from_parts(item.span, &item.hit, &item.form_of))
+        .collect();
+    Ok(RawQueryResult {
+        hits,
+        candidates_searched: result.stats.candidates_searched as usize,
+        candidates_generated: Some(result.stats.candidates_generated as usize),
+        katakana_name_candidates_filtered: result.stats.katakana_name_candidates_filtered as usize,
+        limits_reached: result
+            .limits_reached
+            .iter()
+            .map(|limit| limit.as_str().to_owned())
+            .collect(),
+        results_truncated: result
+            .limits_reached
+            .contains(&JapaneseLookupLimit::Results),
+    })
 }
 
 fn run_variant(
     session: &LookupSession,
     cases: &[EvalCase],
-    variant: EvalVariant,
+    options: &JapaneseLookupOptions,
 ) -> Result<(Vec<CaseVariantOutcome>, LatencySummary), Error> {
-    let default_limit = reader_options(variant, session.frequency_dictionary().is_some())
-        .map_or(JapaneseLookupOptions::default().limit, |options| {
-            options.limit
-        });
+    let mut probe_options = options.clone();
+    probe_options.limit = RECALL_PROBE_LIMIT;
 
     // Measure cold start on the first case.
     let first = &cases[0];
     let first_pos = Utf8Offset::new(&first.source_text, first.position)?;
     let cold_start = Instant::now();
-    let _ = execute_query(
-        session,
-        &first.source_text,
-        first_pos,
-        variant,
-        default_limit,
-    )?;
+    let _ = execute_query(session, &first.source_text, first_pos, options)?;
     let cold_first_query_ms = cold_start.elapsed().as_secs_f64() * 1000.0;
 
     let mut outcomes = Vec::with_capacity(cases.len());
@@ -1349,7 +1061,7 @@ fn run_variant(
     for case in cases {
         let position = Utf8Offset::new(&case.source_text, case.position)?;
         let start = Instant::now();
-        let primary = execute_query(session, &case.source_text, position, variant, default_limit)?;
+        let primary = execute_query(session, &case.source_text, position, options)?;
         let latency_ms = start.elapsed().as_secs_f64() * 1000.0;
         warm_latencies_ms.push(latency_ms);
 
@@ -1411,13 +1123,7 @@ fn run_variant(
             .any(|h| !case.accepted_spans.contains(&h.span) && h.matches_accepted_entry(case));
 
         if recall_probe_used {
-            let probe = execute_query(
-                session,
-                &case.source_text,
-                position,
-                variant,
-                RECALL_PROBE_LIMIT,
-            )?;
+            let probe = execute_query(session, &case.source_text, position, &probe_options)?;
             candidate_recall = probe.hits.iter().any(|h| h.matches_case(case));
             any_wrong_span_entry_match = probe
                 .hits
@@ -1542,6 +1248,7 @@ fn quantile(sorted: &[f64], q: f64) -> f64 {
 
 fn build_variant_report(
     variant: EvalVariant,
+    reader_options: JapaneseLookupOptions,
     latency: LatencySummary,
     cases: &[EvalCase],
     outcomes: &[CaseVariantOutcome],
@@ -1569,8 +1276,7 @@ fn build_variant_report(
 
     VariantReport {
         variant,
-        reader_options: None,
-        query_options: None,
+        reader_options,
         session_open_ms: 0.0,
         latency,
         overall,

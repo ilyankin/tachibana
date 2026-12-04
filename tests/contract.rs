@@ -469,12 +469,8 @@ fn host_contract_selects_lexical_ranking_and_preserves_original_dual_spans() {
         HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default()).unwrap();
     let session = engine.session().unwrap();
     for (request_id, options, expected) in [
-        (1, jp_dictionary::eval::presets::variant_c(), "出来た"),
-        (
-            2,
-            jp_dictionary::eval::presets::variant_c_lexical(),
-            "出来る",
-        ),
+        (1, crate::common::presets::variant_c(), "出来た"),
+        (2, crate::common::presets::variant_c_lexical(), "出来る"),
     ] {
         let mut options = options;
         options.limit = 1;
@@ -787,7 +783,7 @@ fn utf16_and_utf8_position_lookups_produce_identical_dual_spans_and_provenance()
             text: text.to_owned(),
             position: 9,
             unit: CoordinateUnit::Utf16CodeUnits,
-            options: jp_dictionary::eval::presets::variant_c(),
+            options: crate::common::presets::variant_c(),
         })
         .unwrap();
     assert_eq!(jp_norm_u16.request_id, 20);
@@ -826,7 +822,7 @@ fn utf16_and_utf8_position_lookups_produce_identical_dual_spans_and_provenance()
             text: text.to_owned(),
             position: 16,
             unit: CoordinateUnit::Utf16CodeUnits,
-            options: jp_dictionary::eval::presets::variant_c(),
+            options: crate::common::presets::variant_c(),
         })
         .unwrap();
     let jp_deinflect_u8 = session
@@ -835,7 +831,7 @@ fn utf16_and_utf8_position_lookups_produce_identical_dual_spans_and_provenance()
             text: text.to_owned(),
             position: 44,
             unit: CoordinateUnit::Utf8Bytes,
-            options: jp_dictionary::eval::presets::variant_c(),
+            options: crate::common::presets::variant_c(),
         })
         .unwrap();
 
@@ -1155,7 +1151,7 @@ fn cancellation_and_concurrent_session_access_are_thread_safe() {
         .lookup_japanese(&JapaneseQueryLookupRequest {
             request_id: 500,
             query: "食べました".to_owned(),
-            options: jp_dictionary::eval::presets::variant_c(),
+            options: crate::common::presets::variant_c(),
         })
         .unwrap_err();
     assert_eq!(cancelled.code, ContractErrorCode::Cancelled);
@@ -1165,7 +1161,7 @@ fn cancellation_and_concurrent_session_access_are_thread_safe() {
         .lookup_japanese(&JapaneseQueryLookupRequest {
             request_id: 501,
             query: "食べました".to_owned(),
-            options: jp_dictionary::eval::presets::variant_c(),
+            options: crate::common::presets::variant_c(),
         })
         .unwrap();
     assert_eq!(succeeding.request_id, 501);
@@ -1195,7 +1191,7 @@ fn cancellation_and_concurrent_session_access_are_thread_safe() {
                         text: text.to_owned(),
                         position,
                         unit,
-                        options: jp_dictionary::eval::presets::variant_c(),
+                        options: crate::common::presets::variant_c(),
                     })
                     .unwrap();
                 assert_eq!(resp.request_id, req_id);

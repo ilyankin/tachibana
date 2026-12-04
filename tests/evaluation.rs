@@ -2,8 +2,8 @@ use jp_dictionary::{
     AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, Utf8Span,
     eval::{
         AcceptedEntry, AnnotationStatus, DatasetSplit, DictionarySnapshotRef, EvalCase,
-        EvalVariant, FailureBucket, OffsetUnit, evaluate_store, load_dataset_jsonl,
-        parse_dataset_jsonl,
+        EvalVariant, FailureBucket, OffsetUnit, ReaderExperiments, evaluate_reader_experiments,
+        evaluate_reader_profiles, load_dataset_jsonl, parse_dataset_jsonl,
     },
 };
 use serde_json::{Value, json};
@@ -92,14 +92,7 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
         assert_eq!(report.variants[name].overall.false_positive_rate.count, 1);
     }
     let filtered = &report.variants["reader_contextual_name_filtered"];
-    assert!(
-        filtered
-            .reader_options
-            .as_ref()
-            .unwrap()
-            .context
-            .filter_katakana_names
-    );
+    assert!(filtered.reader_options.context.filter_katakana_names);
     assert_eq!(filtered.overall.false_positive_rate.count, 0);
     assert!(
         report.cases[0].outcomes["reader_contextual_name_filtered"]
@@ -124,7 +117,7 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
     .unwrap();
     assert_eq!(experiments.variants.len(), 14);
     for (name, variant) in &experiments.variants {
-        let options = variant.reader_options.as_ref().unwrap();
+        let options = &variant.reader_options;
         let contextual = name.starts_with("reader_contextual");
         let current = name == "reader_contextual";
         let profile = name == "reader_extended" || current;
@@ -236,13 +229,7 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
     assert!(extended.metadata.target.contains(std::env::consts::ARCH));
     assert_eq!(
         extended.variants["reader_extended"].reader_options,
-        Some(JapaneseLookupOptions::reader(false, false))
-    );
-    assert_eq!(
-        extended.variants["reader_extended"].query_options,
-        Some(jp_dictionary::eval::EvalQueryOptions::Japanese {
-            lookup: JapaneseLookupOptions::reader(false, false)
-        })
+        JapaneseLookupOptions::reader(false, false)
     );
 
     let engine = engine.with_context_analyzer(Arc::new(ReaderAnalyzer));
@@ -251,7 +238,7 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
     assert!(report.metadata.has_context_analyzer);
     assert_eq!(
         report.variants["reader_contextual"].reader_options,
-        Some(JapaneseLookupOptions::reader(true, false))
+        JapaneseLookupOptions::reader(true, false)
     );
     let outcome = &report.cases[0].outcomes["reader_contextual"];
     assert!(outcome.top_1);
@@ -274,7 +261,6 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
             .arg("eval")
             .arg(&store)
             .arg(&dataset_path)
-            .arg("--reader-profiles")
             .args(["--format", "json"])
             .output()
             .unwrap();
@@ -293,13 +279,13 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
             .arg("eval")
             .arg(&store)
             .arg(&dataset_path)
-            .args(["--context", "unused.dic"])
+            .arg("--nested-context")
             .output()
             .unwrap();
         assert!(!output.status.success());
         let error = String::from_utf8_lossy(&output.stderr);
         assert!(
-            error.contains("required") && error.contains("--reader-profiles"),
+            error.contains("required") && error.contains("--context"),
             "{error}"
         );
     }
@@ -307,10 +293,6 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
     incompatible.cases[0].dictionary_snapshot.source_sha256 = "different".into();
     assert_matches!(
         evaluate_reader_profiles(&engine, &incompatible),
-        Err(Error::InvalidArchive(_))
-    );
-    assert_matches!(
-        evaluate_store(&store, &incompatible),
         Err(Error::InvalidArchive(_))
     );
     #[cfg(feature = "cli")]
@@ -651,11 +633,14 @@ fn programmatic_datasets_are_validated_before_evaluation() {
     case["dictionary_snapshot"] = serde_json::to_value(snapshot).unwrap();
     let mut dataset = parse_dataset_jsonl(&case.to_string(), "valid").unwrap();
     dataset.cases[0].domain = "negativ".into();
-    assert_matches!(evaluate_store(store, &dataset), Err(Error::InvalidArchive(message)) if message.contains("domain"));
+    assert_matches!(
+        evaluate_reader_profiles(&Engine::open(store).unwrap(), &dataset),
+        Err(Error::InvalidArchive(message)) if message.contains("domain")
+    );
 }
 
 #[test]
-fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
+fn evaluates_failure_buckets_bootstrap_and_cli_on_the_reader_profiles() {
     let temporary = tempfile::tempdir().unwrap();
     let store = temporary.path().join("store");
     let snap = install_synthetic(&store);
@@ -704,7 +689,7 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
     };
 
     let cases = [
-        // 1. Direct match (succeeds in A, B, C)
+        // 1. Direct match
         make_case(
             "case-direct",
             "doc-tune-1",
@@ -715,12 +700,12 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
             vec![[0, 3]],
             vec!["猫"],
             vec!["ねこ"],
-            vec![neko],
+            vec![neko.clone()],
             vec![],
             vec![],
             &snap,
         ),
-        // 2. Inflected + FormOf (fails in A as MissingCandidate, succeeds in B and C)
+        // 2. Inflected + FormOf
         make_case(
             "case-inflect-formof",
             "doc-tune-2",
@@ -736,7 +721,7 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
             vec![],
             &snap,
         ),
-        // 3. Colloquial contraction (fails in A as MissingCandidate, succeeds in B and C)
+        // 3. Colloquial contraction
         make_case(
             "case-contraction",
             "doc-held-1",
@@ -752,7 +737,7 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
             vec![],
             &snap,
         ),
-        // 4. Normalization + deinflection (fails in A & B as MissingCandidate, succeeds in C)
+        // 4. Normalization + deinflection
         make_case(
             "case-norm-hw",
             "doc-held-2",
@@ -768,7 +753,7 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
             vec![],
             &snap,
         ),
-        // 5. Prolonged sound normalization (fails in A & B, succeeds in C)
+        // 5. Prolonged sound normalization
         make_case(
             "case-norm-prolonged",
             "doc-held-3",
@@ -784,7 +769,7 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
             vec![],
             &snap,
         ),
-        // 6. Iteration mark normalization (fails in A & B, succeeds in C)
+        // 6. Iteration mark normalization
         make_case(
             "case-norm-iter",
             "doc-tune-3",
@@ -832,7 +817,8 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
             vec![],
             &snap,
         ),
-        // 9. WrongSpan bucket (particle は + やめて forms longer はやめて -> 早める [3..15], beating やめて -> 止める [6..15])
+        // 9. The particle は + やめて reads as 早める [3..15]; the reader profile keeps やめて -> 止める [6..15] first
+        // (it was a WrongSpan case for the earlier source-order variants).
         make_case(
             "case-wrong-span",
             "doc-held-6",
@@ -848,7 +834,39 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
             vec![],
             &snap,
         ),
-        // 10. Negative grammatical trap (行いた must not deinflect to 行く on [0, 9])
+        // 10. WrongSpan bucket: the accepted span claims 猫だ, but the entry 猫 comes back on 猫 alone.
+        make_case(
+            "case-wrong-span-cat",
+            "doc-held-wrong-span",
+            "prose",
+            DatasetSplit::HeldOut,
+            "猫だ",
+            0,
+            vec![[0, 6]],
+            vec!["猫"],
+            vec!["ねこ"],
+            vec![neko.clone()],
+            vec![],
+            vec![],
+            &snap,
+        ),
+        // 11. MissingCandidate bucket: the entry exists, but nothing in the text leads to it.
+        make_case(
+            "case-missing-candidate",
+            "doc-held-missing",
+            "prose",
+            DatasetSplit::HeldOut,
+            "zz",
+            0,
+            vec![[0, 2]],
+            vec!["猫"],
+            vec!["ねこ"],
+            vec![neko.clone()],
+            vec![],
+            vec![],
+            &snap,
+        ),
+        // 12. Negative grammatical trap (行いた must not deinflect to 行く on [0, 9])
         make_case(
             "case-neg-gram",
             "doc-tune-neg",
@@ -864,7 +882,7 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
             vec!["行く"],
             &snap,
         ),
-        // 11. Negative katakana homophone trap (トム -> 富む only triggers in Variant C)
+        // 13. Negative katakana homophone trap: トム -> 富む is a false positive of the reader profile.
         make_case(
             "case-neg-kata",
             "doc-held-neg",
@@ -892,98 +910,44 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
     std::fs::write(&dataset_path, &content).unwrap();
 
     let dataset = load_dataset_jsonl(&dataset_path).unwrap();
-    let report = evaluate_store(&store, &dataset).unwrap();
-    let report_again = evaluate_store(&store, &dataset).unwrap();
-
-    use jp_dictionary::eval::EvalQueryOptions;
-    let Some(EvalQueryOptions::SourceText { lookup, form_of }) =
-        &report.variants["A"].query_options
-    else {
-        panic!("A must record its direct lookup options")
+    let engine = Engine::open(&store).unwrap();
+    let experiments = ReaderExperiments {
+        baseline: true,
+        ..Default::default()
     };
-    assert_eq!(lookup.max_candidates, 1024);
-    assert_eq!(form_of.max_depth, 8);
-    for name in ["B", "C", "C_lexical", "C_morphology"] {
-        let Some(EvalQueryOptions::Japanese { lookup }) = &report.variants[name].query_options
-        else {
-            panic!("{name} must record its Japanese lookup options")
-        };
-        assert_eq!(lookup.limit, 20);
-        assert_eq!(lookup.normalization.is_some(), name != "B");
-        assert_eq!(lookup.morphology.extended, name == "C_morphology");
-        assert!(
-            !lookup.morphology.stem
-                && !lookup.morphology.connective
-                && !lookup.morphology.auxiliary
-                && !lookup.morphology.kansai
-        );
-        if let Some(normalization) = &lookup.normalization {
-            assert!(normalization.hiragana_to_katakana);
-        }
-    }
-
-    // Verify deterministic bootstrap confidence intervals across runs.
+    let report = evaluate_reader_experiments(&engine, &dataset, &experiments).unwrap();
+    let report_again = evaluate_reader_experiments(&engine, &dataset, &experiments).unwrap();
+    // Bootstrap confidence intervals are deterministic across runs.
     assert_eq!(report.paired_comparisons, report_again.paired_comparisons);
-
-    let va = &report.variants["A"].overall;
-    let vb = &report.variants["B"].overall;
-    let vc = &report.variants["C"].overall;
-
-    assert_eq!(va.top_1_in_dict.count, 1);
-    assert_eq!(vb.top_1_in_dict.count, 3);
-    assert_eq!(vc.top_1_in_dict.count, 6);
-    assert_eq!(vc.hit_at_5_in_dict.count, 8); // includes case-ranking and case-wrong-span at rank 2
-    assert_eq!(vc.candidate_recall_in_dict.count, 8);
-    let lexical = &report.variants["C_lexical"].overall;
-    assert_eq!(lexical.top_1_in_dict.count, 6);
-    assert_eq!(
-        lexical.candidate_recall_in_dict.count,
-        vc.candidate_recall_in_dict.count
-    );
-    assert_eq!(
-        lexical.false_positive_rate.count,
-        vc.false_positive_rate.count
-    );
     assert!(report.paired_comparisons.iter().any(|comparison| {
-        comparison.baseline == EvalVariant::VariantC
-            && comparison.candidate == EvalVariant::VariantCLexical
+        comparison.baseline == EvalVariant::ReaderExtendedBaseline
+            && comparison.candidate == EvalVariant::ReaderExtended
     }));
 
-    // Verify all 4 failure buckets on individual cases and aggregates:
-    assert_eq!(
-        report.cases[1].outcomes["A"].failure_bucket,
-        Some(FailureBucket::MissingCandidate)
-    );
-    assert_eq!(
-        report.cases[6].outcomes["C"].failure_bucket,
-        Some(FailureBucket::MissingEntry)
-    );
-    assert_eq!(
-        report.cases[7].outcomes["C"].failure_bucket,
-        Some(FailureBucket::RankingError)
-    );
-    assert_eq!(
-        report.cases[8].outcomes["C"].failure_bucket,
-        Some(FailureBucket::WrongSpan)
-    );
-    assert_eq!(vc.failure_buckets.missing_entry, 1);
-    assert_eq!(vc.failure_buckets.ranking_error, 1);
-    assert_eq!(vc.failure_buckets.wrong_span, 1);
-    assert_eq!(vc.failure_buckets.missing_candidate, 0);
+    let extended = &report.variants["reader_extended"].overall;
+    assert_eq!(extended.top_1_in_dict.count, 7);
+    assert_eq!(extended.hit_at_5_in_dict.count, 8); // case-ranking at rank 2
+    assert_eq!(extended.false_positive_rate.count, 1); // トム -> 富む
 
-    // Verify negative FP rate: 0/2 in A and B, 1/2 in C (due to トム -> 富む)
-    assert_eq!(va.false_positive_rate.count, 0);
-    assert_eq!(vb.false_positive_rate.count, 0);
-    assert_eq!(vc.false_positive_rate.count, 1);
+    // Every failure bucket on its case and in the aggregate.
+    let bucket = |case: usize| report.cases[case].outcomes["reader_extended"].failure_bucket;
+    assert_eq!(bucket(6), Some(FailureBucket::MissingEntry));
+    assert_eq!(bucket(7), Some(FailureBucket::RankingError));
+    assert_eq!(bucket(9), Some(FailureBucket::WrongSpan));
+    assert_eq!(bucket(10), Some(FailureBucket::MissingCandidate));
+    assert_eq!(extended.failure_buckets.missing_entry, 1);
+    assert_eq!(extended.failure_buckets.ranking_error, 1);
+    assert_eq!(extended.failure_buckets.wrong_span, 1);
+    assert_eq!(extended.failure_buckets.missing_candidate, 1);
 
     #[cfg(feature = "cli")]
     {
-        // Verify CLI subcommand `jpdict eval`
         let output_json = temporary.path().join("report.json");
         let status = Command::new(env!("CARGO_BIN_EXE_jpdict"))
             .arg("eval")
             .arg(&store)
             .arg(&dataset_path)
+            .arg("--baseline")
             .arg("--output")
             .arg(&output_json)
             .status()
@@ -992,16 +956,10 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
         let loaded: EvalReport =
             serde_json::from_slice(&std::fs::read(&output_json).unwrap()).unwrap();
         assert_eq!(loaded.metadata.dataset_sha256, dataset.sha256);
-        assert_eq!(
-            loaded.variants[EvalVariant::VariantC.code()]
-                .overall
-                .top_1_in_dict
-                .count,
-            6
-        );
         assert!(loaded.metadata.frequency.is_none());
-        assert!(!loaded.variants.contains_key("C_frequency"));
-        assert!(loaded.variants.contains_key("C_morphology"));
+        for name in ["reader_extended", "reader_extended_baseline"] {
+            assert_eq!(loaded.variants[name].overall, report.variants[name].overall);
+        }
 
         let frequency_path = temporary.path().join("frequency.zip");
         let mut zip = ZipWriter::new(File::create(&frequency_path).unwrap());
@@ -1042,31 +1000,14 @@ fn evaluates_variants_failure_buckets_bootstrap_and_cli() {
         let saved: Value = serde_json::from_slice(&std::fs::read(&output_json).unwrap()).unwrap();
         assert_eq!(envelope["result"], saved);
         assert!(output.stderr.is_empty());
-        assert_eq!(loaded.variants.len(), 9);
         assert_eq!(
             loaded.metadata.frequency.as_ref().unwrap().title,
             "Eval Frequencies"
         );
-        assert_eq!(
-            loaded.variants["C_frequency"].overall.top_1_in_dict.count,
-            7
-        );
-        assert_eq!(
-            loaded.variants["C_morphology_frequency_guarded"]
-                .overall
-                .top_1_in_dict
-                .count,
-            7
-        );
-        for name in ["A", "B", "C", "C_lexical", "C_morphology"] {
-            assert_eq!(loaded.variants[name].overall, report.variants[name].overall);
-        }
-        assert!(
-            loaded
-                .paired_comparisons
-                .iter()
-                .any(|c| c.candidate == EvalVariant::VariantCMorphologyFrequency)
-        );
+        // The frequency prior puts 見る (rank 10) over 看る (rank 1000) on みました.
+        let frequency = &loaded.variants["reader_extended"].overall;
+        assert_eq!(frequency.top_1_in_dict.count, 8);
+        assert_eq!(frequency.failure_buckets.ranking_error, 0);
     }
 }
 
@@ -1133,95 +1074,4 @@ fn validates_committed_corpus_evaluation_dataset_schema_and_splits() {
         .count();
     assert_eq!(tuning_count, 180);
     assert_eq!(held_out_count, 180);
-}
-
-#[test]
-#[ignore = "evaluates the 360-case corpus dataset against the full Kolobok SQLite installation"]
-fn evaluates_kolobok_corpus_dataset_variants_a_b_c_and_lexical_ranking() {
-    let dataset_path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/datasets/sdk-eval-v1.jsonl");
-    let dataset = load_dataset_jsonl(&dataset_path).unwrap();
-    let installed = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/kolobok");
-    let report = evaluate_store(&installed, &dataset).unwrap();
-
-    let va = &report.variants["A"].overall;
-    let vb = &report.variants["B"].overall;
-    let vc = &report.variants["C"].overall;
-
-    assert_eq!(va.top_1_in_dict.count, 86);
-    assert_eq!(vb.top_1_in_dict.count, 186);
-    assert_eq!(vc.top_1_in_dict.count, 228);
-
-    assert_eq!(va.candidate_recall_in_dict.count, 94);
-    assert_eq!(vb.candidate_recall_in_dict.count, 221);
-    assert_eq!(vc.candidate_recall_in_dict.count, 278);
-
-    assert_eq!(va.false_positive_rate.count, 0);
-    assert_eq!(vb.false_positive_rate.count, 0);
-    assert_eq!(vc.false_positive_rate.count, 4);
-    let lexical = &report.variants["C_lexical"].overall;
-    assert_eq!(lexical.top_1_in_dict.count, 239);
-    assert_eq!(lexical.candidate_recall_in_dict.count, 278);
-    assert_eq!(lexical.false_positive_rate.count, 4);
-    let held = &report.variants["C_lexical"].by_split["held_out"];
-    assert_eq!(held.top_1_in_dict.count, 110);
-    let morphology = &report.variants["C_morphology"].overall;
-    assert_eq!(morphology.top_1_in_dict.count, 255);
-    assert_eq!(morphology.candidate_recall_in_dict.count, 294);
-    assert_eq!(morphology.false_positive_rate.count, 4);
-}
-
-#[test]
-#[ignore = "requires the full Kolobok installation and pinned Jiten frequency ZIP"]
-fn evaluates_pinned_frequency_and_extended_morphology_ablations() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let dataset = load_dataset_jsonl(root.join("../docs/datasets/sdk-eval-v1.jsonl")).unwrap();
-    let frequency = std::sync::Arc::new(
-        crate::common::open_frequency(
-            root.join("../docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip"),
-        )
-        .unwrap(),
-    );
-    assert_eq!(
-        frequency.info().source_sha256,
-        "579e07a99d71eb20a7350515b9187b3687ce7b3014fcc72f13427cc7b80ea226"
-    );
-    let report = jp_dictionary::eval::evaluate_store_with_frequency(
-        root.join("data/kolobok"),
-        &dataset,
-        Some(frequency),
-    )
-    .unwrap();
-    assert_eq!(
-        report.variants["C_frequency"].overall.top_1_in_dict.count,
-        244
-    );
-    let combined = &report.variants["C_morphology_frequency"].overall;
-    assert_eq!(combined.top_1_in_dict.count, 260);
-    assert_eq!(combined.candidate_recall_in_dict.count, 294);
-    assert_eq!(combined.false_positive_rate.count, 4);
-    // Reverse-kana retrieval moves eval-0082 from a wrong span to a wrong article on the right span.
-    assert_eq!(combined.failure_buckets.wrong_span, 23);
-    assert_eq!(
-        report.variants["C_morphology_frequency"].by_split["held_out"]
-            .top_1_in_dict
-            .count,
-        121
-    );
-    let guarded = &report.variants["C_morphology_frequency_guarded"].overall;
-    assert_eq!(guarded.top_1_in_dict.count, 263);
-    assert_eq!(guarded.candidate_recall_in_dict.count, 294);
-    assert_eq!(guarded.false_positive_rate.count, 4);
-    assert_eq!(guarded.failure_buckets.ranking_error, 8);
-    let comparison = report
-        .paired_comparisons
-        .iter()
-        .find(|c| {
-            c.baseline == EvalVariant::VariantCMorphologyFrequency
-                && c.candidate == EvalVariant::VariantCMorphologyFrequencyGuarded
-                && c.scope == "all"
-        })
-        .unwrap();
-    assert_eq!(comparison.top_1_in_dict.improved_cases, 3);
-    assert_eq!(comparison.top_1_in_dict.regressed_cases, 0);
 }

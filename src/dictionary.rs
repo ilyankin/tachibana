@@ -8,7 +8,7 @@ use std::{
     path::Path,
 };
 
-/// Legacy eager ZIP reader. Use [`crate::Importer`] and [`crate::Engine`] for persistent installations.
+/// Eager in-memory ZIP reader without an installation. [`crate::Importer`] and [`crate::Engine`] keep a persistent one.
 #[derive(Debug)]
 pub struct Dictionary {
     metadata: Metadata,

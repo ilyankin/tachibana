@@ -406,7 +406,6 @@ pub(crate) fn execute(
             output,
             frequency,
             frequency_mode,
-            reader_profiles,
             baseline,
             filter_katakana_names,
             transformation_costs,
@@ -428,7 +427,7 @@ pub(crate) fn execute(
                 )?,
                 None => None,
             };
-            let report = if reader_profiles {
+            let report = {
                 let mut engine = Engine::open(store)?;
                 if let Some(frequency) = frequency {
                     engine = engine.with_frequency(FrequencySource::Archive(frequency));
@@ -451,8 +450,6 @@ pub(crate) fn execute(
                         hiragana_min,
                     },
                 )?
-            } else {
-                eval::evaluate_store_with_frequency(store, &dataset, frequency)?
             };
             if let Some(path) = output {
                 fs::write(&path, serde_json::to_vec_pretty(&report)?)?;

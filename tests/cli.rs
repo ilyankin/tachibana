@@ -224,28 +224,20 @@ fn cli_help_covers_every_command_without_opening_a_store() {
 }
 
 #[test]
-fn cli_help_groups_experiments_and_explains_their_dependencies() {
-    for (command, cost_flag) in [
-        ("search-at", "--weighted-costs"),
-        ("eval", "--transformation-costs"),
+fn cli_help_groups_policy_flags_and_explains_their_dependencies() {
+    for (command, heading, cost_flag) in [
+        ("search-at", "Policy options:", "--weighted-costs"),
+        ("eval", "Ablation variants:", "--transformation-costs"),
     ] {
         let output = run(&[command, "--help"]);
         assert!(output.status.success());
         let text = String::from_utf8(output.stdout).unwrap();
-        let experimental = text.split("Experimental options:").nth(1).unwrap();
+        let group = text.split(heading).nth(1).unwrap();
         for flag in ["--filter-katakana-names", cost_flag, "--nested-context"] {
-            assert!(experimental.contains(flag), "{text}");
+            assert!(group.contains(flag), "{text}");
         }
         assert!(
-            experimental.matches("[EXPERIMENTAL]").count() >= 4,
-            "{text}"
-        );
-        assert!(
             text.contains("--context") && text.contains("WeightedTieBreak"),
-            "{text}"
-        );
-        assert!(
-            text.contains("По умолчанию") || text.contains("по умолчанию"),
             "{text}"
         );
         assert!(text.contains("Примеры:"), "{text}");
@@ -267,41 +259,15 @@ fn cli_clap_checks_flag_dependencies_before_accessing_files() {
             "--context",
         ),
         (
-            vec!["eval", missing, "unused.jsonl", "--transformation-costs"],
-            "--reader-profiles",
-        ),
-        (
-            vec!["eval", missing, "unused.jsonl", "--context", "unused.dic"],
-            "--reader-profiles",
-        ),
-        (
-            vec![
-                "eval",
-                missing,
-                "unused.jsonl",
-                "--reader-profiles",
-                "--filter-katakana-names",
-            ],
+            vec!["eval", missing, "unused.jsonl", "--filter-katakana-names"],
             "--context",
         ),
         (
-            vec![
-                "eval",
-                missing,
-                "unused.jsonl",
-                "--reader-profiles",
-                "--nested-context",
-            ],
+            vec!["eval", missing, "unused.jsonl", "--nested-context"],
             "--context",
         ),
         (
-            vec![
-                "eval",
-                missing,
-                "unused.jsonl",
-                "--reader-profiles",
-                "--reading-ranking",
-            ],
+            vec!["eval", missing, "unused.jsonl", "--reading-ranking"],
             "--context",
         ),
         (

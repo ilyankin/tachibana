@@ -11,9 +11,6 @@ fn presets_keep_their_frozen_values() {
         serde_json::from_str(include_str!("fixtures/option-presets.json")).unwrap();
     let mut actual: Vec<(String, JapaneseLookupOptions)> = vec![
         ("default".into(), JapaneseLookupOptions::default()),
-        ("variant_c".into(), presets::variant_c()),
-        ("variant_c_lexical".into(), presets::variant_c_lexical()),
-        ("contextual_core".into(), presets::contextual_core()),
         ("extended".into(), JapaneseLookupOptions::extended()),
         ("contextual".into(), JapaneseLookupOptions::contextual()),
         ("recall".into(), JapaneseLookupOptions::recall()),

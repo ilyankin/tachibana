@@ -78,3 +78,60 @@ pub(crate) fn sha256_hex(bytes: impl AsRef<[u8]>) -> String {
         .map(|byte| format!("{byte:02x}"))
         .collect()
 }
+
+/// Option sets of earlier evaluation variants. Regression tests and frozen pools were recorded with them, so they live
+/// here after the variants left `eval`.
+pub(crate) mod presets {
+    use jp_dictionary::{
+        FormOfOptions, JapaneseLookupOptions, JapaneseRanking, MorphologyGroups,
+        NormalizationOptions,
+    };
+
+    /// Variant C of `../docs/EVALUATION.md`: bounded deinflection, character-level normalization and inline `FormOf`.
+    pub(crate) fn variant_c() -> JapaneseLookupOptions {
+        let mut options = JapaneseLookupOptions::default();
+        options.normalization = Some(NormalizationOptions::default());
+        options.form_of = Some(FormOfOptions::default());
+        options.ranking = JapaneseRanking::SourceOrder;
+        let mut morphology = MorphologyGroups::default();
+        morphology.extended = false;
+        morphology.stem = false;
+        morphology.connective = false;
+        morphology.auxiliary = false;
+        morphology.kansai = false;
+        options.morphology = morphology;
+        options
+    }
+
+    /// Variant C with lexical article ranking.
+    pub(crate) fn variant_c_lexical() -> JapaneseLookupOptions {
+        let mut options = variant_c();
+        options.ranking = JapaneseRanking::Lexical;
+        options
+    }
+
+    /// The profile on which context ranking was first evaluated: Top-20, normalization, FormOf, `FrequencyGuarded`,
+    /// span diversification and context ranking, with the default morphology groups. Requires an attached frequency
+    /// dictionary and context analyzer.
+    pub(crate) fn contextual_core() -> JapaneseLookupOptions {
+        let mut options = JapaneseLookupOptions::default();
+        options.normalization = Some(NormalizationOptions::default());
+        options.form_of = Some(FormOfOptions::default());
+        options.ranking = JapaneseRanking::FrequencyGuarded;
+        options.diversify_spans = true;
+        options.context.rerank = true;
+        options
+    }
+
+    /// The profile of the saved context-retrieval-v3 pools, before the orthographic additions of ADR 0014: no script
+    /// boundary, emphatic, NFKC, kanji-variant or variation-selector steps.
+    pub(crate) fn context_retrieval_v3() -> NormalizationOptions {
+        let mut options = NormalizationOptions::default();
+        options.kana_script_boundary = false;
+        options.emphatic_sequences = false;
+        options.nfkc = false;
+        options.kanji_variants = false;
+        options.variation_selectors = false;
+        options
+    }
+}

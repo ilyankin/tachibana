@@ -103,7 +103,7 @@ fn spelled(store: &Store, row: &cases::Row) -> Result<(), String> {
         &session,
         query,
         word,
-        &normalized(Some(jp_dictionary::eval::presets::context_retrieval_v3())),
+        &normalized(Some(crate::common::presets::context_retrieval_v3())),
     );
     cases::compare(
         row,
