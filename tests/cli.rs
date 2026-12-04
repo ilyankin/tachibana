@@ -233,12 +233,7 @@ fn cli_help_groups_experiments_and_explains_their_dependencies() {
         assert!(output.status.success());
         let text = String::from_utf8(output.stdout).unwrap();
         let experimental = text.split("Experimental options:").nth(1).unwrap();
-        for flag in [
-            "--filter-katakana-names",
-            cost_flag,
-            "--boundary-ranking",
-            "--nested-context",
-        ] {
+        for flag in ["--filter-katakana-names", cost_flag, "--nested-context"] {
             assert!(experimental.contains(flag), "{text}");
         }
         assert!(
@@ -273,10 +268,6 @@ fn cli_clap_checks_flag_dependencies_before_accessing_files() {
         ),
         (
             vec!["eval", missing, "unused.jsonl", "--transformation-costs"],
-            "--reader-profiles",
-        ),
-        (
-            vec!["eval", missing, "unused.jsonl", "--boundary-ranking"],
             "--reader-profiles",
         ),
         (
@@ -416,7 +407,6 @@ fn cli_clap_preserves_search_policies_and_global_option_positions() {
             "search-at",
             &store,
             "--weighted-costs",
-            "--boundary-ranking",
             "--diverse-spans",
             "0",
             "食べました",
@@ -432,7 +422,6 @@ fn cli_clap_preserves_search_policies_and_global_option_positions() {
             "0",
             "食べました",
             "--weighted-costs",
-            "--boundary-ranking",
             "--diverse-spans",
         ],
     ] {

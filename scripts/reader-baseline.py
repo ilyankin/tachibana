@@ -35,11 +35,9 @@ def main():
     parser.add_argument("--context-version")
     parser.add_argument("--filter-katakana-names", action="store_true")
     parser.add_argument("--transformation-costs", action="store_true")
-    parser.add_argument("--boundary-ranking", action="store_true")
     parser.add_argument("--nested-context", action="store_true")
     parser.add_argument("--reading-ranking", action="store_true")
     parser.add_argument("--particle-pairs", action="store_true")
-    parser.add_argument("--rendaku", action="store_true")
     parser.add_argument("--baseline", action="store_true")
     parser.add_argument("--output", type=Path, required=True, help="new directory; existing runs are preserved")
     args = parser.parse_args()
@@ -88,16 +86,12 @@ def main():
         invocation.append("--filter-katakana-names")
     if args.transformation_costs:
         invocation.append("--transformation-costs")
-    if args.boundary_ranking:
-        invocation.append("--boundary-ranking")
     if args.nested_context:
         invocation.append("--nested-context")
     if args.reading_ranking:
         invocation.append("--reading-ranking")
     if args.particle_pairs:
         invocation.append("--particle-pairs")
-    if args.rendaku:
-        invocation.append("--rendaku")
     if args.baseline:
         invocation.append("--baseline")
     start = time.perf_counter()

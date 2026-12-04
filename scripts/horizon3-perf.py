@@ -24,8 +24,6 @@ EXTENDED = [
     "reader_extended_baseline",
     "reader_extended",
     "reader_extended_weighted_tie",
-    "reader_extended_boundaries",
-    "reader_extended_rendaku",
 ]
 CONTEXTUAL = [
     "reader_contextual_baseline",
@@ -33,8 +31,6 @@ CONTEXTUAL = [
     "reader_contextual_name_filtered",
     "reader_contextual_weighted_tie",
     "reader_contextual_nested",
-    "reader_contextual_boundaries",
-    "reader_contextual_rendaku",
 ]
 CONTROL = {"reader_extended_baseline": "reader_extended_baseline",
            "reader_contextual_baseline": "reader_contextual_baseline"}

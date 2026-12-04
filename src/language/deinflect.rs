@@ -514,7 +514,6 @@ pub(crate) struct RuleSet {
     pub auxiliary: bool,
     pub kansai: bool,
     pub weighted: bool,
-    pub rendaku: bool,
 }
 
 pub(crate) fn generate(
@@ -553,7 +552,7 @@ pub(crate) fn generate(
             parent: None,
         });
     }
-    if normalization.is_some() || rule_set.rendaku || rule_set.auxiliary {
+    if normalization.is_some() || rule_set.auxiliary {
         'norm_spans: for &span in &spans {
             cancellation.check()?;
             let source = &text[span.range()];
@@ -584,15 +583,6 @@ pub(crate) fn generate(
             if rule_set.auxiliary {
                 variants.extend(normalize::polite_prefix_variants(
                     source,
-                    normalization,
-                    rule_set.weighted,
-                    max_variants.saturating_sub(variants.len()),
-                ));
-            }
-            if rule_set.rendaku {
-                variants.extend(normalize::rendaku_variants(
-                    text,
-                    span,
                     normalization,
                     rule_set.weighted,
                     max_variants.saturating_sub(variants.len()),

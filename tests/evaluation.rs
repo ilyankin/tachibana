@@ -113,17 +113,15 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
             baseline: true,
             name_filter: true,
             transformation_costs: true,
-            boundary_ranking: true,
             nested_context: true,
             reading_ranking: true,
             particle_pairs: true,
             kana_expressions: true,
-            rendaku: true,
             hiragana_min: true,
         },
     )
     .unwrap();
-    assert_eq!(experiments.variants.len(), 16);
+    assert_eq!(experiments.variants.len(), 13);
     for (name, variant) in &experiments.variants {
         let options = variant.reader_options.as_ref().unwrap();
         let contextual = name.starts_with("reader_contextual");
@@ -133,11 +131,6 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
         assert_eq!(
             options.context.filter_katakana_names,
             current || name.ends_with("name_filtered"),
-            "{name}"
-        );
-        assert_eq!(
-            options.experimental.boundary_ranking,
-            name.ends_with("boundaries"),
             "{name}"
         );
         assert_eq!(
@@ -158,11 +151,6 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
         assert_eq!(
             options.context.kana_expressions,
             current || name.ends_with("kana"),
-            "{name}"
-        );
-        assert_eq!(
-            options.experimental.rendaku,
-            name.ends_with("rendaku"),
             "{name}"
         );
         assert_eq!(

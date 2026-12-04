@@ -6,8 +6,8 @@
 //! The control is the pre-promotion reader baseline, and `profile` enables every promoted policy so the run compares
 //! the old profile against the current one.
 //!
-//! Arguments: profile (`extended` | `contextual`), policy (`profile` | `weighted_tie` | `name_filter` | `nested`
-//! | `boundaries` | `rendaku`), store, dataset, frequency (`-` for none), context (`-` for none).
+//! Arguments: profile (`extended` | `contextual`), policy (`profile` | `weighted_tie` | `name_filter` | `nested`),
+//! store, dataset, frequency (`-` for none), context (`-` for none).
 
 use jp_dictionary::JapaneseLookupOptions;
 use jp_dictionary::{
@@ -31,8 +31,6 @@ fn with_policy(
         }
         "name_filter" => options.context.filter_katakana_names = true,
         "nested" => options.context.nested_units = true,
-        "boundaries" => options.experimental.boundary_ranking = true,
-        "rendaku" => options.experimental.rendaku = true,
         other => return Err(format!("unknown policy {other}")),
     }
     Ok(options)

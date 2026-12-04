@@ -85,8 +85,6 @@ pub enum NormalizationRule {
     KanjiVariant,
     /// Ignore the glyph variation of a source character while retaining its full source span.
     VariationSelector,
-    /// 連濁: a voiced first kana of a compound's later element read back as unvoiced (ガニ → カニ).
-    Rendaku,
     /// Polite/honorific prefix お, ご or 御 stripped before a kanji stem (ご家族 → 家族, お忙しい → 忙しい).
     PolitePrefix,
     /// Half-width ASCII alphanumerics mapped to full-width (Tシャツ → Ｔシャツ, 3D → ３Ｄ, NHK → ＮＨＫ).
@@ -111,7 +109,6 @@ impl NormalizationRule {
             Self::Nfkc => "Nfkc",
             Self::KanjiVariant => "KanjiVariant",
             Self::VariationSelector => "VariationSelector",
-            Self::Rendaku => "Rendaku",
             Self::PolitePrefix => "PolitePrefix",
             Self::FullwidthAlphanumeric => "FullwidthAlphanumeric",
             Self::MiddleDot => "MiddleDot",
@@ -156,60 +153,6 @@ fn is_attached_mark(ch: char) -> bool {
 
 pub(crate) fn is_variation_selector(ch: char) -> bool {
     matches!(ch, '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}')
-}
-
-/// 連濁 read back: the unvoiced spelling of `span` when it is the later element of a compound.
-///
-/// The span must have two or more kana, start with a voiced kana, and follow a kanji or katakana in `text`.
-/// A hiragana before it is usually a particle (の before ガニ), and one voiced kana is usually a particle too
-/// (本が), so neither is voiced back. The unvoiced word is also expanded with the other enabled
-/// normalizations, so ガニ reaches かに through カニ.
-pub(crate) fn rendaku_variants(
-    text: &str,
-    span: Utf8Span,
-    options: Option<&NormalizationOptions>,
-    weighted: bool,
-    max_variants: usize,
-) -> Vec<NormalizedVariant> {
-    if max_variants == 0 {
-        return Vec::new();
-    }
-    let source = &text[span.range()];
-    let mut chars = source.chars();
-    let Some(unvoiced) = chars.next().and_then(unvoice) else {
-        return Vec::new();
-    };
-    if chars.clone().count() == 0 || !source.chars().all(is_kana) {
-        return Vec::new();
-    }
-    if !text[..span.start().get()]
-        .chars()
-        .next_back()
-        .is_some_and(|before| is_kanji(before) || is_katakana(before) || before == 'ー')
-    {
-        return Vec::new();
-    }
-    let word: String = std::iter::once(unvoiced).chain(chars).collect();
-    let step = NormalizationStep {
-        from: source.to_owned(),
-        to: word.clone(),
-        rule: NormalizationRule::Rendaku,
-    };
-    let mut variants = vec![NormalizedVariant {
-        word: word.clone(),
-        steps: vec![step.clone()],
-    }];
-    if let Some(options) = options {
-        for variant in expand(&word, options, weighted, max_variants - 1) {
-            let mut steps = vec![step.clone()];
-            steps.extend(variant.steps);
-            variants.push(NormalizedVariant {
-                word: variant.word,
-                steps,
-            });
-        }
-    }
-    variants
 }
 
 /// Removes trailing emphatic っ/ッ at a word boundary (行くっ！ → 行く, すごいっ → すごい) or a single medial
@@ -355,23 +298,6 @@ pub(crate) fn polite_prefix_variants(
         }
     }
     variants
-}
-
-fn unvoice(ch: char) -> Option<char> {
-    const VOICED: &str = "がぎぐげござじずぜぞだぢづでどばびぶべぼ";
-    const UNVOICED: &str = "かきくけこさしすせそたちつてとはひふへほ";
-    let hiragana = if is_katakana(ch) {
-        char::from_u32(ch as u32 - 0x60)?
-    } else {
-        ch
-    };
-    let index = VOICED.chars().position(|voiced| voiced == hiragana)?;
-    let unvoiced = UNVOICED.chars().nth(index)?;
-    Some(if is_katakana(ch) {
-        char::from_u32(unvoiced as u32 + 0x60)?
-    } else {
-        unvoiced
-    })
 }
 
 fn is_kana(ch: char) -> bool {

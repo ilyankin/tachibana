@@ -104,24 +104,6 @@ pub struct ContextPolicies {
     pub kana_expressions: bool,
 }
 
-/// Experimental policies kept disabled by default without stability guarantees.
-///
-/// A policy graduates into a reader profile only after out-of-sample evaluation confirms net gains without regressions.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-#[serde(default)]
-pub struct ExperimentalPolicies {
-    /// Particle-capture preferences between found spans; never removes candidates.
-    pub boundary_ranking: bool,
-    /// 連濁: when tapping a non-initial element that starts with a voiced kana, also look up its unvoiced spelling
-    /// (`ガニ` -> `カニ`).
-    ///
-    /// Stays opt-in because validation covered only 12 positive tokens without native-speaker annotation, and voiced
-    /// hiragana onsets (`お|ばあさん`) are excluded to limit false positives.
-    pub rendaku: bool,
-}
-
 /// Options of the Japanese morphological pipeline. The same type is the serialized contract option; a missing field
 /// takes its default. Limits are `u32`: lookup text is capped at `MAX_LOOKUP_TEXT_BYTES`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,8 +139,6 @@ pub struct JapaneseLookupOptions {
     pub forward_span_chars: u32,
     /// Policies that need the session's `ContextAnalyzer`.
     pub context: ContextPolicies,
-    /// Experiments; see [`ExperimentalPolicies`].
-    pub experimental: ExperimentalPolicies,
     /// Dictionaries that have an entry for a word in the result but no hit of it there. After `limit` hits are
     /// chosen, the remaining hits of such dictionaries are added for each word (headword, reading and source span),
     /// by rank within their dictionary (the best hit of each dictionary, then the second best of each, and so on),
@@ -287,7 +267,6 @@ impl Default for JapaneseLookupOptions {
             morphology: MorphologyGroups::default(),
             forward_span_chars: 0,
             context: ContextPolicies::default(),
-            experimental: ExperimentalPolicies::default(),
             word_hits: 0,
         }
     }
@@ -448,13 +427,6 @@ pub(crate) fn lookup(
             "kana expressions require context ranking",
         ));
     }
-    if options.experimental.boundary_ranking
-        && (position.is_none() || options.ranking == JapaneseRanking::SourceOrder)
-    {
-        return Err(Error::InvalidLookupOptions(
-            "boundary preferences require ranked tapped lookup",
-        ));
-    }
     if options.context.rerank && session.context_analyzer().is_none() {
         return Err(Error::InvalidLookupOptions(
             "context ranking requires an attached context analyzer",
@@ -535,7 +507,6 @@ pub(crate) fn lookup(
             auxiliary: options.morphology.auxiliary,
             kansai: options.morphology.kansai,
             weighted: options.transformation_ranking != TransformationRanking::PathLength,
-            rendaku: options.experimental.rendaku,
         },
         options.max_depth as usize,
         max_candidates,
@@ -827,29 +798,6 @@ fn lookup_ranked(
                 .unwrap_or(usize::MAX)
         });
     }
-    if options.experimental.boundary_ranking
-        && let Some(position) = position
-    {
-        let penalties =
-            crate::language::boundary::penalties(text, position, pool.iter().map(|item| &item.0));
-        positions.sort_by_key(|span| penalties.contains(span));
-    }
-    if options.experimental.rendaku {
-        // 連濁 supplies a missing word or another reading of a matched span. A span that only 連濁 reaches goes
-        // after every span with a hit as written when one of those has two or more characters: ビラ + に voiced
-        // back is ひらに, which must not take the tap from ビラ. Nothing is removed from the list.
-        let mut as_written: FxHashSet<(Utf8Offset, Utf8Offset)> = FxHashSet::default();
-        let mut longest: FxHashMap<Utf8Offset, usize> = FxHashMap::default();
-        for (hit, ..) in pool.iter().filter(|item| !voiced_back(&item.0)) {
-            as_written.insert((hit.span.start(), hit.span.end()));
-            let chars = text[hit.span.range()].chars().count();
-            let entry = longest.entry(hit.span.start()).or_default();
-            *entry = (*entry).max(chars);
-        }
-        positions.sort_by_key(|span| {
-            !as_written.contains(span) && longest.get(&span.0).is_some_and(|&chars| chars >= 2)
-        });
-    }
     let mut groups: FxHashMap<_, Vec<_>> = FxHashMap::default();
     for item in pool {
         groups
@@ -864,7 +812,6 @@ fn lookup_ranked(
                 dict_a
                     .cmp(dict_b)
                     .then_with(|| reverse_kana(a).cmp(&reverse_kana(b)))
-                    .then_with(|| voiced_back(a).cmp(&voiced_back(b)))
                     .then_with(|| polite_prefix(a).cmp(&polite_prefix(b)))
                     .then_with(|| emphatic_sequence(a).cmp(&emphatic_sequence(b)))
                     .then_with(|| middle_dot(a).cmp(&middle_dot(b)))
@@ -913,9 +860,6 @@ fn lookup_ranked(
         *count = count.saturating_sub(1);
         keep
     });
-    if options.experimental.rendaku {
-        demote_voiced_back(text, &groups, &mut positions);
-    }
     if options.morphology.auxiliary {
         demote_polite_prefix(text, position, &groups, &mut positions);
     }
@@ -1097,55 +1041,6 @@ fn add_word_hits<S, D, F>(
 /// Ranked hits of one lookup keyed by their source span, with the score, dictionary order and frequency of each.
 type SpanGroups<S, D, F> = FxHashMap<(Utf8Offset, Utf8Offset), Vec<(JapaneseLookupHit, S, D, F)>>;
 
-/// 連濁 supplies a missing word or another reading of a span; it never precedes a word as written. When a hit as
-/// written of two or more characters contains the tap, every hit reached through 連濁 moves to the end of the list:
-/// ビラ + に voiced back is ひらに, ごとに gives ことに, コールドビール gives トビール, but ビラ, 毎 and ビール stay
-/// first. A tap with only one-character hits as written (ガ in ガニ) keeps the order by span length, so ガニ voiced
-/// back leads. `positions` has one slot per hit, and a span's slots hand out its hits in order: those as written first.
-fn demote_voiced_back<S, D, F>(
-    text: &str,
-    groups: &SpanGroups<S, D, F>,
-    positions: &mut Vec<(Utf8Offset, Utf8Offset)>,
-) {
-    let word_as_written = groups
-        .values()
-        .flatten()
-        .filter(|item| !voiced_back(&item.0))
-        .any(|item| text[item.0.span.range()].chars().count() >= 2);
-    if !word_as_written {
-        return;
-    }
-    let voiced: FxHashMap<_, usize> = groups
-        .iter()
-        .map(|(&span, group)| {
-            (
-                span,
-                group.iter().filter(|item| voiced_back(&item.0)).count(),
-            )
-        })
-        .filter(|&(_, count)| count > 0)
-        .collect();
-    if voiced.is_empty() {
-        return;
-    }
-    let mut left: FxHashMap<_, usize> = FxHashMap::default();
-    for span in positions.iter() {
-        *left.entry(*span).or_default() += 1;
-    }
-    let (mut front, mut back) = (Vec::new(), Vec::new());
-    for &span in positions.iter() {
-        let remaining = left.get_mut(&span).expect("counted");
-        *remaining -= 1;
-        if voiced.get(&span).is_some_and(|&count| *remaining < count) {
-            back.push(span);
-        } else {
-            front.push(span);
-        }
-    }
-    front.extend(back);
-    *positions = front;
-}
-
 /// Stripping a polite prefix (お/ご/御) supplies words missing with the prefix (ご家族, お忙しい, お薬) without
 /// displacing lexicalized entries starting at the same position (お茶, お名前, ご連絡) or a tapped base word
 /// (ご［家］族, お［薬］).
@@ -1246,13 +1141,6 @@ fn promote_units(
     front.append(hits);
     *hits = front;
     moved
-}
-
-/// A hit reached through 連濁 never outranks a hit of the same span that is spelled as written.
-fn voiced_back(hit: &JapaneseLookupHit) -> bool {
-    hit.normalizations
-        .iter()
-        .any(|s| s.rule == crate::NormalizationRule::Rendaku)
 }
 
 /// A hit reached by stripping お/ご/御 never outranks a literal hit of the same span.

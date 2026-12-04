@@ -1,0 +1,99 @@
+{
+  "status": "frozen before the first evaluation of the rendaku policy on this set; labels are an automatic SudachiDict core (Mode C) analysis, not a manual review",
+  "selection": "SHA-256 of 'horizon3-rendaku-v3:<category>:<document>:<token index>', ascending; one case per document and per normalized form; lookup outputs unused",
+  "limits": {
+    "positive": 150,
+    "control": 150
+  },
+  "pool": {
+    "control": 19118,
+    "positive": 414
+  },
+  "selected": {
+    "positive": 37,
+    "control": 150
+  },
+  "positive_lemmas": [
+    "ぶり→振り",
+    "ごろ→頃",
+    "ども→共",
+    "づよい→強い",
+    "ぐらい→くらい",
+    "ざた→沙汰",
+    "ぎめ→決め",
+    "がけ→掛け",
+    "づらい→辛い",
+    "どおり→通り",
+    "ぼれ→惚れ",
+    "づくり→作り",
+    "がらみ→絡み",
+    "ごし→越し",
+    "ざんまい→三昧",
+    "どの→殿",
+    "びと→人",
+    "づけ→付け",
+    "ぎれ→切れ",
+    "ばなれ→離れ",
+    "づえ→杖",
+    "がわり→代わり",
+    "ざわり→触り",
+    "げんか→喧嘩",
+    "じまい→仕舞い",
+    "ぎんちゃく→巾着",
+    "びらき→開き",
+    "がかり→掛かり",
+    "びいき→贔屓",
+    "どき→時",
+    "どころ→所",
+    "づくし→尽くし",
+    "ぶる→振る",
+    "ぎみ→気味",
+    "ぐせ→癖",
+    "ぜめ→攻め",
+    "ごころ→心"
+  ],
+  "skipped": {
+    "seen_in_earlier_dataset": 683,
+    "hiragana_or_other_before": 54246
+  },
+  "sources": {
+    "tatoeba": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/docs/datasets/context-holdout-sources/raw/tatoeba/jpn_sentences_detailed.tsv.bz2",
+      "sha256": "d0b6dc2384b04bf160811209e1a58c30a0fa57bc1872aa87e380566d008f83fe"
+    },
+    "sudachidict_core": {
+      "path": "../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_core/resources/system.dic",
+      "sha256": "e815659f6ad6f6118725103d47d317d660276ff3a15f668f8fc123ec3c4e6646"
+    },
+    "kolobok": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/jp-ru-kolobok-400k-v1.0.1-yomitan.zip",
+      "sha256": "f0e8a6d8823398401994d0c7738aee4dca83b225bf276f9b08282cafbbac68b7"
+    },
+    "nyars": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/nyars_yomitan_20261021.zip",
+      "sha256": "38e10dbe9d3d74462f9ed9157b3076575702af3207f7f259037c39c21fd8df89"
+    }
+  },
+  "files": {
+    "positive-kolobok.jsonl": {
+      "sha256": "2c8fb5a40efcf16e3a1f84cfebc85ac123332ff3ca64868885591c8f74c48e67",
+      "cases": 37,
+      "with_dictionary_entry": 35
+    },
+    "control-kolobok.jsonl": {
+      "sha256": "58dbcc240d5e9e4eef9243337431ac729481091975ecfda68eef61f288878bf1",
+      "cases": 150,
+      "with_dictionary_entry": 134
+    },
+    "positive-nyars.jsonl": {
+      "sha256": "82f503248af02e7f02bcdb7da160aea8c4e9776ac5148621a81e50e73d44c511",
+      "cases": 37,
+      "with_dictionary_entry": 11
+    },
+    "control-nyars.jsonl": {
+      "sha256": "a4767d7360a9c9f2129f71c8053d2020b4e658c0bd1e80237a8a2e317ca705af",
+      "cases": 150,
+      "with_dictionary_entry": 63
+    }
+  }
+}

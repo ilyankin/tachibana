@@ -74,9 +74,9 @@ pub use installation::{
     MatchKind, SnapshotId,
 };
 pub use japanese_lookup::{
-    ContextPolicies, ExperimentalPolicies, JapaneseLookupHit, JapaneseLookupLimit,
-    JapaneseLookupOptions, JapaneseLookupResults, JapaneseLookupStats, JapaneseRanking,
-    MorphologyGroups, READER_LOOKUP_LIMIT, READER_WORD_HITS,
+    ContextPolicies, JapaneseLookupHit, JapaneseLookupLimit, JapaneseLookupOptions,
+    JapaneseLookupResults, JapaneseLookupStats, JapaneseRanking, MorphologyGroups,
+    READER_LOOKUP_LIMIT, READER_WORD_HITS,
 };
 pub use language::cost::TransformationRanking;
 pub use language::deinflect::{DeinflectionStep, Inflection, InflectionClass};

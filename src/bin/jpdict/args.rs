@@ -128,7 +128,7 @@ pub(crate) enum Command {
     /// Несколько экспериментальных флагов включают политики одновременно;
     /// в eval эксперименты сравниваются по отдельности.
     #[command(
-        after_long_help = "Примеры:\n  jpdict search-at data/kolobok 0 '食べなかった。'\n  jpdict search-at data/kolobok --utf16 2 '🍡猫'\n  jpdict search-at data/kolobok --weighted-costs --boundary-ranking 3 'はやめて'\n  jpdict search-at data/kolobok --context system.dic --filter-katakana-names 0 'トム'\n  jpdict search-at data/kolobok --context system.dic --nested-context 6 '国家公務員'\n\n[EXPERIMENTAL] включает политику в search-at. Фильтр личных имён, вложенные единицы и взвешенная стоимость уже включены в читательские профили (jpdict reader), а остальные политики проходят оценку качества и могут измениться.\nСборка с анализатором: cargo build --bin jpdict --features sudachi."
+        after_long_help = "Примеры:\n  jpdict search-at data/kolobok 0 '食べなかった。'\n  jpdict search-at data/kolobok --utf16 2 '🍡猫'\n  jpdict search-at data/kolobok --weighted-costs 3 'はやめて'\n  jpdict search-at data/kolobok --context system.dic --filter-katakana-names 0 'トム'\n  jpdict search-at data/kolobok --context system.dic --nested-context 6 '国家公務員'\n\n[EXPERIMENTAL] включает политику в search-at. Фильтр личных имён, вложенные единицы и взвешенная стоимость уже включены в читательские профили (jpdict reader), а остальные политики проходят оценку качества и могут измениться.\nСборка с анализатором: cargo build --bin jpdict --features sudachi."
     )]
     SearchAt {
         /// Каталог SQLite-установки.
@@ -230,7 +230,7 @@ pub(crate) enum Command {
     // `clap_derive` uses `///` comments verbatim in `--help`, including literal `[EXPERIMENTAL]` tags.
     #[allow(rustdoc::broken_intra_doc_links)]
     #[command(
-        after_long_help = "Примеры:\n  jpdict eval data/kolobok dataset.jsonl --output report.json\n  jpdict eval data/kolobok dataset.jsonl --reader-profiles --transformation-costs\n  jpdict eval data/kolobok dataset.jsonl --reader-profiles --context system.dic --frequency frequency.zip --filter-katakana-names --transformation-costs --boundary-ranking --nested-context --output report.json\n\nЭкспериментальные флаги добавляют отдельные варианты с неизменённым контролем,\nа не складывают политики. Они выключены по умолчанию и помечены [EXPERIMENTAL].\nОтчёт различает recall основного списка и отдельного диагностического поиска.\nРезультат на известном v1 — регрессионная проверка, не независимая приёмка качества."
+        after_long_help = "Примеры:\n  jpdict eval data/kolobok dataset.jsonl --output report.json\n  jpdict eval data/kolobok dataset.jsonl --reader-profiles --transformation-costs\n  jpdict eval data/kolobok dataset.jsonl --reader-profiles --context system.dic --frequency frequency.zip --filter-katakana-names --transformation-costs --nested-context --output report.json\n\nЭкспериментальные флаги добавляют отдельные варианты с неизменённым контролем,\nа не складывают политики. Они выключены по умолчанию и помечены [EXPERIMENTAL].\nОтчёт различает recall основного списка и отдельного диагностического поиска.\nРезультат на известном v1 — регрессионная проверка, не независимая приёмка качества."
     )]
     Eval {
         /// Каталог SQLite-установки.
@@ -283,26 +283,6 @@ pub(crate) enum Command {
         /// Любой экспериментальный флаг добавляет их сам. Требует --reader-profiles.
         #[arg(long, requires = "reader_profiles")]
         baseline: bool,
-        /// [EXPERIMENTAL] Добавить вариант с предпочтениями границ.
-        ///
-        /// Добавляет reader_extended_boundaries с признаками захвата частиц.
-        /// Требует --reader-profiles, анализатор не обязателен. По умолчанию выключено.
-        #[arg(
-            long,
-            requires = "reader_profiles",
-            help_heading = "Experimental options"
-        )]
-        boundary_ranking: bool,
-        /// [EXPERIMENTAL] Добавить варианты с поиском по написанию без рендаку.
-        ///
-        /// Добавляет reader_extended_rendaku и, при наличии --context, reader_contextual_rendaku.
-        /// Требует --reader-profiles. По умолчанию выключено.
-        #[arg(
-            long,
-            requires = "reader_profiles",
-            help_heading = "Experimental options"
-        )]
-        rendaku: bool,
         /// [EXPERIMENTAL] Добавить варианты без катаканного перевода для коротких хирагана-фрагментов.
         ///
         /// Добавляет reader_extended_hira_min и, при наличии --context, reader_contextual_hira_min:
@@ -485,19 +465,6 @@ pub(crate) struct PositionOptions {
     /// кандзи — 5; эмфаза, растяжения и SoundChange/NContraction — 15; смена каны — 25.
     #[arg(long, help_heading = "Experimental options")]
     pub weighted_costs: bool,
-    /// [EXPERIMENTAL] Понижать найденные диапазоны с признаками захвата частиц.
-    ///
-    /// Сравнивает реально найденные альтернативы до лимита хитов. Защищает прямые
-    /// выражения и глагольные цепочки. Анализатор не требуется. По умолчанию выключено.
-    #[arg(long, help_heading = "Experimental options")]
-    pub boundary_ranking: bool,
-    /// [EXPERIMENTAL] Искать звонкое начало второго элемента составного слова без озвончения (連濁).
-    ///
-    /// Для слога после кандзи или катаканы: ガニ даёт カニ, затем かに и 蟹. Одиночный знак
-    /// и слог после хираганы не меняются. Такие хиты идут после хитов прямого написания
-    /// того же диапазона. По умолчанию выключено.
-    #[arg(long, help_heading = "Experimental options")]
-    pub rendaku: bool,
     /// [EXPERIMENTAL] Учитывать вложенные A/B-единицы внутри именной C.
     ///
     /// Резервирует хиты компонентов до лимита: в начале — целое, внутри — компонент.

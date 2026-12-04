@@ -37,7 +37,6 @@ pub(crate) fn normalization_cost(rule: NormalizationRule) -> u32 {
         | NormalizationRule::KanjiNumeral => 5,
         NormalizationRule::EmphaticSequence
         | NormalizationRule::ProlongedSound
-        | NormalizationRule::Rendaku
         | NormalizationRule::PolitePrefix => 15,
         NormalizationRule::HiraganaToKatakana | NormalizationRule::KatakanaToHiragana => 25,
     }

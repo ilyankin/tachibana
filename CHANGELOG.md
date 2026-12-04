@@ -2,6 +2,12 @@
 
 All notable changes to `jp-dictionary` are documented in this file.
 
+## [Unreleased]
+
+### Removed
+
+- Experimental policies `boundary_ranking` and `rendaku`, together with the `experimental` group of `JapaneseLookupOptions` and `ReaderLookupConfig`, `NormalizationRule::Rendaku`, the CLI flags `--boundary-ranking` and `--rendaku`, and their `eval` variants. Contract version 1 is unpublished, so `CONTRACT_SCHEMA_VERSION` stays 1 ([report](docs/evaluation/horizon-3/experimental-removal.md)).
+
 ## [1.1.0] - 2026-11-30
 
 ### Highlights

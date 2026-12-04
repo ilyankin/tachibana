@@ -760,7 +760,7 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 
 Запросы контракта принимают те же `JapaneseLookupOptions`, `LookupAtOptions` и `FormOfOptions`, что и `LookupSession` (версия контракта `CONTRACT_SCHEMA_VERSION = 1`). Флаги сгруппированы:
 `morphology` (`extended`, `stem`, `connective`, `auxiliary`, `kansai`), `context` (`rerank`, `filter_katakana_names`,
-`nested_units`, `reading_ranking`, `particle_pairs`, `kana_expressions`) и `experimental` (`boundary_ranking`, `rendaku`). Поле, которого нет
+`nested_units`, `reading_ranking`, `particle_pairs`, `kana_expressions`). Поле, которого нет
 в JSON, получает значение по умолчанию. `JapaneseLookupOptions::extended()` включает все группы морфологии, кроме
 кансайской, как и значения по умолчанию. Профили оценки лежат в `eval::presets` (feature `eval`):
 `variant_c_lexical()` включает нормализацию, FormOf и новое ранжирование, `variant_c()` выбирает `SourceOrder` и
@@ -880,20 +880,16 @@ release, 9 запусков, медиана) открытие занимает �
 с кандзи-заголовком (`何時も`, `何でもない`), если токены анализатора по очереди пишут этот заголовок.
 В `ReaderLookupConfig` эти шесть полей имеют тип `Option`: `None` следует профилю, `Some(false)` или `Some(PathLength)`
 выключает политику. Базовый профиль до переноса этих политик возвращает `eval::presets::reader_baseline`.
-Остальные эксперименты Горизонта 3 доступны отдельно от профилей: группа `experimental` (`boundary_ranking` и
-`rendaku`) в `JapaneseLookupOptions` и `ReaderLookupConfig`. Они выключены по умолчанию,
 `Recall` сохраняет прежние настройки. `search-at --weighted-costs` выбирает `WeightedTieBreak`,
-`--boundary-ranking` включает предпочтения границ, `--nested-context --context <system.dic>` —
-вложенные A/B/C-единицы. Для независимых ablation-вариантов evaluator принимает
-`--reader-profiles --baseline --transformation-costs --boundary-ranking --nested-context --reading-ranking --particle-pairs --kana-expressions --rendaku --hiragana-min --context <system.dic>`.
+`--nested-context --context <system.dic>` — вложенные A/B/C-единицы. Для независимых ablation-вариантов evaluator принимает
+`--reader-profiles --baseline --transformation-costs --nested-context --reading-ranking --particle-pairs --kana-expressions --hiragana-min --context <system.dic>`.
 В отчётах `reader_extended` и `reader_contextual` означают действующие профили, `reader_*_baseline` — базовые профили до продвижения политик,
 а остальные варианты добавляют ровно одну политику (`reader_contextual_reading` — только тир чтения, `reader_contextual_pairs` — только пары частиц, `reader_contextual_kana` — только выражения каной).
 `--hiragana-min` добавляет варианты `reader_extended_hira_min` и `reader_contextual_hira_min`: базовый профиль плюс
 `hiragana_to_katakana_min_chars = 4` (хирагана-фрагмент короче четырёх знаков не даёт катаканного варианта, опция в
 `NormalizationOptions` по умолчанию равна 0 и в профили не входит).
-`rendaku` (CLI `--rendaku`, опция `rendaku` в native/contract options и `ReaderLookupConfig`) сводит озвонченное начало
-второго элемента составного слова к глухому (`ガニ` → `カニ` → `蟹`) и выключен по умолчанию ([отчёт](docs/evaluation/horizon-3/rendaku.md)).
-Ранний порядок `WeightedEarly` ухудшил v1 и удалён целиком.
+Ранний порядок `WeightedEarly` ухудшил v1 и удалён целиком. Политики `boundary_ranking` (предпочтения границ) и `rendaku`
+(сведение `ガニ` к `カニ`) удалены целиком после замеров на отложенных данных ([отчёт](docs/evaluation/horizon-3/experimental-removal.md)).
 Результаты и границы применения:
 [ранжирование](docs/evaluation/horizon-3/ranking-experiments.md),
 [сравнение FST](docs/evaluation/horizon-3/frequency-fst.md).

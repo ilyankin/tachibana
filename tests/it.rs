@@ -62,8 +62,6 @@ mod promoted_policies;
 mod reader_cancellation;
 #[path = "reader_cards.rs"]
 mod reader_cards;
-#[path = "rendaku.rs"]
-mod rendaku;
 #[path = "session_meta.rs"]
 mod session_meta;
 mod storage_integrity;

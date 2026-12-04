@@ -1,7 +1,7 @@
 use jp_dictionary::{
-    ContextFallback, ContextPolicies, ContextPromotion, ExperimentalPolicies, FormOfLimit,
-    Inflection, InflectionClass, JapaneseLookupLimit, JapaneseRanking, LookupAtLimit, MatchKind,
-    MorphologyGroups, NormalizationOptions, NormalizationRule, TransformationRanking,
+    ContextFallback, ContextPolicies, ContextPromotion, FormOfLimit, Inflection, InflectionClass,
+    JapaneseLookupLimit, JapaneseRanking, LookupAtLimit, MatchKind, MorphologyGroups,
+    NormalizationOptions, NormalizationRule, TransformationRanking,
     contract::{
         AnalyzeTextRequest, AnalyzeTextResponse, ArticleRequest, CONTRACT_SCHEMA_VERSION,
         ContractArticle, ContractDictionaryKind, ContractEntryRef, ContractError,
@@ -115,10 +115,6 @@ fn contract_inputs() -> Value {
             particle_pairs: true,
             kana_expressions: true,
         },
-        experimental: ExperimentalPolicies {
-            boundary_ranking: true,
-            rendaku: true,
-        },
         word_hits: 8,
         ..Default::default()
     };
@@ -132,10 +128,6 @@ fn contract_inputs() -> Value {
         reading_ranking: Some(true),
         particle_pairs: Some(true),
         kana_expressions: Some(true),
-        experimental: ExperimentalPolicies {
-            boundary_ranking: true,
-            rendaku: true,
-        },
     };
     json!({
         "requests": {

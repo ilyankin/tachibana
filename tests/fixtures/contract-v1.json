@@ -289,10 +289,6 @@
             "particle_pairs": true,
             "kana_expressions": true
           },
-          "experimental": {
-            "boundary_ranking": true,
-            "rendaku": true
-          },
           "word_hits": 8
         }
       },
@@ -327,10 +323,6 @@
             "reading_ranking": false,
             "particle_pairs": false,
             "kana_expressions": false
-          },
-          "experimental": {
-            "boundary_ranking": false,
-            "rendaku": false
           },
           "word_hits": 0
         }
@@ -417,10 +409,6 @@
           "particle_pairs": false,
           "kana_expressions": false
         },
-        "experimental": {
-          "boundary_ranking": false,
-          "rendaku": false
-        },
         "word_hits": 0
       },
       "ReaderLookupConfig": {
@@ -432,11 +420,7 @@
         "nested_units": null,
         "reading_ranking": null,
         "particle_pairs": null,
-        "kana_expressions": null,
-        "experimental": {
-          "boundary_ranking": false,
-          "rendaku": false
-        }
+        "kana_expressions": null
       },
       "ReaderLookupConfigCustom": {
         "profile": "Contextual",
@@ -447,11 +431,7 @@
         "nested_units": true,
         "reading_ranking": true,
         "particle_pairs": true,
-        "kana_expressions": true,
-        "experimental": {
-          "boundary_ranking": true,
-          "rendaku": true
-        }
+        "kana_expressions": true
       },
       "HostEngineConfig": {
         "sudachi_dictionary": null,

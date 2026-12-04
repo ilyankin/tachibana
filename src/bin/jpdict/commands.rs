@@ -3,9 +3,9 @@ use super::{
     args::{Command, PositionOptions},
 };
 use jp_dictionary::{
-    AnalyzedToken, ContextAnalysis, ContextAnalyzer, ContextPolicies, Engine, ExperimentalPolicies,
-    FrequencyDictionary, FrequencySource, ImportOptions, Importer, JapaneseLookupStats,
-    JapaneseRanking, NormalizationOptions, Utf8Span, contract::*, eval,
+    AnalyzedToken, ContextAnalysis, ContextAnalyzer, ContextPolicies, Engine, FrequencyDictionary,
+    FrequencySource, ImportOptions, Importer, JapaneseLookupStats, JapaneseRanking,
+    NormalizationOptions, Utf8Span, contract::*, eval,
 };
 use jp_dictionary::{FormOfOptions, JapaneseLookupOptions, LookupAtOptions, READER_LOOKUP_LIMIT};
 use serde::Serialize;
@@ -408,8 +408,6 @@ pub(crate) fn execute(
             baseline,
             filter_katakana_names,
             transformation_costs,
-            boundary_ranking,
-            rendaku,
             hiragana_min,
             nested_context,
             reading_ranking,
@@ -442,12 +440,10 @@ pub(crate) fn execute(
                         baseline,
                         name_filter: filter_katakana_names,
                         transformation_costs,
-                        boundary_ranking,
                         nested_context,
                         reading_ranking,
                         particle_pairs,
                         kana_expressions,
-                        rendaku,
                         hiragana_min,
                     },
                 )?
@@ -520,10 +516,6 @@ fn search_session(
             jp_dictionary::TransformationRanking::WeightedTieBreak
         } else {
             jp_dictionary::TransformationRanking::PathLength
-        },
-        experimental: ExperimentalPolicies {
-            boundary_ranking: config.boundary_ranking,
-            rendaku: config.rendaku,
         },
         ..Default::default()
     };

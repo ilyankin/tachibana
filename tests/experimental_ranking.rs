@@ -2,7 +2,7 @@ use crate::common;
 use jp_dictionary::CancellationToken;
 use jp_dictionary::{
     AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Engine, Error,
-    ImportOptions, Importer, JapaneseLookupOptions, NormalizationOptions, Utf8Offset, Utf8Span,
+    ImportOptions, Importer, JapaneseLookupOptions, Utf8Offset, Utf8Span,
 };
 use serde_json::{Value, json};
 use std::assert_matches;
@@ -138,94 +138,6 @@ fn empty_nested_tokens_still_require_the_original_empty_surface() {
         ),
         Err(Error::InvalidLookupOptions(_))
     );
-}
-
-#[test]
-fn particle_capture_is_ranked_before_the_hit_limit_without_removing_paths() {
-    let (_dir, engine) = setup(json!([
-        ["早める", "はやめる", "", "v1", 0, ["hasten"], 1, ""],
-        ["止める", "やめる", "", "v1", 0, ["stop"], 2, ""],
-        ["すごいの", "すごいの", "", "", 0, ["captured tail"], 3, ""],
-        ["すごい", "すごい", "", "adj-i", 0, ["great"], 4, ""]
-    ]));
-    let session = engine.session().unwrap();
-    for (text, tap, expected) in [
-        ("😀はやめて", 7, "止める"),
-        ("はやめて", 3, "止める"),
-        ("すごーいの", 0, "すごい"),
-    ] {
-        let mut options = JapaneseLookupOptions::default();
-        options.normalization = Some(NormalizationOptions::default());
-        let position = Utf8Offset::new(text, tap).unwrap();
-        let before = session
-            .lookup_japanese_at(text, position, &options, &CancellationToken::default())
-            .unwrap();
-        assert_ne!(before.hits[0].hit.term, expected);
-        options.experimental.boundary_ranking = true;
-        let after = session
-            .lookup_japanese_at(text, position, &options, &CancellationToken::default())
-            .unwrap();
-        assert_eq!(after.hits[0].hit.term, expected);
-        let identities = |hits: &[jp_dictionary::JapaneseLookupHit]| {
-            let mut result: Vec<_> = hits
-                .iter()
-                .map(|h| {
-                    (
-                        h.hit.entry.id().get(),
-                        h.span.start().get(),
-                        h.span.end().get(),
-                        h.transformations.len(),
-                        h.normalizations.len(),
-                    )
-                })
-                .collect();
-            result.sort();
-            result
-        };
-        assert_eq!(identities(&before.hits), identities(&after.hits));
-        options.limit = 1;
-        let limited = session
-            .lookup_japanese_at(text, position, &options, &CancellationToken::default())
-            .unwrap();
-        assert_eq!(limited.hits[0].hit.term, expected);
-        assert!(limited.truncated());
-    }
-}
-
-#[test]
-fn literal_expressions_technical_equivalence_and_predicate_chains_are_protected() {
-    let (_dir, engine) = setup(json!([
-        ["と金", "ときん", "", "", 0, ["promoted pawn"], 1, ""],
-        ["金", "きん", "", "", 0, ["gold"], 2, ""],
-        ["目の前", "めのまえ", "", "", 0, ["before"], 3, ""],
-        ["前", "まえ", "", "", 0, ["front"], 4, ""],
-        ["火の粉", "ひのこ", "", "", 0, ["sparks"], 5, ""],
-        ["粉", "こな", "", "", 0, ["powder"], 6, ""],
-        ["国の", "くにの", "", "", 0, ["literal expression"], 7, ""],
-        ["国", "くに", "", "", 0, ["country"], 8, ""],
-        ["食べる", "たべる", "", "v1", 0, ["eat"], 9, ""]
-    ]));
-    let session = engine.session().unwrap();
-    let mut options = JapaneseLookupOptions::default();
-    options.normalization = Some(NormalizationOptions::default());
-    for text in ["と金", "目の前", "火の粉", "國の", "食べていた"] {
-        for (tap, _) in text.char_indices() {
-            let position = Utf8Offset::new(text, tap).unwrap();
-            options.experimental.boundary_ranking = false;
-            let before = session
-                .lookup_japanese_at(text, position, &options, &CancellationToken::default())
-                .unwrap();
-            options.experimental.boundary_ranking = true;
-            let after = session
-                .lookup_japanese_at(text, position, &options, &CancellationToken::default())
-                .unwrap();
-            assert_eq!(
-                before.hits.first().map(|h| (&h.hit.term, h.span)),
-                after.hits.first().map(|h| (&h.hit.term, h.span)),
-                "{text}:{tap}"
-            );
-        }
-    }
 }
 
 #[derive(Debug)]

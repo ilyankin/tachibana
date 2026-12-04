@@ -15,7 +15,7 @@
 | 3.0 | Baseline, независимые эталоны морфологии и протокол оценки | Закрыт (`README.md`, `review-v1-verified`) |
 | 3.1 | Фильтрация ложных совпадений катаканы | Закрыт, включён в `contextual` |
 | 3.2 | Стоимость трансформаций | Закрыт (`WeightedTieBreak` в `reader()`, `WeightedEarly` удалён) |
-| 3.3 | Бесконтекстное ранжирование границ | Закрыт (`experimental.boundary_ranking` оставлен опциональным) |
+| 3.3 | Бесконтекстное ранжирование границ | Закрыт, политика `boundary_ranking` удалена 2026-12-04 ([отчёт](evaluation/horizon-3/experimental-removal.md)) |
 | 3.4 | Вложенные единицы Sudachi A/B/C | Закрыт, включён в `contextual` |
 | 3.6 | FST для частот, при подтверждённой потребности | Закрыт с сохранением `JPFI` |
 
@@ -23,7 +23,7 @@
 
 Статус к релизу `1.0.0` (2026-11-15): все этапы релиза закрыты ([сводка закрытия](horizon-3-remaining.md)). Этапы 3.1 (`filter_katakana_names`), 3.2 (`WeightedTieBreak`), 3.4 (`nested_units`), а также тир чтения для неизменённых токенов (`reading_ranking`) и пары частиц `ので`, `のだ`, `だが`, `かも` (`particle_pairs`) перенесены в читательские профили `contextual` и `reader()` ([отчёт приёмки](evaluation/horizon-3/promotion.md), [baseline этапа 3.0](evaluation/horizon-3/README.md), [проверка review-v1](evaluation/horizon-3/review-v1-verified/README.md)). Неудачный ранний порядок `WeightedEarly` удалён целиком. В `JapaneseLookupOptions::default()` эти политики остаются выключены. После релиза `1.1.0` в `contextual` и `reader(true, _)` вошли выражения каной (`kana_expressions`, [замер](evaluation/horizon-3/kana-expression-v1/README.md)).
 
-Экспериментальная группа `experimental` (`boundary_ranking`, `rendaku`) выключена по умолчанию и доступна через настройки и CLI (`search-at` / `eval`). Этап 3.6 закрыт после [замеров FST](evaluation/horizon-3/frequency-fst.md): экономия полезных данных 24% сопровождалась ростом времени lookup на ~44% и +30% сжатых байтов, поэтому формат `JPFI` сохранён без миграции.
+Экспериментальные политики `boundary_ranking` и `rendaku` удалены 2026-12-04 вместе с группой `experimental` ([отчёт](evaluation/horizon-3/experimental-removal.md)). Этап 3.6 закрыт после [замеров FST](evaluation/horizon-3/frequency-fst.md): экономия полезных данных 24% сопровождалась ростом времени lookup на ~44% и +30% сжатых байтов, поэтому формат `JPFI` сохранён без миграции.
 
 Ниже сохранены исходные технические постановки и критерии этапов 3.0–3.4 и 3.6.
 

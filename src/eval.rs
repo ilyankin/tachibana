@@ -242,8 +242,6 @@ pub enum EvalVariant {
     ReaderExtendedWeightedTie,
     #[serde(rename = "reader_contextual_weighted_tie")]
     ReaderContextualWeightedTie,
-    #[serde(rename = "reader_extended_boundaries")]
-    ReaderExtendedBoundaries,
     #[serde(rename = "reader_contextual_nested")]
     ReaderContextualNested,
     /// Baseline profile plus the uninflected reading tier alone.
@@ -255,10 +253,6 @@ pub enum EvalVariant {
     /// Baseline contextual profile plus `kana_expressions` alone.
     #[serde(rename = "reader_contextual_kana")]
     ReaderContextualKana,
-    #[serde(rename = "reader_extended_rendaku")]
-    ReaderExtendedRendaku,
-    #[serde(rename = "reader_contextual_rendaku")]
-    ReaderContextualRendaku,
     /// Baseline extended profile plus `hiragana_to_katakana_min_chars`.
     #[serde(rename = "reader_extended_hira_min")]
     ReaderExtendedHiraMin,
@@ -297,13 +291,10 @@ impl EvalVariant {
             Self::ReaderContextualNameFiltered => "reader_contextual_name_filtered",
             Self::ReaderExtendedWeightedTie => "reader_extended_weighted_tie",
             Self::ReaderContextualWeightedTie => "reader_contextual_weighted_tie",
-            Self::ReaderExtendedBoundaries => "reader_extended_boundaries",
             Self::ReaderContextualNested => "reader_contextual_nested",
             Self::ReaderContextualReading => "reader_contextual_reading",
             Self::ReaderContextualPairs => "reader_contextual_pairs",
             Self::ReaderContextualKana => "reader_contextual_kana",
-            Self::ReaderExtendedRendaku => "reader_extended_rendaku",
-            Self::ReaderContextualRendaku => "reader_contextual_rendaku",
             Self::ReaderExtendedHiraMin => "reader_extended_hira_min",
             Self::ReaderContextualHiraMin => "reader_contextual_hira_min",
         }
@@ -771,14 +762,12 @@ pub struct ReaderExperiments {
     pub baseline: bool,
     pub name_filter: bool,
     pub transformation_costs: bool,
-    pub boundary_ranking: bool,
     pub nested_context: bool,
     pub reading_ranking: bool,
     /// Add `reader_contextual_pairs`: the baseline contextual profile plus `particle_pairs`.
     pub particle_pairs: bool,
     /// Add `reader_contextual_kana`: the baseline contextual profile plus `kana_expressions`.
     pub kana_expressions: bool,
-    pub rendaku: bool,
     /// Add `reader_extended_hira_min` and, with an analyzer, `reader_contextual_hira_min`: the baseline plus
     /// `hiragana_to_katakana_min_chars` = [`HIRAGANA_TO_KATAKANA_MIN_CHARS`].
     pub hiragana_min: bool,
@@ -811,12 +800,10 @@ pub fn evaluate_reader_experiments(
     }
     let experimental = experiments.name_filter
         || experiments.transformation_costs
-        || experiments.boundary_ranking
         || experiments.nested_context
         || experiments.reading_ranking
         || experiments.particle_pairs
         || experiments.kana_expressions
-        || experiments.rendaku
         || experiments.hiragana_min;
     if experiments.baseline || experimental {
         // Ablations compare against the pre-promotion baseline rather than the profile that already enables them.
@@ -834,9 +821,6 @@ pub fn evaluate_reader_experiments(
             variants.push(EvalVariant::ReaderContextualWeightedTie);
         }
     }
-    if experiments.boundary_ranking {
-        variants.push(EvalVariant::ReaderExtendedBoundaries);
-    }
     if experiments.nested_context {
         variants.push(EvalVariant::ReaderContextualNested);
     }
@@ -848,12 +832,6 @@ pub fn evaluate_reader_experiments(
     }
     if experiments.kana_expressions {
         variants.push(EvalVariant::ReaderContextualKana);
-    }
-    if experiments.rendaku {
-        variants.push(EvalVariant::ReaderExtendedRendaku);
-        if session.context_analyzer().is_some() {
-            variants.push(EvalVariant::ReaderContextualRendaku);
-        }
     }
     if experiments.hiragana_min {
         variants.push(EvalVariant::ReaderExtendedHiraMin);
@@ -975,10 +953,6 @@ fn evaluate_engine(
             EvalVariant::ReaderContextual,
         ),
         (
-            EvalVariant::ReaderExtendedBaseline,
-            EvalVariant::ReaderExtendedBoundaries,
-        ),
-        (
             EvalVariant::ReaderContextualBaseline,
             EvalVariant::ReaderContextualNested,
         ),
@@ -1005,14 +979,6 @@ fn evaluate_engine(
         (
             EvalVariant::ReaderContextualBaseline,
             EvalVariant::ReaderContextualNameFiltered,
-        ),
-        (
-            EvalVariant::ReaderExtendedBaseline,
-            EvalVariant::ReaderExtendedRendaku,
-        ),
-        (
-            EvalVariant::ReaderContextualBaseline,
-            EvalVariant::ReaderContextualRendaku,
         ),
     ] {
         if !variant_outcomes.contains_key(&baseline) || !variant_outcomes.contains_key(&candidate) {
@@ -1187,7 +1153,6 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<JapaneseLooku
             | ReaderContextualWeightedTie
             | ReaderContextualNested
             | ReaderContextualReading
-            | ReaderContextualRendaku
             | ReaderContextualHiraMin
     );
     // The two reader variants use the current reader profile. Every ablation starts from the pre-promotion baseline
@@ -1201,25 +1166,19 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<JapaneseLooku
         | ReaderContextualNameFiltered
         | ReaderExtendedWeightedTie
         | ReaderContextualWeightedTie
-        | ReaderExtendedBoundaries
         | ReaderContextualNested
         | ReaderContextualReading
         | ReaderContextualPairs
         | ReaderContextualKana
-        | ReaderExtendedRendaku
-        | ReaderContextualRendaku
         | ReaderExtendedHiraMin
         | ReaderContextualHiraMin => presets::reader_baseline(contextual, frequency),
         _ => return None,
     };
     options.context.filter_katakana_names = variant == ReaderContextualNameFiltered;
-    options.experimental.boundary_ranking = variant == ReaderExtendedBoundaries;
     options.context.nested_units = variant == ReaderContextualNested;
     options.context.reading_ranking = variant == ReaderContextualReading;
     options.context.particle_pairs = variant == ReaderContextualPairs;
     options.context.kana_expressions = variant == ReaderContextualKana;
-    options.experimental.rendaku =
-        matches!(variant, ReaderExtendedRendaku | ReaderContextualRendaku);
     if matches!(variant, ReaderExtendedHiraMin | ReaderContextualHiraMin)
         && let Some(normalization) = options.normalization.as_mut()
     {

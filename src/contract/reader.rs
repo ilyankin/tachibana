@@ -6,10 +6,7 @@ use super::{
     DualOffset, DualSpan, JapanesePositionLookupResponse, convert_span,
 };
 use super::{coordinates::checked_u32_span, ruby};
-use crate::{
-    ContextRanking, ExperimentalPolicies, JapaneseLookupLimit, JapaneseLookupOptions,
-    READER_LOOKUP_LIMIT,
-};
+use crate::{ContextRanking, JapaneseLookupLimit, JapaneseLookupOptions, READER_LOOKUP_LIMIT};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -55,8 +52,6 @@ pub struct ReaderLookupConfig {
     /// A kana-written expression whose tokens spell its kanji headword leads its tap (`いつも` for 何時も). `None`
     /// follows the profile.
     pub kana_expressions: Option<bool>,
-    /// Experiments, off by default; applied to every profile but `Recall`.
-    pub experimental: ExperimentalPolicies,
 }
 
 impl Default for ReaderLookupConfig {
@@ -71,7 +66,6 @@ impl Default for ReaderLookupConfig {
             reading_ranking: None,
             particle_pairs: None,
             kana_expressions: None,
-            experimental: ExperimentalPolicies::default(),
         }
     }
 }
@@ -104,7 +98,6 @@ impl ReaderLookupConfig {
             if let Some(kana) = self.kana_expressions {
                 options.context.kana_expressions = kana;
             }
-            options.experimental = self.experimental;
         }
         // The size of the response, not a policy: every profile takes it, `Recall` included.
         if let Some(word_hits) = self.word_hits {

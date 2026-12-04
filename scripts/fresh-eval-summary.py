@@ -7,7 +7,6 @@ from pathlib import Path
 RELEVANT = {
     "names": [("reader_contextual", "reader_contextual_name_filtered")],
     "katakana": [("reader_contextual", "reader_contextual_name_filtered")],
-    "boundaries": [("reader_extended", "reader_extended_boundaries")],
     "nested": [("reader_contextual", "reader_contextual_nested")],
     "inflection": [("reader_extended", "reader_extended_weighted_tie"),
                    ("reader_contextual", "reader_contextual_weighted_tie")],

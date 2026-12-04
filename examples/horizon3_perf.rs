@@ -16,7 +16,7 @@ use serde_json::json;
 
 /// `reader_extended` and `reader_contextual` are the current reader profiles. The `_baseline` variants hold the
 /// pre-promotion profiles, and every other variant is that baseline plus a single policy.
-const VARIANTS: [&str; 12] = [
+const VARIANTS: [&str; 8] = [
     "reader_extended",
     "reader_contextual",
     "reader_extended_baseline",
@@ -24,11 +24,7 @@ const VARIANTS: [&str; 12] = [
     "reader_contextual_name_filtered",
     "reader_extended_weighted_tie",
     "reader_contextual_weighted_tie",
-    "reader_extended_boundaries",
     "reader_contextual_nested",
-    "reader_contextual_boundaries",
-    "reader_extended_rendaku",
-    "reader_contextual_rendaku",
 ];
 
 fn options(variant: &str, frequency: bool) -> Result<JapaneseLookupOptions, String> {
@@ -44,13 +40,7 @@ fn options(variant: &str, frequency: bool) -> Result<JapaneseLookupOptions, Stri
         "reader_extended_weighted_tie" | "reader_contextual_weighted_tie" => {
             options.transformation_ranking = WeightedTieBreak;
         }
-        "reader_extended_boundaries" | "reader_contextual_boundaries" => {
-            options.experimental.boundary_ranking = true;
-        }
         "reader_contextual_nested" => options.context.nested_units = true,
-        "reader_extended_rendaku" | "reader_contextual_rendaku" => {
-            options.experimental.rendaku = true
-        }
         other => {
             return Err(format!(
                 "unknown variant {other}; expected one of {VARIANTS:?}"
