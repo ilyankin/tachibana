@@ -340,8 +340,10 @@ impl AnalyzedToken {
         self.word() == Word::Noun && self.level(1) == "数詞"
     }
 
+    /// The conjunctive particle て or its voiced で (読んで). The case particle で and the で of the copula are other
+    /// tokens.
     pub(super) fn is_te(&self) -> bool {
-        matches!(self.surface.as_str(), "て" | "で")
+        self.is_conjunctive_particle() && matches!(self.surface.as_str(), "て" | "で")
     }
 
     /// The polite prefix お, ご or 御 (UniDic normalizes all three to 御).

@@ -196,7 +196,8 @@ fn explains_tail(step: &DeinflectionStep) -> bool {
 }
 
 /// A grammatical token that can close an inflected word: auxiliary, conjunctive particle,
-/// たり, non-independent verb or adjective, nominal/adjectival/verbal suffix or the stem of そう.
+/// たり, non-independent verb or adjective, nominal/adjectival/verbal suffix, the stem of そう, or a sokuon っ/ッ that
+/// Sudachi leaves as a token of its own.
 pub(super) fn tail_token(token: &AnalyzedToken) -> bool {
     match token.word() {
         Word::Auxiliary => true,

@@ -162,6 +162,7 @@ impl<'a> Expression<'a> {
             && first.word() == Word::Noun
             && (group.len() == 2
                 || (group.len() == 3 && group[2].particle() == Some(Particle::Binding)))
+            && group[1].particle() == Some(Particle::Case)
             && matches!(group[1].surface.as_str(), "に" | "で")
             && !first.is_formal_noun()
             && !after_suffix
