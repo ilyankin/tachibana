@@ -1,9 +1,9 @@
 use crate::common;
 
-use jp_dictionary::contract::{ContractErrorCode, HostInstaller, ImportJob, ImportPhase};
-use jp_dictionary::{DictionaryKind, Engine};
 use serde_json::json;
 use std::path::{Path, PathBuf};
+use tachibana::contract::{ContractErrorCode, HostInstaller, ImportJob, ImportPhase};
+use tachibana::{DictionaryKind, Engine};
 
 fn collection(path: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(path)
@@ -26,7 +26,7 @@ fn frequency_only_zip_installs_with_exact_row_count() {
     let installed = installer(dir.path())
         .import(
             std::fs::File::open(&zip).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
@@ -36,7 +36,7 @@ fn frequency_only_zip_installs_with_exact_row_count() {
     assert_eq!(installed.entry_count, 0);
     assert_eq!(
         installed.frequency_mode,
-        Some(jp_dictionary::FrequencyMode::Rank)
+        Some(tachibana::FrequencyMode::Rank)
     );
 }
 
@@ -49,7 +49,7 @@ fn pitch_only_zip_installs_with_exact_row_count() {
     let installed = installer(dir.path())
         .import(
             std::fs::File::open(&zip).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
@@ -68,7 +68,7 @@ fn kanji_only_zip_installs_without_term_rows_and_keeps_the_raw_bank() {
     let installed = installer(dir.path())
         .import(
             std::fs::File::open(&zip).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
@@ -102,7 +102,7 @@ fn terms_and_meta_in_one_archive_report_both_kinds() {
     let installed = installer(dir.path())
         .import(
             std::fs::File::open(&zip).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
@@ -145,7 +145,7 @@ fn malformed_meta_row_reports_bank_and_row() {
     let error = installer
         .import(
             std::fs::File::open(&zip).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
@@ -172,7 +172,7 @@ fn archive_without_known_banks_is_rejected() {
     let error = installer(dir.path())
         .import(
             std::fs::File::open(&zip).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
@@ -189,7 +189,7 @@ fn non_zip_file_is_rejected_with_corrupt_data() {
     let error = installer(dir.path())
         .import(
             std::fs::File::open(&file).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
@@ -208,7 +208,7 @@ fn cancel_during_meta_phase_leaves_no_trace() {
         let worker = scope.spawn(|| {
             installer.import(
                 std::fs::File::open(&zip).unwrap(),
-                &jp_dictionary::contract::ImportRequest::default(),
+                &tachibana::contract::ImportRequest::default(),
                 &job,
                 |_| {},
             )

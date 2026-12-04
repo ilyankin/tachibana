@@ -1,9 +1,9 @@
-use jp_dictionary::{
+use std::assert_matches;
+use std::io;
+use tachibana::{
     Error,
     contract::{ContractError, ContractErrorCode},
 };
-use std::assert_matches;
-use std::io;
 
 fn code(error: Error) -> ContractErrorCode {
     ContractError::from(error).code
@@ -28,8 +28,7 @@ fn archive_problems_map_to_invalid_archive() {
         ContractErrorCode::InvalidArchive
     );
     // `ZipError` is opaque, so the error comes from reading something that is not a ZIP.
-    let broken =
-        jp_dictionary::YomitanArchive::from_reader(io::Cursor::new(b"not a ZIP")).unwrap_err();
+    let broken = tachibana::YomitanArchive::from_reader(io::Cursor::new(b"not a ZIP")).unwrap_err();
     assert_matches!(broken, Error::Zip(_));
     assert_eq!(code(broken), ContractErrorCode::InvalidArchive);
 }

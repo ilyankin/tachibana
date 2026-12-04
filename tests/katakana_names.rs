@@ -1,17 +1,17 @@
 use crate::common;
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{
-    AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, JapaneseLookupOptions,
-    JapaneseRanking, NormalizationOptions, Utf8Offset, Utf8Span,
-    contract::{
-        CoordinateUnit, HostEngine, ReaderLookupOptions, ReaderLookupProfile, ReaderLookupRequest,
-    },
-};
 use serde_json::{Value, json};
 use std::assert_matches;
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
+};
+use tachibana::CancellationToken;
+use tachibana::{
+    AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, JapaneseLookupOptions,
+    JapaneseRanking, NormalizationOptions, Utf8Offset, Utf8Span,
+    contract::{
+        CoordinateUnit, HostEngine, ReaderLookupOptions, ReaderLookupProfile, ReaderLookupRequest,
+    },
 };
 
 #[derive(Debug)]

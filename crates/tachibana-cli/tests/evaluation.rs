@@ -1,4 +1,8 @@
-use jp_dictionary::{
+use serde_json::{Value, json};
+use std::assert_matches;
+use std::process::Command;
+use std::{fs::File, io::Write, path::Path};
+use tachibana::{
     AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, Utf8Span,
     eval::{
         AcceptedEntry, AnnotationStatus, DatasetSplit, DictionarySnapshotRef, EvalCase, EvalReport,
@@ -6,16 +10,12 @@ use jp_dictionary::{
         load_dataset_jsonl, parse_dataset_jsonl,
     },
 };
-use serde_json::{Value, json};
-use std::assert_matches;
-use std::process::Command;
-use std::{fs::File, io::Write, path::Path};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 #[test]
 fn reader_profiles_record_the_actual_policy_and_compare_context() {
-    use jp_dictionary::eval::evaluate_reader_profiles;
     use std::sync::Arc;
+    use tachibana::eval::evaluate_reader_profiles;
 
     let temporary = tempfile::tempdir().unwrap();
     let store = temporary.path().join("store");
@@ -53,7 +53,7 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
     assert!(extended.metadata.target.contains(std::env::consts::ARCH));
     assert_eq!(
         extended.variants["reader_extended"].reader_options,
-        jp_dictionary::eval::presets::reader(false, false)
+        tachibana::eval::presets::reader(false, false)
     );
 
     let engine = engine.with_context_analyzer(Arc::new(ReaderAnalyzer));
@@ -62,7 +62,7 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
     assert!(report.metadata.has_context_analyzer);
     assert_eq!(
         report.variants["reader_contextual"].reader_options,
-        jp_dictionary::eval::presets::reader(true, false)
+        tachibana::eval::presets::reader(true, false)
     );
     let outcome = &report.cases[0].outcomes["reader_contextual"];
     assert!(outcome.top_1);
@@ -79,7 +79,7 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
     {
         let dataset_path = temporary.path().join("reader.jsonl");
         std::fs::write(&dataset_path, serde_json::to_string(&case).unwrap()).unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_jpdict"))
+        let output = Command::new(env!("CARGO_BIN_EXE_tachibana"))
             .arg("eval")
             .arg(&store)
             .arg(&dataset_path)
@@ -97,7 +97,7 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
             cli.variants["reader_extended"].overall,
             extended.variants["reader_extended"].overall
         );
-        let output = Command::new(env!("CARGO_BIN_EXE_jpdict"))
+        let output = Command::new(env!("CARGO_BIN_EXE_tachibana"))
             .arg("eval")
             .arg(&store)
             .arg(&dataset_path)
@@ -124,7 +124,7 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
             serde_json::to_string(&incompatible.cases[0]).unwrap(),
         )
         .unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_jpdict"))
+        let output = Command::new(env!("CARGO_BIN_EXE_tachibana"))
             .arg("eval")
             .arg(&store)
             .arg(&dataset_path)
@@ -530,7 +530,7 @@ fn evaluates_failure_buckets_bootstrap_and_cli_on_the_reader_profiles() {
     assert_eq!(extended.failure_buckets.missing_candidate, 1);
     {
         let output_json = temporary.path().join("report.json");
-        let status = Command::new(env!("CARGO_BIN_EXE_jpdict"))
+        let status = Command::new(env!("CARGO_BIN_EXE_tachibana"))
             .arg("eval")
             .arg(&store)
             .arg(&dataset_path)
@@ -564,7 +564,7 @@ fn evaluates_failure_buckets_bootstrap_and_cli_on_the_reader_profiles() {
             zip.write_all(&serde_json::to_vec(&value).unwrap()).unwrap();
         }
         zip.finish().unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_jpdict"))
+        let output = Command::new(env!("CARGO_BIN_EXE_tachibana"))
             .args(["--format", "json", "--quiet"])
             .arg("eval")
             .arg(&store)

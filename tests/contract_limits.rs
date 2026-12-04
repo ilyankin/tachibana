@@ -1,4 +1,4 @@
-use jp_dictionary::{Importer, contract::*};
+use tachibana::{Importer, contract::*};
 
 #[test]
 fn every_text_lookup_rejects_oversized_requests_with_their_request_id() {
@@ -6,7 +6,7 @@ fn every_text_lookup_rejects_oversized_requests_with_their_request_id() {
     Importer::open(dir.path()).unwrap();
     let session = HostEngine::open(
         dir.path(),
-        &jp_dictionary::contract::HostEngineOptions::default(),
+        &tachibana::contract::HostEngineOptions::default(),
     )
     .unwrap()
     .session()
@@ -63,7 +63,7 @@ fn ruby_limits_apply_before_conversion_and_accept_the_exact_bounds() {
     Importer::open(dir.path()).unwrap();
     let session = HostEngine::open(
         dir.path(),
-        &jp_dictionary::contract::HostEngineOptions::default(),
+        &tachibana::contract::HostEngineOptions::default(),
     )
     .unwrap()
     .session()
@@ -102,7 +102,7 @@ fn ruby_coordinate_conversion_preserves_unicode_boundaries_and_errors() {
     Importer::open(dir.path()).unwrap();
     let session = HostEngine::open(
         dir.path(),
-        &jp_dictionary::contract::HostEngineOptions::default(),
+        &tachibana::contract::HostEngineOptions::default(),
     )
     .unwrap()
     .session()

@@ -1,13 +1,13 @@
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{
-    Engine, FormOfOptions, FormOfOutcome, ImportOptions, Importer, JapaneseLookupOptions,
-    NormalizationOptions, Utf8Offset,
-};
 use serde_json::{Value, value::RawValue};
 use std::{
     fs::File,
     io::{BufReader, Read},
     path::Path,
+};
+use tachibana::CancellationToken;
+use tachibana::{
+    Engine, FormOfOptions, FormOfOutcome, ImportOptions, Importer, JapaneseLookupOptions,
+    NormalizationOptions, Utf8Offset,
 };
 use zip::ZipArchive;
 

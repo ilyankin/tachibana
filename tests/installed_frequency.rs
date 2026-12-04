@@ -1,20 +1,20 @@
 use crate::common;
 
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use tachibana::CancellationToken;
+use tachibana::{
     Engine, FrequencyDictionary, FrequencyMode, ImportOptions, Importer, JapaneseLookupOptions,
     JapaneseRanking,
     contract::{HostEngine, HostInstaller},
 };
-use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
 
 fn install(
     root: &Path,
     name: &str,
     mode: Option<&str>,
     rows: Value,
-) -> (jp_dictionary::DictionaryInfo, PathBuf) {
+) -> (tachibana::DictionaryInfo, PathBuf) {
     let zip = root.parent().unwrap().join(format!("{name}.zip"));
     let mut index = common::index(name);
     if let Some(mode) = mode {
@@ -65,11 +65,11 @@ fn installed_priors_match_archive_keys_for_readings_duplicates_and_both_directio
         std::fs::remove_file(zip).unwrap();
         let engine = Engine::open(&root).unwrap();
         let engine = match mode {
-            Some(mode) => engine.with_frequency(jp_dictionary::FrequencySource::Installed {
+            Some(mode) => engine.with_frequency(tachibana::FrequencySource::Installed {
                 preferred: Some(info.dictionary_id.clone()),
                 mode: Some(mode),
             }),
-            None => engine.with_frequency(jp_dictionary::FrequencySource::Installed {
+            None => engine.with_frequency(tachibana::FrequencySource::Installed {
                 preferred: None,
                 mode: None,
             }),
@@ -115,12 +115,12 @@ fn automatic_and_preferred_selection_follow_enabled_order_and_pin_the_old_sessio
     let engine =
         Engine::open(&root)
             .unwrap()
-            .with_frequency(jp_dictionary::FrequencySource::Installed {
+            .with_frequency(tachibana::FrequencySource::Installed {
                 preferred: None,
                 mode: None,
             });
     let old = engine.session().unwrap();
-    let key = |session: &jp_dictionary::LookupSession| {
+    let key = |session: &tachibana::LookupSession| {
         session
             .frequency_dictionary()
             .and_then(|f| f.order_key("見る", "みる"))
@@ -137,7 +137,7 @@ fn automatic_and_preferred_selection_follow_enabled_order_and_pin_the_old_sessio
     let preferred =
         Engine::open(&root)
             .unwrap()
-            .with_frequency(jp_dictionary::FrequencySource::Installed {
+            .with_frequency(tachibana::FrequencySource::Installed {
                 preferred: Some(first.dictionary_id.clone()),
                 mode: None,
             });
@@ -181,7 +181,7 @@ fn unknown_modes_display_only_values_and_invalid_ranks_do_not_block_the_next_usa
     );
     let session = Engine::open(&root)
         .unwrap()
-        .with_frequency(jp_dictionary::FrequencySource::Installed {
+        .with_frequency(tachibana::FrequencySource::Installed {
             preferred: Some(unknown.dictionary_id),
             mode: None,
         })
@@ -201,14 +201,14 @@ fn installed_frequency_without_a_mode_is_skipped_for_the_next_usable_prior() {
     let engine =
         Engine::open(&root)
             .unwrap()
-            .with_frequency(jp_dictionary::FrequencySource::Installed {
+            .with_frequency(tachibana::FrequencySource::Installed {
                 preferred: None,
                 mode: None,
             });
     assert!(engine.session().unwrap().frequency_dictionary().is_none());
     let host = HostEngine::open(&root, &{
-        let mut config = jp_dictionary::contract::HostEngineOptions::default();
-        config.frequency = jp_dictionary::contract::HostFrequency::Installed {
+        let mut config = tachibana::contract::HostEngineOptions::default();
+        config.frequency = tachibana::contract::HostFrequency::Installed {
             preferred: None,
             mode: None,
         };
@@ -227,7 +227,7 @@ fn installed_frequency_without_a_mode_is_skipped_for_the_next_usable_prior() {
     for preferred in [None, Some(legacy.dictionary_id.clone())] {
         let session = Engine::open(&root)
             .unwrap()
-            .with_frequency(jp_dictionary::FrequencySource::Installed {
+            .with_frequency(tachibana::FrequencySource::Installed {
                 preferred,
                 mode: None,
             })
@@ -258,7 +258,7 @@ fn an_explicit_direction_applies_to_the_preferred_dictionary_only() {
     let engine =
         Engine::open(&root)
             .unwrap()
-            .with_frequency(jp_dictionary::FrequencySource::Installed {
+            .with_frequency(tachibana::FrequencySource::Installed {
                 preferred: Some(preferred.dictionary_id.clone()),
                 mode: Some(FrequencyMode::Occurrence),
             });
@@ -285,7 +285,7 @@ fn sessions_over_the_same_snapshot_share_a_rebuilt_prior() {
     let engine =
         Engine::open(&root)
             .unwrap()
-            .with_frequency(jp_dictionary::FrequencySource::Installed {
+            .with_frequency(tachibana::FrequencySource::Installed {
                 preferred: Some(legacy.dictionary_id.clone()),
                 mode: Some(FrequencyMode::Rank),
             });
@@ -297,7 +297,7 @@ fn sessions_over_the_same_snapshot_share_a_rebuilt_prior() {
     ));
     let occurrence = engine
         .clone()
-        .with_frequency(jp_dictionary::FrequencySource::Installed {
+        .with_frequency(tachibana::FrequencySource::Installed {
             preferred: Some(legacy.dictionary_id.clone()),
             mode: Some(FrequencyMode::Occurrence),
         })
@@ -366,7 +366,7 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
     let engine = Engine::open(&root).unwrap();
     let pinned_rank = engine
         .clone()
-        .with_frequency(jp_dictionary::FrequencySource::Installed {
+        .with_frequency(tachibana::FrequencySource::Installed {
             preferred: Some(info.dictionary_id.clone()),
             mode: Some(FrequencyMode::Rank),
         })
@@ -378,7 +378,7 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
     ] {
         let session = engine
             .clone()
-            .with_frequency(jp_dictionary::FrequencySource::Installed {
+            .with_frequency(tachibana::FrequencySource::Installed {
                 preferred: Some(info.dictionary_id.clone()),
                 mode: Some(mode),
             })
@@ -407,8 +407,8 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
             assert_eq!(found.hits[0].hit.reading, expected, "{mode:?}, {ranking:?}");
         }
         let host = HostEngine::open(&root, &{
-            let mut config = jp_dictionary::contract::HostEngineOptions::default();
-            config.frequency = jp_dictionary::contract::HostFrequency::Installed {
+            let mut config = tachibana::contract::HostEngineOptions::default();
+            config.frequency = tachibana::contract::HostFrequency::Installed {
                 preferred: Some(info.dictionary_id.to_string()),
                 mode: Some(mode),
             };
@@ -418,8 +418,8 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
         .session()
         .unwrap();
         assert!(host.has_frequency_dictionary());
-        let request = jp_dictionary::contract::JapaneseLookupRequest::new(1, "生").with_options({
-            let mut options = jp_dictionary::JapaneseLookupOptions::default();
+        let request = tachibana::contract::JapaneseLookupRequest::new(1, "生").with_options({
+            let mut options = tachibana::JapaneseLookupOptions::default();
             options.ranking = JapaneseRanking::Frequency;
             options
         });
@@ -434,7 +434,7 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
         let archive_host = HostEngine::from(
             engine
                 .clone()
-                .with_frequency(jp_dictionary::FrequencySource::Archive(prior)),
+                .with_frequency(tachibana::FrequencySource::Archive(prior)),
         )
         .session()
         .unwrap();
@@ -491,7 +491,7 @@ fn a_missing_preference_falls_back_and_frequency_remains_opt_in_for_generic_sdk_
     );
     let session = Engine::open(&root)
         .unwrap()
-        .with_frequency(jp_dictionary::FrequencySource::Installed {
+        .with_frequency(tachibana::FrequencySource::Installed {
             preferred: Some("11111111-1111-4111-8111-111111111111".parse().unwrap()),
             mode: None,
         })
@@ -514,7 +514,7 @@ fn empty_installation_and_unusable_frequency_metadata_leave_the_prior_absent() {
     let engine =
         Engine::open(&root)
             .unwrap()
-            .with_frequency(jp_dictionary::FrequencySource::Installed {
+            .with_frequency(tachibana::FrequencySource::Installed {
                 preferred: None,
                 mode: None,
             });

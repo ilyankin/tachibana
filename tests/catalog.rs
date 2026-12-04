@@ -1,8 +1,8 @@
 use crate::common;
 
-use jp_dictionary::{DictionaryInfo, Engine, ImportOptions, Importer};
 use rusqlite::Connection;
 use std::path::Path;
+use tachibana::{DictionaryInfo, Engine, ImportOptions, Importer};
 
 fn install(root: &Path, title: &str, rows: usize) -> DictionaryInfo {
     let zip = root.join(format!("{title}.zip"));

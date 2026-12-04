@@ -4,16 +4,16 @@
 
 use crate::common;
 
-use jp_dictionary::contract::{
-    ContractErrorCode, HostEngine, HostEngineOptions, HostInstaller, ImportJob,
-};
-use jp_dictionary::{Engine, FileStore, HostStore, ImportOptions, Importer};
 use std::{
     fs,
     io::{self, Cursor},
     path::{Path, PathBuf},
     sync::Arc,
 };
+use tachibana::contract::{
+    ContractErrorCode, HostEngine, HostEngineOptions, HostInstaller, ImportJob,
+};
+use tachibana::{Engine, FileStore, HostStore, ImportOptions, Importer};
 
 #[derive(Debug)]
 struct FlatStore {
@@ -72,7 +72,7 @@ fn add(installer: &HostInstaller, directory: &Path, title: &str, rows: usize) ->
     installer
         .import(
             Cursor::new(zip_bytes(directory, title, rows)),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
@@ -283,7 +283,7 @@ fn a_failed_import_leaves_no_snapshot() {
     installer
         .import(
             Cursor::new(fs::read(zip).unwrap()),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &job,
             |_| {},
         )
@@ -346,11 +346,11 @@ fn the_host_engine_taps_an_installation_in_the_store() {
     let engine = HostEngine::open_store(host.clone(), &HostEngineOptions::default()).unwrap();
     let session = engine.session().unwrap();
     let response = session
-        .lookup_reader(&jp_dictionary::contract::ReaderLookupRequest::new(
+        .lookup_reader(&tachibana::contract::ReaderLookupRequest::new(
             1,
             "語2です",
             0,
-            jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+            tachibana::contract::CoordinateUnit::Utf8Bytes,
         ))
         .unwrap();
     assert_eq!(response.words[0].term, "語2");
@@ -373,7 +373,7 @@ fn concurrent_imports_in_store_succeed() {
             handles.push(scope.spawn(|| {
                 installer.import(
                     Cursor::new(bytes.clone()),
-                    &jp_dictionary::contract::ImportRequest::default(),
+                    &tachibana::contract::ImportRequest::default(),
                     &ImportJob::new(),
                     |_| {},
                 )
@@ -457,10 +457,10 @@ fn a_refused_import_leaves_no_snapshot_in_the_store() {
     let error = installer
         .import(
             Cursor::new(zip_bytes(dir.path(), "same", 3)),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |progress| {
-                if progress.phase == jp_dictionary::contract::ImportPhase::ReadyToPublish
+                if progress.phase == tachibana::contract::ImportPhase::ReadyToPublish
                     && published.is_none()
                 {
                     published = Some(add(&installer, dir.path(), "same", 2));
@@ -484,7 +484,7 @@ fn a_refused_import_leaves_no_snapshot_in_the_store() {
     let again = installer
         .import(
             Cursor::new(zip_bytes(dir.path(), "same", 1)),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )

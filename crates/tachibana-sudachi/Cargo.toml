@@ -1,21 +1,22 @@
 [package]
-name = "jp-dictionary-sudachi"
-description = "Sudachi context analyzer for jp-dictionary"
+name = "tachibana-sudachi"
+description = "Sudachi context analyzer for tachibana"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-# Sudachi is not on crates.io: the crate is used as a git dependency on the jp-dictionary repository.
+repository.workspace = true
+# Sudachi is not on crates.io: the crate is used as a git dependency on the tachibana repository.
 publish = false
 # The integration tests are modules of tests/it.rs, one binary as in the core crate.
 autotests = false
 
 [dependencies]
-jp-dictionary = { path = "../..", version = "1.2.0", default-features = false }
+tachibana = { path = "../..", version = "1.0.0", default-features = false }
 sudachi = { path = "../../third_party/sudachi-rs/sudachi" }
 
 [dev-dependencies]
-jp-dictionary = { path = "../..", default-features = false, features = ["import"] }
+tachibana = { path = "../..", default-features = false, features = ["import"] }
 serde_json = "1"
 sha2 = "0.11"
 tempfile = "3"

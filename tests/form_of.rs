@@ -1,11 +1,11 @@
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{
-    Engine, Error, FormOfLimit, FormOfOptions, FormOfOutcome, FormOfResolution, ImportOptions,
-    Importer, LookupAtOptions, LookupSession, MatchKind, Utf8Offset,
-};
 use serde_json::{Value, json};
 use std::assert_matches;
 use std::{fs::File, io::Write, path::Path};
+use tachibana::CancellationToken;
+use tachibana::{
+    Engine, Error, FormOfLimit, FormOfOptions, FormOfOutcome, FormOfResolution, ImportOptions,
+    Importer, LookupAtOptions, LookupSession, MatchKind, Utf8Offset,
+};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 fn row(term: &str, reading: &str, glossary: Value) -> Value {
@@ -16,8 +16,8 @@ fn row(term: &str, reading: &str, glossary: Value) -> Value {
 fn install(
     root: &Path,
     rows: Value,
-    replace: Option<jp_dictionary::DictionaryId>,
-) -> jp_dictionary::DictionaryInfo {
+    replace: Option<tachibana::DictionaryId>,
+) -> tachibana::DictionaryInfo {
     let source = root.parent().unwrap().join("source.zip");
     let mut archive = ZipWriter::new(File::create(&source).unwrap());
     for (name, value) in [

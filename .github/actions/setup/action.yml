@@ -5,7 +5,6 @@ runs:
   steps:
     - name: Select Rust
       shell: bash
-      working-directory: ${{ github.workspace }}/jp-dictionary
       run: |
         rustup toolchain install 1.100.0 --profile minimal --component clippy,rustfmt,llvm-tools --target wasm32-unknown-unknown
         echo 'RUSTUP_TOOLCHAIN=1.100.0' >> "$GITHUB_ENV"

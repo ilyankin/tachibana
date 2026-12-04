@@ -10,7 +10,7 @@ Two stages, run in order:
 
   candidates  Builds the expression pool from the dictionary and the frequency list, the queue of Tatoeba sentences
               that contain an expression in kana, and the list of expressions given to the sentence generator.
-              The pool needs the Sudachi split of each reading, taken from `jpdict analyze`.
+              The pool needs the Sudachi split of each reading, taken from `tachibana analyze`.
   freeze      Reads the model labels written next to the queues and writes one EvalDataset JSONL per dictionary.
 
 Labels (files the models write into the output directory, between the stages):
@@ -84,12 +84,12 @@ def frequency_ranks(path):
     return ranks
 
 
-def splits(jpdict, system_dic, readings):
+def splits(binary, system_dic, readings):
     """Sudachi tokens of every reading analyzed alone; readings are joined with 。 in chunks under the input limit."""
     result = {}
     for start in range(0, len(readings), ANALYZE_CHUNK):
         chunk = readings[start:start + ANALYZE_CHUNK]
-        out = subprocess.run([jpdict, "--format", "json", "analyze", "-q", system_dic, "。".join(chunk)],
+        out = subprocess.run([binary, "--format", "json", "analyze", "-q", system_dic, "。".join(chunk)],
                              capture_output=True, text=True, check=True).stdout
         tokens, index, current = json.loads(out)["result"]["tokens"], 0, []
         for token in tokens + [{"surface": "。"}]:
@@ -112,7 +112,7 @@ def candidates(args, root):
                 and READING_CHARS[0] <= len(reading) <= READING_CHARS[1] and (term, reading) in ranks
                 and ranks[(term, reading)] <= MAX_RANK):
             pairs[(term, reading)] = ranks[(term, reading)]
-    tokens = splits(args.jpdict, args.system_dic, sorted({reading for _, reading in pairs}))
+    tokens = splits(args.binary, args.system_dic, sorted({reading for _, reading in pairs}))
     pool = []
     for (term, reading), rank in sorted(pairs.items(), key=lambda item: (item[1], item[0])):
         split = tokens.get(reading, [])
@@ -324,8 +324,8 @@ def main():
     root = HERE.parents[1]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("stage", choices=("candidates", "freeze"))
-    parser.add_argument("--output", type=Path, default=root / "jp-dictionary/docs/evaluation/horizon-3/kana-expression-v1")
-    parser.add_argument("--jpdict", default=str(root / "jp-dictionary/target/release/jpdict"))
+    parser.add_argument("--output", type=Path, default=HERE.parent / "docs/evaluation/horizon-3/kana-expression-v1")
+    parser.add_argument("--binary", default=str(HERE.parent / "target/release/tachibana"))
     parser.add_argument("--system-dic", help="SudachiDict small system.dic for the candidates stage")
     args = parser.parse_args()
     if args.stage == "candidates":

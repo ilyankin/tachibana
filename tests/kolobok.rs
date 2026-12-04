@@ -1,7 +1,7 @@
 use std::{fs::File, io::BufReader, path::Path};
 
-use jp_dictionary::YomitanArchive;
 use serde_json::{Value, value::RawValue};
+use tachibana::YomitanArchive;
 use zip::ZipArchive;
 
 #[test]

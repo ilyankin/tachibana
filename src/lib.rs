@@ -1,13 +1,13 @@
 //! Source-preserving Yomitan import, exact lookup and bounded Japanese deinflection.
 //!
 //! ```no_run
-//! use jp_dictionary::Engine;
+//! use tachibana::Engine;
 //!
-//! # fn main() -> Result<(), jp_dictionary::Error> {
+//! # fn main() -> Result<(), tachibana::Error> {
 //! // Install once; subsequent processes only need Engine::open and a session.
 //! # #[cfg(feature = "import")]
 //! # {
-//! use jp_dictionary::{Importer, ImportOptions};
+//! use tachibana::{Importer, ImportOptions};
 //! Importer::open("data/dictionaries")?.import_file(
 //!     "dictionary.zip", &ImportOptions::default(),
 //! )?;

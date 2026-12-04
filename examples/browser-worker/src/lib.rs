@@ -1,4 +1,4 @@
-//! jp-dictionary in a browser: a dedicated worker installs Yomitan ZIPs into the origin private file system (OPFS) and
+//! tachibana in a browser: a dedicated worker installs Yomitan ZIPs into the origin private file system (OPFS) and
 //! answers taps with reader cards. `worker.js` next to this crate shows the JavaScript side.
 //!
 //! The `opfs-sahpool` VFS uses synchronous access handles, which exist only in dedicated workers, so the whole engine
@@ -11,19 +11,19 @@ compile_error!(
 
 use std::{fmt, io, io::Cursor, sync::Arc};
 
-use jp_dictionary::{
+use sqlite_wasm_rs::{WasmOsCallback, vfs::VfsFilesManager};
+use sqlite_wasm_vfs::sahpool::{self, OpfsSAHPoolCfgBuilder, OpfsSAHPoolUtil};
+use tachibana::{
     FileStore, HostStore,
     contract::{
         CoordinateUnit, HostEngine, HostEngineOptions, HostInstaller, ImportJob, ImportRequest,
         ReaderLookupRequest,
     },
 };
-use sqlite_wasm_rs::{WasmOsCallback, vfs::VfsFilesManager};
-use sqlite_wasm_vfs::sahpool::{self, OpfsSAHPoolCfgBuilder, OpfsSAHPoolUtil};
 use wasm_bindgen::prelude::*;
 
 /// The OPFS directory that holds the pool of SQLite files.
-const DIRECTORY: &str = "jp-dictionary";
+const DIRECTORY: &str = "tachibana";
 
 /// The files of the pool, as the engine sees an installation in a host's store.
 struct OpfsFiles(OpfsSAHPoolUtil);

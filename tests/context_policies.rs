@@ -1,14 +1,14 @@
 use crate::common;
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{
-    AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Engine, Error,
-    ImportOptions, Importer, JapaneseLookupOptions, Utf8Offset, Utf8Span,
-};
 use serde_json::{Value, json};
 use std::assert_matches;
 use std::sync::{
     Arc,
     atomic::{AtomicUsize, Ordering},
+};
+use tachibana::CancellationToken;
+use tachibana::{
+    AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Engine, Error,
+    ImportOptions, Importer, JapaneseLookupOptions, Utf8Offset, Utf8Span,
 };
 
 fn setup(rows: Value) -> (tempfile::TempDir, Engine) {
@@ -93,15 +93,15 @@ fn zero_width_nested_tokens_do_not_fail_search_or_supply_tapped_spans() {
             assert!(found.hits.iter().any(|hit| hit.hit.term == term));
             assert!(found.hits.iter().all(|hit| !hit.span.range().is_empty()));
         }
-        let host = jp_dictionary::contract::HostEngine::from(engine)
+        let host = tachibana::contract::HostEngine::from(engine)
             .session()
             .unwrap();
         for position in [0, 3] {
-            host.lookup_reader_cards(&jp_dictionary::contract::ReaderLookupRequest::new(
+            host.lookup_reader_cards(&tachibana::contract::ReaderLookupRequest::new(
                 7,
                 text,
                 position,
-                jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+                tachibana::contract::CoordinateUnit::Utf8Bytes,
             ))
             .unwrap();
         }
@@ -260,20 +260,20 @@ fn nested_components_and_whole_word_survive_small_hit_limits_and_repeated_taps()
     }
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     // Reader grouping must preserve the same first two cards despite duplicate articles.
-    let host = jp_dictionary::contract::HostEngine::from(engine)
+    let host = tachibana::contract::HostEngine::from(engine)
         .session()
         .unwrap();
     let config = {
-        let mut config = jp_dictionary::contract::ReaderLookupOptions::default();
+        let mut config = tachibana::contract::ReaderLookupOptions::default();
         config.nested_units = Some(true);
         config.limit = 2;
         config
     };
-    let request = jp_dictionary::contract::ReaderLookupRequest::new(
+    let request = tachibana::contract::ReaderLookupRequest::new(
         1,
         text,
         4,
-        jp_dictionary::contract::CoordinateUnit::Utf16CodeUnits,
+        tachibana::contract::CoordinateUnit::Utf16CodeUnits,
     );
     let response = host
         .lookup_reader(&request.clone().with_options(config.clone()))

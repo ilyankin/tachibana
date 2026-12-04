@@ -1,12 +1,12 @@
-use jp_dictionary::contract::{CONTRACT_SCHEMA_VERSION, ExactLookupResponse, HostEngine};
 use serde_json::{Value, json};
 use std::{
     path::Path,
     process::{Command, Output, Stdio},
 };
+use tachibana::contract::{CONTRACT_SCHEMA_VERSION, ExactLookupResponse, HostEngine};
 
 fn run(args: &[&str]) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_jpdict"))
+    Command::new(env!("CARGO_BIN_EXE_tachibana"))
         .args(args)
         .output()
         .unwrap()
@@ -204,7 +204,10 @@ fn cli_help_covers_every_command_without_opening_a_store() {
             );
             assert!(output.stderr.is_empty());
             let text = String::from_utf8(output.stdout).unwrap();
-            assert!(text.contains(&format!("Usage: jpdict {command}")), "{text}");
+            assert!(
+                text.contains(&format!("Usage: tachibana {command}")),
+                "{text}"
+            );
             assert!(
                 text.contains("--format") && text.contains("--quiet"),
                 "{text}"
@@ -422,13 +425,10 @@ fn cli_json_commands_use_the_host_contract_and_preserve_exact_numbers() {
     assert!(lookup[0]["articles"][0].get("raw_json").is_none());
     let response: ExactLookupResponse =
         serde_json::from_value(lookup[0]["response"].clone()).unwrap();
-    let session = HostEngine::open(
-        &store,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap();
+    let session = HostEngine::open(&store, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
     assert_eq!(
         response.hits[0].entry.snapshot_id,
         session.dictionaries()[0].snapshot_id
@@ -561,7 +561,7 @@ fn cli_exits_successfully_when_the_output_pipe_is_closed() {
             .status
             .success()
     );
-    let mut child = Command::new(env!("CARGO_BIN_EXE_jpdict"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tachibana"))
         .args(["--format", "json", "--quiet", "lookup", &store])
         .args(std::iter::repeat_n("猫", 128))
         .stdout(Stdio::piped())
@@ -648,10 +648,10 @@ fn cli_analyze_needs_a_build_with_the_analyzer() {
 
 #[cfg(feature = "sudachi")]
 #[test]
-#[ignore = "requires SudachiDict small (JP_SDK_SUDACHI_DICTIONARY)"]
+#[ignore = "requires SudachiDict small (TACHIBANA_SUDACHI_DICTIONARY)"]
 fn cli_analyze_prints_the_tokens_and_the_units() {
-    let dictionary = std::env::var("JP_SDK_SUDACHI_DICTIONARY")
-        .expect("JP_SDK_SUDACHI_DICTIONARY names the system.dic of SudachiDict small");
+    let dictionary = std::env::var("TACHIBANA_SUDACHI_DICTIONARY")
+        .expect("TACHIBANA_SUDACHI_DICTIONARY names the system.dic of SudachiDict small");
     let dictionary = dictionary.as_str();
     let output = run(&[
         "--format",

@@ -1,10 +1,10 @@
-use jp_dictionary::{ImportOptions, Importer};
 use serde_json::{Value, json};
 use std::{
     fs::File,
     io::Write,
     path::{Path, PathBuf},
 };
+use tachibana::{ImportOptions, Importer};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 fn archive(root: &Path, name: &str, bank: &str, index: Value, rows: Value) -> PathBuf {
@@ -83,7 +83,7 @@ fn the_cli_shows_the_guarded_order_with_an_attached_frequency_dictionary() {
         .import_file(source, &ImportOptions::default())
         .unwrap();
     assert!(path.exists());
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_jpdict"))
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_tachibana"))
         .arg("search-at")
         .arg(&store)
         .arg("--frequency")

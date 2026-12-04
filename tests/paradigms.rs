@@ -1,12 +1,12 @@
 //! Independently sourced word forms; expected answers never come from the deinflection rules.
 
 use crate::common;
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{
-    Engine, ImportOptions, Importer, InflectionClass, JapaneseLookupOptions, Utf8Offset,
-};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet};
+use tachibana::CancellationToken;
+use tachibana::{
+    Engine, ImportOptions, Importer, InflectionClass, JapaneseLookupOptions, Utf8Offset,
+};
 
 const FORMS: &str = include_str!("../third_party/j-unimorph/paradigms.tsv");
 const PROVENANCE: &str = include_str!("../third_party/j-unimorph/provenance.json");

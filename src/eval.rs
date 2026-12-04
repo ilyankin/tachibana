@@ -853,15 +853,15 @@ fn evaluate_engine(
     Ok(EvalReport {
         metadata: EvalMetadata {
             sdk_version: env!("CARGO_PKG_VERSION").to_owned(),
-            sdk_commit: option_env!("JPDICT_BUILD_COMMIT").map(str::to_owned),
-            sdk_dirty: option_env!("JPDICT_BUILD_DIRTY").and_then(|value| value.parse().ok()),
-            rustc: option_env!("JPDICT_BUILD_RUSTC")
+            sdk_commit: option_env!("TACHIBANA_BUILD_COMMIT").map(str::to_owned),
+            sdk_dirty: option_env!("TACHIBANA_BUILD_DIRTY").and_then(|value| value.parse().ok()),
+            rustc: option_env!("TACHIBANA_BUILD_RUSTC")
                 .unwrap_or("unknown")
                 .to_owned(),
-            target: env!("JPDICT_BUILD_TARGET").to_owned(),
-            opt_level: env!("JPDICT_BUILD_OPT_LEVEL").to_owned(),
-            debug_info: env!("JPDICT_BUILD_DEBUG").to_owned(),
-            build_profile: env!("JPDICT_BUILD_PROFILE").to_owned(),
+            target: env!("TACHIBANA_BUILD_TARGET").to_owned(),
+            opt_level: env!("TACHIBANA_BUILD_OPT_LEVEL").to_owned(),
+            debug_info: env!("TACHIBANA_BUILD_DEBUG").to_owned(),
+            build_profile: env!("TACHIBANA_BUILD_PROFILE").to_owned(),
             os: std::env::consts::OS.to_owned(),
             arch: std::env::consts::ARCH.to_owned(),
             dataset_sha256: dataset.sha256.clone(),

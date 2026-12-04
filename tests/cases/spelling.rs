@@ -6,13 +6,13 @@ use crate::{
     forms::{chain, whole},
     tables,
 };
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{
+use libtest_mimic::Trial;
+use std::sync::Arc;
+use tachibana::CancellationToken;
+use tachibana::{
     Engine, JapaneseLookupHit, JapaneseLookupOptions, JapaneseRanking, LookupSession,
     NormalizationOptions, NormalizationRule,
 };
-use libtest_mimic::Trial;
-use std::sync::Arc;
 
 /// Normalization steps in order, as the tables write them: `HalfwidthKatakana → KatakanaToHiragana`.
 fn steps(hit: &JapaneseLookupHit) -> String {

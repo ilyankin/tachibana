@@ -1,13 +1,13 @@
 //! Context ranking with Sudachi over installed dictionaries; the core crate tests the ranking with fixed analyzers.
 
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{
+use serde_json::json;
+use std::{fs::File, io::Write, path::Path, sync::Arc};
+use tachibana::CancellationToken;
+use tachibana::{
     ContextAnalyzer, Engine, ImportOptions, Importer, JapaneseLookupOptions, Utf8Offset,
     contract::{HostEngine, HostEngineOptions},
 };
-use jp_dictionary_sudachi::SudachiAnalyzer;
-use serde_json::json;
-use std::{fs::File, io::Write, path::Path, sync::Arc};
+use tachibana_sudachi::SudachiAnalyzer;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 fn install_rows(dir: &Path, rows: serde_json::Value) -> std::path::PathBuf {
@@ -52,7 +52,7 @@ fn reading_options() -> JapaneseLookupOptions {
 /// counts the queries that differ from the saved data. The quality of the
 /// order is measured on the frozen sets by `09-experimental/engine-comparison/score_profiles.py`.
 /// Requires both installed dictionaries, the Jiten ZIP and SudachiDict small 20261015
-/// (`JP_SDK_SUDACHI_DICTIONARY`).
+/// (`TACHIBANA_SUDACHI_DICTIONARY`).
 #[test]
 #[ignore = "requires Kolobok/NYARS installations, Jiten frequencies and SudachiDict small"]
 fn replays_frozen_context_boundaries_v2_pools() {
@@ -111,9 +111,7 @@ fn replays_frozen_context_boundaries_v2_pools() {
         let store = root.join("data").join(name.split('-').nth(1).unwrap());
         let session = Engine::open(store)
             .unwrap()
-            .with_frequency(jp_dictionary::FrequencySource::Archive(Arc::clone(
-                &frequency,
-            )))
+            .with_frequency(tachibana::FrequencySource::Archive(Arc::clone(&frequency)))
             .with_context_analyzer(Arc::clone(&analyzer))
             .session()
             .unwrap();
@@ -217,7 +215,7 @@ fn replays_frozen_context_boundaries_v2_pools() {
 }
 
 #[test]
-#[ignore = "requires SudachiDict small (JP_SDK_SUDACHI_DICTIONARY)"]
+#[ignore = "requires SudachiDict small (TACHIBANA_SUDACHI_DICTIONARY)"]
 fn sudachi_empty_token_does_not_replace_the_tapped_reading() {
     let dictionary = crate::small_dictionary();
     let analyzer = Arc::new(SudachiAnalyzer::open(dictionary).unwrap());
@@ -268,7 +266,7 @@ fn sudachi_empty_token_does_not_replace_the_tapped_reading() {
 }
 
 #[test]
-#[ignore = "requires SudachiDict small (JP_SDK_SUDACHI_DICTIONARY)"]
+#[ignore = "requires SudachiDict small (TACHIBANA_SUDACHI_DICTIONARY)"]
 fn the_word_of_the_analyzer_is_given_for_unknown_words_with_sudachi() {
     let dir = tempfile::tempdir().unwrap();
     // Install a dictionary that has NO entry for これ or こる
@@ -284,11 +282,11 @@ fn the_word_of_the_analyzer_is_given_for_unknown_words_with_sudachi() {
         ));
     let session = engine.session().unwrap();
 
-    let request = jp_dictionary::contract::ReaderLookupRequest::new(
+    let request = tachibana::contract::ReaderLookupRequest::new(
         1,
         "これは猫です".to_string(),
         0,
-        jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+        tachibana::contract::CoordinateUnit::Utf8Bytes,
     );
 
     let response = session.lookup_reader_cards(&request).unwrap();
@@ -305,7 +303,7 @@ fn the_word_of_the_analyzer_is_given_for_unknown_words_with_sudachi() {
 }
 
 #[test]
-#[ignore = "requires SudachiDict small (JP_SDK_SUDACHI_DICTIONARY)"]
+#[ignore = "requires SudachiDict small (TACHIBANA_SUDACHI_DICTIONARY)"]
 fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
     let dir = tempfile::tempdir().unwrap();
     // Dictionary contains prefix 'こ' (which should NOT mask 'これ'), and kanji '今日'
@@ -326,11 +324,11 @@ fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
     let session = engine.session().unwrap();
 
     // 1. Tapping 'これ' in 'これは猫です' must NOT return 'こ' (child)
-    let req1 = jp_dictionary::contract::ReaderLookupRequest::new(
+    let req1 = tachibana::contract::ReaderLookupRequest::new(
         1,
         "これは猫です".to_string(),
         0,
-        jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+        tachibana::contract::CoordinateUnit::Utf8Bytes,
     );
     let res1 = session.lookup_reader_cards(&req1).unwrap();
     assert!(res1.cards.is_empty());
@@ -340,11 +338,11 @@ fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
     assert_eq!(token1.span.utf8.end, 6);
 
     // 2. Tapping kana 'きょう' in 'きょうは猫です' retrieves kanji '今日' from dictionary
-    let req2 = jp_dictionary::contract::ReaderLookupRequest::new(
+    let req2 = tachibana::contract::ReaderLookupRequest::new(
         2,
         "きょうは猫です".to_string(),
         0,
-        jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+        tachibana::contract::CoordinateUnit::Utf8Bytes,
     );
     let res2 = session.lookup_reader_cards(&req2).unwrap();
     assert_eq!(res2.cards.len(), 1);
@@ -356,11 +354,11 @@ fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
 
     // 3. Tapping '猫' in 'きょうは猫です' has the tags of the article under their own names (this dictionary has no tag
     //    bank, so no category), plus Sudachi POS tag '名詞'
-    let req3 = jp_dictionary::contract::ReaderLookupRequest::new(
+    let req3 = tachibana::contract::ReaderLookupRequest::new(
         3,
         "きょうは猫です".to_string(),
         12,
-        jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+        tachibana::contract::CoordinateUnit::Utf8Bytes,
     );
     let res3 = session.lookup_reader_cards(&req3).unwrap();
     assert_eq!(res3.cards.len(), 1);

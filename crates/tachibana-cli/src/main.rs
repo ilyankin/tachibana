@@ -5,15 +5,15 @@ mod terminal;
 
 use args::{Cli, Format, OutputOptions};
 use clap::{Parser, error::ErrorKind};
-use jp_dictionary::{
-    Error,
-    contract::{CONTRACT_SCHEMA_VERSION, ContractError},
-};
 use serde::Serialize;
 use std::{
     env, fmt,
     io::{self, Write},
     process::ExitCode,
+};
+use tachibana::{
+    Error,
+    contract::{CONTRACT_SCHEMA_VERSION, ContractError},
 };
 
 #[derive(Debug, Serialize)]

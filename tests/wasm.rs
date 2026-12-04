@@ -8,10 +8,6 @@
 
 #![cfg(all(target_family = "wasm", target_os = "unknown"))]
 
-use jp_dictionary::contract::{
-    CoordinateUnit, HostEngine, HostEngineOptions, HostInstaller, ImportJob, ReaderLookupRequest,
-};
-use jp_dictionary::{Engine, FileStore, HostStore};
 use serde_json::json;
 use sqlite_wasm_rs::vfs::{VfsFilesManager, memvfs::MemVfsUtil};
 use std::{
@@ -20,6 +16,10 @@ use std::{
     rc::Rc,
     sync::Arc,
 };
+use tachibana::contract::{
+    CoordinateUnit, HostEngine, HostEngineOptions, HostInstaller, ImportJob, ReaderLookupRequest,
+};
+use tachibana::{Engine, FileStore, HostStore};
 use wasm_bindgen_test::wasm_bindgen_test;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -151,7 +151,7 @@ fn a_rust_trained_dictionary_compresses_and_reads_articles_in_webassembly() {
     let installed = installer
         .import(
             Cursor::new(zip_rows(json!(rows))),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
@@ -194,7 +194,7 @@ fn a_dictionary_is_installed_tapped_and_deleted_in_webassembly() {
     let installed = installer
         .import(
             Cursor::new(zip()),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
@@ -238,7 +238,7 @@ fn repeated_store_updates_keep_live_sessions_and_collect_unused_snapshots() {
             installer
                 .import(
                     Cursor::new(zip_titled(&format!("wasm {copy}"))),
-                    &jp_dictionary::contract::ImportRequest::default(),
+                    &tachibana::contract::ImportRequest::default(),
                     &ImportJob::new(),
                     |_| {},
                 )
@@ -282,7 +282,7 @@ fn repeated_store_updates_keep_live_sessions_and_collect_unused_snapshots() {
         dictionaries[index] = installer
             .import(
                 Cursor::new(zip_titled(&format!("wasm {index}"))),
-                &jp_dictionary::contract::ImportRequest::default(),
+                &tachibana::contract::ImportRequest::default(),
                 &ImportJob::new(),
                 |_| {},
             )
@@ -313,14 +313,14 @@ fn repeated_store_updates_keep_live_sessions_and_collect_unused_snapshots() {
 
 #[wasm_bindgen_test]
 fn wasm_checks_integrity_limits_and_preserves_snapshots_without_a_catalog() {
-    use jp_dictionary::contract::{ContractErrorCode, MAX_LOOKUP_RUBY_COUNT, Ruby, Span};
+    use tachibana::contract::{ContractErrorCode, MAX_LOOKUP_RUBY_COUNT, Ruby, Span};
     clear_files();
     let store = memory_store(Rc::default());
     let installer = HostInstaller::open_store(store.clone()).unwrap();
     let installed = installer
         .import(
             Cursor::new(zip()),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )

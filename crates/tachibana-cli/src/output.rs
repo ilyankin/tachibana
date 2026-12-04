@@ -3,10 +3,10 @@ use super::{
     args::Format,
     commands::{self, AnalysisResult, CommandOutput, ReaderResult},
 };
-use jp_dictionary::{JapaneseLookupLimit, TermEntry, contract::*, eval};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::io::{self, Write};
+use tachibana::{JapaneseLookupLimit, TermEntry, contract::*, eval};
 
 #[derive(Serialize)]
 struct JsonOutput<'a> {

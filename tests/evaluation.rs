@@ -1,13 +1,13 @@
-use jp_dictionary::{
+use serde_json::{Value, json};
+use std::assert_matches;
+use std::{fs::File, io::Write, path::Path};
+use tachibana::{
     AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, Utf8Span,
     eval::{
         AcceptedEntry, AnnotationStatus, DatasetSplit, DictionarySnapshotRef, EvalCase, OffsetUnit,
         evaluate_reader_profiles, load_dataset_jsonl, parse_dataset_jsonl,
     },
 };
-use serde_json::{Value, json};
-use std::assert_matches;
-use std::{fs::File, io::Write, path::Path};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 #[derive(Debug)]
@@ -27,10 +27,8 @@ impl ContextAnalyzer for NameAnalyzer {
 
 #[test]
 fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
-    use jp_dictionary::eval::{
-        evaluate_reader_profiles, evaluate_reader_profiles_with_name_filter,
-    };
     use std::sync::Arc;
+    use tachibana::eval::{evaluate_reader_profiles, evaluate_reader_profiles_with_name_filter};
     let temporary = tempfile::tempdir().unwrap();
     let store = temporary.path().join("store");
     let snapshot = install_synthetic(&store);
@@ -92,10 +90,10 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
             .katakana_name_candidates_filtered
             > 0
     );
-    let experiments = jp_dictionary::eval::evaluate_reader_experiments(
+    let experiments = tachibana::eval::evaluate_reader_experiments(
         &engine,
         &dataset,
-        &jp_dictionary::eval::ReaderExperiments {
+        &tachibana::eval::ReaderExperiments {
             baseline: true,
             name_filter: true,
             transformation_costs: true,
@@ -154,7 +152,7 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
             "{name}"
         );
         assert_eq!(
-            options.transformation_ranking != jp_dictionary::TransformationRanking::PathLength,
+            options.transformation_ranking != tachibana::TransformationRanking::PathLength,
             profile || name.contains("weighted"),
             "{name}"
         );
@@ -162,7 +160,7 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
         if name.ends_with("baseline") {
             assert_eq!(
                 options,
-                &jp_dictionary::eval::presets::reader_baseline(contextual, false)
+                &tachibana::eval::presets::reader_baseline(contextual, false)
             );
         }
     }
@@ -170,7 +168,7 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
 
 #[test]
 fn reader_recall_distinguishes_the_bounded_response_from_the_diagnostic_probe() {
-    use jp_dictionary::eval::evaluate_reader_profiles;
+    use tachibana::eval::evaluate_reader_profiles;
     let temporary = tempfile::tempdir().unwrap();
     let store = temporary.path().join("store");
     let archive = temporary.path().join("many.zip");

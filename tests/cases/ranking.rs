@@ -2,10 +2,10 @@
 //! of an extra auxiliary step.
 
 use crate::{Store, cases, forms::chain, tables};
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{Engine, JapaneseLookupOptions, JapaneseRanking};
 use libtest_mimic::Trial;
 use std::sync::Arc;
+use tachibana::CancellationToken;
+use tachibana::{Engine, JapaneseLookupOptions, JapaneseRanking};
 
 /// «Запрос | По частоте | С защитой | Шаги с защитой | Тоже в списке».
 fn ranked(store: &Store, row: &cases::Row) -> Result<(), String> {
@@ -13,7 +13,7 @@ fn ranked(store: &Store, row: &cases::Row) -> Result<(), String> {
     let frequency = store.frequency.clone().expect("a «Частота» column");
     let session = Engine::open(&store.root)
         .unwrap()
-        .with_frequency(jp_dictionary::FrequencySource::Archive(frequency))
+        .with_frequency(tachibana::FrequencySource::Archive(frequency))
         .session()
         .unwrap();
     let mut options = JapaneseLookupOptions::default();
@@ -30,7 +30,7 @@ fn ranked(store: &Store, row: &cases::Row) -> Result<(), String> {
     {
         return Err(format!("{}: {also} пропал из списка", row.at));
     }
-    let first = |hits: &[jp_dictionary::JapaneseLookupHit]| {
+    let first = |hits: &[tachibana::JapaneseLookupHit]| {
         hits.first()
             .map_or("—".to_owned(), |hit| hit.hit.term.clone())
     };

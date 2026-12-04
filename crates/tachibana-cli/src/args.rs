@@ -1,13 +1,13 @@
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use jp_dictionary::contract::CoordinateUnit;
 use std::ffi::OsString;
+use tachibana::contract::CoordinateUnit;
 
 /// Импорт Yomitan и японский поиск в SQLite.
 #[derive(Parser)]
 #[command(
-    name = "jpdict", version, propagate_version = true, color = clap::ColorChoice::Never,
+    name = "tachibana", version, propagate_version = true, color = clap::ColorChoice::Never,
     max_term_width = 100,
-    after_help = "Подробная справка: jpdict <command> --help или jpdict help <command>.\nФлаги отдельных политик search-at собраны в Policy options, варианты абляции eval — в Ablation variants.\nРазделитель -- позволяет искать буквальные строки: jpdict lookup data/kolobok -- --help.",
+    after_help = "Подробная справка: tachibana <command> --help или tachibana help <command>.\nФлаги отдельных политик search-at собраны в Policy options, варианты абляции eval — в Ablation variants.\nРазделитель -- позволяет искать буквальные строки: tachibana lookup data/kolobok -- --help.",
 )]
 pub(crate) struct Cli {
     #[command(flatten)]
@@ -29,7 +29,7 @@ pub enum FrequencyDirection {
     Occurrence,
 }
 
-impl From<FrequencyDirection> for jp_dictionary::FrequencyMode {
+impl From<FrequencyDirection> for tachibana::FrequencyMode {
     fn from(direction: FrequencyDirection) -> Self {
         match direction {
             FrequencyDirection::Rank => Self::Rank,
@@ -46,7 +46,7 @@ pub(crate) struct OutputOptions {
     /// как JSON с полем error. Справка и версия в JSON используют ту же оболочку.
     /// Допускается --format=json. Опция глобальная: до или после команды.
     /// Для служебной команды help глобальные опции ставятся перед help:
-    /// jpdict --format json help search-at.
+    /// tachibana --format json help search-at.
     #[arg(long, global = true, value_enum, default_value = "text")]
     pub format: Format,
     /// Скрыть замеры времени и диагностику в stderr.
@@ -70,7 +70,7 @@ pub(crate) enum Command {
     /// Исходный ZIP не меняется. Новая версия становится активной после успешного
     /// импорта; старые snapshot автоматически не удаляются.
     #[command(
-        after_long_help = "Примеры:\n  jpdict import dictionary.zip data/kolobok\n  jpdict import updated.zip data/kolobok --replace <dictionary-id>"
+        after_long_help = "Примеры:\n  tachibana import dictionary.zip data/kolobok\n  tachibana import updated.zip data/kolobok --replace <dictionary-id>"
     )]
     Import {
         /// Путь к исходному Yomitan ZIP.
@@ -90,7 +90,7 @@ pub(crate) enum Command {
     /// Каждый запрос ищется целиком, до 20 совпадений в порядке установки
     /// и исходных строк. Для нормализации и деинфлексии используйте search.
     #[command(
-        after_long_help = "Примеры:\n  jpdict lookup data/kolobok 猫 食べる\n  jpdict --format json -q lookup data/kolobok 猫\n  jpdict lookup data/kolobok -- --help\n\nРазделитель -- позволяет искать буквальные строки, похожие на флаги."
+        after_long_help = "Примеры:\n  tachibana lookup data/kolobok 猫 食べる\n  tachibana --format json -q lookup data/kolobok 猫\n  tachibana lookup data/kolobok -- --help\n\nРазделитель -- позволяет искать буквальные строки, похожие на флаги."
     )]
     Lookup {
         /// Каталог SQLite-установки.
@@ -104,7 +104,7 @@ pub(crate) enum Command {
     /// До 20 хитов на запрос. Без частотного словаря используется Lexical.
     /// Для поиска по месту тапа с отдельными политиками используйте search-at.
     #[command(
-        after_long_help = "Примеры:\n  jpdict search data/kolobok 食べなかった\n  jpdict search data/kolobok --frequency frequency.zip 食べた 読んだ"
+        after_long_help = "Примеры:\n  tachibana search data/kolobok 食べなかった\n  tachibana search data/kolobok --frequency frequency.zip 食べた 読んだ"
     )]
     Search {
         /// Каталог SQLite-установки.
@@ -127,7 +127,7 @@ pub(crate) enum Command {
     /// До 20 хитов. По умолчанию смещение задано в байтах UTF-8.
     /// Флаги политик включаются вместе; в eval каждая политика сравнивается отдельно.
     #[command(
-        after_long_help = "Примеры:\n  jpdict search-at data/kolobok 0 '食べなかった。'\n  jpdict search-at data/kolobok --utf16 2 '🍡猫'\n  jpdict search-at data/kolobok --weighted-costs 3 'はやめて'\n  jpdict search-at data/kolobok --context system.dic --filter-katakana-names 0 'トム'\n  jpdict search-at data/kolobok --context system.dic --nested-context 6 '国家公務員'\n\nФлаги политик включают их в search-at без профиля; читательские профили с этими политиками даёт jpdict reader.\nСборка с анализатором: cargo build --bin jpdict --features sudachi."
+        after_long_help = "Примеры:\n  tachibana search-at data/kolobok 0 '食べなかった。'\n  tachibana search-at data/kolobok --utf16 2 '🍡猫'\n  tachibana search-at data/kolobok --weighted-costs 3 'はやめて'\n  tachibana search-at data/kolobok --context system.dic --filter-katakana-names 0 'トム'\n  tachibana search-at data/kolobok --context system.dic --nested-context 6 '国家公務員'\n\nФлаги политик включают их в search-at без профиля; читательские профили с этими политиками даёт tachibana reader.\nСборка с анализатором: cargo build -p tachibana-cli --features sudachi."
     )]
     SearchAt {
         /// Каталог SQLite-установки.
@@ -145,7 +145,7 @@ pub(crate) enum Command {
     /// До 20 исходных совпадений на запрос. Исходный поиск точный, без
     /// деинфлексии; обход ссылок ограничен бюджетами SDK.
     #[command(
-        after_long_help = "Примеры:\n  jpdict resolve data/kolobok 喰べる\n  jpdict --format json resolve data/kolobok 喰べる"
+        after_long_help = "Примеры:\n  tachibana resolve data/kolobok 喰べる\n  tachibana --format json resolve data/kolobok 喰べる"
     )]
     Resolve {
         /// Каталог SQLite-установки.
@@ -158,7 +158,7 @@ pub(crate) enum Command {
     ///
     /// До 20 хитов. Для деинфлексии, нормализации и контекста используйте search-at.
     #[command(
-        after_long_help = "Примеры:\n  jpdict at data/kolobok 0 '猫です'\n  jpdict at data/kolobok --utf16 2 '🍡猫'"
+        after_long_help = "Примеры:\n  tachibana at data/kolobok 0 '猫です'\n  tachibana at data/kolobok --utf16 2 '🍡猫'"
     )]
     At {
         /// Каталог SQLite-установки.
@@ -181,7 +181,7 @@ pub(crate) enum Command {
     /// действует профиль автоматического выбора. С --context в ответе есть слово анализатора (`token`).
     /// В JSON ответ контракта, как его получает хост, лежит в `result.response`; рядом `result.text`.
     #[command(
-        after_long_help = "Примеры:\n  jpdict reader data/kolobok 0 '猫です'\n  jpdict reader data/kolobok --context system.dic --frequency frequency.zip 0 'これは猫です'\n  jpdict reader data/kolobok --profile recall --word-hits 0 3 '食べなかった'\n  jpdict reader data/kolobok --ruby '0..3=みん' 0 '皆なの前'\n  jpdict --format json reader data/kolobok 0 '猫'"
+        after_long_help = "Примеры:\n  tachibana reader data/kolobok 0 '猫です'\n  tachibana reader data/kolobok --context system.dic --frequency frequency.zip 0 'これは猫です'\n  tachibana reader data/kolobok --profile recall --word-hits 0 3 '食べなかった'\n  tachibana reader data/kolobok --ruby '0..3=みん' 0 '皆なの前'\n  tachibana --format json reader data/kolobok 0 '猫'"
     )]
     Reader {
         /// Каталог SQLite-установки.
@@ -200,7 +200,7 @@ pub(crate) enum Command {
     /// форму, чтение, части речи UniDic и признаки `oov` и «спряжённая форма». Словарь SDK не
     /// нужен. Требует сборку с --features sudachi.
     #[command(
-        after_long_help = "Примеры:\n  jpdict analyze system.dic 'これは猫です'\n  jpdict analyze system.dic --units '国際連合'\n  jpdict --format json analyze system.dic 'なれ'"
+        after_long_help = "Примеры:\n  tachibana analyze system.dic 'これは猫です'\n  tachibana analyze system.dic --units '国際連合'\n  tachibana --format json analyze system.dic 'なれ'"
     )]
     Analyze {
         /// Системный словарь Sudachi (system_*.dic); edition определяется им.
@@ -227,7 +227,7 @@ pub(crate) enum Command {
     /// Сравнивает читательские Extended и, с --context, Contextual: лимит 16 хитов, затем добор до 16 хитов на слово
     /// у словарей, где слова ещё нет (word_hits). Snapshot должен совпадать с датасетом.
     #[command(
-        after_long_help = "Примеры:\n  jpdict eval data/kolobok dataset.jsonl --output report.json\n  jpdict eval data/kolobok dataset.jsonl --transformation-costs\n  jpdict eval data/kolobok dataset.jsonl --context system.dic --frequency frequency.zip --filter-katakana-names --transformation-costs --nested-context --output report.json\n\nФлаги вариантов добавляют по одному варианту: базовый профиль плюс одна политика,\nа не складывают политики. Без флагов варианты не запускаются.\nОтчёт различает recall основного списка и отдельного диагностического поиска.\nРезультат на известном v1 — регрессионная проверка, не независимая приёмка качества."
+        after_long_help = "Примеры:\n  tachibana eval data/kolobok dataset.jsonl --output report.json\n  tachibana eval data/kolobok dataset.jsonl --transformation-costs\n  tachibana eval data/kolobok dataset.jsonl --context system.dic --frequency frequency.zip --filter-katakana-names --transformation-costs --nested-context --output report.json\n\nФлаги вариантов добавляют по одному варианту: базовый профиль плюс одна политика,\nа не складывают политики. Без флагов варианты не запускаются.\nОтчёт различает recall основного списка и отдельного диагностического поиска.\nРезультат на известном v1 — регрессионная проверка, не независимая приёмка качества."
     )]
     Eval {
         /// Каталог SQLite-установки.
@@ -333,7 +333,7 @@ pub enum ReaderProfile {
     Recall,
 }
 
-impl From<ReaderProfile> for jp_dictionary::contract::ReaderLookupProfile {
+impl From<ReaderProfile> for tachibana::contract::ReaderLookupProfile {
     fn from(profile: ReaderProfile) -> Self {
         match profile {
             ReaderProfile::Automatic => Self::Automatic,

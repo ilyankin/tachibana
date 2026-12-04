@@ -267,7 +267,7 @@ impl Engine {
 ///
 /// ```compile_fail
 /// fn sync<T: Sync>() {}
-/// sync::<jp_dictionary::LookupSession>();
+/// sync::<tachibana::LookupSession>();
 /// ```
 pub struct LookupSession {
     readers: Vec<Reader>,
@@ -464,8 +464,8 @@ impl LookupSession {
     /// `JapaneseRanking::SourceOrder` retains the original path/row ordering.
     ///
     /// ```no_run
-    /// use jp_dictionary::{CancellationToken, Engine, JapaneseLookupOptions, Utf8Offset};
-    /// # fn main() -> Result<(), jp_dictionary::Error> {
+    /// use tachibana::{CancellationToken, Engine, JapaneseLookupOptions, Utf8Offset};
+    /// # fn main() -> Result<(), tachibana::Error> {
     /// let session = Engine::open("data/dictionaries")?.session()?;
     /// let cancel = CancellationToken::default();
     /// for found in session.lookup_japanese("食べました", &JapaneseLookupOptions::default(), &cancel)?.hits {
@@ -514,8 +514,8 @@ impl LookupSession {
     /// Exact and text-position lookups do not implicitly invoke this operation.
     ///
     /// ```no_run
-    /// use jp_dictionary::{CancellationToken, Engine, FormOfOptions, FormOfOutcome};
-    /// # fn main() -> Result<(), jp_dictionary::Error> {
+    /// use tachibana::{CancellationToken, Engine, FormOfOptions, FormOfOutcome};
+    /// # fn main() -> Result<(), tachibana::Error> {
     /// let session = Engine::open("data/dictionaries")?.session()?;
     /// let cancel = CancellationToken::default();
     /// for hit in session.lookup_exact("喰べる", 20)?.hits {
@@ -569,8 +569,8 @@ impl LookupSession {
     /// `resolve_form_of`, preserving this hit's original span.
     ///
     /// ```no_run
-    /// use jp_dictionary::{CancellationToken, Engine, LookupAtOptions, Utf8Offset};
-    /// # fn main() -> Result<(), jp_dictionary::Error> {
+    /// use tachibana::{CancellationToken, Engine, LookupAtOptions, Utf8Offset};
+    /// # fn main() -> Result<(), tachibana::Error> {
     /// let session = Engine::open("data/dictionaries")?.session()?;
     /// let cancel = CancellationToken::default();
     /// let text = "🍡日本へ行く。";

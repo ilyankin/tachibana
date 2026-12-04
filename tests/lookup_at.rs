@@ -1,14 +1,14 @@
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{
-    Engine, Error, ImportOptions, Importer, LookupAtLimit, LookupAtOptions, LookupSession,
-    MatchKind, Utf8Offset, Utf8Span,
-};
 use serde_json::json;
 use std::assert_matches;
 use std::{fs::File, io::Write, path::Path};
+use tachibana::CancellationToken;
+use tachibana::{
+    Engine, Error, ImportOptions, Importer, LookupAtLimit, LookupAtOptions, LookupSession,
+    MatchKind, Utf8Offset, Utf8Span,
+};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-fn install(root: &Path, terms: &[(&str, &str)]) -> jp_dictionary::DictionaryInfo {
+fn install(root: &Path, terms: &[(&str, &str)]) -> tachibana::DictionaryInfo {
     let path = root.parent().unwrap().join("source.zip");
     let rows: Vec<_> = terms
         .iter()
@@ -48,7 +48,7 @@ fn install(root: &Path, terms: &[(&str, &str)]) -> jp_dictionary::DictionaryInfo
         .unwrap()
 }
 
-fn lookup(session: &LookupSession, text: &str, byte: usize) -> jp_dictionary::LookupAtResults {
+fn lookup(session: &LookupSession, text: &str, byte: usize) -> tachibana::LookupAtResults {
     session
         .lookup_at(
             text,

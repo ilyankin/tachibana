@@ -1,12 +1,12 @@
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{
+use serde_json::json;
+use std::assert_matches;
+use std::{fs::File, io::Write, path::Path, sync::Arc};
+use tachibana::CancellationToken;
+use tachibana::{
     AnalyzedToken, ContextAnalyzer, ContextFallback, ContextPolicies, ContextPromotion, Engine,
     Error, ImportOptions, Importer, JapaneseLookupOptions, LookupSession, Utf8Offset, Utf8Span,
     contract::{CoordinateUnit, HostEngine, JapaneseLookupAtRequest},
 };
-use serde_json::json;
-use std::assert_matches;
-use std::{fs::File, io::Write, path::Path, sync::Arc};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 /// Consecutive tokens (surface, first POS level, OOV) from the start of the text.
@@ -370,7 +370,7 @@ fn the_confirmed_phrase_leads_the_cards_of_its_span_over_an_inflected_homophone(
     );
     let session = Engine::open(root)
         .unwrap()
-        .with_frequency(jp_dictionary::FrequencySource::Archive(Arc::new(frequency)))
+        .with_frequency(tachibana::FrequencySource::Archive(Arc::new(frequency)))
         .with_context_analyzer(Arc::new(Tokens(tokens)))
         .session()
         .unwrap();

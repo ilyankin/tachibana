@@ -1,6 +1,6 @@
-use jp_dictionary::{ImportOptions, Importer};
 use serde_json::{Value, json};
 use std::{fs::File, io::Write, path::Path};
+use tachibana::{ImportOptions, Importer};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 fn row(term: &str, reading: &str, glossary: Value) -> Value {
@@ -11,8 +11,8 @@ fn row(term: &str, reading: &str, glossary: Value) -> Value {
 fn install(
     root: &Path,
     rows: Value,
-    replace: Option<jp_dictionary::DictionaryId>,
-) -> jp_dictionary::DictionaryInfo {
+    replace: Option<tachibana::DictionaryId>,
+) -> tachibana::DictionaryInfo {
     let source = root.parent().unwrap().join("source.zip");
     let mut archive = ZipWriter::new(File::create(&source).unwrap());
     for (name, value) in [
@@ -54,7 +54,7 @@ fn cli_shows_dictionary_form_translation_missing_target_and_cycle() {
         ]),
         None,
     );
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_jpdict"))
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_tachibana"))
         .arg("resolve")
         .arg(&root)
         .args(["食べました", "missing-link", "loop", "absent"])

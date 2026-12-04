@@ -16,7 +16,7 @@
 
 #[cfg(not(target_family = "wasm"))]
 use libloading::{Library, Symbol};
-// jp-dictionary: WebAssembly cannot load shared libraries; only the bundled plugins work there.
+// tachibana: WebAssembly cannot load shared libraries; only the bundled plugins work there.
 #[cfg(target_family = "wasm")]
 struct Library;
 use serde_json::Value;

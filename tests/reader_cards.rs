@@ -3,7 +3,9 @@
 
 use crate::common;
 
-use jp_dictionary::{
+use serde_json::{Value, json};
+use std::{path::Path, sync::Arc};
+use tachibana::{
     AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Engine, Error,
     Utf8Span,
     contract::{
@@ -12,8 +14,6 @@ use jp_dictionary::{
         ReaderLookupOptions, ReaderLookupProfile, ReaderLookupRequest, Ruby, Span, Tag,
     },
 };
-use serde_json::{Value, json};
-use std::{path::Path, sync::Arc};
 
 /// The readings of the tokens `analyze_text` returns for `text`, in order.
 fn readings(session: &HostSession, text: &str) -> Vec<String> {
@@ -42,7 +42,7 @@ fn install(root: &Path, dictionaries: &[(&str, Value, Value)]) {
         installer
             .import(
                 std::fs::File::open(&zip).unwrap(),
-                &jp_dictionary::contract::ImportRequest::default(),
+                &tachibana::contract::ImportRequest::default(),
                 &ImportJob::new(),
                 |_| {},
             )
@@ -129,13 +129,10 @@ fn variation_selectors_stay_in_reader_highlights_in_both_coordinate_units() {
             json!([]),
         )],
     );
-    let session = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap();
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
     for selector in ['\u{fe00}', '\u{fe0f}', '\u{e0100}', '\u{e01ef}'] {
         let surface = format!("食{selector}べる");
         let text = format!("🍡{surface}。");
@@ -179,13 +176,10 @@ fn empty_ruby_bases_are_ignored_without_stalling_the_reader() {
             json!([]),
         )],
     );
-    let session = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap();
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let (send, receive) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         for (unit, cat_start, cat_end, end) in [
@@ -245,13 +239,10 @@ fn sentence_analysis_failure_preserves_dictionary_cards_in_every_profile() {
             json!([]),
         )],
     );
-    let plain = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap();
+    let plain = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let engine = Engine::open(&root)
         .unwrap()
@@ -323,13 +314,10 @@ fn analyze_text_is_empty_without_an_analyzer_and_an_error_when_the_analyzer_fail
         )],
     );
     let request = AnalyzeTextRequest::new(9, "猫です".to_owned());
-    let plain = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap();
+    let plain = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
     assert!(plain.analyze_text(&request).unwrap().tokens.is_empty());
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let failing = HostEngine::from(
@@ -449,15 +437,12 @@ fn tags_keep_their_names_and_take_everything_else_from_the_bank() {
             ),
         ],
     );
-    let response = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap()
-    .lookup_reader_cards(&tap("猫", 0))
-    .unwrap();
+    let response = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap()
+        .lookup_reader_cards(&tap("猫", 0))
+        .unwrap();
     // P is one tag with the lowest order and the highest score of the two banks; a name no bank has stays as it is.
     assert_eq!(
         tags(&response.cards[0]),
@@ -495,20 +480,17 @@ fn a_section_defines_each_definition_tag_of_its_articles_once_from_its_own_bank(
             ),
         ],
     );
-    let response = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap()
-    .lookup_reader_cards(&tap("猫", 0))
-    .unwrap();
+    let response = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap()
+        .lookup_reader_cards(&tap("猫", 0))
+        .unwrap();
     let sections = &response.cards[0].sections;
     assert_eq!(sections.len(), 2);
     // Each name once, in the order of first use; a name the bank lacks keeps empty fields; the bank of the section
     // gives the notes, not the bank of another dictionary.
-    let defined = |section: &jp_dictionary::contract::ReaderSection| -> Vec<(String, String)> {
+    let defined = |section: &tachibana::contract::ReaderSection| -> Vec<(String, String)> {
         section
             .tags
             .iter()
@@ -556,22 +538,19 @@ fn a_word_keeps_the_entries_of_every_dictionary_when_the_hit_limit_is_spent() {
         config.limit = 2;
         config
     };
-    let response = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap()
-    .lookup_reader_cards(&tap("はし", 0).clone().with_options(config.clone()))
-    .unwrap();
+    let response = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap()
+        .lookup_reader_cards(&tap("はし", 0).clone().with_options(config.clone()))
+        .unwrap();
     // The limit chose the bridge and the chopsticks of A; the bridge of B joins the bridge it belongs to.
     assert_eq!(terms(&response), [("橋", "はし"), ("箸", "はし")]);
     // The bridge of B fits the budget of its word, so nothing was left out of it.
     assert!(
         !response
             .limits_reached
-            .contains(&jp_dictionary::JapaneseLookupLimit::WordHits)
+            .contains(&tachibana::JapaneseLookupLimit::WordHits)
     );
     let titles: Vec<&str> = response.cards[0]
         .sections
@@ -629,15 +608,12 @@ fn without_an_analyzer_the_response_has_no_token_and_the_cards_have_the_tags_of_
             json!([]),
         )],
     );
-    let response = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap()
-    .lookup_reader_cards(&tap("猫です", 0))
-    .unwrap();
+    let response = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap()
+        .lookup_reader_cards(&tap("猫です", 0))
+        .unwrap();
     assert_eq!(response.token, None);
     assert_eq!(terms(&response), [("猫", "ねこ")]);
     assert_eq!(tags(&response.cards[0]), [("P", "", 0, 0)]);
@@ -821,15 +797,12 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
         config
     };
     let lookup = |config: &ReaderLookupOptions| {
-        HostEngine::open(
-            &root,
-            &jp_dictionary::contract::HostEngineOptions::default(),
-        )
-        .unwrap()
-        .session()
-        .unwrap()
-        .lookup_reader_cards(&tap("一日", 0).clone().with_options(config.clone()))
-        .unwrap()
+        HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+            .unwrap()
+            .session()
+            .unwrap()
+            .lookup_reader_cards(&tap("一日", 0).clone().with_options(config.clone()))
+            .unwrap()
     };
     // The limit chose the entry of A. The budget of the word (16 hits) leaves 15 for B and C, which have 23 between
     // them. The hits go by rank within their dictionary, so C keeps all its three entries and B the first twelve, in
@@ -840,7 +813,7 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
     assert!(
         response
             .limits_reached
-            .contains(&jp_dictionary::JapaneseLookupLimit::WordHits)
+            .contains(&tachibana::JapaneseLookupLimit::WordHits)
     );
     let glosses = |response: &ReaderCardsResponse| -> Vec<(String, Vec<String>)> {
         response.cards[0]
@@ -851,7 +824,7 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
                     .articles
                     .iter()
                     .map(|article| match &article.glossary[0] {
-                        jp_dictionary::contract::GlossaryItem::Text { text } => text.clone(),
+                        tachibana::contract::GlossaryItem::Text { text } => text.clone(),
                         other => panic!("{other:?}"),
                     })
                     .collect();
@@ -883,7 +856,7 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
     assert!(
         !response
             .limits_reached
-            .contains(&jp_dictionary::JapaneseLookupLimit::WordHits)
+            .contains(&tachibana::JapaneseLookupLimit::WordHits)
     );
 }
 
@@ -951,15 +924,12 @@ fn reading_ranking_without_context_ranking_is_refused() {
         config.reading_ranking = Some(true);
         config
     };
-    let error = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap()
-    .lookup_reader_cards(&tap("猫", 0).clone().with_options(config.clone()))
-    .unwrap_err();
+    let error = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap()
+        .lookup_reader_cards(&tap("猫", 0).clone().with_options(config.clone()))
+        .unwrap_err();
     assert_eq!(error.code.as_str(), "InvalidLookupOptions");
 }
 
@@ -981,15 +951,12 @@ fn particle_pairs_without_context_ranking_is_refused() {
         config.particle_pairs = Some(true);
         config
     };
-    let error = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap()
-    .lookup_reader_cards(&tap("猫", 0).clone().with_options(config.clone()))
-    .unwrap_err();
+    let error = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap()
+        .lookup_reader_cards(&tap("猫", 0).clone().with_options(config.clone()))
+        .unwrap_err();
     assert_eq!(error.code.as_str(), "InvalidLookupOptions");
 }
 
@@ -1204,13 +1171,10 @@ fn many_ruby_bases_preserve_reader_results_in_both_coordinate_units() {
             json!([]),
         )],
     );
-    let session = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap();
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let text = format!("🍡{}", "猫".repeat(60_000));
     for (unit, offset, width) in [
         (CoordinateUnit::Utf8Bytes, 4, 3),

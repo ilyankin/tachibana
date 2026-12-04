@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn labelled review-v1 rows into `jpdict eval` datasets, one per dictionary (protocol step 3).
+"""Turn labelled review-v1 rows into `tachibana eval` datasets, one per dictionary (protocol step 3).
 
 Accepted lemma/reading pairs are matched to dictionary rows by exact (term, reading) equality. The lookup code
 and ranking order are never consulted. A fragment without a matching row stays in the dataset with no accepted

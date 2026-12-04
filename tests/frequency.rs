@@ -1,9 +1,3 @@
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{
-    Engine, Error, FrequencyDictionary, FrequencyMode, ImportOptions, Importer,
-    JapaneseLookupLimit, JapaneseLookupOptions, JapaneseRanking,
-    contract::{HostEngine, HostInstaller, JapaneseLookupRequest},
-};
 use serde_json::{Value, json};
 use std::assert_matches;
 use std::{
@@ -11,6 +5,12 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     sync::Arc,
+};
+use tachibana::CancellationToken;
+use tachibana::{
+    Engine, Error, FrequencyDictionary, FrequencyMode, ImportOptions, Importer,
+    JapaneseLookupLimit, JapaneseLookupOptions, JapaneseRanking,
+    contract::{HostEngine, HostInstaller, JapaneseLookupRequest},
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -237,7 +237,7 @@ fn frequency_ranking_precedes_sql_limits_and_is_explicit_and_session_local() {
     let engine = Engine::open(&store).unwrap();
     let unconfigured = engine.session().unwrap();
     let configured = engine
-        .with_frequency(jp_dictionary::FrequencySource::Archive(frequency.clone()))
+        .with_frequency(tachibana::FrequencySource::Archive(frequency.clone()))
         .session()
         .unwrap();
     let mut options = JapaneseLookupOptions::default();
@@ -297,7 +297,7 @@ fn frequency_ranking_precedes_sql_limits_and_is_explicit_and_session_local() {
     );
     let other = Engine::open(&store)
         .unwrap()
-        .with_frequency(jp_dictionary::FrequencySource::Archive(Arc::new(
+        .with_frequency(tachibana::FrequencySource::Archive(Arc::new(
             crate::common::open_frequency(opposite).unwrap(),
         )))
         .session()
@@ -327,7 +327,7 @@ fn frequency_ranking_precedes_sql_limits_and_is_explicit_and_session_local() {
     let host = HostEngine::from(
         Engine::open(&store)
             .unwrap()
-            .with_frequency(jp_dictionary::FrequencySource::Archive(frequency)),
+            .with_frequency(tachibana::FrequencySource::Archive(frequency)),
     );
     let mut options = JapaneseLookupOptions::extended();
     options.ranking = JapaneseRanking::FrequencyGuarded;
@@ -407,7 +407,7 @@ fn hit_terms(engine: Engine, prior: Arc<FrequencyDictionary>, query: &str) -> Ve
     let mut options = JapaneseLookupOptions::default();
     options.ranking = JapaneseRanking::FrequencyGuarded;
     engine
-        .with_frequency(jp_dictionary::FrequencySource::Archive(prior))
+        .with_frequency(tachibana::FrequencySource::Archive(prior))
         .session()
         .unwrap()
         .lookup_japanese(query, &options, &CancellationToken::default())

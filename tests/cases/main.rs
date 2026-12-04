@@ -14,13 +14,13 @@ mod spelling;
 mod tap;
 
 use common::cases::{self, Table};
-use jp_dictionary::{FrequencyDictionary, ImportOptions, Importer};
 use libtest_mimic::{Arguments, Trial};
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
+use tachibana::{FrequencyDictionary, ImportOptions, Importer};
 
 fn tables(file: &str) -> Vec<Table> {
     cases::read(

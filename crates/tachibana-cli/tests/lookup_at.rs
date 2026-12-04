@@ -1,9 +1,9 @@
-use jp_dictionary::{ImportOptions, Importer};
 use serde_json::json;
 use std::{fs::File, io::Write, path::Path};
+use tachibana::{ImportOptions, Importer};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
-fn install(root: &Path, terms: &[(&str, &str)]) -> jp_dictionary::DictionaryInfo {
+fn install(root: &Path, terms: &[(&str, &str)]) -> tachibana::DictionaryInfo {
     let path = root.parent().unwrap().join("source.zip");
     let rows: Vec<_> = terms
         .iter()
@@ -49,7 +49,7 @@ fn cli_looks_up_the_original_span_and_rejects_a_byte_inside_an_emoji() {
     let root = temporary.path().join("store");
     install(&root, &[("日本", "にほん")]);
     let run = |offset: &str| {
-        std::process::Command::new(env!("CARGO_BIN_EXE_jpdict"))
+        std::process::Command::new(env!("CARGO_BIN_EXE_tachibana"))
             .arg("at")
             .arg(&root)
             .arg(offset)

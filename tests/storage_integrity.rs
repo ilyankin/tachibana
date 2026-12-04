@@ -1,14 +1,14 @@
 use crate::common;
-use jp_dictionary::{
-    Engine, ImportOptions, Importer,
-    contract::{ContractErrorCode, HostEngine},
-};
 use rusqlite::Connection;
 use serde_json::json;
 use std::{
     fs,
     io::{Seek, SeekFrom, Write},
     path::{Path, PathBuf},
+};
+use tachibana::{
+    Engine, ImportOptions, Importer,
+    contract::{ContractErrorCode, HostEngine},
 };
 
 fn install(root: &Path, rows: serde_json::Value, meta: serde_json::Value) -> PathBuf {
@@ -46,7 +46,7 @@ fn nonempty_dictionaries_require_term_and_metadata_filters() {
             .unwrap();
         let error = HostEngine::open(
             dir.path(),
-            &jp_dictionary::contract::HostEngineOptions::default(),
+            &tachibana::contract::HostEngineOptions::default(),
         )
         .unwrap()
         .session()
@@ -92,7 +92,7 @@ fn partial_and_whole_missing_pages_fail_when_a_snapshot_opens() {
             .unwrap();
         let error = HostEngine::open(
             dir.path(),
-            &jp_dictionary::contract::HostEngineOptions::default(),
+            &tachibana::contract::HostEngineOptions::default(),
         )
         .unwrap()
         .session()
@@ -127,7 +127,7 @@ fn explicit_verification_finds_damage_in_an_unqueried_table() {
     drop(file);
     let engine = HostEngine::open(
         dir.path(),
-        &jp_dictionary::contract::HostEngineOptions::default(),
+        &tachibana::contract::HostEngineOptions::default(),
     )
     .unwrap();
     engine.session().unwrap();
@@ -150,7 +150,7 @@ fn explicit_verification_checks_bodies_filters_and_manifest_counts() {
         Connection::open(path).unwrap().execute(damage, []).unwrap();
         let engine = HostEngine::open(
             dir.path(),
-            &jp_dictionary::contract::HostEngineOptions::default(),
+            &tachibana::contract::HostEngineOptions::default(),
         )
         .unwrap();
         engine.session().unwrap();
@@ -184,7 +184,7 @@ fn an_entry_without_a_body_is_a_damaged_snapshot_not_a_missing_entry() {
         .load_article(&hit.entry)
         .unwrap_err();
     assert!(
-        matches!(error, jp_dictionary::Error::InvalidStore(_)),
+        matches!(error, tachibana::Error::InvalidStore(_)),
         "{error}"
     );
 }

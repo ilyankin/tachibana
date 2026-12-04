@@ -1,11 +1,11 @@
 use crate::common;
 
-use jp_dictionary::TermKey;
-use jp_dictionary::contract::{
+use serde_json::json;
+use tachibana::TermKey;
+use tachibana::contract::{
     Article, ArticlesRequest, ContractError, ContractErrorCode, EntryRef, ExactLookupRequest,
     HostEngine, HostInstaller, HostSession, ImportJob, Tag, TagsRequest, TermMeta, TermMetaRequest,
 };
-use serde_json::json;
 
 /// The batch calls of a session by their old shapes: a request id and the payload.
 trait Batches {
@@ -57,7 +57,7 @@ fn install(root: &Path, zip: &Path) -> String {
         .unwrap()
         .import(
             std::fs::File::open(zip).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
@@ -66,7 +66,7 @@ fn install(root: &Path, zip: &Path) -> String {
 }
 
 fn session(root: &Path) -> HostSession {
-    HostEngine::open(root, &jp_dictionary::contract::HostEngineOptions::default())
+    HostEngine::open(root, &tachibana::contract::HostEngineOptions::default())
         .unwrap()
         .session()
         .unwrap()
@@ -237,7 +237,7 @@ fn dictionaries_without_metadata_and_tags_return_empty_results() {
 
 #[test]
 fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
-    use jp_dictionary::contract::{CoordinateUnit, ReaderLookupRequest};
+    use tachibana::contract::{CoordinateUnit, ReaderLookupRequest};
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     let dictionary = |name: &str, definition_tags: &str, term_tags: &str| {
@@ -277,7 +277,7 @@ fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
     let a = installer
         .import(
             std::fs::File::open(dictionary("A", "n x", "P")).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
@@ -285,7 +285,7 @@ fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
     let b = installer
         .import(
             std::fs::File::open(dictionary("B", "n", "P")).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
@@ -293,7 +293,7 @@ fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
     installer
         .import(
             std::fs::File::open(&frequency).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
@@ -350,7 +350,7 @@ fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
 
 #[test]
 fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
-    use jp_dictionary::contract::{CoordinateUnit, ReaderLookupRequest};
+    use tachibana::contract::{CoordinateUnit, ReaderLookupRequest};
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     let zip = dir.path().join("a.zip");
@@ -375,7 +375,7 @@ fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
     let card = &response.cards[0];
     assert_eq!(card.word.hits.len(), 2);
     assert_eq!(card.sections.len(), 1);
-    let mut glossaries: Vec<&jp_dictionary::contract::GlossaryItem> = card.sections[0]
+    let mut glossaries: Vec<&tachibana::contract::GlossaryItem> = card.sections[0]
         .articles
         .iter()
         .map(|article| &article.glossary[0])
@@ -384,10 +384,10 @@ fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
     assert_eq!(
         glossaries,
         [
-            &jp_dictionary::contract::GlossaryItem::Text {
+            &tachibana::contract::GlossaryItem::Text {
                 text: "мост".into()
             },
-            &jp_dictionary::contract::GlossaryItem::Text {
+            &tachibana::contract::GlossaryItem::Text {
                 text: "переправа".into()
             },
         ]
@@ -396,7 +396,7 @@ fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
 
 #[test]
 fn reader_cards_interleave_multiple_dictionaries_and_prevent_starvation() {
-    use jp_dictionary::contract::{CoordinateUnit, ReaderLookupRequest};
+    use tachibana::contract::{CoordinateUnit, ReaderLookupRequest};
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     let zip_a = dir.path().join("dict_a.zip");
@@ -451,7 +451,7 @@ fn reader_cards_interleave_multiple_dictionaries_and_prevent_starvation() {
     installer
         .import(
             std::fs::File::open(&zip_a).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
@@ -459,7 +459,7 @@ fn reader_cards_interleave_multiple_dictionaries_and_prevent_starvation() {
     installer
         .import(
             std::fs::File::open(&zip_b).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )

@@ -1,8 +1,3 @@
-use jp_dictionary::{
-    CancellationToken, Engine, Error, ImportLimits, ImportOptions, ImportPhase, Importer,
-    MatchKind, YomitanArchive,
-    contract::{ContractError, ContractErrorCode},
-};
 use rusqlite::Connection;
 use serde_json::{Value, json};
 use std::assert_matches;
@@ -11,6 +6,11 @@ use std::{
     io::Write,
     path::Path,
     process::Command,
+};
+use tachibana::{
+    CancellationToken, Engine, Error, ImportLimits, ImportOptions, ImportPhase, Importer,
+    MatchKind, YomitanArchive,
+    contract::{ContractError, ContractErrorCode},
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -42,7 +42,7 @@ fn zip(path: &Path, index: Value, rows: Value, extra: &[(&str, &[u8])]) {
     archive.finish().unwrap();
 }
 
-fn snapshot_file(root: &Path, id: &jp_dictionary::SnapshotId) -> std::path::PathBuf {
+fn snapshot_file(root: &Path, id: &tachibana::SnapshotId) -> std::path::PathBuf {
     root.join("snapshots")
         .join(id.as_str())
         .join("dictionary.sqlite3")
@@ -214,8 +214,8 @@ fn persists_source_records_resources_and_search_without_the_original_zip() {
 
     let child = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", WORKER, "--nocapture"])
-        .env("JP_SDK_TEST_MODE", "read")
-        .env("JP_SDK_TEST_ROOT", &root)
+        .env("TACHIBANA_TEST_MODE", "read")
+        .env("TACHIBANA_TEST_ROOT", &root)
         .output()
         .unwrap();
     assert!(
@@ -301,7 +301,7 @@ fn garbage_collection_removes_replaced_snapshots_while_existing_sessions_keep_re
             options
         })
         .unwrap();
-    let installer = jp_dictionary::contract::HostInstaller::open(&root).unwrap();
+    let installer = tachibana::contract::HostInstaller::open(&root).unwrap();
     installer.collect_garbage().unwrap();
     assert!(!snapshot_file(&root, &first.snapshot_id).exists());
     assert!(snapshot_file(&root, &second.snapshot_id).is_file());
@@ -348,7 +348,7 @@ fn snapshot_removal_waits_until_sessions_and_installer_lists_have_opened_their_f
         let temporary = tempfile::tempdir().unwrap();
         let root = temporary.path().join("store");
         let source = temporary.path().join("source.zip");
-        let installer = jp_dictionary::contract::HostInstaller::open(&root).unwrap();
+        let installer = tachibana::contract::HostInstaller::open(&root).unwrap();
         let importer = Importer::open(&root).unwrap();
         zip(&source, index(), rows(), &[]);
         let first = importer
@@ -511,10 +511,10 @@ fn abrupt_exit_before_publication_keeps_the_previous_version_readable() {
     for mode in ["exit-during-terms", "exit-ready", "exit-publishing"] {
         let child = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", WORKER, "--nocapture"])
-            .env("JP_SDK_TEST_MODE", mode)
-            .env("JP_SDK_TEST_ROOT", &root)
-            .env("JP_SDK_TEST_SOURCE", &source)
-            .env("JP_SDK_TEST_ID", info.dictionary_id.as_str())
+            .env("TACHIBANA_TEST_MODE", mode)
+            .env("TACHIBANA_TEST_ROOT", &root)
+            .env("TACHIBANA_TEST_SOURCE", &source)
+            .env("TACHIBANA_TEST_ID", info.dictionary_id.as_str())
             .output()
             .unwrap();
         assert_eq!(
@@ -542,10 +542,10 @@ fn abrupt_exit_before_publication_keeps_the_previous_version_readable() {
 
 #[test]
 fn subprocess_worker() {
-    let Ok(mode) = std::env::var("JP_SDK_TEST_MODE") else {
+    let Ok(mode) = std::env::var("TACHIBANA_TEST_MODE") else {
         return;
     };
-    let root = std::env::var("JP_SDK_TEST_ROOT").unwrap();
+    let root = std::env::var("TACHIBANA_TEST_ROOT").unwrap();
     if mode == "read" {
         let session = Engine::open(root).unwrap().session().unwrap();
         let hit = session.lookup_exact("食べる", 10).unwrap().hits.remove(0);
@@ -559,10 +559,10 @@ fn subprocess_worker() {
         );
         return;
     }
-    let source = std::env::var("JP_SDK_TEST_SOURCE").unwrap();
+    let source = std::env::var("TACHIBANA_TEST_SOURCE").unwrap();
     let options = {
         let mut options = ImportOptions::default();
-        options.replace = Some(std::env::var("JP_SDK_TEST_ID").unwrap().parse().unwrap());
+        options.replace = Some(std::env::var("TACHIBANA_TEST_ID").unwrap().parse().unwrap());
         options
     };
     Importer::open(root)
@@ -703,24 +703,24 @@ fn a_catalog_or_snapshot_of_another_schema_version_asks_for_a_reinstall() {
         found
     };
     let snapshot = snapshot_file(&root, &info.snapshot_id);
-    assert_eq!(set_version(&snapshot, 3), 4);
+    assert_eq!(set_version(&snapshot, 0), 1);
     let error = Engine::open(&root).unwrap().session().unwrap_err();
     assert_matches!(
         error,
         Error::SchemaVersion {
             store: "snapshot",
-            found: 3,
-            expected: 4
+            found: 0,
+            expected: 1
         }
     );
     assert_eq!(
         ContractError::from(error).code,
         ContractErrorCode::SchemaVersion
     );
-    set_version(&snapshot, 4);
+    set_version(&snapshot, 1);
     Engine::open(&root).unwrap().session().unwrap();
 
-    assert_eq!(set_version(&root.join("catalog.sqlite3"), 5), 4);
+    assert_eq!(set_version(&root.join("catalog.sqlite3"), 2), 1);
     assert_matches!(
         Engine::open(&root),
         Err(Error::SchemaVersion {
@@ -881,7 +881,7 @@ fn rejects_unknown_replacement_ids_and_pre_cancelled_imports() {
         }),
         Err(Error::Cancelled)
     );
-    assert!("../outside".parse::<jp_dictionary::SnapshotId>().is_err());
+    assert!("../outside".parse::<tachibana::SnapshotId>().is_err());
 }
 
 #[test]

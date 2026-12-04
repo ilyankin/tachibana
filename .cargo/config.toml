@@ -3,8 +3,8 @@
 # unless the version is already in Cargo.lock. A broken or malicious release is usually yanked within days.
 global-min-publish-age = "7 days"
 
-# The real-data tests of jp-dictionary-sudachi read SudachiDict from these variables. In this checkout the dictionaries
+# The real-data tests of tachibana-sudachi read SudachiDict from these variables. In this checkout the dictionaries
 # come from the venv of the context-ranking experiment next to the repository; a variable set in the environment wins.
 [env]
-JP_SDK_SUDACHI_DICTIONARY = { value = "../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_small/resources/system.dic", relative = true }
-JP_SDK_SUDACHI_CORE_DICTIONARY = { value = "../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_core/resources/system.dic", relative = true }
+TACHIBANA_SUDACHI_DICTIONARY = { value = "../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_small/resources/system.dic", relative = true }
+TACHIBANA_SUDACHI_CORE_DICTIONARY = { value = "../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_core/resources/system.dic", relative = true }

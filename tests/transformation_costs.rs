@@ -1,12 +1,12 @@
 use crate::common;
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{
+use serde_json::{Value, json};
+use tachibana::CancellationToken;
+use tachibana::{
     Engine, ImportOptions, Importer, Inflection, JapaneseLookupLimit, JapaneseLookupOptions,
     JapaneseRanking, MatchKind, NormalizationOptions, TransformationRanking, Utf8Offset,
 };
-use serde_json::{Value, json};
 
-fn setup(rows: Value) -> (tempfile::TempDir, jp_dictionary::LookupSession) {
+fn setup(rows: Value) -> (tempfile::TempDir, tachibana::LookupSession) {
     let directory = tempfile::tempdir().unwrap();
     let archive = directory.path().join("costs.zip");
     common::write_zip(

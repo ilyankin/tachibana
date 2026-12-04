@@ -3,7 +3,7 @@
 
 v1 (UD GSD train, PUD) tuned the policy and v2 (GSD dev, test) has only 2 positive cases, so neither can decide whether
 the policy enters a reader profile. Tatoeba was never read for rendaku. The reference is SudachiDict core (Mode C), an
-automatic label and not a manual review. The analysis comes from `jpdict analyze` (sudachi-rs, Mode C, the primary
+automatic label and not a manual review. The analysis comes from `tachibana analyze` (sudachi-rs, Mode C, the primary
 split of the reader); the script never calls the lookup code.
 
 The gate is the one of ud-rendaku-eval.py: a token of two or more kana that starts with a voiced kana and directly
@@ -12,7 +12,7 @@ follows a kanji, a katakana or ー.
             ガニ → 蟹 → かに, ごろ → 頃 → ころ.
   control   any other qualifying token (です, だけ, ぶり): the policy must not change its answer.
 
-Run it from jp-dictionary after `cargo build --release --features sudachi,cli --locked`:
+Run it from the repository root after `cargo build --release -p tachibana-cli --features sudachi --locked`:
   python3 -I scripts/tatoeba-rendaku-eval.py --system-dic <sudachidict_core system.dic>
 """
 
@@ -48,11 +48,11 @@ class Token:
         self.begin, self.end = begin, end
 
 
-def analyze(jpdict, system_dic, lines):
+def analyze(binary, system_dic, lines):
     """Tokens of each line; the lines are analyzed together, separated by newlines."""
     text = "\n".join(lines)
     output = subprocess.run(
-        [str(jpdict), "-q", "--format", "json", "analyze", str(system_dic), text],
+        [str(binary), "-q", "--format", "json", "analyze", str(system_dic), text],
         check=True, capture_output=True, text=True,
     ).stdout
     raw = json.loads(output)["result"]["tokens"]
@@ -75,19 +75,19 @@ def analyze(jpdict, system_dic, lines):
     return result
 
 
-def analyze_all(jpdict, system_dic, lines):
+def analyze_all(binary, system_dic, lines):
     chunks = [lines[i:i + CHUNK] for i in range(0, len(lines), CHUNK)]
     with ThreadPoolExecutor(max_workers=4) as pool:
-        parts = pool.map(lambda chunk: analyze(jpdict, system_dic, chunk), chunks)
+        parts = pool.map(lambda chunk: analyze(binary, system_dic, chunk), chunks)
     return [tokens for part in parts for tokens in part]
 
 
 def main():
     root = HERE.parents[1]
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--output", type=Path, default=root / f"jp-dictionary/docs/evaluation/horizon-3/rendaku-{VERSION}")
+    parser.add_argument("--output", type=Path, default=HERE.parent / f"docs/evaluation/horizon-3/rendaku-{VERSION}")
     parser.add_argument("--system-dic", type=Path, required=True, help="SudachiDict core system.dic")
-    parser.add_argument("--jpdict", type=Path, default=HERE.parent / "target/release/jpdict")
+    parser.add_argument("--binary", type=Path, default=HERE.parent / "target/release/tachibana")
     args = parser.parse_args()
     if args.output.exists():
         parser.error("output exists; frozen sets are never overwritten")
@@ -99,7 +99,7 @@ def main():
     dictionaries = {name: fresh.load_zip(path) for name, path in zips.items()}
     snapshots = {name: data[0] for name, data in dictionaries.items()}
     pairs = {name: data[1] for name, data in dictionaries.items()}
-    excluded = fresh.known_texts(root / "docs/datasets") | fresh.known_texts(root / "jp-dictionary/docs/evaluation")
+    excluded = fresh.known_texts(root / "docs/datasets") | fresh.known_texts(HERE.parent / "docs/evaluation")
     skipped, sentences, seen = Counter(), [], set()
     with bz2.open(source, "rt", encoding="utf-8") as lines:
         for line in lines:
@@ -111,7 +111,7 @@ def main():
                 skipped["seen_in_earlier_dataset"] += 1
                 continue
             sentences.append((fields[0], fields[2]))
-    analyses = analyze_all(args.jpdict, args.system_dic, [text for _, text in sentences])
+    analyses = analyze_all(args.binary, args.system_dic, [text for _, text in sentences])
 
     candidates = []
     for (sid, text), morphemes in zip(sentences, analyses):
@@ -129,7 +129,7 @@ def main():
     forms = sorted({morphemes[i].normalized for _, _, morphemes, i in candidates})
     readings = {
         form: fresh.hira("".join(t.reading for t in tokens))
-        for form, tokens in zip(forms, analyze_all(args.jpdict, args.system_dic, forms))
+        for form, tokens in zip(forms, analyze_all(args.binary, args.system_dic, forms))
     }
 
     pool = defaultdict(list)

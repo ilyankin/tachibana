@@ -1,4 +1,6 @@
-use jp_dictionary::{
+use serde_json::{Value, json};
+use std::io::Cursor;
+use tachibana::{
     ContextFallback, ContextPolicies, ContextPromotion, DictionaryKind, FormOfLimit, Inflection,
     InflectionClass, JapaneseLookupLimit, JapaneseRanking, LookupAtLimit, MatchKind,
     MorphologyGroups, NormalizationOptions, NormalizationRule, TransformationRanking,
@@ -11,9 +13,7 @@ use jp_dictionary::{
         ReaderLookupRequest, ResourceRequest, Ruby, Span, TokenInfo,
     },
 };
-use jp_dictionary::{FormOfOptions, JapaneseLookupOptions, LookupAtOptions};
-use serde_json::{Value, json};
-use std::io::Cursor;
+use tachibana::{FormOfOptions, JapaneseLookupOptions, LookupAtOptions};
 
 #[test]
 fn serialized_codes_are_explicit_and_match_the_v1_contract() {
@@ -146,7 +146,7 @@ fn contract_inputs() -> Value {
             "HostEngineOptions": serialized(HostEngineOptions::default()),
             "HostEngineOptionsCustom": serialized({ let mut config = HostEngineOptions::default(); config.frequency = HostFrequency::Installed {
                     preferred: Some("00000000-0000-4000-8000-000000000001".into()),
-                    mode: Some(jp_dictionary::FrequencyMode::Rank),
+                    mode: Some(tachibana::FrequencyMode::Rank),
                 }; config }),
         },
         "analyze_text_response": serialized(
@@ -219,18 +219,15 @@ fn reader_policy_is_configurable_without_changing_existing_defaults() {
     installer
         .import(
             std::fs::File::open(&archive).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
         .unwrap();
-    let session = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap();
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let request = ReaderLookupRequest::new(1, "🍡猫".to_owned(), 2, CoordinateUnit::Utf16CodeUnits);
     let legacy = session.lookup_reader_cards(&request).unwrap();
     let defaults = session
@@ -298,18 +295,15 @@ fn serialized_contract_matches_the_shared_v1_fixture() {
         .unwrap()
         .import(
             Cursor::new(std::fs::read(archive).unwrap()),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
         .unwrap();
-    let session = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap();
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let request = ReaderLookupRequest::new(7, "🍡猫".to_owned(), 2, CoordinateUnit::Utf16CodeUnits);
     let reader = session.lookup_reader_cards(&request).unwrap();
     let article = &reader.cards[0].sections[0].articles[0];

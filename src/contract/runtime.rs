@@ -118,7 +118,7 @@ impl HostEngine {
     }
 
     /// Attaches the context analyzer that the contextual reader profiles rank by, such as `SudachiAnalyzer` of the
-    /// `jp-dictionary-sudachi` crate. Sessions opened after this call use it.
+    /// `tachibana-sudachi` crate. Sessions opened after this call use it.
     pub fn with_context_analyzer(mut self, analyzer: Arc<dyn ContextAnalyzer>) -> Self {
         self.engine = self.engine.with_context_analyzer(analyzer);
         self

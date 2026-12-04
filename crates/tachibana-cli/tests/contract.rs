@@ -1,7 +1,7 @@
 use std::{io::Cursor, path::Path};
 
-use jp_dictionary::{DictionaryId, ImportOptions, Importer};
 use serde_json::{Value, json};
+use tachibana::{DictionaryId, ImportOptions, Importer};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 fn build_archive(terms: Value) -> Vec<u8> {
@@ -70,7 +70,7 @@ fn cli_supports_utf16_search_at_and_rejects_mid_surrogate_offset() {
         None,
     );
 
-    let bin = env!("CARGO_BIN_EXE_jpdict");
+    let bin = env!("CARGO_BIN_EXE_tachibana");
     // '🍡' is 2 UTF-16 units (0..2); '食' starts at UTF-16 unit 2
     let ok_out = std::process::Command::new(bin)
         .args([

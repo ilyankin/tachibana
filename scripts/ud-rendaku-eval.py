@@ -55,7 +55,7 @@ def main():
     args = parser.parse_args()
     version = args.version
     if args.output is None:
-        args.output = root / f"jp-dictionary/docs/evaluation/horizon-3/rendaku-{version}"
+        args.output = HERE.parent / f"docs/evaluation/horizon-3/rendaku-{version}"
     if args.output.exists():
         parser.error("output exists; frozen sets are never overwritten")
     gsd = root / "docs/datasets/UD_Japanese-GSD"

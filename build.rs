@@ -52,22 +52,25 @@ fn main() {
     }
     // These identify the sources and compiler that produced the library, rather than the checkout running eval.
     if let Some(commit) = output("git", &["rev-parse", "HEAD"]) {
-        println!("cargo:rustc-env=JPDICT_BUILD_COMMIT={commit}");
+        println!("cargo:rustc-env=TACHIBANA_BUILD_COMMIT={commit}");
         if let Some(status) = output(
             "git",
             &["status", "--porcelain", "--untracked-files=normal"],
         ) {
-            println!("cargo:rustc-env=JPDICT_BUILD_DIRTY={}", !status.is_empty());
+            println!(
+                "cargo:rustc-env=TACHIBANA_BUILD_DIRTY={}",
+                !status.is_empty()
+            );
         }
     }
     if let Ok(rustc) = env::var("RUSTC")
         && let Some(version) = output(&rustc, &["--version", "--verbose"])
     {
-        println!("cargo:rustc-env=JPDICT_BUILD_RUSTC={version}");
+        println!("cargo:rustc-env=TACHIBANA_BUILD_RUSTC={version}");
     }
     for variable in ["PROFILE", "TARGET", "OPT_LEVEL", "DEBUG"] {
         if let Ok(value) = env::var(variable) {
-            println!("cargo:rustc-env=JPDICT_BUILD_{variable}={value}");
+            println!("cargo:rustc-env=TACHIBANA_BUILD_{variable}={value}");
         }
     }
 }

@@ -62,9 +62,9 @@ pub(crate) mod cases;
 /// `FrequencyDictionary::open` returns `None` for it.
 pub(crate) fn open_frequency(
     path: impl AsRef<Path>,
-) -> Result<jp_dictionary::FrequencyDictionary, jp_dictionary::Error> {
-    jp_dictionary::FrequencyDictionary::open(path, None)?.ok_or_else(|| {
-        jp_dictionary::Error::InvalidArchive(
+) -> Result<tachibana::FrequencyDictionary, tachibana::Error> {
+    tachibana::FrequencyDictionary::open(path, None)?.ok_or_else(|| {
+        tachibana::Error::InvalidArchive(
             "frequencyMode is absent; specify Rank or Occurrence explicitly".into(),
         )
     })
@@ -82,7 +82,7 @@ pub(crate) fn sha256_hex(bytes: impl AsRef<[u8]>) -> String {
 /// Option sets of earlier evaluation variants. Regression tests and frozen pools were recorded with them, so they live
 /// here after the variants left `eval`.
 pub(crate) mod presets {
-    use jp_dictionary::{
+    use tachibana::{
         FormOfOptions, JapaneseLookupOptions, JapaneseRanking, MorphologyGroups,
         NormalizationOptions,
     };

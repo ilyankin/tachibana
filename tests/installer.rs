@@ -1,10 +1,10 @@
 use crate::common;
 
-use jp_dictionary::contract::{
+use std::path::Path;
+use tachibana::contract::{
     ContractError, ContractErrorCode, HostInstaller, ImportJob, ImportPhase, ImportRequest,
 };
-use jp_dictionary::{DictionaryKind, Engine, TermKey};
-use std::path::Path;
+use tachibana::{DictionaryKind, Engine, TermKey};
 
 fn add(installer: &HostInstaller, root: &Path, title: &str, rows: usize) -> String {
     let zip = root.join(format!("{title}.zip"));
@@ -12,7 +12,7 @@ fn add(installer: &HostInstaller, root: &Path, title: &str, rows: usize) -> Stri
     installer
         .import(
             std::fs::File::open(&zip).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
@@ -42,7 +42,7 @@ fn import_reports_done_phase_counts_and_terms_kind() {
     let installed = installer
         .import(
             std::fs::File::open(&zip).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &job,
             |_| {},
         )
@@ -66,7 +66,7 @@ fn cancelled_job_leaves_the_installation_unchanged() {
     let error = installer
         .import(
             std::fs::File::open(&zip).unwrap(),
-            &jp_dictionary::contract::ImportRequest::default(),
+            &tachibana::contract::ImportRequest::default(),
             &job,
             |_| {},
         )
@@ -122,7 +122,7 @@ fn malformed_archive_json_and_term_rows_are_invalid_archives_on_every_import_ent
             installer
                 .import(
                     std::fs::File::open(&zip).unwrap(),
-                    &jp_dictionary::contract::ImportRequest::default(),
+                    &tachibana::contract::ImportRequest::default(),
                     &ImportJob::new(),
                     |_| {},
                 )
@@ -130,7 +130,7 @@ fn malformed_archive_json_and_term_rows_are_invalid_archives_on_every_import_ent
             installer
                 .import(
                     std::io::Cursor::new(&input),
-                    &jp_dictionary::contract::ImportRequest::default(),
+                    &tachibana::contract::ImportRequest::default(),
                     &ImportJob::new(),
                     |_| {},
                 )
@@ -138,7 +138,7 @@ fn malformed_archive_json_and_term_rows_are_invalid_archives_on_every_import_ent
             installer
                 .import(
                     std::io::Cursor::new(&input),
-                    &jp_dictionary::contract::ImportRequest::default(),
+                    &tachibana::contract::ImportRequest::default(),
                     &ImportJob::new(),
                     |_| {},
                 )
@@ -419,7 +419,7 @@ fn concurrent_imports_of_multiple_dictionary_types_succeed() {
                 let job = ImportJob::new();
                 installer.import(
                     std::fs::File::open(zip).unwrap(),
-                    &jp_dictionary::contract::ImportRequest::default(),
+                    &tachibana::contract::ImportRequest::default(),
                     &job,
                     |_| {},
                 )
@@ -489,7 +489,7 @@ fn garbage_collection_during_imports_keeps_their_snapshots() {
                         installer
                             .import(
                                 std::fs::File::open(zip).unwrap(),
-                                &jp_dictionary::contract::ImportRequest::default(),
+                                &tachibana::contract::ImportRequest::default(),
                                 &ImportJob::new(),
                                 |_| {},
                             )
@@ -542,7 +542,7 @@ fn a_missing_catalog_never_discards_orphaned_snapshots_on_repeated_opens() {
         assert_eq!(error.code, ContractErrorCode::CorruptData);
         assert!(!catalog.exists());
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
-        assert!(jp_dictionary::Importer::open(dir.path()).is_err());
+        assert!(tachibana::Importer::open(dir.path()).is_err());
     }
 }
 
@@ -569,7 +569,7 @@ fn entries_without_lookup_keys_are_rejected_before_publication() {
         let error = installer
             .import(
                 std::fs::File::open(&archive).unwrap(),
-                &jp_dictionary::contract::ImportRequest::default(),
+                &tachibana::contract::ImportRequest::default(),
                 &ImportJob::new(),
                 |_| {},
             )
@@ -814,7 +814,7 @@ fn replace_keeps_the_place_and_switch_and_takes_the_new_revision() {
         .unwrap();
 
     let after = installer.list().unwrap();
-    let ids = |items: &[jp_dictionary::contract::InstalledDictionary]| {
+    let ids = |items: &[tachibana::contract::InstalledDictionary]| {
         items
             .iter()
             .map(|item| item.dictionary_id.clone())
@@ -851,7 +851,7 @@ fn import_file(
     installer: &HostInstaller,
     zip: &Path,
     replace: Option<&str>,
-) -> Result<jp_dictionary::contract::InstalledDictionary, ContractError> {
+) -> Result<tachibana::contract::InstalledDictionary, ContractError> {
     installer.import(
         std::fs::File::open(zip).unwrap(),
         &replace.map_or_else(ImportRequest::new, ImportRequest::replacing),
@@ -996,13 +996,13 @@ fn replace_skips_the_check_and_existing_copies_stay_installed() {
     let dir = tempfile::tempdir().unwrap();
     let installer = HostInstaller::open(dir.path()).unwrap();
     // Copies installed before the rule: the plain importer still installs them.
-    let importer = jp_dictionary::Importer::open(dir.path()).unwrap();
+    let importer = tachibana::Importer::open(dir.path()).unwrap();
     let zip = index_zip(dir.path(), "nyars", "НЯРС [2026-11-16]", "nyars.2026-11-16");
     let first = importer
-        .import_file(&zip, &jp_dictionary::ImportOptions::default())
+        .import_file(&zip, &tachibana::ImportOptions::default())
         .unwrap();
     let second = importer
-        .import_file(&zip, &jp_dictionary::ImportOptions::default())
+        .import_file(&zip, &tachibana::ImportOptions::default())
         .unwrap();
     installer
         .set_order(&[

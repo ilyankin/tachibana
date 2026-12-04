@@ -1,6 +1,6 @@
-use jp_dictionary::{ImportOptions, Importer};
 use serde_json::{Value, json};
 use std::{fs::File, io::Write, path::Path};
+use tachibana::{ImportOptions, Importer};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 fn row(term: &str, reading: &str, rules: &str) -> Value {
@@ -45,8 +45,8 @@ fn rows() -> Value {
 fn install(
     root: &Path,
     rows: Value,
-    replace: Option<jp_dictionary::DictionaryId>,
-) -> jp_dictionary::DictionaryInfo {
+    replace: Option<tachibana::DictionaryId>,
+) -> tachibana::DictionaryInfo {
     let source = root.parent().unwrap().join("source.zip");
     let mut zip = ZipWriter::new(File::create(&source).unwrap());
     for (name, value) in [
@@ -76,7 +76,7 @@ fn cli_search_and_search_at_show_transformation_paths_without_changing_lookup() 
     let root = temporary.path().join("store");
     install(&root, rows(), None);
     let run = |args: &[&str]| {
-        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_jpdict"));
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_tachibana"));
         command.arg(args[0]).arg(&root).args(&args[1..]);
         command.output().unwrap()
     };

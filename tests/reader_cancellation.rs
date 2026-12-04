@@ -1,17 +1,17 @@
 //! A reader call registers its request id once, for all of its steps, so `cancel` finds the call whichever step runs.
 
 use crate::common;
-use jp_dictionary::{
+use serde_json::json;
+use std::sync::{
+    Arc, OnceLock,
+    atomic::{AtomicBool, AtomicUsize, Ordering},
+};
+use tachibana::{
     AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, Utf8Span,
     contract::{
         ContractErrorCode, CoordinateUnit, HostEngine, HostSession, ReaderLookupOptions,
         ReaderLookupRequest,
     },
-};
-use serde_json::json;
-use std::sync::{
-    Arc, OnceLock,
-    atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
 const REQUEST_ID: u64 = 5;

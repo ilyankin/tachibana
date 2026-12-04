@@ -1,12 +1,10 @@
 //! `forms.md`: a whole form, without a sentence around it, is explained as a dictionary word by a chain of steps.
 
 use crate::{Store, cases, tables};
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{
-    Engine, JapaneseLookupHit, JapaneseLookupOptions, JapaneseRanking, LookupSession,
-};
 use libtest_mimic::Trial;
 use std::sync::Arc;
+use tachibana::CancellationToken;
+use tachibana::{Engine, JapaneseLookupHit, JapaneseLookupOptions, JapaneseRanking, LookupSession};
 
 /// Steps from the dictionary form outward, as the tables write them: `Causative → Passive → Past`.
 pub(crate) fn chain(hit: &JapaneseLookupHit) -> String {

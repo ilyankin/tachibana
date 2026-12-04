@@ -1,8 +1,8 @@
 use std::assert_matches;
 use std::io::{Cursor, Write};
 
-use jp_dictionary::{Error, YomitanArchive};
 use serde_json::{Value, json};
+use tachibana::{Error, YomitanArchive};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 fn metadata() -> Value {
@@ -125,7 +125,7 @@ fn projects_unmarked_structured_content_without_changing_semantic_meanings() {
 
 #[test]
 fn a_summary_keeps_unmarked_content_next_to_semantic_and_plain_definitions() {
-    let record: jp_dictionary::TermEntry = serde_json::from_value(row(
+    let record: tachibana::TermEntry = serde_json::from_value(row(
         "猫",
         "ねこ",
         json!([
@@ -310,7 +310,7 @@ fn rejects_invalid_zip_and_missing_index() {
 
 #[test]
 fn preserves_complete_source_records_metadata_and_form_of_chains() {
-    use jp_dictionary::{GlossaryKind, SourceLocation, TermEntry};
+    use tachibana::{GlossaryKind, SourceLocation, TermEntry};
 
     let index: Value =
         serde_json::from_str(include_str!("fixtures/yomitan-v3-index.json")).unwrap();
@@ -378,7 +378,7 @@ fn preserves_complete_source_records_metadata_and_form_of_chains() {
 
 #[test]
 fn preserves_original_glossary_json_spelling_and_unknown_attributes() {
-    use jp_dictionary::Glossary;
+    use tachibana::Glossary;
 
     for input in [
         r#""\u732b""#,
@@ -399,7 +399,7 @@ fn preserves_original_glossary_json_spelling_and_unknown_attributes() {
 
 #[test]
 fn preserves_original_index_json_without_inventing_optional_fields() {
-    use jp_dictionary::Metadata;
+    use tachibana::Metadata;
 
     let input = r#"{ "title":"猫", "revision":"1", "format":3, "future":1.2300e+42 }"#;
     let index: Metadata = serde_json::from_str(input).unwrap();
@@ -437,7 +437,7 @@ fn rejects_malformed_known_glossaries_with_bank_and_row_context() {
 
 #[test]
 fn a_dictionary_without_the_jitendex_markers_has_no_marked_meanings_but_a_summary() {
-    let record: jp_dictionary::TermEntry = serde_json::from_value(row(
+    let record: tachibana::TermEntry = serde_json::from_value(row(
         "猫",
         "ねこ",
         json!([{"type": "structured-content", "content": [

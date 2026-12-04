@@ -119,9 +119,10 @@ def aux_chain(tokens, positions, i):
 
 
 def main():
-    root = Path(__file__).resolve().parents[2]
+    repo = Path(__file__).resolve().parents[1]
+    root = repo.parent
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--output", type=Path, default=root / "jp-dictionary/docs/evaluation/horizon-3/fresh-v1")
+    parser.add_argument("--output", type=Path, default=repo / "docs/evaluation/horizon-3/fresh-v1")
     args = parser.parse_args()
     if args.output.exists():
         parser.error("output exists; frozen sets are never overwritten")

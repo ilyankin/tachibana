@@ -2,13 +2,13 @@
 //! words starting at the tap.
 
 use crate::{Store, cases, tables};
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{
+use libtest_mimic::Trial;
+use std::sync::Arc;
+use tachibana::CancellationToken;
+use tachibana::{
     AnalyzedToken, ContextAnalyzer, ContextPromotion, Engine, Error, JapaneseLookupHit,
     JapaneseLookupOptions, Utf8Offset, Utf8Span,
 };
-use libtest_mimic::Trial;
-use std::sync::Arc;
 
 #[derive(Debug)]
 struct Written(Vec<AnalyzedToken>);

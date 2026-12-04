@@ -169,10 +169,10 @@ dependencies = [
 name = "browser-worker"
 version = "0.0.0"
 dependencies = [
- "jp-dictionary",
  "serde-wasm-bindgen",
  "sqlite-wasm-rs",
  "sqlite-wasm-vfs",
+ "tachibana",
  "wasm-bindgen",
  "wasm-bindgen-futures",
 ]
@@ -590,55 +590,6 @@ checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
 dependencies = [
  "getrandom",
  "libc",
-]
-
-[[package]]
-name = "jp-dictionary"
-version = "1.2.0"
-dependencies = [
- "libtest-mimic",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "sqlite-wasm-rs",
- "structured-zstd",
- "tempfile",
- "tsify",
- "unicode-normalization",
- "uniffi",
- "uuid",
- "wasm-bindgen",
- "wasm-bindgen-test",
- "zip",
- "zstd",
-]
-
-[[package]]
-name = "jp-dictionary-sudachi"
-version = "1.2.0"
-dependencies = [
- "jp-dictionary",
- "serde_json",
- "sha2",
- "sudachi",
- "tempfile",
- "zip",
-]
-
-[[package]]
-name = "jpdict"
-version = "1.2.0"
-dependencies = [
- "clap",
- "jp-dictionary",
- "jp-dictionary-sudachi",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "zip",
 ]
 
 [[package]]
@@ -1188,6 +1139,55 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "tachibana"
+version = "1.0.0"
+dependencies = [
+ "libtest-mimic",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlite-wasm-rs",
+ "structured-zstd",
+ "tempfile",
+ "tsify",
+ "unicode-normalization",
+ "uniffi",
+ "uuid",
+ "wasm-bindgen",
+ "wasm-bindgen-test",
+ "zip",
+ "zstd",
+]
+
+[[package]]
+name = "tachibana-cli"
+version = "1.0.0"
+dependencies = [
+ "clap",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tachibana",
+ "tachibana-sudachi",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
+name = "tachibana-sudachi"
+version = "1.0.0"
+dependencies = [
+ "serde_json",
+ "sha2",
+ "sudachi",
+ "tachibana",
+ "tempfile",
+ "zip",
 ]
 
 [[package]]

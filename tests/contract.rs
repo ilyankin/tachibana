@@ -6,8 +6,9 @@ use std::{
     thread,
 };
 
-use jp_dictionary::{CancellationToken, JapaneseLookupOptions};
-use jp_dictionary::{
+use serde_json::{Value, json};
+use tachibana::{CancellationToken, JapaneseLookupOptions};
+use tachibana::{
     DictionaryId, Engine, Error, ImportOptions, Importer, Inflection, InflectionClass, MatchKind,
     NormalizationRule, TextCoordinateMap, Utf8Offset, Utf8Span, Utf16Offset, Utf16Span,
     contract::{
@@ -18,7 +19,6 @@ use jp_dictionary::{
         ReaderLookupRequest, ResourceRequest, Ruby, Span, convert_offset, convert_span,
     },
 };
-use serde_json::{Value, json};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 fn assert_send_sync<T: Send + Sync>() {}
@@ -75,13 +75,10 @@ fn host_contract_exposes_span_diversification_and_defaults_missing_new_fields_to
         .collect();
     terms.push(json!(["猫", "ねこ", null, "", 0, ["cat"], 1, ""]));
     install_fixture(&root, json!(terms), None);
-    let session = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap();
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let mut options = {
         let mut options = JapaneseLookupOptions::default();
         options.limit = 2;
@@ -102,7 +99,7 @@ fn host_contract_exposes_span_diversification_and_defaults_missing_new_fields_to
     assert_eq!(response.hits[1].hit.term, "猫");
     assert_eq!(response.hits[1].span.utf8, Span::new(7, 13));
     assert_eq!(response.hits[1].span.utf16, Span::new(3, 5));
-    options.normalization = Some(jp_dictionary::NormalizationOptions::default());
+    options.normalization = Some(tachibana::NormalizationOptions::default());
     let mut legacy = serde_json::to_value(&options).unwrap();
     legacy.as_object_mut().unwrap().remove("diversify_spans");
     legacy["normalization"]
@@ -155,7 +152,7 @@ fn guarded_ranking_requires_an_attached_frequency_prior() {
     );
     let request = JapaneseLookupRequest::new(7, "みる".to_owned()).with_options({
         let mut options = JapaneseLookupOptions::default();
-        options.ranking = jp_dictionary::JapaneseRanking::FrequencyGuarded;
+        options.ranking = tachibana::JapaneseRanking::FrequencyGuarded;
         options
     });
 
@@ -167,13 +164,10 @@ fn guarded_ranking_requires_an_attached_frequency_prior() {
             .collect()
     };
 
-    let plain = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap();
+    let plain = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let error = plain.lookup_japanese(&request).unwrap_err();
     assert_eq!(error.code, ContractErrorCode::InvalidLookupOptions);
     assert_eq!(error.request_id, Some(7));
@@ -195,7 +189,7 @@ fn guarded_ranking_requires_an_attached_frequency_prior() {
     let session = HostEngine::from(
         Engine::open(&root)
             .unwrap()
-            .with_frequency(jp_dictionary::FrequencySource::Archive(prior)),
+            .with_frequency(tachibana::FrequencySource::Archive(prior)),
     )
     .session()
     .unwrap();
@@ -205,11 +199,11 @@ fn guarded_ranking_requires_an_attached_frequency_prior() {
     );
     assert_eq!(
         plain.reader_options(&Default::default()),
-        jp_dictionary::eval::presets::reader(false, false)
+        tachibana::eval::presets::reader(false, false)
     );
     assert_eq!(
         session.reader_options(&Default::default()),
-        jp_dictionary::eval::presets::reader(false, true)
+        tachibana::eval::presets::reader(false, true)
     );
 }
 
@@ -229,13 +223,10 @@ fn reader_tap_groups_hits_into_cards_and_highlights_the_first_card() {
     ] {
         install_fixture(&root, terms, None);
     }
-    let session = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap();
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let text = "🍡日本へ行く。";
     let tap = session
         .lookup_reader(&ReaderLookupRequest::new(
@@ -320,13 +311,10 @@ fn reader_tap_puts_the_card_the_ruby_confirms_first_and_covers_its_okurigana() {
         ]),
         None,
     );
-    let session = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap()
-    .session()
-    .unwrap();
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
     let tap = |ruby: Vec<Ruby>| {
         session.lookup_reader(
             &ReaderLookupRequest::new(
@@ -338,7 +326,7 @@ fn reader_tap_puts_the_card_the_ruby_confirms_first_and_covers_its_okurigana() {
             .with_ruby(ruby),
         )
     };
-    let cards = |response: &jp_dictionary::contract::ReaderLookupResponse| -> Vec<String> {
+    let cards = |response: &tachibana::contract::ReaderLookupResponse| -> Vec<String> {
         response
             .words
             .iter()
@@ -379,7 +367,7 @@ fn reader_tap_puts_the_card_the_ruby_confirms_first_and_covers_its_okurigana() {
 /// dictionary is; without a frequency dictionary the ranking stays lexical.
 #[test]
 fn reader_options_follow_the_attached_context_analyzer_and_frequency_dictionary() {
-    use jp_dictionary::JapaneseRanking::{FrequencyGuarded, Lexical};
+    use tachibana::JapaneseRanking::{FrequencyGuarded, Lexical};
     let extended = JapaneseLookupOptions::extended;
     let contextual = JapaneseLookupOptions::contextual;
     for (context, frequency, profile, ranking, diversify_spans) in [
@@ -389,15 +377,14 @@ fn reader_options_follow_the_attached_context_analyzer_and_frequency_dictionary(
         (true, true, contextual(), FrequencyGuarded, true),
     ] {
         assert_eq!(
-            jp_dictionary::eval::presets::reader(context, frequency),
+            tachibana::eval::presets::reader(context, frequency),
             {
                 let mut options = profile;
                 options.limit = 16;
                 options.word_hits = 16;
                 options.ranking = ranking;
                 options.diversify_spans = diversify_spans;
-                options.transformation_ranking =
-                    jp_dictionary::TransformationRanking::WeightedTieBreak;
+                options.transformation_ranking = tachibana::TransformationRanking::WeightedTieBreak;
                 options
             },
             "context {context}, frequency {frequency}"
@@ -430,11 +417,8 @@ fn host_contract_selects_lexical_ranking_and_preserves_original_dual_spans() {
         ]),
         None,
     );
-    let engine = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap();
+    let engine =
+        HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default()).unwrap();
     let session = engine.session().unwrap();
     for (request_id, options, expected) in [
         (1, crate::common::presets::variant_c(), "出来た"),
@@ -629,11 +613,8 @@ fn utf16_and_utf8_position_lookups_produce_identical_dual_spans_and_provenance()
         None,
     );
 
-    let host_engine = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap();
+    let host_engine =
+        HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default()).unwrap();
     let session = host_engine.session().unwrap();
     assert_eq!(session.dictionaries().len(), 1);
     assert_eq!(session.dictionaries()[0].title, "Contract Fixture");
@@ -848,11 +829,8 @@ fn contract_enforces_two_phase_lazy_bodies_and_structured_error_codes() {
         .execute("UPDATE bodies SET json = 'corrupted'", [])
         .unwrap();
 
-    let host_engine = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap();
+    let host_engine =
+        HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default()).unwrap();
     let old_session = host_engine.session().unwrap();
     let old_snapshot_id = old_session.dictionaries()[0].snapshot_id.clone();
 
@@ -1028,11 +1006,8 @@ fn cancellation_and_concurrent_session_access_are_thread_safe() {
         None,
     );
 
-    let host_engine = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineOptions::default(),
-    )
-    .unwrap();
+    let host_engine =
+        HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default()).unwrap();
     let session = Arc::new(host_engine.session().unwrap());
 
     // Pre-cancelling request_id = 500 aborts only request 500, leaving 501 unaffected.

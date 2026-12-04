@@ -6,13 +6,13 @@
 
 use std::{path::PathBuf, sync::Arc, time::Instant};
 
-use jp_dictionary::JapaneseLookupOptions;
-use jp_dictionary::{
+use serde_json::json;
+use tachibana::JapaneseLookupOptions;
+use tachibana::{
     Engine, FrequencyDictionary, FrequencySource,
     contract::{CoordinateUnit, HostEngine, JapaneseLookupAtRequest},
     eval::load_dataset_jsonl,
 };
-use serde_json::json;
 
 /// `reader_extended` and `reader_contextual` are the current reader profiles. The `_baseline` variants hold the
 /// pre-promotion profiles, and every other variant is that baseline plus a single policy.
@@ -28,12 +28,12 @@ const VARIANTS: [&str; 8] = [
 ];
 
 fn options(variant: &str, frequency: bool) -> Result<JapaneseLookupOptions, String> {
-    use jp_dictionary::TransformationRanking::WeightedTieBreak;
+    use tachibana::TransformationRanking::WeightedTieBreak;
     let context = variant.starts_with("reader_contextual");
     if matches!(variant, "reader_extended" | "reader_contextual") {
-        return Ok(jp_dictionary::eval::presets::reader(context, frequency));
+        return Ok(tachibana::eval::presets::reader(context, frequency));
     }
-    let mut options = jp_dictionary::eval::presets::reader_baseline(context, frequency);
+    let mut options = tachibana::eval::presets::reader_baseline(context, frequency);
     match variant {
         "reader_extended_baseline" | "reader_contextual_baseline" => {}
         "reader_contextual_name_filtered" => options.context.filter_katakana_names = true,
@@ -51,18 +51,12 @@ fn options(variant: &str, frequency: bool) -> Result<JapaneseLookupOptions, Stri
 }
 
 #[cfg(feature = "sudachi")]
-fn analyzer(
-    path: &str,
-) -> Result<Arc<dyn jp_dictionary::ContextAnalyzer>, Box<dyn std::error::Error>> {
-    Ok(Arc::new(jp_dictionary_sudachi::SudachiAnalyzer::open(
-        path,
-    )?))
+fn analyzer(path: &str) -> Result<Arc<dyn tachibana::ContextAnalyzer>, Box<dyn std::error::Error>> {
+    Ok(Arc::new(tachibana_sudachi::SudachiAnalyzer::open(path)?))
 }
 
 #[cfg(not(feature = "sudachi"))]
-fn analyzer(
-    _: &str,
-) -> Result<Arc<dyn jp_dictionary::ContextAnalyzer>, Box<dyn std::error::Error>> {
+fn analyzer(_: &str) -> Result<Arc<dyn tachibana::ContextAnalyzer>, Box<dyn std::error::Error>> {
     Err("requires --features sudachi".into())
 }
 
@@ -109,7 +103,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let session_open_ms = started.elapsed().as_secs_f64() * 1000.0;
     let options = options(&variant, use_frequency)?;
 
-    let request = |id: u64, case: &jp_dictionary::eval::EvalCase| {
+    let request = |id: u64, case: &tachibana::eval::EvalCase| {
         JapaneseLookupAtRequest::new(
             id,
             case.source_text.clone(),

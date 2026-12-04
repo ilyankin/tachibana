@@ -9,14 +9,14 @@
 //! Arguments: profile (`extended` | `contextual`), policy (`profile` | `weighted_tie` | `name_filter` | `nested`),
 //! store, dataset, frequency (`-` for none), context (`-` for none).
 
-use jp_dictionary::JapaneseLookupOptions;
-use jp_dictionary::{
+use serde_json::json;
+use std::{path::PathBuf, sync::Arc};
+use tachibana::JapaneseLookupOptions;
+use tachibana::{
     Engine, FrequencyDictionary, FrequencySource,
     contract::{CoordinateUnit, HostEngine, JapaneseLookupAtRequest},
     eval::load_dataset_jsonl,
 };
-use serde_json::json;
-use std::{path::PathBuf, sync::Arc};
 
 fn with_policy(
     mut options: JapaneseLookupOptions,
@@ -25,9 +25,9 @@ fn with_policy(
     frequency: bool,
 ) -> Result<JapaneseLookupOptions, String> {
     match policy {
-        "profile" => return Ok(jp_dictionary::eval::presets::reader(contextual, frequency)),
+        "profile" => return Ok(tachibana::eval::presets::reader(contextual, frequency)),
         "weighted_tie" => {
-            options.transformation_ranking = jp_dictionary::TransformationRanking::WeightedTieBreak;
+            options.transformation_ranking = tachibana::TransformationRanking::WeightedTieBreak;
         }
         "name_filter" => options.context.filter_katakana_names = true,
         "nested" => options.context.nested_units = true,
@@ -37,18 +37,12 @@ fn with_policy(
 }
 
 #[cfg(feature = "sudachi")]
-fn analyzer(
-    path: &str,
-) -> Result<Arc<dyn jp_dictionary::ContextAnalyzer>, Box<dyn std::error::Error>> {
-    Ok(Arc::new(jp_dictionary_sudachi::SudachiAnalyzer::open(
-        path,
-    )?))
+fn analyzer(path: &str) -> Result<Arc<dyn tachibana::ContextAnalyzer>, Box<dyn std::error::Error>> {
+    Ok(Arc::new(tachibana_sudachi::SudachiAnalyzer::open(path)?))
 }
 
 #[cfg(not(feature = "sudachi"))]
-fn analyzer(
-    _: &str,
-) -> Result<Arc<dyn jp_dictionary::ContextAnalyzer>, Box<dyn std::error::Error>> {
+fn analyzer(_: &str) -> Result<Arc<dyn tachibana::ContextAnalyzer>, Box<dyn std::error::Error>> {
     Err("requires --features sudachi".into())
 }
 
@@ -82,11 +76,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         engine = engine.with_context_analyzer(analyzer(&context)?);
     }
     let session = HostEngine::from(engine).session()?;
-    let control = jp_dictionary::eval::presets::reader_baseline(contextual, use_frequency);
+    let control = tachibana::eval::presets::reader_baseline(contextual, use_frequency);
     let treated = with_policy(control.clone(), &policy, contextual, use_frequency)?;
 
     let identities = |options: &JapaneseLookupOptions,
-                      case: &jp_dictionary::eval::EvalCase|
+                      case: &tachibana::eval::EvalCase|
      -> Result<Vec<String>, Box<dyn std::error::Error>> {
         let response = session.lookup_japanese_at(
             &JapaneseLookupAtRequest::new(

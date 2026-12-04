@@ -1,14 +1,11 @@
 //! The [Sudachi](https://github.com/WorksApplications/sudachi.rs) morphological analyzer as a
-//! [`ContextAnalyzer`] of jp-dictionary: a host attaches it with `Engine::with_context_analyzer` or
+//! [`ContextAnalyzer`] of tachibana: a host attaches it with `Engine::with_context_analyzer` or
 //! `HostEngine::with_context_analyzer`, and the contextual reader profiles rank by its tokens.
 //!
-//! The crate builds Sudachi from the patched copy in `third_party/sudachi-rs` of the jp-dictionary repository, which
+//! The crate builds Sudachi from the patched copy in `third_party/sudachi-rs` of the tachibana repository, which
 //! also builds for Android and `wasm32-unknown-unknown`. The system dictionary (`system_*.dic` of SudachiDict) is
 //! not bundled: the host opens it by path or from bytes.
 
-use jp_dictionary::{
-    AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Error, Utf8Span,
-};
 use std::{
     fmt,
     path::Path,
@@ -22,6 +19,9 @@ use sudachi::{
         storage::{Storage, SudachiDicData},
     },
     prelude::MorphemeList,
+};
+use tachibana::{
+    AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Error, Utf8Span,
 };
 
 /// Sudachi split mode C over a system dictionary with the embedded default configuration.
@@ -161,11 +161,11 @@ mod tests {
     use super::*;
 
     #[test]
-    #[ignore = "requires SudachiDict small (JP_SDK_SUDACHI_DICTIONARY)"]
+    #[ignore = "requires SudachiDict small (TACHIBANA_SUDACHI_DICTIONARY)"]
     fn dropping_an_analyzer_releases_its_dictionary_while_worker_threads_stay_alive() {
         use std::{sync::mpsc, thread, time::Duration};
-        let path = std::env::var_os("JP_SDK_SUDACHI_DICTIONARY")
-            .expect("JP_SDK_SUDACHI_DICTIONARY names the system.dic of SudachiDict small");
+        let path = std::env::var_os("TACHIBANA_SUDACHI_DICTIONARY")
+            .expect("TACHIBANA_SUDACHI_DICTIONARY names the system.dic of SudachiDict small");
         let analyzer = Arc::new(SudachiAnalyzer::from_bytes(std::fs::read(path).unwrap()).unwrap());
         let dictionary = Arc::downgrade(&analyzer.dictionary);
         let expected = analyzer.analyze_with_units("国家公務員です").unwrap();

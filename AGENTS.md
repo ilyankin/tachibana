@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-`jp-dictionary` is a Rust 2024 workspace for Yomitan import, SQLite storage, and Japanese lookup. The root crate is the published library; `src/lib.rs` exposes the API. `crates/jpdict` provides the CLI, `crates/jp-dictionary-sudachi` the Sudachi analyzer over the patched copy in `third_party/sudachi-rs`, and `examples/browser-worker` the browser example; none of them is published. Keep parsing in `src/import/`, storage in `src/storage/`, morphology in `src/language/`, and context ranking in `src/context/`. Tests and helpers live in `tests/`; examples in `examples/`. `third_party/` holds reference data, licenses, and patches; `scripts/` contains build helpers.
+`tachibana` is a Rust 2024 workspace for Yomitan import, SQLite storage, and Japanese lookup. The root crate is the published library; `src/lib.rs` exposes the API. `crates/tachibana-cli` provides the CLI (`tachibana`), `crates/tachibana-sudachi` the Sudachi analyzer over the patched copy in `third_party/sudachi-rs`, and `examples/browser-worker` the browser example; none of them is published. Keep parsing in `src/import/`, storage in `src/storage/`, morphology in `src/language/`, and context ranking in `src/context/`. Tests and helpers live in `tests/`; examples in `examples/`. `third_party/` holds reference data, licenses, and patches; `scripts/` contains build helpers.
 
 ## Build, Test, and Development Commands
 
@@ -19,10 +19,10 @@ Validate incrementally: check compilation, run Clippy, then focused tests. Reser
 - `cargo check --no-default-features --features import,uniffi --locked`: check the UniFFI derives of the contract.
 - `cargo fmt --all -- --check`: check formatting against `rustfmt.toml`.
 - `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`: reject lint warnings.
-- `cargo package -p jp-dictionary --locked`: build the crates.io archive and compile the library from it.
-- `cargo run --release -p jpdict -- list data/kolobok`: inspect an existing imported installation.
+- `cargo package -p tachibana --locked`: build the crates.io archive and compile the library from it.
+- `cargo run --release -p tachibana-cli -- list data/kolobok`: inspect an existing imported installation.
 
-Analyzer integration lives in `crates/jp-dictionary-sudachi` (`cargo test -p jp-dictionary-sudachi`); `cargo run -p jpdict --features sudachi` builds the CLI with it. `third_party/sudachi-rs/README.md` explains how to update the patched copy. For WebAssembly tests, use `scripts/cargo-wasm.sh test --test wasm`; prerequisites are in `tests/README.md`.
+Analyzer integration lives in `crates/tachibana-sudachi` (`cargo test -p tachibana-sudachi`); `cargo run -p tachibana-cli --features sudachi` builds the CLI with it. `third_party/sudachi-rs/README.md` explains how to update the patched copy. For WebAssembly tests, use `scripts/cargo-wasm.sh test --test wasm`; prerequisites are in `tests/README.md`.
 
 ## Coding Style & Naming Conventions
 

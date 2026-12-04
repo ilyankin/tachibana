@@ -26,7 +26,7 @@ def command(*args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, default=Path("target/release/jpdict"))
+    parser.add_argument("--binary", type=Path, default=Path("target/release/tachibana"))
     parser.add_argument("--store", type=Path, required=True)
     parser.add_argument("--dataset", type=Path, required=True)
     parser.add_argument("--frequency", type=Path)

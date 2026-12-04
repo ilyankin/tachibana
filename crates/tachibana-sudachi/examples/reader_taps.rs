@@ -5,19 +5,19 @@
 //! taps, `dump` prints one JSON line per tap for `diff`, and `time` repeats the taps for the given seconds and prints
 //! p50, p95 and p99 of the lookups without serialization. The procedure is in `tests/README.md`, section «Сверка ответов на тапах».
 
-use jp_dictionary::{
+use std::{
+    io::{BufRead, Write},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use tachibana::{
     ContextAnalyzer, Engine, FrequencyDictionary, FrequencySource,
     contract::{
         CoordinateUnit, HostEngine, HostSession, ReaderLookupOptions, ReaderLookupProfile,
         ReaderLookupRequest,
     },
 };
-use jp_dictionary_sudachi::SudachiAnalyzer;
-use std::{
-    io::{BufRead, Write},
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use tachibana_sudachi::SudachiAnalyzer;
 
 const USAGE: &str = "usage: reader_taps <installation> <corpus.txt> <system.dic> <frequency.zip> \
 [--cards] [--profile contextual|extended] [--lines N] digest|dump|time <seconds>";

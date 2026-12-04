@@ -63,7 +63,7 @@ def pairs(path, source, terms):
 def main():
     root = HERE.parents[1]
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=root / "jp-dictionary/docs/evaluation/horizon-3/particle-pair-v1")
+    parser.add_argument("--output", type=Path, default=HERE.parent / "docs/evaluation/horizon-3/particle-pair-v1")
     args = parser.parse_args()
     if args.output.exists():
         parser.error("output exists; frozen sets are never overwritten")

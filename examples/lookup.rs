@@ -2,7 +2,7 @@ use std::env;
 use std::error::Error;
 use std::time::Instant;
 
-use jp_dictionary::YomitanArchive;
+use tachibana::YomitanArchive;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = env::args().skip(1);

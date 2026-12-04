@@ -2,7 +2,7 @@
 updated: 2026-11-15
 ---
 
-# Jp-dictionary
+# Tachibana
 
 Rust-библиотека для импорта Yomitan v3 в SQLite, точного поиска и поиска по позиции
 в тексте. ZIP нужен только при импорте. Реализованы модель источника, постоянное
@@ -14,9 +14,9 @@ WebAssembly и CLI. Rust-клиенты могут использовать API 
 
 | Крейт | Назначение | Публикуется |
 |---|---|---|
-| `jp-dictionary` (корень) | библиотека движка | да, на crates.io |
-| [`crates/jp-dictionary-sudachi`](crates/jp-dictionary-sudachi/) | `SudachiAnalyzer` для контекстного ранжирования | нет, пропатченный Sudachi есть только в [`third_party/sudachi-rs`](third_party/sudachi-rs/README.md) |
-| [`crates/jpdict`](crates/jpdict/) | CLI `jpdict` и корпусная оценка | нет |
+| `tachibana` (корень) | библиотека движка | да, на crates.io |
+| [`crates/tachibana-sudachi`](crates/tachibana-sudachi/) | `SudachiAnalyzer` для контекстного ранжирования | нет, пропатченный Sudachi есть только в [`third_party/sudachi-rs`](third_party/sudachi-rs/README.md) |
+| [`crates/tachibana-cli`](crates/tachibana-cli/) | CLI `tachibana` и корпусная оценка | нет |
 | [`examples/browser-worker`](examples/browser-worker/README.md) | движок в браузерном воркере | нет |
 
 Минимальная версия Rust — 1.100, она указана в `Cargo.toml`. Rust 1.100.0 закреплён в
@@ -39,9 +39,9 @@ WebAssembly и CLI. Rust-клиенты могут использовать API 
 | Контекстное ранжирование | [`context.rs`](src/context.rs), [`context/`](src/context/) |
 | Контракт KMP/Swift и браузера | [`contract.rs`](src/contract.rs) — публичные реэкспорты; [`contract/`](src/contract/) — DTO, запросы, координаты, ошибки, сессии, установка и карточки |
 | Корпусная оценка | [`eval.rs`](src/eval.rs) |
-| CLI, примеры и тесты | [`crates/jpdict/`](crates/jpdict/), [`examples/`](examples/), [`tests/`](tests/) |
+| CLI, примеры и тесты | [`crates/tachibana-cli/`](crates/tachibana-cli/), [`examples/`](examples/), [`tests/`](tests/) |
 
-Публичные пути `jp_dictionary::YomitanArchive` и `jp_dictionary::contract::HostSession`
+Публичные пути `tachibana::YomitanArchive` и `tachibana::contract::HostSession`
 сохраняются при разбиении реализации на внутренние подмодули.
 
 ## Использование
@@ -50,9 +50,9 @@ WebAssembly и CLI. Rust-клиенты могут использовать API 
 
 ```toml
 [dependencies]
-jp-dictionary = "1.2"
+tachibana = "1.0"
 # Анализатор Sudachi для контекстного ранжирования, только из git-репозитория:
-jp-dictionary-sudachi = { git = "<URL репозитория>" }
+tachibana-sudachi = { git = "https://github.com/ilyankin/tachibana" }
 ```
 
 По умолчанию включены features `import` и `zstd-c`. Остальные включаются явно:
@@ -69,9 +69,9 @@ jp-dictionary-sudachi = { git = "<URL репозитория>" }
 ресурсы, установленные частотные словари и контракт читателя.
 
 ```rust,no_run
-use jp_dictionary::{Engine, Importer, ImportOptions};
+use tachibana::{Engine, Importer, ImportOptions};
 
-fn main() -> Result<(), jp_dictionary::Error> {
+fn main() -> Result<(), tachibana::Error> {
     // Выполнить один раз. Без `ImportOptions::replace` каждый импорт создаёт отдельный словарь.
     let installed = Importer::open("data/dictionaries")?.import_file(
         "dictionary.zip",
@@ -97,7 +97,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 
 ```toml
 [target.'cfg(target_family = "wasm")'.dependencies]
-jp-dictionary = { version = "1.2", default-features = false, features = ["import"] }
+tachibana = { version = "1.0", default-features = false, features = ["import"] }
 sqlite-wasm-rs = { version = "0.6", features = ["wasm-bindgen"] }
 sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
 ```
@@ -118,15 +118,15 @@ sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
 
 ## Запуск CLI
 
-Команды пользователь выполняет из корня коллекции. Проверено 2026-10-20 на локальном
-Колобке. Нужны архив в корне, Rust (`mise exec rust@1.100.0 -- rustc --version`)
+Команды выполняются из корня репозитория. Проверено 2026-10-20 на локальном
+Колобке. Нужны архив словаря, Rust (`mise exec rust@1.100.0 -- rustc --version`)
 и доступный для записи каталог приложения на локальной файловой системе.
 
 1. Импортируйте архив один раз:
 
 	 ```sh
-   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     -p jpdict -- import jp-ru-kolobok-400k-v1.0.1-yomitan.zip jp-dictionary/data/kolobok
+   mise exec rust@1.100.0 -- cargo run --release \
+     -p tachibana-cli -- import ../jp-ru-kolobok-400k-v1.0.1-yomitan.zip data/kolobok
    ```
 
 Ожидаются 433 885 записей, 136 668 элементов FormOf, 238 ресурсов и ID установки.
@@ -137,8 +137,8 @@ sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
 1. Откройте подготовленные данные в новом процессе:
 
 	 ```sh
-   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     -p jpdict -- lookup jp-dictionary/data/kolobok 食べる 日本 にほん __нет_такого_слова__
+   mise exec rust@1.100.0 -- cargo run --release \
+     -p tachibana-cli -- lookup data/kolobok 食べる 日本 にほん __нет_такого_слова__
    ```
 
 Для 食べる ожидается "есть", для 日本 – "Япония", для последнего запроса –
@@ -148,8 +148,8 @@ sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
 1. Проверьте состав установки:
 
 	 ```sh
-   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     -p jpdict -- list jp-dictionary/data/kolobok
+   mise exec rust@1.100.0 -- cargo run --release \
+     -p tachibana-cli -- list data/kolobok
    ```
 
 Вывод содержит `dictionary_id | snapshot_id | название | число записей`.
@@ -160,8 +160,8 @@ sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
 1. Найдите слово по позиции внутри текста:
 
 	 ```sh
-   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     -p jpdict -- at jp-dictionary/data/kolobok 7 '🍡日本へ行く。'
+   mise exec rust@1.100.0 -- cargo run --release \
+     -p tachibana-cli -- at data/kolobok 7 '🍡日本へ行く。'
    ```
 
 `7` – UTF-8 byte offset символа 本: эмодзи занимает 4 байта, 日 – ещё 3.
@@ -172,8 +172,8 @@ sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
 1. Разрешите словарную ссылку в основную статью:
 
 	 ```sh
-   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     -p jpdict -- resolve jp-dictionary/data/kolobok 喰べる あかーん 食べました
+   mise exec rust@1.100.0 -- cargo run --release \
+     -p tachibana-cli -- resolve data/kolobok 喰べる あかーん 食べました
    ```
 
 Для 喰べる ожидается `喰べる → 食べる` и перевод "есть". Для あかーん доступны
@@ -184,12 +184,12 @@ sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
 1. Найдите словоформу через ограниченную деинфлексию:
 
 	 ```sh
-   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     -p jpdict -- search jp-dictionary/data/kolobok 食べました 書かなかった 高くなかった
-   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     -p jpdict -- search-at jp-dictionary/data/kolobok 7 '🍡食べました。'
-   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     -p jpdict -- search-at jp-dictionary/data/kolobok --utf16 2 '🍡食べました。'
+   mise exec rust@1.100.0 -- cargo run --release \
+     -p tachibana-cli -- search data/kolobok 食べました 書かなかった 高くなかった
+   mise exec rust@1.100.0 -- cargo run --release \
+     -p tachibana-cli -- search-at data/kolobok 7 '🍡食べました。'
+   mise exec rust@1.100.0 -- cargo run --release \
+     -p tachibana-cli -- search-at data/kolobok --utf16 2 '🍡食べました。'
    ```
 
 Ожидаются 食べる ("есть"), 書く ("писать"), 高い ("высокий"). В строке с эмодзи
@@ -200,9 +200,9 @@ sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
 1. Запустите корпусную оценку читательских профилей по [EVALUATION.md](../docs/EVALUATION.md):
 
 	 ```sh
-   mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     -p jpdict -- eval jp-dictionary/data/kolobok docs/datasets/sdk-eval-v1.jsonl \
-     --output docs/eval-results-reader-v1.json
+   mise exec rust@1.100.0 -- cargo run --release \
+     -p tachibana-cli -- eval data/kolobok ../docs/datasets/sdk-eval-v1.jsonl \
+     --output /private/tmp/eval-results-reader-v1.json
    ```
 
 Команда сверяет title, revision и SHA-256 словаря с каждым примером во всех режимах.
@@ -233,17 +233,17 @@ JSON-отчёт фиксирует commit SDK, наличие локальных
 очистка также вызывается при открытии `HostInstaller`.
 
 `eval` оценивает действующий профиль `Extended`; с `--context <system.dic>`
-в сборке `jpdict` с feature `sudachi` добавляет `Contextual`. JSON сохраняет точные опции профилей, достигнутые лимиты
+в сборке `tachibana-cli` с feature `sudachi` добавляет `Contextual`. JSON сохраняет точные опции профилей, достигнутые лимиты
 и recall основного списка отдельно от диагностического поиска. Воспроизводимый запуск с хешами
 данных и замером native RSS описан в [baseline Горизонта 3](docs/evaluation/horizon-3/README.md).
 
 ### Карточки читалки и разбор анализатора
 
-`jpdict reader <store> <offset> <text>` печатает карточки так, как их получит приложение:
+`tachibana reader <store> <offset> <text>` печатает карточки так, как их получит приложение:
 `lookup_reader_cards` с опциями запроса: профилем (`--profile automatic|extended|contextual|recall`), лимитом
 (`--limit`), добором хитов (`--word-hits`, `0` выключает), ruby книги (`--ruby START..END=READING`),
 частотным словарём (`--frequency`) и анализатором (`--context <system.dic>`; с ним у профилей,
-ранжирующих по контексту, в ответе есть `token`). Токены всего текста с чтениями печатает `jpdict analyze`.
+ранжирующих по контексту, в ответе есть `token`). Токены всего текста с чтениями печатает `tachibana analyze`.
 `--frequency-mode rank|occurrence` у `search`, `search-at`, `reader` и `eval` заменяет `frequencyMode` ZIP.
 Без обоих ZIP не даёт приора: поиск идёт как без `--frequency`, а stderr сообщает об этом.
 Если этот ZIP уже импортирован в `<store>`, `--frequency` не разбирает архив, а читает индекс из установки.
@@ -251,9 +251,9 @@ JSON-отчёт фиксирует commit SDK, наличие локальных
 без них действует профиль. С `--format json` ответ контракта без изменений лежит в `result.response`,
 рядом с `result.text`.
 
-`jpdict analyze <system.dic> <text>` показывает токены Sudachi (Mode C): диапазон, поверхность, лемму,
+`tachibana analyze <system.dic> <text>` показывает токены Sudachi (Mode C): диапазон, поверхность, лемму,
 нормализованную форму, чтение, уровни UniDic, `oov` и признак спряжённой формы; `--units` добавляет вложенные
-A/B-единицы. Словарь SDK не нужен. Обе команды с анализатором требуют сборку `cargo run -p jpdict --features sudachi`.
+A/B-единицы. Словарь SDK не нужен. Обе команды с анализатором требуют сборку `cargo run -p tachibana-cli --features sudachi`.
 
 ### Справка CLI
 
@@ -261,28 +261,27 @@ A/B-единицы. Словарь SDK не нужен. Обе команды с
 `--help` — подробные описания аргументов и флагов, значения по умолчанию, зависимости и примеры:
 
 ```sh
-jpdict --help
-jpdict search-at --help
-jpdict help eval
-jpdict --version
+tachibana --help
+tachibana search-at --help
+tachibana help eval
+tachibana --version
 ```
 
 Экспериментальные опции находятся в разделе `Experimental options` и помечены `[EXPERIMENTAL]`.
 Они выключены по умолчанию. Зависимости флагов проверяются до открытия словарей и датасетов.
 Для буквального запроса, похожего на флаг, используется разделитель `--`:
-`jpdict lookup data/kolobok -- --help`.
+`tachibana lookup data/kolobok -- --help`.
 
 ### Текст и JSON
 
 Команды приложения принимают глобальные `--format text|json` и `--quiet` (`-q`) до или после
 имени команды. Для служебной `help` глобальные опции ставятся перед ней:
-`jpdict --format json help search-at`. По умолчанию вывод текстовый.
+`tachibana --format json help search-at`. По умолчанию вывод текстовый.
 JSON использует общий контракт движка, включая статьи с исходным glossary,
 точным строковым `score` и диапазонами UTF-8/UTF-16:
 
 ```sh
-cargo run --manifest-path jp-dictionary/Cargo.toml -p jpdict -- \
-  --format json --quiet lookup jp-dictionary/data/kolobok 猫
+cargo run -p tachibana-cli -- --format json --quiet lookup data/kolobok 猫
 ```
 
 Успешный ответ — один JSON-документ в `stdout` с полями `schema_version`, `command`
@@ -322,9 +321,9 @@ Unicode-символ, включая возможное начало слова 
 `LookupAtHit { hit, span }`. Тела статей по-прежнему загружаются отдельно.
 
 ```rust,no_run
-use jp_dictionary::{CancellationToken, Engine, LookupAtOptions, Utf8Offset};
+use tachibana::{CancellationToken, Engine, LookupAtOptions, Utf8Offset};
 
-fn main() -> Result<(), jp_dictionary::Error> {
+fn main() -> Result<(), tachibana::Error> {
     let session = Engine::open("data/dictionaries")?.session()?;
     let text = "🍡日本へ行く。";
     let position = Utf8Offset::new(text, 7)?;
@@ -374,9 +373,9 @@ scalar values, не в графемах. Политика границ не яв
 статья. Другой словарь не подставляет свою статью при отсутствии цели.
 
 ```rust,no_run
-use jp_dictionary::{CancellationToken, Engine, FormOfOptions, FormOfOutcome};
+use tachibana::{CancellationToken, Engine, FormOfOptions, FormOfOutcome};
 
-fn main() -> Result<(), jp_dictionary::Error> {
+fn main() -> Result<(), tachibana::Error> {
     let session = Engine::open("data/dictionaries")?.session()?;
     let cancel = CancellationToken::default();
     for source in session.lookup_exact("喰べる", 20)?.hits {
@@ -436,9 +435,9 @@ MatchKind относится к конечному ключу поиска, не
 включены `Some(NormalizationOptions::default())` и `Some(FormOfOptions::default())`).
 
 ```rust,no_run
-use jp_dictionary::{CancellationToken, Engine, JapaneseLookupOptions, Utf8Offset};
+use tachibana::{CancellationToken, Engine, JapaneseLookupOptions, Utf8Offset};
 
-fn main() -> Result<(), jp_dictionary::Error> {
+fn main() -> Result<(), tachibana::Error> {
     let session = Engine::open("data/dictionaries")?.session()?;
     let text = "🍡食べました。";
     let result = session.lookup_japanese_at(
@@ -543,7 +542,7 @@ U+3300–33FF, иначе они обрывали бы слово.
 в прежнем относительном порядке. Первый ответ сохраняется, короткий диапазон
 может попасть в пул раньше множества статей длинного фрагмента. Бюджеты
 не увеличиваются; `SourceOrder` с этой опцией отклоняется. В CLI:
-`jpdict search-at <store> --diverse-spans [--frequency <zip>] <offset> <text>`.
+`tachibana search-at <store> --diverse-spans [--frequency <zip>] <offset> <text>`.
 Результаты, нижние позиции и ограничения — в [проверке извлечения](../docs/datasets/context-retrieval-v3/README.md).
 
 ### Контекстное ранжирование
@@ -575,27 +574,27 @@ CLI: `search-at --context <system.dic> --filter-katakana-names`; для срав
 Опция выключена по умолчанию, требует позицию в тексте и анализатор, подключённый
 к `Engine`. Без них поиск вернёт `InvalidLookupOptions`.
 
-Анализатор Sudachi живёт в крейте [`jp-dictionary-sudachi`](crates/jp-dictionary-sudachi/) и открывает системный словарь
+Анализатор Sudachi живёт в крейте [`tachibana-sudachi`](crates/tachibana-sudachi/) и открывает системный словарь
 SudachiDict; правила проверены с SudachiDict small 20261015 в режиме C. Словарь
 в библиотеку не входит: хост передаёт путь в `SudachiAnalyzer::open` или `Vec<u8>`
 в `SudachiAnalyzer::from_bytes`. Во втором случае используются встроенные ресурсы,
 байты словаря остаются в памяти анализатора; браузерный адаптер может
 читать их из OPFS. Тест
-[`sudachi_bytes.rs`](crates/jp-dictionary-sudachi/tests/sudachi_bytes.rs) сравнивает оба способа на 1330 текстах
+[`sudachi_bytes.rs`](crates/tachibana-sudachi/tests/sudachi_bytes.rs) сравнивает оба способа на 1330 текстах
 замороженных наборов. Свой анализатор можно
 подключить через trait `ContextAnalyzer`, но числа проверки к нему не переносятся.
 Крейт собирает копию Sudachi из [`third_party/sudachi-rs`](third_party/sudachi-rs/README.md) с уже наложенными
 патчами для Android и wasm32 ([решение 0034](../docs/decisions/0034-sudachi-patches-in-the-repository-and-no-meanings-in-the-tap.md)).
-Официального Sudachi на crates.io нет, поэтому `jp-dictionary-sudachi` подключается из git-репозитория.
+Официального Sudachi на crates.io нет, поэтому `tachibana-sudachi` подключается из git-репозитория.
 
 ```rust,ignore
-use jp_dictionary::{
+use tachibana::{
     CancellationToken, Engine, FrequencyDictionary, FrequencySource, JapaneseLookupOptions, Utf8Offset,
 };
-use jp_dictionary_sudachi::SudachiAnalyzer;
+use tachibana_sudachi::SudachiAnalyzer;
 use std::sync::Arc;
 
-fn main() -> Result<(), jp_dictionary::Error> {
+fn main() -> Result<(), tachibana::Error> {
     let frequency = FrequencyDictionary::open("frequency.zip", None)?
         .expect("the archive declares frequencyMode");
     let engine = Engine::open("data/dictionaries")?
@@ -636,8 +635,8 @@ fn main() -> Result<(), jp_dictionary::Error> {
 поэтому 5462 таких символа превышают второй лимит уже при 16 386 исходных байтах.
 Для контекста передавайте предложение или абзац. Tokenizer кэшируется в самом анализаторе,
 поэтому удаление анализатора освобождает словарь даже при живых worker-потоках
-(`SudachiAnalyzer` в `crates/jp-dictionary-sudachi/src/lib.rs`). В CLI, при сборке `jpdict` с `--features sudachi`:
-`jpdict search-at <store> --diverse-spans --frequency <zip> --context <system.dic> <offset> <text>`.
+(`SudachiAnalyzer` в `crates/tachibana-sudachi/src/lib.rs`). В CLI, при сборке `tachibana-cli` с `--features sudachi`:
+`tachibana search-at <store> --diverse-spans --frequency <zip> --context <system.dic> <offset> <text>`.
 Выбор вариантов, проверка на 1330 запросах и цена — в
 [решении 0010](../docs/decisions/0010-context-ranking-in-sdk.md).
 
@@ -693,12 +692,12 @@ index. Поддерживаются числовые частоты Yomitan v3: 
 SQL LIMIT внутри одного ключа; пути сравниваются в ограниченном пуле.
 
 ```rust,no_run
-use jp_dictionary::{
+use tachibana::{
     CancellationToken, Engine, FrequencyDictionary, FrequencySource, JapaneseLookupOptions, JapaneseRanking,
 };
 use std::sync::Arc;
 
-fn main() -> Result<(), jp_dictionary::Error> {
+fn main() -> Result<(), tachibana::Error> {
     let frequency = FrequencyDictionary::open("frequency.zip", None)?
         .expect("the archive declares frequencyMode");
     let engine = Engine::open("data/dictionaries")?
@@ -736,9 +735,9 @@ SDK оставляет выбор `JapaneseRanking` хосту; если под�
 Для сравнения отдельных изменений:
 
 ```sh
-mise exec rust@1.100.0 -- cargo run --offline --release --manifest-path jp-dictionary/Cargo.toml \
-  -p jpdict -- eval jp-dictionary/data/kolobok docs/datasets/sdk-eval-v1.jsonl \
-  --frequency docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip \
+mise exec rust@1.100.0 -- cargo run --offline --release \
+  -p tachibana-cli -- eval data/kolobok ../docs/datasets/sdk-eval-v1.jsonl \
+  --frequency ../docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip \
   --output /private/tmp/eval-results-frequency-guarded-v1.json
 ```
 
@@ -778,7 +777,7 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 `ImportLimits` ограничивает файлы, фактические распакованные байты, размер строки,
 число записей и число строк метаданных (`max_meta_rows`, 5 млн); настройки по умолчанию см. в [installation.rs](src/installation.rs).
 
-### Общий контракт интеграции (`jp_dictionary::contract`)
+### Общий контракт интеграции (`tachibana::contract`)
 
 Модуль [`contract`](src/contract.rs) предоставляет owned DTO и фасады `HostEngine`
 и `HostSession` для native-биндингов, браузерного WebAssembly и CLI. На native-целях
@@ -996,7 +995,7 @@ SQLite `application_id` отличает базы установки от пос
 При открытии directory-установки проверяются заголовок SQLite и длина файла:
 неполная страница и несовпадение числа страниц снимка с размером файла дают `CorruptData`.
 Для сканирования всех страниц вызови `Engine::verify_integrity`, `HostEngine::verify_integrity`
-или `jpdict verify <store>`. Проверка охватывает каталог и активные снимки, включая
+или `tachibana verify <store>`. Проверка охватывает каталог и активные снимки, включая
 выключенные словари: SQLite `integrity_check`, внешние ключи, тела статей, фильтры и
 число записей в манифесте. Возвращается число проверенных снимков; команда завершается
 с кодом 0 при успехе и ненулевым при повреждении. Сканирование не является побайтовой
@@ -1037,7 +1036,7 @@ UUID и становится видимым с коммитом каталога
 без `unsafe impl Send/Sync`. На native-целях и при WebAssembly `atomics` граница хранилища
 требует `Send + Sync`.
 
-Контекстное ранжирование подключается опцией `context.rerank`, а анализатор Sudachi лежит в отдельном крейте `jp-dictionary-sudachi` ([решение 0010](../docs/decisions/0010-context-ranking-in-sdk.md)); деинфлексия от анализатора не зависит. Типы контракта несут derive UniFFI под feature `uniffi`, сами биндинги Kotlin/Swift генерирует адаптер хоста; безопасный контракт хоста и преобразование UTF-16 ↔ UTF-8 реализованы в [`contract`](src/contract.rs) и [`text`](src/text.rs).
+Контекстное ранжирование подключается опцией `context.rerank`, а анализатор Sudachi лежит в отдельном крейте `tachibana-sudachi` ([решение 0010](../docs/decisions/0010-context-ranking-in-sdk.md)); деинфлексия от анализатора не зависит. Типы контракта несут derive UniFFI под feature `uniffi`, сами биндинги Kotlin/Swift генерирует адаптер хоста; безопасный контракт хоста и преобразование UTF-16 ↔ UTF-8 реализованы в [`contract`](src/contract.rs) и [`text`](src/text.rs).
 `YomitanArchive::open` оставлен как эталонный eager ZIP-reader, который каждый раз
 загружает данные в RAM; пример `--example lookup` использует именно старый путь.
 Условия данных остаются у источников; index.json Колобка указывает CC BY-SA 4.0
@@ -1045,22 +1044,21 @@ UUID и становится видимым с коммитом каталога
 
 ## Проверка
 
-Из корня коллекции:
+Из корня репозитория:
 
 ```sh
-mise exec rust@1.100.0 -- cargo test --manifest-path jp-dictionary/Cargo.toml --workspace --all-features
-mise exec rust@1.100.0 -- cargo test --release --manifest-path jp-dictionary/Cargo.toml --workspace --all-features \
-  -- --ignored --nocapture
-mise exec rust@1.100.0 -- cargo fmt --manifest-path jp-dictionary/Cargo.toml --all -- --check
-mise exec rust@1.100.0 -- cargo clippy --manifest-path jp-dictionary/Cargo.toml --workspace --all-targets --all-features -- -D warnings
-mise exec rust@1.100.0 -- cargo test --manifest-path jp-dictionary/Cargo.toml -p jp-dictionary --no-default-features --features eval
-mise exec rust@1.100.0 -- cargo check --manifest-path jp-dictionary/Cargo.toml -p jp-dictionary --no-default-features --features import,uniffi
-mise exec rust@1.100.0 -- cargo package --manifest-path jp-dictionary/Cargo.toml -p jp-dictionary
-jp-dictionary/scripts/cargo-wasm.sh test --test wasm
+mise exec rust@1.100.0 -- cargo test --workspace --all-features
+mise exec rust@1.100.0 -- cargo test --release --workspace --all-features -- --ignored --nocapture
+mise exec rust@1.100.0 -- cargo fmt --all -- --check
+mise exec rust@1.100.0 -- cargo clippy --workspace --all-targets --all-features -- -D warnings
+mise exec rust@1.100.0 -- cargo test -p tachibana --no-default-features --features eval
+mise exec rust@1.100.0 -- cargo check -p tachibana --no-default-features --features import,uniffi
+mise exec rust@1.100.0 -- cargo package -p tachibana
+scripts/cargo-wasm.sh test --test wasm
 ```
 
-Feature `eval` нужна тестам `it` и `cases` ядра. Тесты CLI и примеры `horizon3_*` лежат в `crates/jpdict`, тесты
-анализатора и пример `reader_taps` — в `crates/jp-dictionary-sudachi`. `cargo package` собирает архив для crates.io
+Feature `eval` нужна тестам `it` и `cases` ядра. Тесты CLI и примеры `horizon3_*` лежат в `crates/tachibana-cli`, тесты
+анализатора и пример `reader_taps` — в `crates/tachibana-sudachi`. `cargo package` собирает архив для crates.io
 и компилирует библиотеку из него, как это сделает crates.io.
 `scripts/cargo-wasm.sh build --lib --locked` проверяет сборку только для чтения,
 а команда `test` этого скрипта включает `import` для WASM-тестов.
@@ -1092,7 +1090,7 @@ Feature `eval` нужна тестам `it` и `cases` ядра. Тесты CLI 
 пул Top-20. Строка `replayed 1330 requests; …` печатает, на скольких запросах пул и порядок
 разошлись с сохранёнными при переносе правил: 2026-10-29 это 24 пула и 94 порядка после
 решений 0018–0028. Ей нужны `data/kolobok`, `data/nyars`, ZIP частот Jiten и словарь SudachiDict
-small 20261015. Путь к словарю берётся из `JP_SDK_SUDACHI_DICTIONARY`; в этой коллекции его задаёт
+small 20261015. Путь к словарю берётся из `TACHIBANA_SUDACHI_DICTIONARY`; в этой коллекции его задаёт
 [`.cargo/config.toml`](.cargo/config.toml). SHA-256 словаря тест сверяет с протоколом
 эксперимента. Остальные [тесты контекста](tests/context_ranking.rs) работают без Sudachi:
 на синтетическом словаре и фиксированном разборе они проверяют откаты, ошибки и контракт.
@@ -1147,7 +1145,7 @@ CLI экранирует управляющие символы в текстов
 
 ## Лицензия
 
-Код `jp-dictionary` распространяется по двойной лицензии `MIT OR Apache-2.0`
+Код `tachibana` распространяется по двойной лицензии `MIT OR Apache-2.0`
 ([`LICENSE-MIT`](LICENSE-MIT), [`LICENSE-APACHE`](LICENSE-APACHE)).
 
 Сведения об использованных сторонних данных, патчах к `sudachi.rs` и зависимостях

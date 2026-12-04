@@ -2,8 +2,8 @@
 //! output, so changes must be deliberate. Values were recorded before flags were grouped into `morphology`, `context`,
 //! and `experimental`.
 
-use jp_dictionary::{JapaneseLookupOptions, eval::presets};
 use serde_json::{Map, Value};
+use tachibana::{JapaneseLookupOptions, eval::presets};
 
 #[test]
 fn presets_keep_their_frozen_values() {
@@ -19,7 +19,7 @@ fn presets_keep_their_frozen_values() {
         for frequency in [false, true] {
             actual.push((
                 format!("reader_{context}_{frequency}"),
-                jp_dictionary::eval::presets::reader(context, frequency),
+                tachibana::eval::presets::reader(context, frequency),
             ));
             actual.push((
                 format!("reader_baseline_{context}_{frequency}"),

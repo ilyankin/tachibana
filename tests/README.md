@@ -17,7 +17,7 @@
 
 Зависимости собираются с оптимизацией и в debug (`[profile.dev.package."*"] opt-level = 2` в `Cargo.toml`), код крейта остаётся отлаживаемым. Почти всё время тестов на целых словарях уходило в неоптимизированные `serde_json`, `memchr` и `zlib-rs`, а C libzstd давал около 5 с из 64. Замер 2026-10-28 на тесте импорта Колобка: debug 64 с, с оптимизацией зависимостей 25 с, release 8 с. Обычный набор `it` — 12,2 и 7,9 с. Цена: чистая сборка тестов 10,6 с → 29,2 с, один раз, дальше зависимости берутся из кэша.
 
-У зависимостей отключена отладочная информация (`debug = false` в той же секции `Cargo.toml`), у самого крейта она остаётся полной. Это уменьшает артефакты, но ограничивает просмотр переменных внутри зависимостей. Для такой отладки временно добавь к команде Cargo `--config 'profile.dev.package."*".debug=2'`, например `cargo --config 'profile.dev.package."*".debug=2' test --test it error_codes::` из каталога `jp-dictionary`.
+У зависимостей отключена отладочная информация (`debug = false` в той же секции `Cargo.toml`), у самого крейта она остаётся полной. Это уменьшает артефакты, но ограничивает просмотр переменных внутри зависимостей. Для такой отладки временно добавь к команде Cargo `--config 'profile.dev.package."*".debug=2'`, например `cargo --config 'profile.dev.package."*".debug=2' test --test it error_codes::` из корня репозитория.
 
 ## Где какой вопрос
 
@@ -93,7 +93,7 @@
 числе при повторном открытии. `contract_limits.rs` проверяет лимиты текста и ruby,
 граничные значения и Unicode-координаты; `reader_cards.rs` — запрос с 16 000 ruby.
 
-[`crates/jpdict/tests/cli.rs`](../crates/jpdict/tests/cli.rs) запускает бинарник и проверяет текст, JSON, разделение потоков, ошибки,
+[`crates/tachibana-cli/tests/cli.rs`](../crates/tachibana-cli/tests/cli.rs) запускает бинарник и проверяет текст, JSON, разделение потоков, ошибки,
 сохранение точного `score` и завершение при закрытом pipe. Для clap проверяются справка каждой
 команды, группировка экспериментальных опций, зависимости до обращения к файлам,
 глобальные опции, JSON справки/версии/ошибок и буквальные запросы после `--`. Проверку JSON-отчёта
@@ -109,7 +109,7 @@
 минимальный допустимый путь, лимиты и исходные координаты. `context_policies.rs` проверяет
 захват частиц, защиту выражений и глагольных цепочек, вложенные A/B/C-единицы, кэш,
 лимиты хитов и группировку карточек. Проверка реального Sudachi small:
-`cargo test -p jp-dictionary-sudachi --test it nested_splits_preserve_primary_tokens_and_original_spans -- --ignored`.
+`cargo test -p tachibana-sudachi --test it nested_splits_preserve_primary_tokens_and_original_spans -- --ignored`.
 
 `katakana_names.rs` проверяет включаемый фильтр имён, прямые совпадения, обычную катакану, OOV,
 канонические формы анализатора, географическое чтение `ﾀﾍﾞﾙ`, наполнение списка после фильтрации,
@@ -133,8 +133,8 @@ CI в [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) проверяе
 WASM с TypeScript и анализатором Sudachi, сборку библиотеки для Android ARM64/ARMv7, iOS ARM64 и ARM64-симулятора
 и архив для crates.io (`cargo package`). Python-проверки запускаются командой
 `python3 -m unittest discover -s scripts/tests`. Три замороженных набора из `tests/fixtures/eval/` входят в checkout:
-тесты схемы eval не требуют соседней коллекции. Тесты CLI лежат в крейте `crates/jpdict`, тесты анализатора — в
-`crates/jp-dictionary-sudachi`.
+тесты схемы eval не требуют соседней коллекции. Тесты CLI лежат в крейте `crates/tachibana-cli`, тесты анализатора — в
+`crates/tachibana-sudachi`.
 
 1. Таблицы движка:
    ```sh
@@ -148,7 +148,7 @@ WASM с TypeScript и анализатором Sudachi, сборку библи�
    cargo test --workspace --all-features --locked
    ```
    Успех — отсутствие упавших тестов; тесты на внешних данных остаются ignored. Один модуль ядра запускает
-   `cargo test --test it contract_compatibility::`, тесты CLI — `cargo test -p jpdict --test it cli::`.
+   `cargo test --test it contract_compatibility::`, тесты CLI — `cargo test -p tachibana-cli --test it cli::`.
 3. Тесты на внешних данных запускаются отдельно; их результаты указываются отдельно от основного набора.
    Требуются установки `data/kolobok`, `data/nyars`, созданные текущим импортёром, ZIP Колобка в корне коллекции,
    закреплённые частоты, словари из `../08-app-references` и SudachiDict small; конкретные требования указаны у `#[ignore]`.
@@ -192,12 +192,12 @@ cargo test --no-default-features --features eval --locked
 
 Первые две команды проверяют библиотеку только для чтения, третья — derive UniFFI контракта. Четвёртая проверяет импорт и
 компрессию на чистом Rust: тесты `it` и `cases` требуют feature `eval`, с одной `import` cargo их пропускает; CLI-тесты
-лежат в `crates/jpdict`.
+лежат в `crates/tachibana-cli`.
 
 ## Сверка ответов на тапах
 
 Оптимизация не должна менять ни одного ответа (закон 8 в `docs/engine-principles.md`). Пример
-[`crates/jp-dictionary-sudachi/examples/reader_taps.rs`](../crates/jp-dictionary-sudachi/examples/reader_taps.rs) тапает каждый токен Sudachi в первых строках корпуса, как
+[`crates/tachibana-sudachi/examples/reader_taps.rs`](../crates/tachibana-sudachi/examples/reader_taps.rs) тапает каждый токен Sudachi в первых строках корпуса, как
 читалка, и печатает хэш всех ответов (`digest`), сами ответы по строке на тап (`dump`) или задержку (`time`).
 
 Нужны `data/kolobok`, SudachiDict small, `../jiten_freq_global.zip` и корпус: срез 4 Tatoeba по рецепту из раздела
@@ -208,7 +208,7 @@ cargo test --no-default-features --features eval --locked
 1. Собери пример на коммите до изменения и сохрани его:
    ```sh
    git switch --detach <базовый коммит>
-   cargo build --release --locked -p jp-dictionary-sudachi --example reader_taps
+   cargo build --release --locked -p tachibana-sudachi --example reader_taps
    cp target/release/examples/reader_taps <dir>/reader_taps-base
    git switch -
    ```
@@ -245,7 +245,7 @@ p95 0,488 мс, с `--cards` p50 0,332 мс и p95 0,767 мс.
   `mkdir -p ~/.cache/hotaru-test-data/sudachi-core-20261015 && adb exec-out run-as dev.hotaru.reader cat files/analyzers/sudachi-core-*/system_core.dic > ~/.cache/hotaru-test-data/sudachi-core-20261015/system_core.dic`.
 
 Из каталога `hotaru`. `RUSTUP_TOOLCHAIN` задан явно: глобальная версия Rust из mise иначе перекрывает
-`rust-toolchain.toml`, и cargo отказывается собирать jp-dictionary с `requires rustc 1.100`.
+`rust-toolchain.toml`, и cargo отказывается собирать tachibana с `requires rustc 1.100`.
 
 ```sh
 RUSTUP_TOOLCHAIN=1.100.0 \

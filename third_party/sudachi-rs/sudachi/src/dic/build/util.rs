@@ -16,7 +16,7 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-// jp-dictionary: WebAssembly has no libc time functions; the signature takes UTC seconds there. Only the dictionary builder
+// tachibana: WebAssembly has no libc time functions; the signature takes UTC seconds there. Only the dictionary builder
 // writes signatures, the analyzer never does.
 #[cfg(not(any(unix, windows)))]
 pub fn default_signature(time: SystemTime, comment: &str) -> String {

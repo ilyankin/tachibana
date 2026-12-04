@@ -1,13 +1,13 @@
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{
+use serde_json::{Value, json};
+use std::assert_matches;
+use std::{fs::File, io::Write, path::Path};
+use tachibana::CancellationToken;
+use tachibana::{
     Engine, Error, FormOfOptions, FormOfOutcome, ImportOptions, Importer, Inflection,
     InflectionClass, JapaneseLookupLimit, JapaneseLookupOptions, JapaneseLookupResults,
     JapaneseRanking, LookupAtOptions, LookupSession, MatchKind, NormalizationOptions,
     TransformationRanking, Utf8Offset,
 };
-use serde_json::{Value, json};
-use std::assert_matches;
-use std::{fs::File, io::Write, path::Path};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 fn row(term: &str, reading: &str, rules: &str) -> Value {
@@ -50,8 +50,8 @@ fn rows() -> Value {
 fn install(
     root: &Path,
     rows: Value,
-    replace: Option<jp_dictionary::DictionaryId>,
-) -> jp_dictionary::DictionaryInfo {
+    replace: Option<tachibana::DictionaryId>,
+) -> tachibana::DictionaryInfo {
     let source = root.parent().unwrap().join("source.zip");
     let mut zip = ZipWriter::new(File::create(&source).unwrap());
     for (name, value) in [
@@ -255,7 +255,7 @@ fn a_minimum_length_keeps_short_hiragana_from_becoming_katakana_words() {
     let session = Engine::open(&root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();
     options.normalization = Some(NormalizationOptions::default());
-    let found = |session: &jp_dictionary::LookupSession,
+    let found = |session: &tachibana::LookupSession,
                  options: &JapaneseLookupOptions,
                  surface: &str,
                  term: &str| {
@@ -624,7 +624,7 @@ fn a_tap_keeps_the_normalized_characters_inside_the_span_and_stops_at_a_script_b
 
     // 急いで|ﾀｸｼｰ: the katakana word is not read as hiragana after the te-form.
     let text = "急いでﾀｸｼｰ";
-    let at = |options: &JapaneseLookupOptions, session: &jp_dictionary::LookupSession| {
+    let at = |options: &JapaneseLookupOptions, session: &tachibana::LookupSession| {
         session
             .lookup_japanese_at(
                 text,
@@ -1466,7 +1466,7 @@ fn a_form_at_a_tap_after_an_emoji_keeps_its_span() {
 
 #[test]
 fn every_class_is_found_again_by_its_dictionary_rule() {
-    use jp_dictionary::InflectionClass;
+    use tachibana::InflectionClass;
     for class in InflectionClass::ALL {
         assert_eq!(
             InflectionClass::from_dictionary_rule(class.dictionary_rule()),
@@ -1630,7 +1630,7 @@ fn zuru_tag_filter_precedes_limit() {
 
 #[test]
 fn polite_prefix_stripping_resolves_inflections_and_respects_lexicalized_words() {
-    use jp_dictionary::{NormalizationOptions, NormalizationRule};
+    use tachibana::{NormalizationOptions, NormalizationRule};
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(
@@ -1786,7 +1786,7 @@ fn emphatic_sokuon_and_middle_dot_never_displace_direct_or_inflected_hits() {
 
 #[test]
 fn tapped_lookup_normalizes_fullwidth_ascii_kanji_numerals_and_trailing_sokuon() {
-    use jp_dictionary::NormalizationRule;
+    use tachibana::NormalizationRule;
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(

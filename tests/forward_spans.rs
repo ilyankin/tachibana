@@ -3,12 +3,12 @@
 //! Without it a particle before the tapped word joins the word that follows: `ふとうしろ` gives `とうしろ`
 //! before `うしろ`, and the twelve results of a phone are used up before the right word is reached.
 
-use jp_dictionary::CancellationToken;
-use jp_dictionary::{
-    Engine, ImportOptions, Importer, JapaneseLookupOptions, LookupSession, Utf8Offset,
-};
 use serde_json::json;
 use std::{fs::File, io::Write, path::Path};
+use tachibana::CancellationToken;
+use tachibana::{
+    Engine, ImportOptions, Importer, JapaneseLookupOptions, LookupSession, Utf8Offset,
+};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 fn install(root: &Path, terms: &[(&str, &str)]) {

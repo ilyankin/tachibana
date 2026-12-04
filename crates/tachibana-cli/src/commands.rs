@@ -2,14 +2,14 @@ use super::{
     CliError,
     args::{Command, PositionOptions},
 };
-use jp_dictionary::{
+use serde::Serialize;
+use std::{collections::HashSet, fs, io::Write, sync::Arc, time::Instant};
+use tachibana::{
     AnalyzedToken, ContextAnalysis, ContextAnalyzer, Engine, FrequencyDictionary, FrequencySource,
     ImportOptions, Importer, JapaneseLookupStats, JapaneseRanking, NormalizationOptions, Utf8Span,
     contract::*, eval,
 };
-use jp_dictionary::{FormOfOptions, JapaneseLookupOptions};
-use serde::Serialize;
-use std::{collections::HashSet, fs, io::Write, sync::Arc, time::Instant};
+use tachibana::{FormOfOptions, JapaneseLookupOptions};
 
 #[derive(Serialize)]
 #[serde(tag = "command", content = "result", rename_all = "kebab-case")]
@@ -501,9 +501,9 @@ fn search_session(
         options.context.filter_katakana_names = config.filter_katakana_names;
         options.context.nested_units = config.nested_context;
         options.transformation_ranking = if config.weighted_costs {
-            jp_dictionary::TransformationRanking::WeightedTieBreak
+            tachibana::TransformationRanking::WeightedTieBreak
         } else {
-            jp_dictionary::TransformationRanking::PathLength
+            tachibana::TransformationRanking::PathLength
         };
         options
     };
@@ -523,7 +523,7 @@ fn search_session(
 fn open_engine(
     store: &str,
     frequency: Option<&str>,
-    mode: Option<jp_dictionary::FrequencyMode>,
+    mode: Option<tachibana::FrequencyMode>,
     context: Option<&str>,
     diagnostics: &mut dyn Write,
 ) -> Result<(Engine, bool), CliError> {
@@ -545,7 +545,7 @@ fn open_engine(
 fn open_frequency(
     engine: &Engine,
     path: &str,
-    mode: Option<jp_dictionary::FrequencyMode>,
+    mode: Option<tachibana::FrequencyMode>,
     diagnostics: &mut dyn Write,
 ) -> Result<Option<Arc<FrequencyDictionary>>, CliError> {
     let frequency = engine.open_frequency_archive(path, mode)?;
@@ -608,12 +608,12 @@ fn token_view(text: &str, token: &AnalyzedToken) -> Result<TokenView, CliError> 
 
 fn context_analyzer(path: &str) -> Result<Arc<dyn ContextAnalyzer>, CliError> {
     cfg_select! {
-        feature = "sudachi" => Ok(Arc::new(jp_dictionary_sudachi::SudachiAnalyzer::open(path)?)),
+        feature = "sudachi" => Ok(Arc::new(tachibana_sudachi::SudachiAnalyzer::open(path)?)),
         _ => {
             let _ = path;
             Err(CliError {
                 code: "InvalidLookupOptions",
-                message: "the Sudachi analyzer requires building jpdict with --features sudachi"
+                message: "the Sudachi analyzer requires building tachibana-cli with --features sudachi"
                     .to_owned(),
                 request_id: None,
             })

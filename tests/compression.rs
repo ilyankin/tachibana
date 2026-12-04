@@ -1,8 +1,6 @@
 use crate::common;
 use std::assert_matches;
 
-use jp_dictionary::SourceLocation;
-use jp_dictionary::{Engine, Error, ImportOptions, Importer};
 use rusqlite::Connection;
 use serde_json::Value;
 use std::{
@@ -10,13 +8,15 @@ use std::{
     io::BufReader,
     path::{Path, PathBuf},
 };
+use tachibana::SourceLocation;
+use tachibana::{Engine, Error, ImportOptions, Importer};
 use zip::ZipArchive;
 
 fn collection(path: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(path)
 }
 
-fn snapshot_file(root: &Path, snapshot: &jp_dictionary::SnapshotId) -> PathBuf {
+fn snapshot_file(root: &Path, snapshot: &tachibana::SnapshotId) -> PathBuf {
     root.join("snapshots")
         .join(snapshot.as_str())
         .join("dictionary.sqlite3")

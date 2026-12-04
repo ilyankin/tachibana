@@ -3,13 +3,13 @@
 //! `extended`, `recall` and the baseline keep the previous behaviour, and a client can still turn a policy off.
 
 use crate::common;
-use jp_dictionary::{
+use serde_json::json;
+use std::sync::Arc;
+use tachibana::{
     AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer,
     JapaneseLookupOptions as Options, TransformationRanking, Utf8Span,
     contract::{HostEngine, HostSession, ReaderLookupOptions, ReaderLookupProfile},
 };
-use serde_json::json;
-use std::sync::Arc;
 
 #[derive(Debug)]
 struct OneToken;
@@ -61,22 +61,22 @@ fn the_contextual_profile_carries_particle_pairs_and_the_others_do_not() {
     assert!(Options::contextual().context.particle_pairs);
     for frequency in [false, true] {
         assert!(
-            jp_dictionary::eval::presets::reader(true, frequency)
+            tachibana::eval::presets::reader(true, frequency)
                 .context
                 .particle_pairs
         );
         assert!(
-            !jp_dictionary::eval::presets::reader(false, frequency)
+            !tachibana::eval::presets::reader(false, frequency)
                 .context
                 .particle_pairs
         );
         assert!(
-            !jp_dictionary::eval::presets::reader_baseline(true, frequency)
+            !tachibana::eval::presets::reader_baseline(true, frequency)
                 .context
                 .particle_pairs
         );
         assert!(
-            !jp_dictionary::eval::presets::reader_baseline(false, frequency)
+            !tachibana::eval::presets::reader_baseline(false, frequency)
                 .context
                 .particle_pairs
         );
@@ -91,17 +91,17 @@ fn the_contextual_profile_carries_kana_expressions_and_the_others_do_not() {
     assert!(Options::contextual().context.kana_expressions);
     for frequency in [false, true] {
         assert!(
-            jp_dictionary::eval::presets::reader(true, frequency)
+            tachibana::eval::presets::reader(true, frequency)
                 .context
                 .kana_expressions
         );
         assert!(
-            !jp_dictionary::eval::presets::reader(false, frequency)
+            !tachibana::eval::presets::reader(false, frequency)
                 .context
                 .kana_expressions
         );
         assert!(
-            !jp_dictionary::eval::presets::reader_baseline(true, frequency)
+            !tachibana::eval::presets::reader_baseline(true, frequency)
                 .context
                 .kana_expressions
         );
@@ -116,17 +116,17 @@ fn the_contextual_profile_carries_particle_capture_and_the_others_do_not() {
     assert!(Options::contextual().context.particle_capture);
     for frequency in [false, true] {
         assert!(
-            jp_dictionary::eval::presets::reader(true, frequency)
+            tachibana::eval::presets::reader(true, frequency)
                 .context
                 .particle_capture
         );
         assert!(
-            !jp_dictionary::eval::presets::reader(false, frequency)
+            !tachibana::eval::presets::reader(false, frequency)
                 .context
                 .particle_capture
         );
         assert!(
-            !jp_dictionary::eval::presets::reader_baseline(true, frequency)
+            !tachibana::eval::presets::reader_baseline(true, frequency)
                 .context
                 .particle_capture
         );
@@ -140,7 +140,7 @@ fn the_reader_profiles_use_weighted_tie_break_and_the_building_blocks_do_not() {
     for context in [false, true] {
         for frequency in [false, true] {
             assert_eq!(
-                jp_dictionary::eval::presets::reader(context, frequency).transformation_ranking,
+                tachibana::eval::presets::reader(context, frequency).transformation_ranking,
                 TransformationRanking::WeightedTieBreak
             );
         }
@@ -168,7 +168,7 @@ fn recall_keeps_the_previous_behaviour() {
 #[test]
 fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
     for (context, frequency) in [(false, false), (false, true), (true, false), (true, true)] {
-        let baseline = jp_dictionary::eval::presets::reader_baseline(context, frequency);
+        let baseline = tachibana::eval::presets::reader_baseline(context, frequency);
         assert!(!baseline.context.filter_katakana_names && !baseline.context.nested_units);
         assert!(!baseline.context.reading_ranking);
         assert!(!baseline.context.particle_pairs);
@@ -178,7 +178,7 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
             baseline.transformation_ranking,
             TransformationRanking::PathLength
         );
-        let mut promoted = jp_dictionary::eval::presets::reader(context, frequency);
+        let mut promoted = tachibana::eval::presets::reader(context, frequency);
         promoted.context.filter_katakana_names = false;
         promoted.context.nested_units = false;
         promoted.context.reading_ranking = false;

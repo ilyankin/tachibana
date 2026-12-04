@@ -35,13 +35,13 @@ pub(crate) struct SnapshotLock<'a> {
     _store: Option<MutexGuard<'a, ()>>,
 }
 
-pub(crate) const CATALOG_APP: i64 = 0x4a504341;
-pub(crate) const SNAPSHOT_APP: i64 = 0x4a504449;
+pub(crate) const CATALOG_APP: i64 = 0x5441_4341;
+pub(crate) const SNAPSHOT_APP: i64 = 0x5441_4449;
 
 /// `user_version` of catalogs and snapshots. A change of the catalog or snapshot schema raises it: there are no
 /// migrations, and a database with another number is reported as `Error::SchemaVersion` for the host to install its
-/// dictionaries again. Earlier schemas wrote 0 to 3, so the numbering starts at 4.
-pub(crate) const SCHEMA_VERSION: i64 = 4;
+/// dictionaries again.
+pub(crate) const SCHEMA_VERSION: i64 = 1;
 
 pub(crate) const SNAPSHOTS: &str = "snapshots";
 
