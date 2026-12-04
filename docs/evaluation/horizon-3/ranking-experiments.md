@@ -19,18 +19,18 @@ Jiten global `2026-10-21`, те же v1-данные, что в исходном
 
 Финальные отчёты с полными опциями, метриками, парными сравнениями и хешами:
 
-- small: [Колобок](2026-11-01/ranking/small/kolobok/report.json),
-  [НЯРС](2026-11-01/ranking/small/nyars/report.json);
+- small: Колобок (`2026-11-01/ranking/small/kolobok/report.json`),
+  НЯРС (`2026-11-01/ranking/small/nyars/report.json`);
 - отдельная смена edition на core:
-  [Колобок](2026-11-01/ranking/core/kolobok/report.json),
-  [НЯРС](2026-11-01/ranking/core/nyars/report.json);
+  Колобок (`2026-11-01/ranking/core/kolobok/report.json`),
+  НЯРС (`2026-11-01/ranking/core/nyars/report.json`);
 - исправления и регрессии по каждому показателю и изменения первого хита:
-  [case-deltas.json](2026-11-01/ranking/case-deltas.json).
+  case-deltas.json (`2026-11-01/ranking/case-deltas.json`).
 
 Рядом с каждым report находятся manifest и run.log. Хеши исходников и отчётов сверены с диском.
 Оба исходных контроля small сохранили агрегированные метрики baseline этапа 3.0 точно.
-Предварительные прогоны [Колобка](2026-11-01/remaining/kolobok/report.json) и
-[НЯРС](2026-11-01/remaining/nyars/report.json) сохранены; итоговые показатели качества совпали.
+Предварительные прогоны Колобка (`2026-11-01/remaining/kolobok/report.json`) и
+НЯРС (`2026-11-01/remaining/nyars/report.json`) сохранены; итоговые показатели качества совпали.
 Данные v1 использовались при проектировании: это регрессионный результат.
 
 ## 3.2. Стоимость преобразований

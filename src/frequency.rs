@@ -537,9 +537,6 @@ impl FrequencyDictionary {
     }
 }
 #[cfg(all(test, feature = "import"))]
-mod benchmark;
-
-#[cfg(all(test, feature = "import"))]
 mod tests {
     use super::*;
     use serde_json::json;

@@ -96,7 +96,7 @@
 | v2 контроли | НЯРС | 18 | без изменений |
 | ASDC (`review-v1-model`) | Колобок, НЯРС | 59, 23 | один случай `ガニ`: Top-1, Top-3, Hit@5, полнота, диапазон False→True |
 
-Скорость и память ([perf/rendaku-kolobok](2026-11-01/perf/rendaku-kolobok/report.json), small, 7 раундов): p95 в бюджете
+Скорость и память (perf/rendaku-kolobok (`2026-11-01/perf/rendaku-kolobok/report.json`), small, 7 раундов): p95 в бюджете
 (+20%), RSS в бюджете (+10%). Измерено на занятом хосте (нагрузка 3–4), только native.
 
 ## Границы замера

@@ -26,45 +26,8 @@ SHA-256 `c5e2bb9988cc88b05c37734d985eac59c9c4b35353187f068c605f3d3908716a`.
 прямому написанию. Усиление такого бонуса в основной профиль не перенесено.
 Загрузки glossary и модели WSD в текущем lookup нет; его стоимость от этого пилота не меняется.
 
-Воспроизведение:
+## Код пилота
 
-```sh
-cargo run --release --features sudachi --example horizon3_diagnostics -- /path/to/system.dic
-```
-
-## Ручная разметка и экспорт
-
-1. Скопировать очередь в отдельный файл и проверить каждую фразу. Для строки заполнить
-   `reviewer`, поставить `annotation_status: "verified"`, задать `gold` с полями
-   `accepted_lemmas`, `accepted_readings`, `accepted_spans`.
-   Последнее — список диапазонов UTF-8 в исходном тексте, включающих тап.
-   Допускается несколько ответов; пустой список чтений снимает ограничение по чтению.
-   `candidate_spellings` — подсказки для проверки, а не готовые правильные ответы.
-2. Проверить заполнение:
-
-   ```sh
-   python3 -B scripts/wsd-pilot.py check --labels /tmp/wsd-labelled.jsonl
-   ```
-
-3. Экспортировать отдельно для каждой установки с одним терминологическим словарём:
-
-   ```sh
-   python3 -B scripts/wsd-pilot.py export --labels /tmp/wsd-labelled.jsonl \
-     --store data/kolobok --output /tmp/wsd-kolobok.jsonl
-   ```
-
-   Экспортёр находит bank/row только для принятых человеком лемм и чтений, прикрепляет
-   snapshot словаря и сохраняет отсутствие подходящей статьи. До проверки всех строк
-   обращения к словарю не выполняются. Пустые ответы и незавершённая разметка отклоняются;
-   существующий файл результата не перезаписывается.
-4. Запустить обычное сравнение профилей на экспортированном файле:
-
-   ```sh
-   target/release/jpdict eval data/kolobok /tmp/wsd-kolobok.jsonl \
-     --reader-profiles --context /path/to/system.dic --output /tmp/wsd-report.json
-   ```
-
-Скрипт находится в [scripts/wsd-pilot.py](../../../scripts/wsd-pilot.py).
-Тесты проверяют отказ от pending-ответов и координаты после emoji; экспорт дополнительно
-проверен на отдельной синтетической фикстуре с реальной установкой Колобка.
-Эта проверка не заполняла эталоны очереди.
+Пилот закрыт в 1.2.0 без ручной разметки: пример `horizon3_diagnostics`, скрипты `wsd-pilot.py`, `label-wsd-review.py`
+и очередь `wsd-review.jsonl` удалены. Последний commit с ними — `9a97035`. Модельная разметка
+[wsd-review-model](wsd-review-model/README.md) осталась: на ней считались числа [отчёта о переносе](promotion.md).

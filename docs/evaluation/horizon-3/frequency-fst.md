@@ -10,8 +10,8 @@ RSS приложения, I/O и распаковку при открытии. �
 
 ## Результаты и источники
 
-Точные данные: [report.json](2026-11-01/frequency-fst-checked/report.json) и
-[manifest.json](2026-11-01/frequency-fst-checked/manifest.json). В manifest записаны хеши входов,
+Точные данные: report.json (`2026-11-01/frequency-fst-checked/report.json`) и
+manifest.json (`2026-11-01/frequency-fst-checked/manifest.json`). В manifest записаны хеши входов,
 бинарника, исходников и Cargo.lock, версия Rust и revision локального `fst 0.4.7`.
 ZIP Jiten имеет SHA-256 `579e07a99d71eb20a7350515b9187b3687ce7b3014fcc72f13427cc7b80ea226`;
 JPFI выгружен из `FrequencyDictionary`, затем проверен чтением обратно и сравнением ключей.
@@ -33,7 +33,7 @@ JPFI в памяти — строковая арена плюс таблица `
 Lookup измерен на 10 127 равномерно выбранных записях в порядке ключей, 10 проходов,
 с нормализованным чтением на входе. Это один диагностический запуск;
 он не моделирует распределение запросов читателя. Предыдущий запуск сохранён в
-[frequency-fst/report.json](2026-11-01/frequency-fst/report.json): замедление составляло около 50%. Предположение о выгоде FST для
+frequency-fst/report.json (`2026-11-01/frequency-fst/report.json`): замедление составляло около 50%. Предположение о выгоде FST для
 целевого приложения требует отдельного замера Wasm heap и реального потока запросов.
 
 ## Совместимость ключей
@@ -50,19 +50,5 @@ Lookup измерен на 10 127 равномерно выбранных зап
 
 ## Воспроизведение
 
-Прототип изолирован в [scripts/frequency-fst](../../../scripts/frequency-fst/Cargo.toml);
-основной Cargo.toml и зависимости SDK не менялись.
-
-```sh
-cargo build --release --manifest-path scripts/frequency-fst/Cargo.toml --locked
-cargo test --manifest-path scripts/frequency-fst/Cargo.toml --locked
-JPDICT_FREQUENCY_PROBE_INPUT=../docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip \
-JPDICT_FREQUENCY_PROBE_OUTPUT=/tmp/frequency.jpfi \
-  cargo test --release --lib frequency::benchmark::export_frequency_probe_fixture \
-  --locked -- --ignored --exact --nocapture
-python3 -B scripts/frequency-fst-benchmark.py --input /tmp/frequency.jpfi \
-  --frequency-zip ../docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip \
-  --output /tmp/frequency-fst-new-run
-```
-
-Для выгрузки и отчёта нужны новые пути. Команды не меняют установленные словари.
+Код прототипа (`scripts/frequency-fst`, `scripts/frequency-fst-benchmark.py` и выгрузка `frequency::benchmark`) удалён
+в 1.2.0 по закону 9. Последний commit с ним — `9a97035`: команды воспроизведения лежат в этом файле на том commit.

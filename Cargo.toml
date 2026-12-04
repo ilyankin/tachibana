@@ -65,10 +65,6 @@ name = "lookup"
 required-features = ["import"]
 
 [[example]]
-name = "horizon3_diagnostics"
-required-features = ["eval"]
-
-[[example]]
 name = "horizon3_order_diff"
 required-features = ["eval"]
 
