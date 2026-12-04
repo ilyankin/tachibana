@@ -445,13 +445,13 @@ fn article_record(article: &Article) -> Result<TermEntry, CliError> {
             _ => Ok(Value::Null),
         })
         .collect::<Result<Vec<Value>, _>>()?;
-    let score: serde_json::Number = serde_json::from_str(&article.score)?;
     Ok(serde_json::from_value(json!([
         article.term,
         article.reading,
         (!article.definition_tags.is_empty()).then(|| article.definition_tags.join(" ")),
         article.rules.join(" "),
-        score,
+        // The summary does not read the score, and a Value cannot hold a score outside f64.
+        0,
         glossary,
         article.sequence,
         article.term_tags.join(" "),

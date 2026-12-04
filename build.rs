@@ -25,6 +25,8 @@ fn main() {
         "Cargo.toml",
         "Cargo.lock",
         "src",
+        "crates",
+        "third_party",
         "tests",
         "examples",
         "scripts",

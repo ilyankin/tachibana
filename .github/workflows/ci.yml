@@ -57,6 +57,7 @@ jobs:
           version=$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)
           cargo install wasm-bindgen-cli --version "$version" --locked
       - run: scripts/cargo-wasm.sh clippy --lib --features typescript --locked -- -D warnings
+      - run: scripts/cargo-wasm.sh clippy --lib --features import,typescript,uniffi --locked -- -D warnings
       - run: scripts/cargo-wasm.sh clippy -p jp-dictionary-sudachi --lib --locked -- -D warnings
       - run: scripts/cargo-wasm.sh clippy -p browser-worker --locked -- -D warnings
       - run: scripts/cargo-wasm.sh test --test wasm --features typescript --locked

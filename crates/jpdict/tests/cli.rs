@@ -489,6 +489,32 @@ fn cli_text_renders_unmarked_content_and_resolved_articles() {
 }
 
 #[test]
+fn cli_text_prints_an_article_whose_score_is_outside_f64() {
+    let temporary = tempfile::tempdir().unwrap();
+    let archive = temporary.path().join("large-score.zip");
+    let store = temporary.path().join("store");
+    super::common::write_zip(
+        &archive,
+        super::common::index("Large score"),
+        &[(
+            "term_bank_1.json",
+            r#"[["犬", "いぬ", "", "", 1e400, ["dog"], 1, ""]]"#
+                .as_bytes()
+                .to_vec(),
+        )],
+    );
+    let (archive, store) = (archive.to_str().unwrap(), store.to_str().unwrap());
+    assert!(run(&["import", archive, store, "-q"]).status.success());
+    let output = run(&["lookup", store, "犬", "--quiet"]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(String::from_utf8(output.stdout).unwrap().contains("• dog"));
+}
+
+#[test]
 fn cli_json_errors_are_structured_on_stderr_even_in_quiet_mode() {
     let temporary = tempfile::tempdir().unwrap();
     let (archive, store) = dictionary(temporary.path());
