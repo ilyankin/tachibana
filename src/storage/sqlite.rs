@@ -811,20 +811,23 @@ impl Reader {
     }
 
     pub(crate) fn article(&self, reference: &EntryRef) -> Result<Entry, Error> {
-        // LEFT JOIN: an entry row without a body is a damaged snapshot, not a missing entry.
-        let mut statement = self.connection.prepare_cached(
-            "SELECT e.bank,e.row,b.json FROM entries e LEFT JOIN bodies b ON b.entry_id=e.id WHERE e.id=?1",
-        )?;
-        let (bank, row, json) = statement
+        let (bank, row) = self
+            .connection
+            .prepare_cached("SELECT bank,row FROM entries WHERE id=?1")?
             .query_row([reference.entry.0], |row| {
-                Ok((
-                    row.get::<_, u64>(0)?,
-                    row.get::<_, usize>(1)?,
-                    self.body_json(row.get_ref(2)?),
-                ))
+                Ok((row.get::<_, u64>(0)?, row.get::<_, usize>(1)?))
             })
             .optional()?
             .ok_or(Error::EntryNotFound(reference.entry.0))?;
+        // An entry row without a body is a damaged snapshot, not a missing entry.
+        let json = self
+            .connection
+            .prepare_cached("SELECT json FROM bodies WHERE entry_id=?1")?
+            .query_row([reference.entry.0], |row| {
+                Ok(self.body_json(row.get_ref(0)?))
+            })
+            .optional()?
+            .unwrap_or_else(|| Err(Error::InvalidStore("entry without a body".into())));
         let source = SourceLocation { bank, row };
         let record: TermEntry = serde_json::from_slice(&json?).map_err(json_error)?;
         Ok(Entry::new(source, record))
