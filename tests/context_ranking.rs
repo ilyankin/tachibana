@@ -556,6 +556,22 @@ fn context_ranking_is_opt_in_and_validated() {
         session.lookup_japanese(TEXT, &context_options(), &CancellationToken::default()),
         Err(Error::InvalidLookupOptions(_))
     );
+
+    // Each policy that adjusts the context order needs context ranking.
+    let policies: [fn(&mut ContextPolicies); 4] = [
+        |context| context.reading_ranking = true,
+        |context| context.particle_pairs = true,
+        |context| context.kana_expressions = true,
+        |context| context.particle_capture = true,
+    ];
+    for enable in policies {
+        let mut options = JapaneseLookupOptions::default();
+        enable(&mut options.context);
+        assert_matches!(
+            session.lookup_japanese_at(TEXT, position, &options, &CancellationToken::default()),
+            Err(Error::InvalidLookupOptions(_))
+        );
+    }
 }
 
 #[test]

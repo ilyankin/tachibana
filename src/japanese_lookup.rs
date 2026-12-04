@@ -419,25 +419,29 @@ pub(crate) fn lookup(
             "nested units require contextual lexical or frequency lookup",
         ));
     }
-    if options.context.reading_ranking && !options.context.rerank {
-        return Err(Error::InvalidLookupOptions(
+    // Policies that only adjust the context order.
+    let rerank_policies = [
+        (
+            options.context.reading_ranking,
             "reading ranking requires context ranking",
-        ));
-    }
-    if options.context.particle_pairs && !options.context.rerank {
-        return Err(Error::InvalidLookupOptions(
+        ),
+        (
+            options.context.particle_pairs,
             "particle pairs require context ranking",
-        ));
-    }
-    if options.context.kana_expressions && !options.context.rerank {
-        return Err(Error::InvalidLookupOptions(
+        ),
+        (
+            options.context.kana_expressions,
             "kana expressions require context ranking",
-        ));
-    }
-    if options.context.particle_capture && !options.context.rerank {
-        return Err(Error::InvalidLookupOptions(
+        ),
+        (
+            options.context.particle_capture,
             "particle capture requires context ranking",
-        ));
+        ),
+    ];
+    if !options.context.rerank
+        && let Some(&(_, message)) = rerank_policies.iter().find(|(enabled, _)| *enabled)
+    {
+        return Err(Error::InvalidLookupOptions(message));
     }
     if options.context.rerank && session.context_analyzer().is_none() {
         return Err(Error::InvalidLookupOptions(
