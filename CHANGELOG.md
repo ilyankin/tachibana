@@ -2,29 +2,21 @@
 
 All notable changes to `jp-dictionary` are documented in this file.
 
-## [Unreleased]
-
-### Added
-
-- Catalogs and snapshots store their schema number in `PRAGMA user_version` (4). A database with another number fails with `Error::SchemaVersion` and `ContractErrorCode::SchemaVersion` instead of an SQL error, and the host installs the dictionaries again.
-- Every field of the input options that has a serde default (`JapaneseLookupOptions`, `ContextPolicies`, `MorphologyGroups`, `FormOfOptions`, `LookupAtOptions`, `ReaderLookupConfig`) has the same UniFFI default, so Kotlin and Swift hosts can leave it out. `tests/contract_compatibility.rs` checks that the two agree.
-
-### Changed
-
-- `uniffi` is pinned to 0.32.0 again, the version the OxiKT 1.4.0 Kotlin generator is built on. 1.2.0 asked hosts to move to 0.33, which OxiKT does not support yet.
-- **Breaking:** these options and `HostEngineConfig` are `#[non_exhaustive]`. Rust hosts start from `Default::default()` or a profile and set fields.
-- **Breaking:** installations written before this change (`user_version` 0 to 3) fail with `SchemaVersion`; import the dictionaries again.
-
 ## [1.2.0] - 2026-12-04
 
 ### Added
 
 - `ContextPolicies::kana_expressions`, on in `contextual` and `reader(true, _)`: a tap on the first token of an expression written in kana (`いつも`, `なんでもない`, `それほど`, `われにかえる`) leads with the kanji headword the tokens spell in order (`何時も`, `何でもない`, `それ程`, `我に返る`). A noun before a case particle keeps the noun reading after a formal noun or a modifier. `jpdict reader --kana-expressions` and the `reader_contextual_kana` eval variant expose it. On `kana-expression-v1`, `reader_contextual` Top-1 on Kolobok small rose from 444 to 718 of 781 ([report](docs/evaluation/horizon-3/kana-expression-v1/README.md)).
 - Experimental `ContextPolicies::particle_capture`, off in every profile: a normalized first hit that takes in a whole particle token at its edge (`は` + `いつ` read as `ハイツ`) no longer keeps the lexical order, so the analyzer's word leads the tap. `jpdict eval --reader-profiles --particle-capture` adds the `reader_contextual_particle_capture` variant ([report](docs/evaluation/horizon-3/particle-capture/README.md)).
+- Catalogs and snapshots store their schema number in `PRAGMA user_version` (4). A database with another number fails with `Error::SchemaVersion` and `ContractErrorCode::SchemaVersion` instead of an SQL error, and the host installs the dictionaries again.
+- Every field of the input options that has a serde default (`JapaneseLookupOptions`, `ContextPolicies`, `MorphologyGroups`, `FormOfOptions`, `LookupAtOptions`, `ReaderLookupConfig`) has the same UniFFI default, so Kotlin and Swift hosts can leave it out. `tests/contract_compatibility.rs` checks that the two agree.
 
 ### Changed
 
-- Dependencies updated to their latest releases: `rusqlite` 0.43 (bundled SQLite from `libsqlite3-sys` 0.40), `sqlite-wasm-rs` 0.6 (the version `rusqlite` 0.43 requires), `structured-zstd` 0.4.4, `sha2` 0.11, `zip` 9.9 and `uniffi` 0.33. Host binding crates must move to `uniffi` 0.33 as well.
+- **Breaking:** these options and `HostEngineConfig` are `#[non_exhaustive]`. Rust hosts start from `Default::default()` or a profile and set fields.
+- **Breaking:** installations written by 1.1.0 (`user_version` 0 to 3) fail with `SchemaVersion`; import the dictionaries again.
+- Faster reader taps. Against commit `eb5a0f0` (this release before these changes), p50 of a lookup went from 0.222 to 0.157 ms (p95 0.649 to 0.488 ms) and of a lookup with cards from 0.512 to 0.332 ms (p95 1.073 to 0.767 ms); peak RSS stayed at 192–194 MiB and every response is byte-identical. Measured on 34,722 taps over 3000 Tatoeba lines with Kolobok 400k, SudachiDict small, Jiten frequencies and the `contextual` profile. The changes: SQLite keeps one plan for every `LIMIT` value (`LIMIT +?`), an article is read with two keyed queries, a plain structured-content glossary is classified from its outer keys, `jp_frequency` runs once per row, and NFKC skips its table for kana, kanji and ASCII.
+- Dependencies updated to their latest releases: `rusqlite` 0.43 (bundled SQLite from `libsqlite3-sys` 0.40), `sqlite-wasm-rs` 0.6 (the version `rusqlite` 0.43 requires), `structured-zstd` 0.4.4, `sha2` 0.11 and `zip` 9.9. `uniffi` stays at 0.32.0, the version the OxiKT 1.4.0 Kotlin generator is built on.
 
 ### Fixed
 
