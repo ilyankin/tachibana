@@ -160,9 +160,9 @@ impl<'a> Expression<'a> {
         let after_suffix = previous.is_some_and(|prev| prev.word() == Word::Suffix);
         let noun_particle_adverb = loose
             && first.word() == Word::Noun
-            && matches!(group[1].surface.as_str(), "に" | "で")
             && (group.len() == 2
                 || (group.len() == 3 && group[2].particle() == Some(Particle::Binding)))
+            && matches!(group[1].surface.as_str(), "に" | "で")
             && !first.is_formal_noun()
             && !after_suffix
             && !(first.is_adverbial_noun() && modified);
@@ -489,4 +489,46 @@ pub(super) fn prefer_expression_at_start(
         }
     });
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{EntryId, EntryRef, SnapshotId, Utf8Span};
+    use std::str::FromStr;
+
+    #[test]
+    fn a_noun_of_one_token_is_no_expression() {
+        // お呼ばれ: the tap on 呼 has 呼ばれる over the single noun token 呼ばれ, and the rule for a noun with に or で
+        // must not read a second token that the group does not have.
+        let text = "呼ばれ";
+        let pos = ["名詞", "普通名詞", "一般", "*", "*", "*"]
+            .map(String::from)
+            .to_vec();
+        let tokens = [AnalyzedToken::new(
+            text,
+            text,
+            text,
+            pos,
+            Utf8Span::new(text, 0..text.len()).unwrap(),
+            false,
+        )];
+        let article = EntryRef {
+            snapshot: SnapshotId::from_str("00000000-0000-0000-0000-000000000000").unwrap(),
+            entry: EntryId(1),
+        };
+        let candidate = Candidate {
+            span: 0..text.len(),
+            surface: text,
+            term: text,
+            entries: vec![(text, "よばれ")],
+            has_form_of: false,
+            article: &article,
+            steps: &[],
+            normalizations: &[],
+        };
+        assert!(!dictionary_expression(
+            text, &candidate, &tokens, true, true, true, false
+        ));
+    }
 }
