@@ -23,28 +23,6 @@ use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 fn assert_send_sync<T: Send + Sync>() {}
 
-fn build_archive(terms: Value) -> Vec<u8> {
-    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    writer.start_file("index.json", options).unwrap();
-    serde_json::to_writer(
-        &mut writer,
-        &json!({
-            "title": "Contract Fixture",
-            "revision": "2026.10",
-            "format": 3,
-            "attribution": "Fixture Author",
-            "description": "Host contract test dictionary"
-        }),
-    )
-    .unwrap();
-    writer.start_file("term_bank_1.json", options).unwrap();
-    serde_json::to_writer(&mut writer, &terms).unwrap();
-    writer.start_file("styles.css", options).unwrap();
-    std::io::Write::write_all(&mut writer, b".gloss { color: #222; }").unwrap();
-    writer.finish().unwrap().into_inner()
-}
-
 fn install_fixture(root: &Path, terms: Value, replace: Option<DictionaryId>) -> String {
     let zip_path = root.parent().unwrap().join("contract-fixture.zip");
     std::fs::write(&zip_path, build_archive(terms)).unwrap();
@@ -436,23 +414,6 @@ fn host_engine_config_reports_missing_components_with_stable_codes() {
         json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""]]),
         None,
     );
-    let missing = temporary
-        .path()
-        .join("missing")
-        .to_str()
-        .unwrap()
-        .to_owned();
-    let open = |config: HostEngineOptions| HostEngine::open(&root, &config).unwrap_err();
-
-    // Without the `sudachi` feature the analyzer is unavailable; with it the file is missing.
-    let sudachi = open({
-        let mut config = HostEngineOptions::default();
-        config.sudachi_dictionary = Some(missing);
-        config
-    });
-    assert_eq!(sudachi.code, ContractErrorCode::ContextAnalysis);
-    assert_eq!(sudachi.request_id, None);
-
     let legacy: HostEngineOptions = serde_json::from_value(json!({})).unwrap();
     assert_eq!(legacy, HostEngineOptions::default());
 }
@@ -1135,54 +1096,24 @@ fn cancellation_and_concurrent_session_access_are_thread_safe() {
     }
 }
 
-#[cfg(feature = "cli")]
-#[test]
-fn cli_supports_utf16_search_at_and_rejects_mid_surrogate_offset() {
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path().join("store");
-    install_fixture(
-        &root,
-        json!([[
-            "食べる",
-            "たべる",
-            null,
-            "v1",
-            10,
-            kolobok_text_gloss("есть"),
-            1,
-            ""
-        ]]),
-        None,
-    );
-
-    let bin = env!("CARGO_BIN_EXE_jpdict");
-    // '🍡' is 2 UTF-16 units (0..2); '食' starts at UTF-16 unit 2
-    let ok_out = std::process::Command::new(bin)
-        .args([
-            "search-at",
-            root.to_str().unwrap(),
-            "--utf16",
-            "2",
-            "🍡食べました。",
-        ])
-        .output()
-        .unwrap();
-    assert!(ok_out.status.success());
-    let stdout = String::from_utf8_lossy(&ok_out.stdout);
-    assert!(stdout.contains("2..7: 食べました → 食べる [たべる]"));
-
-    // UTF-16 unit 1 is inside '🍡' surrogate pair -> must fail
-    let bad_out = std::process::Command::new(bin)
-        .args([
-            "search-at",
-            root.to_str().unwrap(),
-            "--utf16",
-            "1",
-            "🍡食べました。",
-        ])
-        .output()
-        .unwrap();
-    assert!(!bad_out.status.success());
-    let stderr = String::from_utf8_lossy(&bad_out.stderr);
-    assert!(stderr.contains("invalid UTF-16 lookup position: 1"));
+fn build_archive(terms: Value) -> Vec<u8> {
+    let mut writer = ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    writer.start_file("index.json", options).unwrap();
+    serde_json::to_writer(
+        &mut writer,
+        &json!({
+            "title": "Contract Fixture",
+            "revision": "2026.10",
+            "format": 3,
+            "attribution": "Fixture Author",
+            "description": "Host contract test dictionary"
+        }),
+    )
+    .unwrap();
+    writer.start_file("term_bank_1.json", options).unwrap();
+    serde_json::to_writer(&mut writer, &terms).unwrap();
+    writer.start_file("styles.css", options).unwrap();
+    std::io::Write::write_all(&mut writer, b".gloss { color: #222; }").unwrap();
+    writer.finish().unwrap().into_inner()
 }

@@ -1,7 +1,7 @@
 //! Source records preserved independently of their text projection.
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
-use serde_json::{Number, Value, value::RawValue};
+use serde_json::{Value, value::RawValue};
 
 /// Original index.json, including fields this reader does not interpret.
 #[derive(Debug)]
@@ -255,7 +255,9 @@ pub struct TermEntry {
     pub reading: String,
     pub definition_tags: Option<String>,
     pub rules: String,
-    pub score: Number,
+    /// The score as the term bank writes it: a JSON number, kept as text because dictionaries write scores beyond the
+    /// range of `f64`. `score.get()` gives the text.
+    pub score: Box<RawValue>,
     pub glossary: Vec<Glossary>,
     pub sequence: i64,
     pub term_tags: String,
@@ -304,11 +306,16 @@ impl<'de> Deserialize<'de> for TermEntry {
                 String,
                 Option<String>,
                 String,
-                Number,
+                Box<RawValue>,
                 Vec<Glossary>,
                 i64,
                 String,
             )>::deserialize(deserializer)?;
+        if !crate::ranking::is_json_number(score.get()) {
+            return Err(serde::de::Error::custom(
+                "the score of a term must be a number",
+            ));
+        }
         Ok(Self {
             term,
             reading,

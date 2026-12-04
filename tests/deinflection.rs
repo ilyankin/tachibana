@@ -1129,53 +1129,6 @@ fn can_explicitly_or_inline_resolve_a_deinflected_entry_with_shared_budgets() {
 }
 
 #[test]
-fn cli_search_and_search_at_show_transformation_paths_without_changing_lookup() {
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().join("store");
-    install(&root, rows(), None);
-    let run = |args: &[&str]| {
-        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_jpdict"));
-        command.arg(args[0]).arg(&root).args(&args[1..]);
-        command.output().unwrap()
-    };
-    for args in [
-        vec!["search", "食べました"],
-        vec!["search-at", "7", "🍡食べました。"],
-    ] {
-        let output = run(&args);
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(stdout.contains("食べました → 食べる"), "{stdout}");
-        assert!(stdout.contains("PolitePast, v1"));
-        assert!(stdout.contains("meaning: 食べる"));
-    }
-    let norm_output = run(&["search", "ｶｷﾏｼﾀ"]);
-    assert!(norm_output.status.success());
-    let norm_stdout = String::from_utf8_lossy(&norm_output.stdout);
-    assert!(
-        norm_stdout.contains("ｶｷﾏｼﾀ → カキマシタ (HalfwidthKatakana)"),
-        "{norm_stdout}"
-    );
-    assert!(
-        norm_stdout.contains("カキマシタ → かきました (KatakanaToHiragana)"),
-        "{norm_stdout}"
-    );
-    assert!(
-        norm_stdout.contains("かきました → かく (PolitePast, v5)"),
-        "{norm_stdout}"
-    );
-    assert!(!run(&["search-at", "1", "🍡食べました。"]).status.success());
-    assert!(
-        String::from_utf8_lossy(&run(&["lookup", "食べました"]).stdout)
-            .contains("Ничего не найдено")
-    );
-}
-
-#[test]
 fn long_vowel_alternatives_keep_original_tap_spans_and_obey_the_option() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");

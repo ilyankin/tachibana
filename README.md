@@ -10,9 +10,17 @@ Rust-библиотека для импорта Yomitan v3 в SQLite, точно
 корпусная оценка и словарное ранжирование. Общий контракт с преобразованием
 координат UTF-16 ↔ UTF-8 предназначен для native-адаптеров KMP/Swift, браузерного
 WebAssembly и CLI. Rust-клиенты могут использовать API движка напрямую.
-Это самостоятельный Cargo-проект, без корневого workspace. Rust 1.100.0 закреплён в
-[`rust-toolchain.toml`](rust-toolchain.toml) и [`mise.toml`](mise.toml); минимальная версия
-указана в `Cargo.toml`. Запускай команды через `mise exec --`, если глобальное окружение
+Репозиторий — Cargo workspace из четырёх крейтов:
+
+| Крейт | Назначение | Публикуется |
+|---|---|---|
+| `jp-dictionary` (корень) | библиотека движка | да, на crates.io |
+| [`crates/jp-dictionary-sudachi`](crates/jp-dictionary-sudachi/) | `SudachiAnalyzer` для контекстного ранжирования | нет, пропатченный Sudachi есть только в [`third_party/sudachi-rs`](third_party/sudachi-rs/README.md) |
+| [`crates/jpdict`](crates/jpdict/) | CLI `jpdict` и корпусная оценка | нет |
+| [`examples/browser-worker`](examples/browser-worker/README.md) | движок в браузерном воркере | нет |
+
+Минимальная версия Rust — 1.100, она указана в `Cargo.toml`. Rust 1.100.0 закреплён в
+[`rust-toolchain.toml`](rust-toolchain.toml) и [`mise.toml`](mise.toml). Запускай команды через `mise exec --`, если глобальное окружение
 переопределяет Rust toolchain.
 
 ## Структура кода
@@ -31,15 +39,34 @@ WebAssembly и CLI. Rust-клиенты могут использовать API 
 | Контекстное ранжирование | [`context.rs`](src/context.rs), [`context/`](src/context/) |
 | Контракт KMP/Swift и браузера | [`contract.rs`](src/contract.rs) — публичные реэкспорты; [`contract/`](src/contract/) — DTO, запросы, координаты, ошибки, сессии, установка и карточки |
 | Корпусная оценка | [`eval.rs`](src/eval.rs) |
-| CLI, примеры и тесты | [`src/bin/jpdict.rs`](src/bin/jpdict.rs), [`src/bin/jpdict/`](src/bin/jpdict/), [`examples/`](examples/), [`tests/`](tests/) |
+| CLI, примеры и тесты | [`crates/jpdict/`](crates/jpdict/), [`examples/`](examples/), [`tests/`](tests/) |
 
 Публичные пути `jp_dictionary::YomitanArchive` и `jp_dictionary::contract::HostSession`
 сохраняются при разбиении реализации на внутренние подмодули.
 
 ## Использование
 
-Подключение из другого Cargo-проекта: `jp-dictionary = { path = "../jp-dictionary" }`
-в `[dependencies]`, с путём относительно его `Cargo.toml`.
+Подключение из другого Cargo-проекта:
+
+```toml
+[dependencies]
+jp-dictionary = "1.2"
+# Анализатор Sudachi для контекстного ранжирования, только из git-репозитория:
+jp-dictionary-sudachi = { git = "<URL репозитория>" }
+```
+
+По умолчанию включены features `import` и `zstd-c`. Остальные включаются явно:
+
+| Feature | Что добавляет |
+|---|---|
+| `import` | `Importer`, `HostInstaller`, чтение частотных ZIP |
+| `zstd-c` | импорт со сжатием C libzstd, включает `import`; не собирается для браузера |
+| `uniffi` | derive UniFFI на типах контракта для Kotlin и Swift |
+| `typescript` | объявления TypeScript для типов контракта |
+| `eval` | корпусная оценка `eval`, включает `import` |
+
+Хост, который только читает готовую установку, отключает default features: остаются поиск, статьи,
+ресурсы, установленные частотные словари и контракт читателя.
 
 ```rust,no_run
 use jp_dictionary::{Engine, Importer, ImportOptions};
@@ -47,7 +74,7 @@ use jp_dictionary::{Engine, Importer, ImportOptions};
 fn main() -> Result<(), jp_dictionary::Error> {
     // Выполнить один раз. Без `ImportOptions::replace` каждый импорт создаёт отдельный словарь.
     let installed = Importer::open("data/dictionaries")?.import_file(
-        "../jp-ru-kolobok-400k-v1.0.1-yomitan.zip",
+        "dictionary.zip",
         &ImportOptions::default(),
     )?;
     println!("{}", installed.dictionary_id);
@@ -64,6 +91,31 @@ fn main() -> Result<(), jp_dictionary::Error> {
 }
 ```
 
+### Браузер и расширения
+
+Движок собирается для `wasm32-unknown-unknown` без feature `zstd-c`:
+
+```toml
+[target.'cfg(target_family = "wasm")'.dependencies]
+jp-dictionary = { version = "1.2", default-features = false, features = ["import"] }
+sqlite-wasm-rs = { version = "0.6", features = ["wasm-bindgen"] }
+sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
+```
+
+- SQLite для браузера даёт `sqlite-wasm-rs`, его подключает rusqlite. Feature `wasm-bindgen` передаёт SQLite часы,
+  паузу и случайные числа браузера; без неё приложение должно реализовать их само.
+- `sqlite-wasm-rs` компилирует SQLite из C: нужны `clang` с целью wasm32 и `llvm-ar`
+  (`rustup component add llvm-tools`). `ar` из macOS собирает пустой архив, и линковка падает на `sqlite3_*`.
+  [`scripts/cargo-wasm.sh`](scripts/cargo-wasm.sh) подставляет оба инструмента.
+- Установка хранится в OPFS через VFS `opfs-sahpool` из `sqlite-wasm-vfs`. Этот VFS работает только в dedicated
+  worker и только в защищённом контексте (HTTPS или `localhost`), поэтому весь движок живёт в одном воркере, а страница
+  общается с ним через `postMessage`. Рабочий пример: [`examples/browser-worker`](examples/browser-worker/README.md).
+- Расширение Chrome (Manifest V3) запускает воркер из offscreen-документа: service worker расширения не может создать
+  dedicated worker. В `content_security_policy` расширения нужен `'wasm-unsafe-eval'`. В Firefox воркер создаёт
+  фоновая страница расширения.
+- Sudachi в браузере открывается из байтов: `SudachiAnalyzer::from_bytes` принимает `system.dic`, прочитанный из OPFS.
+- Цель `wasm32-wasip1` не проверялась. Для неё крейт берёт обычный bundled SQLite из C, и сборке нужен wasi-sdk.
+
 ## Запуск CLI
 
 Команды пользователь выполняет из корня коллекции. Проверено 2026-10-20 на локальном
@@ -74,20 +126,19 @@ fn main() -> Result<(), jp_dictionary::Error> {
 
 	 ```sh
    mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     --bin jpdict -- import jp-ru-kolobok-400k-v1.0.1-yomitan.zip jp-dictionary/data/kolobok
+     -p jpdict -- import jp-ru-kolobok-400k-v1.0.1-yomitan.zip jp-dictionary/data/kolobok
    ```
 
 Ожидаются 433 885 записей, 136 668 элементов FormOf, 238 ресурсов и ID установки.
 	 `tag_bank_1.json` отмечается как сохранённый без интерпретации. Контрольные значения
 	 проверяет [тест полного импорта](tests/kolobok_storage.rs).
-	 Каталог `data/kolobok` уже подготовлен в этой рабочей копии: переходите к шагу 2,
-	 повторный импорт без `--replace` добавит ещё один самостоятельный словарь.
+	 Повторный импорт без `--replace` добавит ещё один самостоятельный словарь.
 
 1. Откройте подготовленные данные в новом процессе:
 
 	 ```sh
    mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     --bin jpdict -- lookup jp-dictionary/data/kolobok 食べる 日本 にほん __нет_такого_слова__
+     -p jpdict -- lookup jp-dictionary/data/kolobok 食べる 日本 にほん __нет_такого_слова__
    ```
 
 Для 食べる ожидается "есть", для 日本 – "Япония", для последнего запроса –
@@ -98,7 +149,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 
 	 ```sh
    mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     --bin jpdict -- list jp-dictionary/data/kolobok
+     -p jpdict -- list jp-dictionary/data/kolobok
    ```
 
 Вывод содержит `dictionary_id | snapshot_id | название | число записей`.
@@ -110,7 +161,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 
 	 ```sh
    mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     --bin jpdict -- at jp-dictionary/data/kolobok 7 '🍡日本へ行く。'
+     -p jpdict -- at jp-dictionary/data/kolobok 7 '🍡日本へ行く。'
    ```
 
 `7` – UTF-8 byte offset символа 本: эмодзи занимает 4 байта, 日 – ещё 3.
@@ -122,7 +173,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 
 	 ```sh
    mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     --bin jpdict -- resolve jp-dictionary/data/kolobok 喰べる あかーん 食べました
+     -p jpdict -- resolve jp-dictionary/data/kolobok 喰べる あかーん 食べました
    ```
 
 Для 喰べる ожидается `喰べる → 食べる` и перевод "есть". Для あかーん доступны
@@ -134,11 +185,11 @@ fn main() -> Result<(), jp_dictionary::Error> {
 
 	 ```sh
    mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     --bin jpdict -- search jp-dictionary/data/kolobok 食べました 書かなかった 高くなかった
+     -p jpdict -- search jp-dictionary/data/kolobok 食べました 書かなかった 高くなかった
    mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     --bin jpdict -- search-at jp-dictionary/data/kolobok 7 '🍡食べました。'
+     -p jpdict -- search-at jp-dictionary/data/kolobok 7 '🍡食べました。'
    mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     --bin jpdict -- search-at jp-dictionary/data/kolobok --utf16 2 '🍡食べました。'
+     -p jpdict -- search-at jp-dictionary/data/kolobok --utf16 2 '🍡食べました。'
    ```
 
 Ожидаются 食べる ("есть"), 書く ("писать"), 高い ("высокий"). В строке с эмодзи
@@ -150,7 +201,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 
 	 ```sh
    mise exec rust@1.100.0 -- cargo run --release --manifest-path jp-dictionary/Cargo.toml \
-     --bin jpdict -- eval jp-dictionary/data/kolobok docs/datasets/sdk-eval-v1.jsonl \
+     -p jpdict -- eval jp-dictionary/data/kolobok docs/datasets/sdk-eval-v1.jsonl \
      --output docs/eval-results-reader-v1.json
    ```
 
@@ -182,7 +233,7 @@ JSON-отчёт фиксирует commit SDK, наличие локальных
 очистка также вызывается при открытии `HostInstaller`.
 
 `eval` оценивает действующий профиль `Extended`; с `--context <system.dic>`
-и feature `sudachi` добавляет `Contextual`. JSON сохраняет точные опции профилей, достигнутые лимиты
+в сборке `jpdict` с feature `sudachi` добавляет `Contextual`. JSON сохраняет точные опции профилей, достигнутые лимиты
 и recall основного списка отдельно от диагностического поиска. Воспроизводимый запуск с хешами
 данных и замером native RSS описан в [baseline Горизонта 3](docs/evaluation/horizon-3/README.md).
 
@@ -202,7 +253,7 @@ JSON-отчёт фиксирует commit SDK, наличие локальных
 
 `jpdict analyze <system.dic> <text>` показывает токены Sudachi (Mode C): диапазон, поверхность, лемму,
 нормализованную форму, чтение, уровни UniDic, `oov` и признак спряжённой формы; `--units` добавляет вложенные
-A/B-единицы. Словарь SDK не нужен. Обе команды с анализатором требуют сборку с `--features sudachi`.
+A/B-единицы. Словарь SDK не нужен. Обе команды с анализатором требуют сборку `cargo run -p jpdict --features sudachi`.
 
 ### Справка CLI
 
@@ -230,7 +281,7 @@ JSON использует общий контракт движка, включа
 точным строковым `score` и диапазонами UTF-8/UTF-16:
 
 ```sh
-cargo run --manifest-path jp-dictionary/Cargo.toml --bin jpdict -- \
+cargo run --manifest-path jp-dictionary/Cargo.toml -p jpdict -- \
   --format json --quiet lookup jp-dictionary/data/kolobok 猫
 ```
 
@@ -524,24 +575,24 @@ CLI: `search-at --context <system.dic> --filter-katakana-names`; для срав
 Опция выключена по умолчанию, требует позицию в тексте и анализатор, подключённый
 к `Engine`. Без них поиск вернёт `InvalidLookupOptions`.
 
-Анализатор Sudachi собирается с `--features sudachi` и открывает системный словарь
+Анализатор Sudachi живёт в крейте [`jp-dictionary-sudachi`](crates/jp-dictionary-sudachi/) и открывает системный словарь
 SudachiDict; правила проверены с SudachiDict small 20261015 в режиме C. Словарь
 в библиотеку не входит: хост передаёт путь в `SudachiAnalyzer::open` или `Vec<u8>`
 в `SudachiAnalyzer::from_bytes`. Во втором случае используются встроенные ресурсы,
 байты словаря остаются в памяти анализатора; браузерный адаптер может
 читать их из OPFS. Тест
-[`sudachi_bytes.rs`](tests/sudachi_bytes.rs) сравнивает оба способа на 1330 текстах
+[`sudachi_bytes.rs`](crates/jp-dictionary-sudachi/tests/sudachi_bytes.rs) сравнивает оба способа на 1330 текстах
 замороженных наборов. Свой анализатор можно
 подключить через trait `ContextAnalyzer`, но числа проверки к нему не переносятся.
-Под Android и wasm32 checkout `02-language/sudachi-rs` собирается только с патчами из
-[`third_party/sudachi-rs`](third_party/sudachi-rs/README.md); их накладывает
-`scripts/sudachi-patches.sh` ([решение 0034](../docs/decisions/0034-sudachi-patches-in-the-repository-and-no-meanings-in-the-tap.md)).
+Крейт собирает копию Sudachi из [`third_party/sudachi-rs`](third_party/sudachi-rs/README.md) с уже наложенными
+патчами для Android и wasm32 ([решение 0034](../docs/decisions/0034-sudachi-patches-in-the-repository-and-no-meanings-in-the-tap.md)).
+Официального Sudachi на crates.io нет, поэтому `jp-dictionary-sudachi` подключается из git-репозитория.
 
 ```rust,ignore
 use jp_dictionary::{
-    CancellationToken, Engine, FrequencyDictionary, FrequencySource, JapaneseLookupOptions, SudachiAnalyzer,
-    Utf8Offset,
+    CancellationToken, Engine, FrequencyDictionary, FrequencySource, JapaneseLookupOptions, Utf8Offset,
 };
+use jp_dictionary_sudachi::SudachiAnalyzer;
 use std::sync::Arc;
 
 fn main() -> Result<(), jp_dictionary::Error> {
@@ -585,7 +636,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 поэтому 5462 таких символа превышают второй лимит уже при 16 386 исходных байтах.
 Для контекста передавайте предложение или абзац. Tokenizer кэшируется в самом анализаторе,
 поэтому удаление анализатора освобождает словарь даже при живых worker-потоках
-(`SudachiAnalyzer` в `src/sudachi.rs`). В CLI, при сборке с `--features sudachi`:
+(`SudachiAnalyzer` в `crates/jp-dictionary-sudachi/src/lib.rs`). В CLI, при сборке `jpdict` с `--features sudachi`:
 `jpdict search-at <store> --diverse-spans --frequency <zip> --context <system.dic> <offset> <text>`.
 Выбор вариантов, проверка на 1330 запросах и цена — в
 [решении 0010](../docs/decisions/0010-context-ranking-in-sdk.md).
@@ -686,7 +737,7 @@ SDK оставляет выбор `JapaneseRanking` хосту; если под�
 
 ```sh
 mise exec rust@1.100.0 -- cargo run --offline --release --manifest-path jp-dictionary/Cargo.toml \
-  --bin jpdict -- eval jp-dictionary/data/kolobok docs/datasets/sdk-eval-v1.jsonl \
+  -p jpdict -- eval jp-dictionary/data/kolobok docs/datasets/sdk-eval-v1.jsonl \
   --frequency docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip \
   --output /private/tmp/eval-results-frequency-guarded-v1.json
 ```
@@ -771,7 +822,7 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 `JapaneseLookupOptions::contextual()` повторяет проверенный профиль. Ему нужны
 частотный словарь и анализатор Sudachi. Частоты хост ставит импортом, как любой словарь, и выбирает
 полем `HostEngineOptions.frequency` (ниже), а частотный ZIP конфигурация хоста не принимает
-для исключения накладных расходов разбора на старте. Путь к Sudachi хост передаёт полем `sudachi_dictionary` в
+для исключения накладных расходов разбора на старте. Анализатор хост подключает методом `HostEngine::with_context_analyzer` после
 `HostEngine::open(root, &config)` или `HostEngine::open_store(store, &config)`.
 С `HostEngineOptions::default()` установка открывается без анализатора и частот, и тогда `context.rerank`
 возвращает `InvalidLookupOptions`. Без установленного частотного словаря `FrequencyGuarded` возвращает
@@ -780,8 +831,7 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 Если он импортирован (совпадает SHA-256 файла, словарь может быть
 выключен), движок читает готовый индекс из снимка и ZIP лишь хеширует: на Jiten (7,8 МиБ, Apple Silicon,
 release, 9 запусков, медиана) открытие занимает около 46 мс вместо 470 мс, пик RSS около 48 МиБ вместо 100.
-Тот же путь у `--frequency` в CLI. Ошибка открытия Sudachi или сборка без feature `sudachi` дают
-`ContextAnalysis`. Сбой уже подключённого анализатора оставляет словарный ответ доступным,
+Тот же путь у `--frequency` в CLI. Ошибка открытия Sudachi даёт `ContextAnalysis`. Сбой уже подключённого анализатора оставляет словарный ответ доступным,
 включая карточки профилей `Automatic` и `Contextual`; `token` при этом пусто.
 Флаг перестановки и правила отката приходят в поле `context` ответов
 `JapaneseLookupResponse` и `JapaneseLookupAtResponse`, счётчики кандидатов — в поле `stats`
@@ -987,7 +1037,7 @@ UUID и становится видимым с коммитом каталога
 без `unsafe impl Send/Sync`. На native-целях и при WebAssembly `atomics` граница хранилища
 требует `Send + Sync`.
 
-Контекстное ранжирование подключается опцией `context.rerank`, а анализатор Sudachi собирается только с feature `sudachi` ([решение 0010](../docs/decisions/0010-context-ranking-in-sdk.md)); деинфлексия от анализатора не зависит. Типы контракта несут derive UniFFI под feature `uniffi`, сами биндинги Kotlin/Swift генерирует адаптер хоста; безопасный контракт хоста и преобразование UTF-16 ↔ UTF-8 реализованы в [`contract`](src/contract.rs) и [`text`](src/text.rs).
+Контекстное ранжирование подключается опцией `context.rerank`, а анализатор Sudachi лежит в отдельном крейте `jp-dictionary-sudachi` ([решение 0010](../docs/decisions/0010-context-ranking-in-sdk.md)); деинфлексия от анализатора не зависит. Типы контракта несут derive UniFFI под feature `uniffi`, сами биндинги Kotlin/Swift генерирует адаптер хоста; безопасный контракт хоста и преобразование UTF-16 ↔ UTF-8 реализованы в [`contract`](src/contract.rs) и [`text`](src/text.rs).
 `YomitanArchive::open` оставлен как эталонный eager ZIP-reader, который каждый раз
 загружает данные в RAM; пример `--example lookup` использует именно старый путь.
 Условия данных остаются у источников; index.json Колобка указывает CC BY-SA 4.0
@@ -998,38 +1048,22 @@ UUID и становится видимым с коммитом каталога
 Из корня коллекции:
 
 ```sh
-mise exec rust@1.100.0 -- cargo test --manifest-path jp-dictionary/Cargo.toml
-mise exec rust@1.100.0 -- cargo test --release --manifest-path jp-dictionary/Cargo.toml -- --ignored
-mise exec rust@1.100.0 -- cargo fmt --manifest-path jp-dictionary/Cargo.toml -- --check
-mise exec rust@1.100.0 -- cargo clippy --manifest-path jp-dictionary/Cargo.toml --all-targets -- -D warnings
-mise exec rust@1.100.0 -- cargo clippy --manifest-path jp-dictionary/Cargo.toml --all-targets --features sudachi -- -D warnings
-mise exec rust@1.100.0 -- cargo test --release --features sudachi --manifest-path jp-dictionary/Cargo.toml \
-  --test it -- --ignored --nocapture
-mise exec rust@1.100.0 -- cargo test --manifest-path jp-dictionary/Cargo.toml --no-default-features --features eval
-mise exec rust@1.100.0 -- cargo check --manifest-path jp-dictionary/Cargo.toml --no-default-features --features import,uniffi
+mise exec rust@1.100.0 -- cargo test --manifest-path jp-dictionary/Cargo.toml --workspace --all-features
+mise exec rust@1.100.0 -- cargo test --release --manifest-path jp-dictionary/Cargo.toml --workspace --all-features \
+  -- --ignored --nocapture
+mise exec rust@1.100.0 -- cargo fmt --manifest-path jp-dictionary/Cargo.toml --all -- --check
+mise exec rust@1.100.0 -- cargo clippy --manifest-path jp-dictionary/Cargo.toml --workspace --all-targets --all-features -- -D warnings
+mise exec rust@1.100.0 -- cargo test --manifest-path jp-dictionary/Cargo.toml -p jp-dictionary --no-default-features --features eval
+mise exec rust@1.100.0 -- cargo check --manifest-path jp-dictionary/Cargo.toml -p jp-dictionary --no-default-features --features import,uniffi
+mise exec rust@1.100.0 -- cargo package --manifest-path jp-dictionary/Cargo.toml -p jp-dictionary
 jp-dictionary/scripts/cargo-wasm.sh test --test wasm
 ```
 
-Для хоста, который читает готовую установку, отключи default features:
-
-```toml
-jp-dictionary = { path = "../jp-dictionary", default-features = false }
-```
-
-Такая сборка сохраняет поиск, статьи, ресурсы, установленные частотные словари и контракт
-читателя. Feature `import` добавляет `Importer`, `HostInstaller`, eager `Dictionary` и чтение
-частотных ZIP, вместе с `zip`, `sha2` и `tempfile`. Feature `eval` включает `import` и добавляет модуль `eval` с
-профилями оценки `eval::presets`; её требуют тесты `it` и `cases` и примеры `horizon3_*`. Feature `cli` добавляет
-`jpdict` и `clap`, а также включает `eval`. По умолчанию включены `cli` и `zstd-c`;
-`zstd-c` тоже включает `import`. Features `typescript` (объявления TypeScript) и `uniffi` (derive UniFFI для
-Kotlin/Swift) работают и без импорта.
+Feature `eval` нужна тестам `it` и `cases` ядра. Тесты CLI и примеры `horizon3_*` лежат в `crates/jpdict`, тесты
+анализатора и пример `reader_taps` — в `crates/jp-dictionary-sudachi`. `cargo package` собирает архив для crates.io
+и компилирует библиотеку из него, как это сделает crates.io.
 `scripts/cargo-wasm.sh build --lib --locked` проверяет сборку только для чтения,
 а команда `test` этого скрипта включает `import` для WASM-тестов.
-
-Ревизия path-зависимости zstd-rs записана в `[package.metadata.upstream.zstd-rs]`
-в `Cargo.toml`. Из каталога крейта выполни `scripts/zstd-revision.sh --check`:
-скрипт проверяет HEAD, отсутствие локальных изменений и состояние submodules.
-`Cargo.lock` хранит у path-зависимостей только версию.
 
 Статьи читает zstd на чистом Rust (`structured-zstd`). Импорт по умолчанию обучает словарь
 и сжимает статьи C libzstd на уровне 3 (feature `zstd-c`). С `--no-default-features --features import`
@@ -1040,7 +1074,7 @@ Kotlin/Swift) работают и без импорта.
 тап и удаление. Скрипт передаёт сборке SQLite `llvm-ar`: `ar` macOS кладёт wasm-объекты в
 пустой архив, и линковка падает на всех `sqlite3_*`. Один раз поставь
 `rustup target add wasm32-unknown-unknown`, `rustup component add llvm-tools` и
-`cargo install wasm-bindgen-cli --version 0.2.129 --locked`; скрипт называет недостающее.
+`wasm-bindgen-cli` той же версии, что `wasm-bindgen` в `Cargo.lock`; скрипт называет недостающее.
 Успех: `test result: ok. 4 passed`. Тест обучения требует непустой zstd-словарь
 на Rust и точное чтение сжатых статей. Замеры и причины — в
 [решении 0024](../docs/decisions/0024-pure-rust-zstd-reader.md) и
@@ -1053,15 +1087,14 @@ Kotlin/Swift) работают и без импорта.
 записывают словоформы, написание, тапы в предложении и частотный порядок; как их читать,
 дополнять и запускать по одной строке, написано в [README тестов](tests/README.md).
 
-Команда с `--features sudachi` и `--ignored` запускает тесты на реальных данных, среди них повтор 1330 сохранённых
+Вторая команда запускает тесты на реальных данных, среди них повтор 1330 сохранённых
 запросов эксперимента context-boundaries-v2: он проверяет, что разбор только переставляет
 пул Top-20. Строка `replayed 1330 requests; …` печатает, на скольких запросах пул и порядок
 разошлись с сохранёнными при переносе правил: 2026-10-29 это 24 пула и 94 порядка после
 решений 0018–0028. Ей нужны `data/kolobok`, `data/nyars`, ZIP частот Jiten и словарь SudachiDict
-small 20261015. Путь к словарю берётся из `JP_SDK_SUDACHI_DICTIONARY`, а без неё — из venv
-`09-experimental/context-ranking/.venv`. SHA-256 словаря тест сверяет с протоколом
-эксперимента. Первая сборка с `--features sudachi` скачивает 24 крейта, поэтому запускайте
-её без `--offline`. Остальные [тесты контекста](tests/context_ranking.rs) работают без Sudachi:
+small 20261015. Путь к словарю берётся из `JP_SDK_SUDACHI_DICTIONARY`; в этой коллекции его задаёт
+[`.cargo/config.toml`](.cargo/config.toml). SHA-256 словаря тест сверяет с протоколом
+эксперимента. Остальные [тесты контекста](tests/context_ranking.rs) работают без Sudachi:
 на синтетическом словаре и фиксированном разборе они проверяют откаты, ошибки и контракт.
 
 [Тесты модели](tests/dictionary.rs) проверяют обратную сериализацию и проекцию.

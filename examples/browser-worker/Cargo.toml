@@ -1,0 +1,27 @@
+[package]
+name = "browser-worker"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Example: jp-dictionary in a dedicated browser worker, with the installation in OPFS"
+
+# Builds for wasm32-unknown-unknown only; on other targets the crate is empty.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+# Without zstd-c: C libzstd does not build for the browser.
+jp-dictionary = { path = "../..", version = "1.2.0", default-features = false, features = ["import"] }
+wasm-bindgen = "0.2.130"
+# `Dictionaries::open` awaits OPFS and returns a JavaScript promise.
+wasm-bindgen-futures = "0.4"
+serde-wasm-bindgen = "0.6"
+# rusqlite links the SQLite of sqlite-wasm-rs in the browser. Its `wasm-bindgen` feature gives SQLite the clock, sleep
+# and randomness of the host; the OPFS VFS of sqlite-wasm-vfs keeps the files between visits.
+sqlite-wasm-rs = { version = "0.6", features = ["wasm-bindgen"] }
+sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
+
+[lints]
+workspace = true

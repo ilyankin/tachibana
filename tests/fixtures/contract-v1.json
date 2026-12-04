@@ -440,13 +440,11 @@
         "particle_capture": true
       },
       "HostEngineOptions": {
-        "sudachi_dictionary": null,
         "frequency": {
           "type": "Off"
         }
       },
       "HostEngineOptionsCustom": {
-        "sudachi_dictionary": "system.dic",
         "frequency": {
           "type": "Installed",
           "preferred": "00000000-0000-4000-8000-000000000001",

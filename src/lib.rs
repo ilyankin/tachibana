@@ -9,7 +9,7 @@
 //! # {
 //! use jp_dictionary::{Importer, ImportOptions};
 //! Importer::open("data/dictionaries")?.import_file(
-//!     "../jp-ru-kolobok-400k-v1.0.1-yomitan.zip", &ImportOptions::default(),
+//!     "dictionary.zip", &ImportOptions::default(),
 //! )?;
 //! # }
 //! let session = Engine::open("data/dictionaries")?.session()?;
@@ -53,8 +53,6 @@ mod meta;
 mod model;
 mod ranking;
 mod storage;
-#[cfg(feature = "sudachi")]
-mod sudachi;
 mod text;
 
 #[cfg(feature = "import")]
@@ -89,6 +87,4 @@ pub use meta::{
     SourcedPitch, Tag, TermKey, TermMeta,
 };
 pub use model::{Entry, FormOf, Glossary, GlossaryKind, Metadata, SourceLocation, TermEntry};
-#[cfg(feature = "sudachi")]
-pub use sudachi::SudachiAnalyzer;
 pub use text::{TextCoordinateMap, TextPosition, Utf8Offset, Utf8Span, Utf16Offset, Utf16Span};

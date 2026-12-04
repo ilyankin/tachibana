@@ -2,26 +2,27 @@
 
 ## Project Structure & Module Organization
 
-`jp-dictionary` is a standalone Rust 2024 crate for Yomitan import, SQLite storage, and Japanese lookup. `src/lib.rs` exposes the API; `src/bin/jpdict.rs` provides the CLI. Keep parsing in `src/import/`, storage in `src/storage/`, morphology in `src/language/`, and context ranking in `src/context/`. Tests and helpers live in `tests/`; examples in `examples/`. `third_party/` holds reference data, licenses, and patches; `scripts/` contains build helpers.
+`jp-dictionary` is a Rust 2024 workspace for Yomitan import, SQLite storage, and Japanese lookup. The root crate is the published library; `src/lib.rs` exposes the API. `crates/jpdict` provides the CLI, `crates/jp-dictionary-sudachi` the Sudachi analyzer over the patched copy in `third_party/sudachi-rs`, and `examples/browser-worker` the browser example; none of them is published. Keep parsing in `src/import/`, storage in `src/storage/`, morphology in `src/language/`, and context ranking in `src/context/`. Tests and helpers live in `tests/`; examples in `examples/`. `third_party/` holds reference data, licenses, and patches; `scripts/` contains build helpers.
 
 ## Build, Test, and Development Commands
 
-Run from this directory with Rust 1.100.0, pinned in `rust-toolchain.toml` and `mise.toml`; use `mise exec --` when the shell overrides `RUSTUP_TOOLCHAIN`. Preserve sibling checkout paths from `Cargo.toml`: `../06-import-compression/zstd-rs` and `../02-language/sudachi-rs/sudachi`.
+Run from this directory with Rust 1.100.0, pinned in `rust-toolchain.toml` and `mise.toml`; use `mise exec --` when the shell overrides `RUSTUP_TOOLCHAIN`. Every dependency comes from crates.io or from this repository; the library needs no sibling checkout.
 
 `.cargo/config.toml` sets `registry.global-min-publish-age = "7 days"`: `cargo update` and new dependencies skip crates.io releases younger than a week unless `Cargo.lock` already has them. `[lints.cargo] unused_dependencies` in `Cargo.toml` warns about a dependency that no target uses.
 
 Validate incrementally: check compilation, run Clippy, then focused tests. Reserve full suites for cross-cutting changes or explicit requests. Reuse `target/` and existing flags; avoid routine `cargo clean` or `RUSTFLAGS` changes.
 
-- `cargo check --all-targets --locked`: check types without linking.
-- `cargo build`: build the library and CLI.
+- `cargo check --workspace --all-targets --locked`: check types without linking.
+- `cargo build --workspace`: build the library, the analyzer and the CLI.
 - `cargo check --no-default-features --locked`: check the reader-only library.
 - `cargo check --no-default-features --features import --locked`: check the pure-Rust import path.
 - `cargo check --no-default-features --features import,uniffi --locked`: check the UniFFI derives of the contract.
-- `cargo fmt -- --check`: check formatting against `rustfmt.toml`.
-- `cargo clippy --all-targets --locked -- -D warnings`: reject lint warnings.
-- `cargo run --release --bin jpdict -- list data/kolobok`: inspect an existing imported installation.
+- `cargo fmt --all -- --check`: check formatting against `rustfmt.toml`.
+- `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`: reject lint warnings.
+- `cargo package -p jp-dictionary --locked`: build the crates.io archive and compile the library from it.
+- `cargo run --release -p jpdict -- list data/kolobok`: inspect an existing imported installation.
 
-Add `--features sudachi` when checking analyzer integration. Verify its patches with `scripts/sudachi-patches.sh --check`, and the zstd checkout with `scripts/zstd-revision.sh --check`. For WebAssembly tests, use `scripts/cargo-wasm.sh test --test wasm`; prerequisites are in `tests/README.md`.
+Analyzer integration lives in `crates/jp-dictionary-sudachi` (`cargo test -p jp-dictionary-sudachi`); `cargo run -p jpdict --features sudachi` builds the CLI with it. `third_party/sudachi-rs/README.md` explains how to update the patched copy. For WebAssembly tests, use `scripts/cargo-wasm.sh test --test wasm`; prerequisites are in `tests/README.md`.
 
 ## Coding Style & Naming Conventions
 

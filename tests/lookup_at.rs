@@ -418,31 +418,3 @@ fn text_lookup_is_lazy_and_keeps_the_sessions_snapshot_after_replacement() {
         &next.snapshot_id
     );
 }
-
-#[test]
-fn cli_looks_up_the_original_span_and_rejects_a_byte_inside_an_emoji() {
-    let temporary = tempfile::tempdir().unwrap();
-    let root = temporary.path().join("store");
-    install(&root, &[("日本", "にほん")]);
-    let run = |offset: &str| {
-        std::process::Command::new(env!("CARGO_BIN_EXE_jpdict"))
-            .arg("at")
-            .arg(&root)
-            .arg(offset)
-            .arg("🍡日本へ行く。")
-            .output()
-            .unwrap()
-    };
-    let valid = run("7");
-    assert!(
-        valid.status.success(),
-        "{}",
-        String::from_utf8_lossy(&valid.stderr)
-    );
-    let output = String::from_utf8_lossy(&valid.stdout);
-    assert!(output.contains("4..10: 日本 → 日本 [にほん]"), "{output}");
-    assert!(output.contains("article: 日本"));
-    let invalid = run("1");
-    assert!(!invalid.status.success());
-    assert!(String::from_utf8_lossy(&invalid.stderr).contains("invalid UTF-8 lookup position"));
-}

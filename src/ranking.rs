@@ -83,8 +83,9 @@ pub(crate) struct DecimalScore {
 impl DecimalScore {
     fn parse(raw: &str) -> Result<Self, Error> {
         let raw = raw.trim();
-        let _: serde_json::Number = serde_json::from_str(raw)
-            .map_err(|_| Error::InvalidStore("invalid dictionary score".into()))?;
+        if !is_json_number(raw) {
+            return Err(Error::InvalidStore("invalid dictionary score".into()));
+        }
         let unsigned = raw.trim_start_matches('-');
         let (mantissa, exponent) = unsigned.split_once(['e', 'E']).unwrap_or((unsigned, "0"));
         let before_dot = mantissa.find('.').unwrap_or(mantissa.len());
@@ -259,6 +260,44 @@ pub(crate) fn encode_storage_score(raw: &str) -> Result<(i64, Option<&str>), Err
     }
 }
 
+/// Whether `raw` is one JSON number token: `-?(0|[1-9][0-9]*)(.[0-9]+)?([eE][+-]?[0-9]+)?`. Dictionaries write scores and
+/// frequencies beyond the range of `f64`, so the engine checks the syntax and keeps the text instead of parsing it into
+/// `serde_json::Number`.
+pub(crate) fn is_json_number(raw: &str) -> bool {
+    let bytes = raw.as_bytes();
+    let mut i = usize::from(bytes.first() == Some(&b'-'));
+    let digits = |i: &mut usize| {
+        let start = *i;
+        while bytes.get(*i).is_some_and(u8::is_ascii_digit) {
+            *i += 1;
+        }
+        *i > start
+    };
+    match bytes.get(i) {
+        Some(b'0') => i += 1,
+        Some(b'1'..=b'9') => {
+            digits(&mut i);
+        }
+        _ => return false,
+    }
+    if bytes.get(i) == Some(&b'.') {
+        i += 1;
+        if !digits(&mut i) {
+            return false;
+        }
+    }
+    if matches!(bytes.get(i), Some(b'e' | b'E')) {
+        i += 1;
+        if matches!(bytes.get(i), Some(b'+' | b'-')) {
+            i += 1;
+        }
+        if !digits(&mut i) {
+            return false;
+        }
+    }
+    i == bytes.len()
+}
+
 pub(crate) fn compare_scores(left: &str, right: &str) -> Ordering {
     if let (Some(a), Some(b)) = (parse_json_i64(left.trim()), parse_json_i64(right.trim())) {
         return a.cmp(&b);
@@ -324,6 +363,22 @@ mod tests {
             ("10e9999999999999999999999", "1e10000000000000000000000"),
         ] {
             assert_eq!(Score::parse(left).unwrap(), Score::parse(right).unwrap());
+        }
+        for valid in [
+            "0",
+            "-0",
+            "12",
+            "1.5",
+            "-1e9999999999999999999999",
+            "2E+3",
+            "0.0e-1",
+        ] {
+            assert!(is_json_number(valid), "{valid}");
+        }
+        for invalid in [
+            "", "-", "01", "1.", ".5", "1e", "+1", "1 ", "NaN", "0x10", "1e+",
+        ] {
+            assert!(!is_json_number(invalid), "{invalid}");
         }
         assert_matches!(Score::parse("0").unwrap(), Score::Int(0));
         assert_matches!(Score::parse("-200").unwrap(), Score::Int(-200));

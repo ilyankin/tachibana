@@ -15,11 +15,13 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    if env::var_os("CARGO_FEATURE_IMPORT").is_none() {
+    // Only the evaluation report records the build; an application that depends on the library runs no git here.
+    if env::var_os("CARGO_FEATURE_EVAL").is_none() {
         return;
     }
+    // Cargo reruns a build script on every build while a watched path is missing, and the published package has no
+    // tests, scripts or docs.
     for path in [
-        "build.rs",
         "Cargo.toml",
         "Cargo.lock",
         "src",
@@ -30,7 +32,9 @@ fn main() {
         "README.md",
         ".github",
     ] {
-        println!("cargo:rerun-if-changed={path}");
+        if Path::new(path).exists() {
+            println!("cargo:rerun-if-changed={path}");
+        }
     }
     for path in ["HEAD", "index", "packed-refs"] {
         if let Some(path) = output("git", &["rev-parse", "--git-path", path])

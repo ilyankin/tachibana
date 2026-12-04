@@ -55,17 +55,13 @@ pub enum HostFrequency {
     },
 }
 
-/// Optional components a host attaches when it opens an installation.
+/// Optional components a host attaches when it opens an installation. The context analyzer is not data: the host
+/// attaches it with [`HostEngine::with_context_analyzer`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct HostEngineOptions {
-    /// Sudachi system dictionary (`system_*.dic`); required by `context.rerank`.
-    /// A library built without the `sudachi` feature rejects it with `ContextAnalysis`.
-    #[serde(default)]
-    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
-    pub sudachi_dictionary: Option<String>,
     /// The installed frequency dictionary that ranks lookups; a host installs it like any dictionary.
     #[serde(default)]
     pub frequency: HostFrequency,
@@ -104,15 +100,14 @@ impl HostEngine {
             .map_err(|error| ContractError::from_engine(None, error))
     }
 
-    /// Opens an installation with the components of `config`, such as the context analyzer that
-    /// [`JapaneseLookupOptions::contextual`] requires.
+    /// Opens an installation with the components of `config`. The context analyzer that
+    /// [`JapaneseLookupOptions::contextual`] requires comes with [`Self::with_context_analyzer`].
     pub fn open(root: impl AsRef<Path>, config: &HostEngineOptions) -> Result<Self, ContractError> {
         let engine = Engine::open(root).map_err(|err| ContractError::from_engine(None, err))?;
         Self::configured(engine, config)
     }
 
-    /// Opens an installation in a host's file store, such as a SQLite VFS of the browser. The paths of `config` are
-    /// files of the host's file system; a browser leaves them empty.
+    /// Opens an installation in a host's file store, such as a SQLite VFS of the browser.
     pub fn open_store(
         store: crate::HostStore,
         config: &HostEngineOptions,
@@ -122,12 +117,14 @@ impl HostEngine {
         Self::configured(engine, config)
     }
 
+    /// Attaches the context analyzer that the contextual reader profiles rank by, such as `SudachiAnalyzer` of the
+    /// `jp-dictionary-sudachi` crate. Sessions opened after this call use it.
+    pub fn with_context_analyzer(mut self, analyzer: Arc<dyn ContextAnalyzer>) -> Self {
+        self.engine = self.engine.with_context_analyzer(analyzer);
+        self
+    }
+
     fn configured(mut engine: Engine, config: &HostEngineOptions) -> Result<Self, ContractError> {
-        if let Some(path) = &config.sudachi_dictionary {
-            let analyzer =
-                open_sudachi(path).map_err(|err| ContractError::from_engine(None, err))?;
-            engine = engine.with_context_analyzer(analyzer);
-        }
         if let HostFrequency::Installed { preferred, mode } = &config.frequency {
             let preferred = preferred
                 .as_deref()
@@ -772,18 +769,6 @@ impl HostSession {
         self.session
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-}
-
-fn open_sudachi(path: &str) -> Result<Arc<dyn ContextAnalyzer>, Error> {
-    cfg_select! {
-        feature = "sudachi" => Ok(Arc::new(crate::SudachiAnalyzer::open(path)?)),
-        _ => {
-            let _ = path;
-            Err(Error::ContextAnalysis(
-                "jp-dictionary was built without the `sudachi` feature".into(),
-            ))
-        }
     }
 }
 

@@ -144,7 +144,7 @@ fn contract_inputs() -> Value {
             "ReaderLookupOptions": serialized(ReaderLookupOptions::default()),
             "ReaderLookupOptionsCustom": serialized(reader),
             "HostEngineOptions": serialized(HostEngineOptions::default()),
-            "HostEngineOptionsCustom": serialized({ let mut config = HostEngineOptions::default(); config.sudachi_dictionary = Some("system.dic".into()); config.frequency = HostFrequency::Installed {
+            "HostEngineOptionsCustom": serialized({ let mut config = HostEngineOptions::default(); config.frequency = HostFrequency::Installed {
                     preferred: Some("00000000-0000-4000-8000-000000000001".into()),
                     mode: Some(jp_dictionary::FrequencyMode::Rank),
                 }; config }),

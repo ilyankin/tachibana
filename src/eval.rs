@@ -879,10 +879,8 @@ fn evaluate_engine(
             frequency: frequency_info,
             has_context_analyzer,
             build_features: [
-                (cfg!(feature = "cli"), "cli"),
                 (cfg!(feature = "import"), "import"),
                 (cfg!(feature = "zstd-c"), "zstd-c"),
-                (cfg!(feature = "sudachi"), "sudachi"),
                 (cfg!(feature = "typescript"), "typescript"),
             ]
             .into_iter()

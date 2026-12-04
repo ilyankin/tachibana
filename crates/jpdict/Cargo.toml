@@ -1,0 +1,39 @@
+[package]
+name = "jpdict"
+description = "Command-line tool for jp-dictionary installations: import, lookup, reader cards and evaluation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+# Built with the optional Sudachi analyzer, which is not on crates.io; installed from the repository.
+publish = false
+# The integration tests are modules of tests/it.rs, one binary as in the core crate.
+autotests = false
+
+[dependencies]
+jp-dictionary = { path = "../..", version = "1.2.0", default-features = false, features = ["import", "eval"] }
+jp-dictionary-sudachi = { path = "../jp-dictionary-sudachi", optional = true }
+clap = { version = "4.6", features = ["derive", "wrap_help", "unicode"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+# Reads a snapshot's tables in the tests of `jpdict list`.
+rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
+sha2 = "0.11"
+tempfile = "3"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[features]
+default = ["zstd-c"]
+# Train and compress article bodies with C libzstd on import (see the feature of the same name in jp-dictionary).
+zstd-c = ["jp-dictionary/zstd-c"]
+# Context ranking with Sudachi: `--context system.dic` and the `analyze` command.
+sudachi = ["dep:jp-dictionary-sudachi"]
+
+[[test]]
+name = "it"
+path = "tests/it.rs"
+
+[lints]
+workspace = true

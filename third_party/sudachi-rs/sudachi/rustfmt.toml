@@ -1,0 +1,2 @@
+# The vendored sources stay as upstream wrote them, so the patches keep applying.
+disable_all_formatting = true

@@ -166,6 +166,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "browser-worker"
+version = "0.0.0"
+dependencies = [
+ "jp-dictionary",
+ "serde-wasm-bindgen",
+ "sqlite-wasm-rs",
+ "sqlite-wasm-vfs",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -584,7 +596,6 @@ dependencies = [
 name = "jp-dictionary"
 version = "1.2.0"
 dependencies = [
- "clap",
  "libtest-mimic",
  "rusqlite",
  "serde",
@@ -592,7 +603,6 @@ dependencies = [
  "sha2",
  "sqlite-wasm-rs",
  "structured-zstd",
- "sudachi",
  "tempfile",
  "tsify",
  "unicode-normalization",
@@ -602,6 +612,33 @@ dependencies = [
  "wasm-bindgen-test",
  "zip",
  "zstd",
+]
+
+[[package]]
+name = "jp-dictionary-sudachi"
+version = "1.2.0"
+dependencies = [
+ "jp-dictionary",
+ "serde_json",
+ "sha2",
+ "sudachi",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
+name = "jpdict"
+version = "1.2.0"
+dependencies = [
+ "clap",
+ "jp-dictionary",
+ "jp-dictionary-sudachi",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "zip",
 ]
 
 [[package]]
@@ -1070,6 +1107,20 @@ dependencies = [
  "js-sys",
  "rsqlite-vfs",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "sqlite-wasm-vfs"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "11859fbd5ce417c37e9e8c1993b55b9dc21ea7dd6452ba9097115f06e54a7e4a"
+dependencies = [
+ "futures-util",
+ "js-sys",
+ "rsqlite-vfs",
+ "thiserror 2.0.21",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -1581,6 +1632,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ab365ce29ba0232367502b2894556ae77a9c214d33dbf453fdba7f586905918"
 
 [[package]]
+name = "web-sys"
+version = "0.3.107"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d7d179596ff5ec0f6de4db64d54011bde6289cc49603d3a6e4ce3f329207ab88"
+dependencies = [
+ "js-sys",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "weedle2"
 version = "5.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1709,21 +1770,27 @@ dependencies = [
 
 [[package]]
 name = "zstd"
-version = "0.14.3"
+version = "0.14.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "465cb081cac3a28a84ef547702dba1fe0f4a9f22e4e57a0b675ceee028c2af80"
 dependencies = [
  "zstd-safe",
 ]
 
 [[package]]
 name = "zstd-safe"
-version = "8.2.0"
+version = "8.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b09bddd92c53b91833f4df03e0ea07e02d8367cfcd15a3b9acda94fc273f793"
 dependencies = [
  "zstd-sys",
 ]
 
 [[package]]
 name = "zstd-sys"
-version = "2.1.2+zstd.1.5.7"
+version = "2.2.0+zstd.1.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3f4089cda6dda4dc43c43dd9f8964140064fd2f752f3da46c3a483c3c175160"
 dependencies = [
  "cc",
  "pkg-config",

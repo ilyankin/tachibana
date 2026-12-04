@@ -159,13 +159,9 @@ impl Writer {
         }
         let has_form_of = record.form_of().next().is_some();
         let rules_mask = compute_rules_mask(&record.rules, has_form_of);
-        let score_buf;
-        let (score_int, score_frac) = match record.score.as_i64() {
-            Some(n) if n > i64::MIN && n < i64::MAX => (n, None),
-            _ => {
-                score_buf = record.score.to_string();
-                crate::ranking::encode_storage_score(&score_buf)?
-            }
+        let (score_int, score_frac) = match record.score.get().parse::<i64>() {
+            Ok(n) if n > i64::MIN && n < i64::MAX => (n, None),
+            _ => crate::ranking::encode_storage_score(record.score.get())?,
         };
         self.connection
             .prepare_cached("INSERT INTO entries VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)")

@@ -93,7 +93,7 @@
 числе при повторном открытии. `contract_limits.rs` проверяет лимиты текста и ruby,
 граничные значения и Unicode-координаты; `reader_cards.rs` — запрос с 16 000 ruby.
 
-`cli.rs` запускает бинарник и проверяет текст, JSON, разделение потоков, ошибки,
+[`crates/jpdict/tests/cli.rs`](../crates/jpdict/tests/cli.rs) запускает бинарник и проверяет текст, JSON, разделение потоков, ошибки,
 сохранение точного `score` и завершение при закрытом pipe. Для clap проверяются справка каждой
 команды, группировка экспериментальных опций, зависимости до обращения к файлам,
 глобальные опции, JSON справки/версии/ошибок и буквальные запросы после `--`. Проверку JSON-отчёта
@@ -109,7 +109,7 @@
 минимальный допустимый путь, лимиты и исходные координаты. `context_policies.rs` проверяет
 захват частиц, защиту выражений и глагольных цепочек, вложенные A/B/C-единицы, кэш,
 лимиты хитов и группировку карточек. Проверка реального Sudachi small:
-`cargo test --features sudachi --test it nested_splits_preserve_primary_tokens_and_original_spans -- --ignored`.
+`cargo test -p jp-dictionary-sudachi --test it nested_splits_preserve_primary_tokens_and_original_spans -- --ignored`.
 
 `katakana_names.rs` проверяет включаемый фильтр имён, прямые совпадения, обычную катакану, OOV,
 канонические формы анализатора, географическое чтение `ﾀﾍﾞﾙ`, наполнение списка после фильтрации,
@@ -128,14 +128,13 @@
 WebAssembly — 2026-11-14. Для native-тестов нужен Rust 1.100.0 из `rust-toolchain.toml` (`cargo --version`); для WebAssembly —
 `wasm32-unknown-unknown`, компонент `llvm-tools` и `wasm-bindgen-test-runner` версии из `Cargo.lock`.
 
-CI в [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) проверяет reader-only,
-Rust-import, default и all-features на Linux, all-features на macOS, WASM с Sudachi и
-TypeScript, а также сборку библиотеки для Android ARM64/ARMv7, iOS ARM64 и ARM64-симулятора.
-Оба path-checkout берутся на закреплённых commit, патчи проверяются до сборки.
-Python-проверки запускаются командой `python3 -m unittest discover -s scripts/tests`;
-они включают защиту от посторонних staged/unstaged правок в Sudachi.
-Три замороженных набора из `tests/fixtures/eval/` входят в checkout: тесты схемы eval
-не требуют соседней коллекции. CLI-проверки выполняются только с feature `cli`.
+CI в [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) проверяет ядро без default features и только с
+`import`, весь workspace с default и со всеми features на Linux, весь workspace со всеми features на macOS и Windows,
+WASM с TypeScript и анализатором Sudachi, сборку библиотеки для Android ARM64/ARMv7, iOS ARM64 и ARM64-симулятора
+и архив для crates.io (`cargo package`). Python-проверки запускаются командой
+`python3 -m unittest discover -s scripts/tests`. Три замороженных набора из `tests/fixtures/eval/` входят в checkout:
+тесты схемы eval не требуют соседней коллекции. Тесты CLI лежат в крейте `crates/jpdict`, тесты анализатора — в
+`crates/jp-dictionary-sudachi`.
 
 1. Таблицы движка:
    ```sh
@@ -144,18 +143,17 @@ Python-проверки запускаются командой `python3 -m unit
    Успех: `test result: ok. 545 passed`. Для одной формы добавь `-- 食べなかった`.
    Неверная ожидаемая цепочка должна приводить к падению с именем таблицы и столбца;
    исправление возвращает тест в успешное состояние. Ответы сверяются в `cases/forms.rs`.
-2. Rust-тесты, включая контракт и CLI:
+2. Rust-тесты всего workspace, включая контракт, CLI и анализатор:
    ```sh
-   cargo test --all-features --locked --test it
+   cargo test --workspace --all-features --locked
    ```
-   Успех — отсутствие упавших тестов; тесты на внешних данных остаются ignored. Для одного модуля добавь
-   `contract_compatibility::` или `cli::`. Без feature `sudachi` набор не включает
-   тест сравнения анализатора, собранного из пути и байтов.
+   Успех — отсутствие упавших тестов; тесты на внешних данных остаются ignored. Один модуль ядра запускает
+   `cargo test --test it contract_compatibility::`, тесты CLI — `cargo test -p jpdict --test it cli::`.
 3. Тесты на внешних данных запускаются отдельно; их результаты указываются отдельно от основного набора.
    Требуются установки `data/kolobok`, `data/nyars`, созданные текущим импортёром, ZIP Колобка в корне коллекции,
    закреплённые частоты и SudachiDict small; конкретные требования указаны у `#[ignore]`.
    ```sh
-   cargo test --release --features sudachi --locked --test it -- --ignored --nocapture
+   cargo test --release --workspace --all-features --locked -- --ignored --nocapture
    ```
    Успех — отсутствие упавших тестов. Повтор замороженного эксперимента
    `replays_frozen_context_boundaries_v2_pools` печатает число обработанных запросов
@@ -190,17 +188,16 @@ cargo check --no-default-features --locked
 cargo check --no-default-features --features typescript --locked
 cargo check --no-default-features --features import,uniffi --locked
 cargo test --no-default-features --features eval --locked
-scripts/zstd-revision.sh --check
 ```
 
 Первые две команды проверяют библиотеку только для чтения, третья — derive UniFFI контракта. Четвёртая проверяет импорт и
 компрессию на чистом Rust: тесты `it` и `cases` требуют feature `eval`, с одной `import` cargo их пропускает; CLI-тесты
-включаются feature `cli`. Последняя сверяет записанную ревизию zstd-rs с checkout и его submodules.
+лежат в `crates/jpdict`.
 
 ## Сверка ответов на тапах
 
 Оптимизация не должна менять ни одного ответа (закон 8 в `docs/engine-principles.md`). Пример
-[`examples/reader_taps.rs`](../examples/reader_taps.rs) тапает каждый токен Sudachi в первых строках корпуса, как
+[`crates/jp-dictionary-sudachi/examples/reader_taps.rs`](../crates/jp-dictionary-sudachi/examples/reader_taps.rs) тапает каждый токен Sudachi в первых строках корпуса, как
 читалка, и печатает хэш всех ответов (`digest`), сами ответы по строке на тап (`dump`) или задержку (`time`).
 
 Нужны `data/kolobok`, SudachiDict small, `../jiten_freq_global.zip` и корпус: срез 4 Tatoeba по рецепту из раздела
@@ -211,12 +208,13 @@ scripts/zstd-revision.sh --check
 1. Собери пример на коммите до изменения и сохрани его:
    ```sh
    git switch --detach <базовый коммит>
-   cargo build --release --locked --features sudachi --example reader_taps
+   cargo build --release --locked -p jp-dictionary-sudachi --example reader_taps
    cp target/release/examples/reader_taps <dir>/reader_taps-base
    git switch -
    ```
-   Коммиты старше примера его не содержат: на время сборки скопируй туда `examples/reader_taps.rs` и его
-   `[[example]]` из `Cargo.toml`.
+   Коммиты старше примера его не содержат: на время сборки скопируй туда `reader_taps.rs` и его `[[example]]`
+   из `Cargo.toml` крейта. До разделения на workspace пример лежал в `examples/` корня и собирался с
+   `--features sudachi`.
 2. Собери пример с изменением и сохрани его как `<dir>/reader_taps-new` теми же командами без `git switch`.
 3. Сравни ответы поиска и карточек:
    ```sh

@@ -1,28 +1,8 @@
-name: Set up pinned SDK dependencies
-description: Check out both path dependencies and select the pinned Rust toolchain.
+name: Set up the pinned toolchain
+description: Select the Rust toolchain of rust-toolchain.toml with the components and targets the jobs use.
 runs:
   using: composite
   steps:
-    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      with:
-        repository: WorksApplications/sudachi.rs
-        ref: 1c21940d1ca6b045eb211ecc1cdb767326f3783f
-        path: 02-language/sudachi-rs
-        persist-credentials: false
-    - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      with:
-        repository: gyscos/zstd-rs
-        ref: cdfeaad8cea22ede46b23a146798e8ce0f5d8f6b
-        path: 06-import-compression/zstd-rs
-        submodules: recursive
-        persist-credentials: false
-    - name: Verify and patch dependencies
-      shell: bash
-      working-directory: ${{ github.workspace }}/jp-dictionary
-      run: |
-        scripts/zstd-revision.sh --check
-        scripts/sudachi-patches.sh
-        scripts/sudachi-patches.sh --check
     - name: Select Rust
       shell: bash
       working-directory: ${{ github.workspace }}/jp-dictionary

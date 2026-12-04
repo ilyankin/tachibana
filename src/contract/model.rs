@@ -501,8 +501,13 @@ impl Article {
             effective_reading: record.effective_reading().to_owned(),
             definition_tags: split_names(record.definition_tags.as_deref()),
             rules: split_names(Some(&record.rules)),
-            score: record.score.to_string(),
-            score_f64: record.score.as_f64(),
+            score: record.score.get().to_owned(),
+            score_f64: record
+                .score
+                .get()
+                .parse::<f64>()
+                .ok()
+                .filter(|score| score.is_finite()),
             glossary,
             sequence: record.sequence,
             term_tags: split_names(Some(&record.term_tags)),

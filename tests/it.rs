@@ -6,8 +6,6 @@
 #![allow(clippy::field_reassign_with_default)]
 
 mod catalog;
-#[cfg(feature = "cli")]
-mod cli;
 mod common;
 mod compression;
 mod context_policies;
@@ -37,7 +35,5 @@ mod reader_cancellation;
 mod reader_cards;
 mod session_meta;
 mod storage_integrity;
-#[cfg(feature = "sudachi")]
-mod sudachi_bytes;
 mod term_meta_import;
 mod transformation_costs;

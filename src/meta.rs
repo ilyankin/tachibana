@@ -3,7 +3,7 @@
 //! Dictionaries disagree on the shape of the third row element; the parsers accept every form the
 //! Yomitan schema allows and report anything else as an error naming the problem.
 
-use crate::{DictionaryId, SnapshotId};
+use crate::{DictionaryId, SnapshotId, ranking::is_json_number};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
 
@@ -194,11 +194,13 @@ fn frequency_leaf_raw(raw: &str, reading: Option<String>) -> Result<FrequencyVal
             })
         }
         Some(b'-' | b'0'..=b'9') => {
-            let number: serde_json::Number =
-                serde_json::from_str(raw).map_err(|error| error.to_string())?;
+            let text = raw.trim_end();
+            if !is_json_number(text) {
+                return Err(format!("invalid frequency number {text}"));
+            }
             Ok(FrequencyValue {
-                value: integer(&number),
-                display: number.to_string(),
+                value: integer(text),
+                display: text.to_owned(),
                 reading,
             })
         }
@@ -216,7 +218,8 @@ fn frequency_object_leaf(
 ) -> Result<FrequencyValue, String> {
     let number = obj
         .value
-        .and_then(|v| serde_json::from_str::<serde_json::Number>(v.get()).ok());
+        .map(|v| v.get().trim())
+        .filter(|v| is_json_number(v));
     let display = obj
         .display_value
         .and_then(|v| serde_json::from_str::<std::borrow::Cow<'_, str>>(v.get()).ok());
@@ -224,16 +227,18 @@ fn frequency_object_leaf(
         return Err("frequency object has neither value nor displayValue".into());
     }
     Ok(FrequencyValue {
-        value: number.as_ref().and_then(integer),
+        value: number.and_then(integer),
         display: display
             .map(std::borrow::Cow::into_owned)
-            .or_else(|| number.map(|n| n.to_string()))
+            .or_else(|| number.map(str::to_owned))
             .unwrap_or_default(),
         reading,
     })
 }
 
-fn integer(number: &serde_json::Number) -> Option<i64> {
+/// The integer value of a JSON number token for ranking; `None` beyond the range of `f64`, where only the text stays.
+fn integer(number: &str) -> Option<i64> {
+    let number: serde_json::Number = serde_json::from_str(number).ok()?;
     number
         .as_i64()
         .or_else(|| number.as_f64().map(|float| float as i64))
@@ -277,10 +282,13 @@ pub(crate) fn parse_frequency_for_import<'a>(
             Ok((String::new(), prior))
         }
         Some(b'-' | b'0'..=b'9') => {
-            let number: serde_json::Number =
-                serde_json::from_str(raw).map_err(|error| error.to_string())?;
-            let prior = number
-                .as_i64()
+            let text = raw.trim_end();
+            if !is_json_number(text) {
+                return Err(format!("invalid frequency number {text}"));
+            }
+            let prior = serde_json::from_str::<serde_json::Number>(text)
+                .ok()
+                .and_then(|number| number.as_i64())
                 .filter(|&n| n >= 0)
                 .map(|n| (std::borrow::Cow::Borrowed(""), n));
             Ok((String::new(), prior))
@@ -305,9 +313,14 @@ fn validate_frequency_leaf_raw(raw: &str) -> Result<(), String> {
         Some(b'"') => serde_json::from_str::<std::borrow::Cow<'_, str>>(raw)
             .map(|_| ())
             .map_err(|error| error.to_string()),
-        Some(b'-' | b'0'..=b'9') => serde_json::from_str::<serde_json::Number>(raw)
-            .map(|_| ())
-            .map_err(|error| error.to_string()),
+        Some(b'-' | b'0'..=b'9') => {
+            let text = raw.trim_end();
+            if is_json_number(text) {
+                Ok(())
+            } else {
+                Err(format!("invalid frequency number {text}"))
+            }
+        }
         _ => {
             serde_json::from_str::<serde::de::IgnoredAny>(raw)
                 .map_err(|error| error.to_string())?;
@@ -318,9 +331,7 @@ fn validate_frequency_leaf_raw(raw: &str) -> Result<(), String> {
 
 #[cfg(any(feature = "import", test))]
 fn validate_frequency_object_leaf(obj: &RawFrequencyObject<'_>) -> Result<(), String> {
-    let has_number = obj
-        .value
-        .is_some_and(|v| serde_json::from_str::<serde_json::Number>(v.get()).is_ok());
+    let has_number = obj.value.is_some_and(|v| is_json_number(v.get().trim()));
     let has_display = obj
         .display_value
         .is_some_and(|v| serde_json::from_str::<std::borrow::Cow<'_, str>>(v.get()).is_ok());
