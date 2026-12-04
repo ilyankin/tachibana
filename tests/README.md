@@ -197,6 +197,44 @@ scripts/zstd-revision.sh --check
 компрессию на чистом Rust: тесты `it` и `cases` требуют feature `eval`, с одной `import` cargo их пропускает; CLI-тесты
 включаются feature `cli`. Последняя сверяет записанную ревизию zstd-rs с checkout и его submodules.
 
+## Сверка ответов на тапах
+
+Оптимизация не должна менять ни одного ответа (закон 8 в `docs/engine-principles.md`). Пример
+[`examples/reader_taps.rs`](../examples/reader_taps.rs) тапает каждый токен Sudachi в первых строках корпуса, как
+читалка, и печатает хэш всех ответов (`digest`), сами ответы по строке на тап (`dump`) или задержку (`time`).
+
+Нужны `data/kolobok`, SudachiDict small, `../jiten_freq_global.zip` и корпус: срез 4 Tatoeba по рецепту из раздела
+«Условия» отчёта [particle-capture](../docs/evaluation/horizon-3/particle-capture/README.md). Его первые 3000 строк дают
+34 722 тапа. Ниже `<corpus>` — путь к срезу, `<dic>` — `system.dic` SudachiDict small, `<dir>` — каталог вне
+репозитория для собранных примеров.
+
+1. Собери пример на коммите до изменения и сохрани его:
+   ```sh
+   git switch --detach <базовый коммит>
+   cargo build --release --locked --features sudachi --example reader_taps
+   cp target/release/examples/reader_taps <dir>/reader_taps-base
+   git switch -
+   ```
+   Коммиты старше примера его не содержат: на время сборки скопируй туда `examples/reader_taps.rs` и его
+   `[[example]]` из `Cargo.toml`.
+2. Собери пример с изменением и сохрани его как `<dir>/reader_taps-new` теми же командами без `git switch`.
+3. Сравни ответы поиска и карточек:
+   ```sh
+   for build in base new; do
+     <dir>/reader_taps-$build data/kolobok <corpus> <dic> ../jiten_freq_global.zip digest
+     <dir>/reader_taps-$build data/kolobok <corpus> <dic> ../jiten_freq_global.zip --cards digest
+   done
+   ```
+   Успех: строки `digest … taps 34722` у двух сборок попарно совпадают. Ответы содержат id снимков, поэтому хэш
+   меняется после переимпорта: обе сборки запускай на одной установке.
+4. Если хэши разошлись, замени `digest` на `dump`, сохрани вывод обеих сборок и сравни через `diff`: номер строки
+   равен номеру тапа.
+5. Задержку меряй командой `time 10` вместо `digest`: четыре раунда, сборки по очереди, сравниваются медианы p50 и
+   p95. Профиль `--profile extended` проверяет путь без анализатора.
+
+Опорные числа от 2026-12-04 (релиз 1.2.0, release, aarch64-apple-darwin, профиль `contextual`): поиск p50 0,157 мс и
+p95 0,488 мс, с `--cards` p50 0,332 мс и p95 0,767 мс.
+
 ## Тапы в фикстуре приложения
 
 `hotaru/engine/tests/fixture_lookups.rs` тапает каждую строку таблицы «Тапы» из

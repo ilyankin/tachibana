@@ -77,6 +77,10 @@ name = "horizon3_perf"
 required-features = ["eval"]
 
 [[example]]
+name = "reader_taps"
+required-features = ["sudachi", "import"]
+
+[[example]]
 name = "zstd_compare"
 required-features = ["zstd-c"]
 
