@@ -143,6 +143,29 @@ impl<'a> Expression<'a> {
         // (…たとき+に+は is "when", not 時には "sometimes"), or when a formal noun is followed by a predicate
         // (欲しいもの+が+あれば). A content noun before a case particle and a predicate is an idiom (れんらく+を+とる for
         // 連絡を取る, じかん+を+かせぐ for 時間を稼ぐ).
+        // A kana noun + に/で is an adverb of its own (しだいに for 次第に, あとで, ひとりで), optionally with も
+        // (いまにも, いまでも). A formal noun keeps the noun reading (ため+に), and so does a 副詞可能 noun after a word
+        // that modifies it: なか+に in 箱のなかに is "inside", とき+に after たとき is "when", neither 中に nor 時に.
+        // So 途端に after 見た stays 途端: UniDic gives とたん the same 副詞可能 as とき.
+        let previous = tokens
+            .iter()
+            .rev()
+            .find(|t| t.end() <= first.begin() && t.begin() < t.end());
+        let modified = previous.is_some_and(|prev| {
+            prev.is_predicate()
+                || prev.word() == Word::Adnominal
+                || (prev.word() == Word::Particle && prev.surface == "の")
+        });
+        // After a suffix the noun continues a compound: ここ+ら+へん+に is ここら辺に, not 変に.
+        let after_suffix = previous.is_some_and(|prev| prev.word() == Word::Suffix);
+        let noun_particle_adverb = loose
+            && first.word() == Word::Noun
+            && matches!(group[1].surface.as_str(), "に" | "で")
+            && (group.len() == 2
+                || (group.len() == 3 && group[2].particle() == Some(Particle::Binding)))
+            && !first.is_formal_noun()
+            && !after_suffix
+            && !(first.is_adverbial_noun() && modified);
         let token_spelled = kana_expressions
             && group.len() >= 2
             && matches!(
@@ -154,11 +177,12 @@ impl<'a> Expression<'a> {
                     | Word::AdjectivalNoun
                     | Word::Interjection
             )
-            && !(group[1].particle() == Some(Particle::Case)
-                && (group.len() == 2
-                    || first.is_adverbial_noun()
-                    || (first.is_formal_noun()
-                        && matches!(group[2].word(), Word::Verb | Word::Adjective))))
+            && (noun_particle_adverb
+                || !(group[1].particle() == Some(Particle::Case)
+                    && (group.len() == 2
+                        || first.is_adverbial_noun()
+                        || (first.is_formal_noun()
+                            && matches!(group[2].word(), Word::Verb | Word::Adjective)))))
             && spells_headword(candidate.term, &group, loose);
         let spelled_in_kana = long
             && kana_spelling_of(candidate.term, key)
@@ -324,6 +348,14 @@ fn spells_headword(headword: &str, group: &[&AnalyzedToken], loose: bool) -> boo
                 .find(|(kana, _)| *kana == token.surface)
         {
             forms.push(kanji.to_owned());
+        }
+        // UniDic normalizes the polite prefix to 御 inside a noun (おかげ is 御陰); dictionaries write お陰.
+        if loose
+            && let Some(rest_of_noun) = token.normalized.strip_prefix('御')
+            && let Some(prefix) = token.surface.chars().next()
+            && matches!(prefix, 'お' | 'ご')
+        {
+            forms.push(format!("{prefix}{rest_of_noun}"));
         }
         let mut stem = token.normalized.chars();
         if let (Some(_), Some(end)) = (stem.next_back(), token.surface.chars().last()) {
