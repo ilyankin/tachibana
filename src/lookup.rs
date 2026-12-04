@@ -14,10 +14,14 @@ const SQL_BATCH_CANDIDATES: usize = 64;
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[serde(default)]
+#[non_exhaustive]
 pub struct LookupAtOptions {
+    #[cfg_attr(feature = "uniffi", uniffi(default = 20))]
     pub limit: u32,
     /// Maximum candidate length; supported range is 1..=256.
+    #[cfg_attr(feature = "uniffi", uniffi(default = 32))]
     pub max_word_chars: u32,
+    #[cfg_attr(feature = "uniffi", uniffi(default = 1024))]
     pub max_candidates: u32,
 }
 

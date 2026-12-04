@@ -80,9 +80,10 @@ fn cancel_reaches_a_reader_call_during_its_late_steps() {
         unit: CoordinateUnit::Utf8Bytes,
         ruby: Vec::new(),
     };
-    let config = ReaderLookupConfig {
-        nested_units: Some(false),
-        ..ReaderLookupConfig::default()
+    let config = {
+        let mut config = ReaderLookupConfig::default();
+        config.nested_units = Some(false);
+        config
     };
     let error = session
         .lookup_reader_cards_with(&request, &config)

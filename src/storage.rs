@@ -38,6 +38,11 @@ pub(crate) struct SnapshotLock<'a> {
 pub(crate) const CATALOG_APP: i64 = 0x4a504341;
 pub(crate) const SNAPSHOT_APP: i64 = 0x4a504449;
 
+/// `user_version` of catalogs and snapshots. A change of the catalog or snapshot schema raises it: there are no
+/// migrations, and a database with another number is reported as `Error::SchemaVersion` for the host to install its
+/// dictionaries again. Earlier schemas wrote 0 to 3, so the numbering starts at 4.
+pub(crate) const SCHEMA_VERSION: i64 = 4;
+
 pub(crate) const SNAPSHOTS: &str = "snapshots";
 
 /// Where an installation keeps its SQLite files.
@@ -330,6 +335,14 @@ pub(crate) fn validate(connection: &Connection, app: i64, kind: &'static str) ->
     if found != app {
         return Err(Error::InvalidStore(format!("not a {kind} database")));
     }
+    let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version != SCHEMA_VERSION {
+        return Err(Error::SchemaVersion {
+            store: kind,
+            found: version,
+            expected: SCHEMA_VERSION,
+        });
+    }
     Ok(())
 }
 
@@ -350,6 +363,7 @@ pub(crate) fn initialize(connection: &Connection, app: i64) -> Result<(), Error>
     connection.pragma_update(None, "synchronous", "FULL")?;
     connection.pragma_update(None, "foreign_keys", true)?;
     connection.pragma_update(None, "application_id", app)?;
+    connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     Ok(())
 }
 

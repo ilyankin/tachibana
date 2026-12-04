@@ -38,18 +38,24 @@ impl JapaneseRanking {
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[serde(default)]
+#[non_exhaustive]
 pub struct MorphologyGroups {
     /// Include bounded -たがる and plain-predicate conjectural constructions.
+    #[cfg_attr(feature = "uniffi", uniffi(default = true))]
     pub extended: bool,
     /// Include bare 連用形 stems, adjective -く/-き, -ず, -そう and the short causative -す/-さす.
+    #[cfg_attr(feature = "uniffi", uniffi(default = true))]
     pub stem: bool,
     /// Include -ば, -たら, -たり, contracted -ちゃ/-じゃ, -ながら and the auxiliary -すぎる.
+    #[cfg_attr(feature = "uniffi", uniffi(default = true))]
     pub connective: bool,
     /// Include -ちまう, -なさい, -ぬ/-ざる/-ねば, -ん, -まい, -さ, -げ, -やがる, -てください,
     /// -てみる, -ていく, -てくる and -てあげる.
+    #[cfg_attr(feature = "uniffi", uniffi(default = true))]
     pub auxiliary: bool,
     /// Include Kansai -へん/-ひん and う-onbin te/past forms (買うて, 買うた). Disabled by
     /// default: no evaluated text contains them.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub kansai: bool,
 }
 
@@ -74,39 +80,47 @@ impl Default for MorphologyGroups {
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[serde(default)]
+#[non_exhaustive]
 pub struct ContextPolicies {
     /// Reorder the returned hits by the session's `ContextAnalyzer`. Requires a text
     /// position; successful analysis is cached for repeated taps in the same text. Analyzer failures preserve the
     /// dictionary/frequency order. The other policies of this group except `filter_katakana_names` apply with it.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub rerank: bool,
     /// Suppress whole-token KatakanaToHiragana paths for analyzer-confirmed personal names.
     /// Requires an attached analyzer; independent of contextual reordering.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub filter_katakana_names: bool,
     /// Prefer primary C nouns and nested A/B components; requires contextual tapped lookup.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub nested_units: bool,
     /// Promote the entry whose reading matches the analyzer token under the tap within the lemma's hits, excluding
     /// conjugated tokens.
     ///
     /// Inflected surface forms create spurious reading homonyms (such as `なれ` from `なる` matching noun `慣れ` or
     /// `かさん` matching `加算`), so only uninflected tokens trigger this tier.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub reading_ranking: bool,
     /// Promote two-character particle-or-auxiliary expressions (`ので`, `のだ`, `だが`, `かも`) that UniDic reads as a
     /// single long unit when tapping their first token.
     ///
     /// Pairs that usually occur split in corpus data (`には`, `では`) stay out so tapping `に` or `で` still surfaces
     /// the particle first. Enabled in the `contextual` reader profile.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub particle_pairs: bool,
     /// Promote a kana-written expression of a kanji headword when tapping its first token, if every analyzer token
     /// spells the next piece of the headword (`なん`→何 + で + も + ない for `何でもない`, `いつ`→何時 + も).
     ///
     /// The analyzer cuts these expressions into short units, so without the policy the tap shows a fragment
     /// (`いつ` for `いつも`). A noun with a lone case particle (`ところ` + `が`, `なに` + `を`) stays split.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub kana_expressions: bool,
     /// Keep the analyzer's proposal when the lexical first hit is a normalized spelling that takes in a whole particle
     /// token at its start or end (`は` + `いつ` read as `ハイツ`, `ある` + `と` read as `アルト`).
     ///
     /// Without the policy such a hit keeps the lexical order through `UnsupportedNormalizedSpan`. Experimental: off
     /// in every profile.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub particle_capture: bool,
 }
 
@@ -116,25 +130,35 @@ pub struct ContextPolicies {
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[serde(default)]
+#[non_exhaustive]
 pub struct JapaneseLookupOptions {
+    #[cfg_attr(feature = "uniffi", uniffi(default = 20))]
     pub limit: u32,
+    #[cfg_attr(feature = "uniffi", uniffi(default = 32))]
     pub max_word_chars: u32,
+    #[cfg_attr(feature = "uniffi", uniffi(default = 1024))]
     pub max_source_candidates: u32,
     /// Bounds generated language candidates and, independently, lexical ranking headers/hits.
+    #[cfg_attr(feature = "uniffi", uniffi(default = 4096))]
     pub max_candidates: u32,
     /// Longest chain of inflection steps; 食べさせられたくなかったです takes six.
+    #[cfg_attr(feature = "uniffi", uniffi(default = 6))]
     pub max_depth: u32,
     /// Optional bounded character-level normalization (Variant C in EVALUATION.md).
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub normalization: Option<NormalizationOptions>,
     /// Optional request-wide FormOf traversal across matched entries.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub form_of: Option<FormOfOptions>,
     pub ranking: JapaneseRanking,
     /// Experimental additive path costs. SourceOrder requires PathLength.
     pub transformation_ranking: TransformationRanking,
     /// Select a round-robin pool across source spans, then retain the selected hits' original order.
     /// Keeps the first ranked hit; disabled by default. Requires lexical or frequency ranking.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub diversify_spans: bool,
     /// Optional inflection rule groups.
+    #[cfg_attr(feature = "uniffi", uniffi(default))]
     pub morphology: MorphologyGroups,
     /// With a tap position: when a span that starts at the tap and has at least this many characters has a hit,
     /// the spans that start at the tap are listed before the spans that start earlier, and the result limit is
@@ -142,8 +166,10 @@ pub struct JapaneseLookupOptions {
     /// often carries the particle before the word (`ふとうしろ` gives `とうしろ`). Spans that start earlier stay
     /// in the list, so a tap inside a compound still finds it. 0 keeps the order by length only; only the
     /// ranked orders (not `SourceOrder`) use it.
+    #[cfg_attr(feature = "uniffi", uniffi(default = 0))]
     pub forward_span_chars: u32,
     /// Policies that need the session's `ContextAnalyzer`.
+    #[cfg_attr(feature = "uniffi", uniffi(default))]
     pub context: ContextPolicies,
     /// Dictionaries that have an entry for a word in the result but no hit of it there. After `limit` hits are
     /// chosen, the remaining hits of such dictionaries are added for each word (headword, reading and source span),
@@ -152,6 +178,7 @@ pub struct JapaneseLookupOptions {
     /// dictionary's homophones have used the limit up. The added hits do not count against `limit`, and the order
     /// of the first `limit` hits does not change. 0 adds nothing. When a word has more such hits than its budget,
     /// [`JapaneseLookupLimit::WordHits`] is reached.
+    #[cfg_attr(feature = "uniffi", uniffi(default = 0))]
     pub word_hits: u32,
 }
 

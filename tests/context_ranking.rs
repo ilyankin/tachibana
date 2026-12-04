@@ -629,12 +629,10 @@ fn host_contract_carries_context_ranking() {
         text: TEXT.to_owned(),
         position: 1,
         unit: CoordinateUnit::Utf16CodeUnits,
-        options: JapaneseLookupOptions {
-            context: ContextPolicies {
-                rerank: true,
-                ..Default::default()
-            },
-            ..Default::default()
+        options: {
+            let mut options = JapaneseLookupOptions::default();
+            options.context.rerank = true;
+            options
         },
     };
     let response = session.lookup_japanese_at(&request).unwrap();
@@ -1195,9 +1193,10 @@ fn the_word_of_the_analyzer_is_given_for_unknown_words_with_sudachi() {
     let system_dic = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_small/resources/system.dic");
 
-    let config = jp_dictionary::contract::HostEngineConfig {
-        sudachi_dictionary: Some(system_dic.to_str().unwrap().to_owned()),
-        ..Default::default()
+    let config = {
+        let mut config = jp_dictionary::contract::HostEngineConfig::default();
+        config.sudachi_dictionary = Some(system_dic.to_str().unwrap().to_owned());
+        config
     };
 
     let engine = jp_dictionary::contract::HostEngine::open(&root, &config).unwrap();
@@ -1241,9 +1240,10 @@ fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
     let system_dic = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_small/resources/system.dic");
 
-    let config = jp_dictionary::contract::HostEngineConfig {
-        sudachi_dictionary: Some(system_dic.to_str().unwrap().to_owned()),
-        ..Default::default()
+    let config = {
+        let mut config = jp_dictionary::contract::HostEngineConfig::default();
+        config.sudachi_dictionary = Some(system_dic.to_str().unwrap().to_owned());
+        config
     };
 
     let engine = jp_dictionary::contract::HostEngine::open(&root, &config).unwrap();

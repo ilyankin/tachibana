@@ -59,6 +59,7 @@ pub enum HostFrequency {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[non_exhaustive]
 pub struct HostEngineConfig {
     /// Sudachi system dictionary (`system_*.dic`); required by `context.rerank`.
     /// A library built without the `sudachi` feature rejects it with `ContextAnalysis`.

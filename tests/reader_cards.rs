@@ -279,22 +279,21 @@ fn sentence_analysis_failure_preserves_dictionary_cards_in_every_profile() {
         ReaderLookupProfile::Automatic,
         ReaderLookupProfile::Contextual,
     ] {
-        let config = ReaderLookupConfig {
-            profile,
-            ..Default::default()
+        let config = {
+            let mut config = ReaderLookupConfig::default();
+            config.profile = profile;
+            config
         };
         let expected = plain
-            .lookup_reader_cards_with(
-                &request,
-                &ReaderLookupConfig {
-                    profile: if profile == ReaderLookupProfile::Contextual {
-                        ReaderLookupProfile::Extended
-                    } else {
-                        profile
-                    },
-                    ..Default::default()
-                },
-            )
+            .lookup_reader_cards_with(&request, &{
+                let mut config = ReaderLookupConfig::default();
+                config.profile = if profile == ReaderLookupProfile::Contextual {
+                    ReaderLookupProfile::Extended
+                } else {
+                    profile
+                };
+                config
+            })
             .unwrap();
         assert!(!expected.cards.is_empty());
         assert_eq!(
@@ -389,9 +388,10 @@ fn a_tap_and_the_tokens_of_the_same_text_analyze_it_once() {
     )
     .session()
     .unwrap();
-    let contextual = ReaderLookupConfig {
-        profile: ReaderLookupProfile::Contextual,
-        ..Default::default()
+    let contextual = {
+        let mut config = ReaderLookupConfig::default();
+        config.profile = ReaderLookupProfile::Contextual;
+        config
     };
     let tapped = session
         .lookup_reader_cards_with(&tap("猫", 0), &contextual)
@@ -433,13 +433,11 @@ fn analyze_text_gives_sentence_readings_whatever_the_profile_and_missing_reading
         ReaderLookupProfile::Contextual,
     ] {
         let response = session
-            .lookup_reader_cards_with(
-                &tap("猫です", 0),
-                &ReaderLookupConfig {
-                    profile,
-                    ..Default::default()
-                },
-            )
+            .lookup_reader_cards_with(&tap("猫です", 0), &{
+                let mut config = ReaderLookupConfig::default();
+                config.profile = profile;
+                config
+            })
             .unwrap();
         assert_eq!(
             response.token.as_ref().map(|token| token.reading.as_str()),
@@ -570,9 +568,10 @@ fn a_word_keeps_the_entries_of_every_dictionary_when_the_hit_limit_is_spent() {
             ),
         ],
     );
-    let config = ReaderLookupConfig {
-        limit: 2,
-        ..ReaderLookupConfig::default()
+    let config = {
+        let mut config = ReaderLookupConfig::default();
+        config.limit = 2;
+        config
     };
     let response = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
         .unwrap()
@@ -778,9 +777,10 @@ fn the_extended_and_recall_profiles_keep_the_cards_of_the_dictionaries_and_give_
     );
     // The default profile drops 子, the first character of これ, and has the token (see the test above).
     for profile in [ReaderLookupProfile::Extended, ReaderLookupProfile::Recall] {
-        let config = ReaderLookupConfig {
-            profile,
-            ..ReaderLookupConfig::default()
+        let config = {
+            let mut config = ReaderLookupConfig::default();
+            config.profile = profile;
+            config
         };
         let response = session
             .lookup_reader_cards_with(&tap("これは", 0), &config)
@@ -828,9 +828,10 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
             ),
         ],
     );
-    let config = ReaderLookupConfig {
-        limit: 1,
-        ..ReaderLookupConfig::default()
+    let config = {
+        let mut config = ReaderLookupConfig::default();
+        config.limit = 1;
+        config
     };
     let lookup = |config: &ReaderLookupConfig| {
         HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
@@ -883,10 +884,11 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
         ]
     );
     // A host that wants only the hits of the limit turns the extra hits off.
-    let config = ReaderLookupConfig {
-        limit: 1,
-        word_hits: Some(0),
-        ..ReaderLookupConfig::default()
+    let config = {
+        let mut config = ReaderLookupConfig::default();
+        config.limit = 1;
+        config.word_hits = Some(0);
+        config
     };
     let response = lookup(&config);
     assert_eq!(glosses(&response), [("A".to_owned(), vec!["a".to_owned()])]);
@@ -955,10 +957,11 @@ fn reading_ranking_without_context_ranking_is_refused() {
             json!([]),
         )],
     );
-    let config = ReaderLookupConfig {
-        profile: ReaderLookupProfile::Extended,
-        reading_ranking: Some(true),
-        ..ReaderLookupConfig::default()
+    let config = {
+        let mut config = ReaderLookupConfig::default();
+        config.profile = ReaderLookupProfile::Extended;
+        config.reading_ranking = Some(true);
+        config
     };
     let error = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
         .unwrap()
@@ -981,10 +984,11 @@ fn particle_pairs_without_context_ranking_is_refused() {
             json!([]),
         )],
     );
-    let config = ReaderLookupConfig {
-        profile: ReaderLookupProfile::Extended,
-        particle_pairs: Some(true),
-        ..ReaderLookupConfig::default()
+    let config = {
+        let mut config = ReaderLookupConfig::default();
+        config.profile = ReaderLookupProfile::Extended;
+        config.particle_pairs = Some(true);
+        config
     };
     let error = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
         .unwrap()

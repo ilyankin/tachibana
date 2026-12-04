@@ -8,12 +8,16 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[serde(default)]
+#[non_exhaustive]
 pub struct FormOfOptions {
     /// Maximum number of followed links in one path; 0 disables traversal.
+    #[cfg_attr(feature = "uniffi", uniffi(default = 8))]
     pub max_depth: u32,
     /// Global budget of source links read across all visited entries and paths.
+    #[cfg_attr(feature = "uniffi", uniffi(default = 64))]
     pub max_links: u32,
     /// Global budget of matching target entries followed, including cycle edges.
+    #[cfg_attr(feature = "uniffi", uniffi(default = 128))]
     pub max_targets: u32,
 }
 

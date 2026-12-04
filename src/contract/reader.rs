@@ -30,27 +30,36 @@ pub enum ReaderLookupProfile {
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[serde(default)]
+#[non_exhaustive]
 pub struct ReaderLookupConfig {
     pub profile: ReaderLookupProfile,
     /// Maximum hits before grouping into cards, rather than the number of cards. Unless `word_hits` is 0, every
     /// profile but `Recall` then adds the hits of the dictionaries that have none of a chosen word, so a response can
     /// hold more hits than `limit`; the first `limit` hits are the same either way.
+    #[cfg_attr(feature = "uniffi", uniffi(default = 16))]
     pub limit: u32,
     /// Hits of one word at most when those are added; `None` follows the profile (`READER_WORD_HITS`, 0 for `Recall`),
     /// `Some(0)` adds none and `Some(n)` sets the limit for every profile, `Recall` included.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub word_hits: Option<u32>,
     /// Name-fold filter; `None` follows the profile. Recall always preserves its original candidates.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub filter_katakana_names: Option<bool>,
     /// Order of equal candidates; `None` follows the profile.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub transformation_ranking: Option<crate::TransformationRanking>,
     /// Nested A/B/C units; `None` follows the profile.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub nested_units: Option<bool>,
     /// Entry with the analyzer token's reading first among the lemma's hits; `None` follows the profile.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub reading_ranking: Option<bool>,
     /// Two-character expressions read as one word by UniDic lead their tap. `None` follows the profile (`contextual` enables it).
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub particle_pairs: Option<bool>,
     /// A kana-written expression whose tokens spell its kanji headword leads its tap (`いつも` for 何時も). `None`
     /// follows the profile.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub kana_expressions: Option<bool>,
 }
 

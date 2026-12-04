@@ -1,6 +1,7 @@
 use jp_dictionary::{
     CancellationToken, Dictionary, Engine, Error, ImportLimits, ImportOptions, ImportPhase,
     Importer, MatchKind,
+    contract::{ContractError, ContractErrorCode},
 };
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -678,6 +679,58 @@ fn foreign_or_missing_snapshot_files_are_reported_without_recreation() {
     fs::rename(&path, path.with_extension("unavailable")).unwrap();
     assert!(Engine::open(&root).unwrap().session().is_err());
     assert!(!path.exists());
+}
+
+#[test]
+fn a_catalog_or_snapshot_of_another_schema_version_asks_for_a_reinstall() {
+    let temporary = tempfile::tempdir().unwrap();
+    let source = temporary.path().join("source.zip");
+    let root = temporary.path().join("store");
+    zip(&source, index(), rows(), &[]);
+    let info = Importer::new(&root)
+        .unwrap()
+        .import_yomitan(&source, &ImportOptions::default())
+        .unwrap();
+    let set_version = |path: &Path, version: i64| {
+        let connection = Connection::open(path).unwrap();
+        let found: i64 = connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        connection
+            .pragma_update(None, "user_version", version)
+            .unwrap();
+        found
+    };
+    let snapshot = snapshot_file(&root, &info.snapshot_id);
+    assert_eq!(set_version(&snapshot, 3), 4);
+    let error = Engine::open(&root).unwrap().session().unwrap_err();
+    assert_matches!(
+        error,
+        Error::SchemaVersion {
+            store: "snapshot",
+            found: 3,
+            expected: 4
+        }
+    );
+    assert_eq!(
+        ContractError::from_engine(None, error).code,
+        ContractErrorCode::SchemaVersion
+    );
+    set_version(&snapshot, 4);
+    Engine::open(&root).unwrap().session().unwrap();
+
+    assert_eq!(set_version(&root.join("catalog.sqlite3"), 5), 4);
+    assert_matches!(
+        Engine::open(&root),
+        Err(Error::SchemaVersion {
+            store: "catalog",
+            ..
+        })
+    );
+    assert_matches!(
+        Importer::new(&root).err(),
+        Some(Error::SchemaVersion { .. })
+    );
 }
 
 #[test]

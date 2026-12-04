@@ -189,13 +189,14 @@ fn session_without_analyzer() -> (tempfile::TempDir, HostSession) {
 #[test]
 fn a_client_can_turn_each_promoted_policy_off() {
     let (_dir, session) = session(true);
-    let config = ReaderLookupConfig {
-        filter_katakana_names: Some(false),
-        nested_units: Some(false),
-        reading_ranking: Some(false),
-        particle_pairs: Some(false),
-        transformation_ranking: Some(TransformationRanking::PathLength),
-        ..ReaderLookupConfig::default()
+    let config = {
+        let mut config = ReaderLookupConfig::default();
+        config.filter_katakana_names = Some(false);
+        config.nested_units = Some(false);
+        config.reading_ranking = Some(false);
+        config.particle_pairs = Some(false);
+        config.transformation_ranking = Some(TransformationRanking::PathLength);
+        config
     };
     let options = session.reader_options_with(&config);
     assert!(
@@ -213,14 +214,15 @@ fn a_client_can_turn_each_promoted_policy_off() {
 #[test]
 fn the_recall_profile_ignores_the_policy_settings() {
     let (_dir, session) = session(true);
-    let config = ReaderLookupConfig {
-        profile: ReaderLookupProfile::Recall,
-        filter_katakana_names: Some(true),
-        nested_units: Some(true),
-        reading_ranking: Some(true),
-        particle_pairs: Some(true),
-        transformation_ranking: Some(TransformationRanking::WeightedTieBreak),
-        ..ReaderLookupConfig::default()
+    let config = {
+        let mut config = ReaderLookupConfig::default();
+        config.profile = ReaderLookupProfile::Recall;
+        config.filter_katakana_names = Some(true);
+        config.nested_units = Some(true);
+        config.reading_ranking = Some(true);
+        config.particle_pairs = Some(true);
+        config.transformation_ranking = Some(TransformationRanking::WeightedTieBreak);
+        config
     };
     let options = session.reader_options_with(&config);
     assert!(
@@ -239,10 +241,11 @@ fn the_recall_profile_ignores_the_policy_settings() {
 fn the_recall_profile_takes_the_word_hits_setting() {
     let (_dir, session) = session(true);
     let recall = |word_hits| {
-        session.reader_options_with(&ReaderLookupConfig {
-            profile: ReaderLookupProfile::Recall,
-            word_hits,
-            ..ReaderLookupConfig::default()
+        session.reader_options_with(&{
+            let mut config = ReaderLookupConfig::default();
+            config.profile = ReaderLookupProfile::Recall;
+            config.word_hits = word_hits;
+            config
         })
     };
     // The size of the response is not a policy: Recall adds nothing by default and obeys an explicit setting.

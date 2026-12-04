@@ -105,10 +105,11 @@ fn host_contract_exposes_span_diversification_and_defaults_missing_new_fields_to
         .unwrap()
         .session()
         .unwrap();
-    let mut options = JapaneseLookupOptions {
-        limit: 2,
-        diversify_spans: true,
-        ..Default::default()
+    let mut options = {
+        let mut options = JapaneseLookupOptions::default();
+        options.limit = 2;
+        options.diversify_spans = true;
+        options
     };
     let response = session
         .lookup_japanese_at(&JapanesePositionLookupRequest {
@@ -176,9 +177,10 @@ fn guarded_ranking_requires_an_attached_frequency_prior() {
     let request = JapaneseQueryLookupRequest {
         request_id: 7,
         query: "みる".to_owned(),
-        options: JapaneseLookupOptions {
-            ranking: jp_dictionary::JapaneseRanking::FrequencyGuarded,
-            ..Default::default()
+        options: {
+            let mut options = JapaneseLookupOptions::default();
+            options.ranking = jp_dictionary::JapaneseRanking::FrequencyGuarded;
+            options
         },
     };
 
@@ -406,14 +408,15 @@ fn reader_options_follow_the_attached_context_analyzer_and_frequency_dictionary(
     ] {
         assert_eq!(
             JapaneseLookupOptions::reader(context, frequency),
-            JapaneseLookupOptions {
-                limit: READER_LOOKUP_LIMIT,
-                word_hits: READER_WORD_HITS,
-                ranking,
-                diversify_spans,
-                // Reader profiles break equal-candidate ties by weighted transformation cost.
-                transformation_ranking: jp_dictionary::TransformationRanking::WeightedTieBreak,
-                ..profile
+            {
+                let mut options = profile;
+                options.limit = READER_LOOKUP_LIMIT;
+                options.word_hits = READER_WORD_HITS;
+                options.ranking = ranking;
+                options.diversify_spans = diversify_spans;
+                options.transformation_ranking =
+                    jp_dictionary::TransformationRanking::WeightedTieBreak;
+                options
             },
             "context {context}, frequency {frequency}"
         );
@@ -438,9 +441,10 @@ fn host_engine_config_reports_missing_components_with_stable_codes() {
     let open = |config: HostEngineConfig| HostEngine::open(&root, &config).unwrap_err();
 
     // Without the `sudachi` feature the analyzer is unavailable; with it the file is missing.
-    let sudachi = open(HostEngineConfig {
-        sudachi_dictionary: Some(missing),
-        ..Default::default()
+    let sudachi = open({
+        let mut config = HostEngineConfig::default();
+        config.sudachi_dictionary = Some(missing);
+        config
     });
     assert_eq!(sudachi.code, ContractErrorCode::ContextAnalysis);
     assert_eq!(sudachi.request_id, None);
@@ -1002,9 +1006,10 @@ fn contract_enforces_two_phase_lazy_bodies_and_structured_error_codes() {
     assert_eq!(limit_err.code, ContractErrorCode::InvalidLimit);
     assert_eq!(limit_err.request_id, Some(101));
 
-    let bad_opts = JapaneseLookupOptions {
-        max_depth: 99,
-        ..Default::default()
+    let bad_opts = {
+        let mut options = JapaneseLookupOptions::default();
+        options.max_depth = 99;
+        options
     };
     let opts_err = old_session
         .lookup_japanese(&JapaneseQueryLookupRequest {

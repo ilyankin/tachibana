@@ -654,10 +654,8 @@ fn main() -> Result<(), jp_dictionary::Error> {
     let engine = Engine::open("data/dictionaries")?
         .with_frequency(FrequencySource::Archive(Arc::new(frequency)));
     let session = engine.session()?;
-    let options = JapaneseLookupOptions {
-        ranking: JapaneseRanking::FrequencyGuarded,
-        ..Default::default()
-    };
+    let mut options = JapaneseLookupOptions::default();
+    options.ranking = JapaneseRanking::FrequencyGuarded;
     let found = session.lookup_japanese("みました", &options, &CancellationToken::default())?;
     println!("{:?}", found.hits);
     Ok(())
@@ -756,6 +754,13 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 - Варианты `ContractGlossaryItem` и `ContractFormOfOutcome` сериализуются с полем `type` (`{"type": "Text", "text": "cat"}`),
   `rules`, `term_tags` и `definition_tags` статьи — списками строк, источник частоты, тона и IPA — `ContractMetaSource`.
   У `term_meta`, `tags` и `articles` свои пары Request/Response, как у остальных вызовов.
+- Опции и конфиги (`JapaneseLookupOptions`, `ContextPolicies`, `MorphologyGroups`, `FormOfOptions`,
+  `LookupAtOptions`, `ReaderLookupConfig`, `HostEngineConfig`) помечены `#[non_exhaustive]`: Rust-хост берёт
+  `Default::default()` или профиль и меняет поля. В Kotlin и Swift у полей те же значения по умолчанию, что в JSON;
+  обязательны только поля-перечисления `ranking`, `transformation_ranking`, `ReaderLookupConfig.profile` и
+  `HostEngineConfig.frequency`.
+- Перечисления ответа (правила, лимиты, коды ошибок) пополняются в версии 1, поэтому хост читает незнакомое значение
+  без ошибки.
 - Подробное описание и сравнение с референсами — в [0006](../docs/decisions/0006-host-contract-and-utf16.md).
 
 Запросы контракта принимают те же `JapaneseLookupOptions`, `LookupAtOptions` и `FormOfOptions`, что и `LookupSession` (версия контракта `CONTRACT_SCHEMA_VERSION = 1`). Флаги сгруппированы:
@@ -772,7 +777,7 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 частотный словарь и анализатор Sudachi. Частоты хост ставит импортом, как любой словарь, и выбирает
 полем `HostEngineConfig.frequency` (ниже), а частотный ZIP конфигурация хоста не принимает
 для исключения накладных расходов разбора на старте. Путь к Sudachi хост передаёт полем `sudachi_dictionary` в
-`HostEngine::open(root, &HostEngineConfig { .. })` или `HostEngine::open_store(store, &config)`.
+`HostEngine::open(root, &config)` или `HostEngine::open_store(store, &config)`.
 С `HostEngineConfig::default()` установка открывается без анализатора и частот, и тогда `context.rerank`
 возвращает `InvalidLookupOptions`. Без установленного частотного словаря `FrequencyGuarded` возвращает
 `InvalidLookupOptions` по той же причине. Rust-код и CLI подключают ZIP явно:
@@ -937,10 +942,10 @@ WAL-файлов. Нельзя вручную удалять `-wal`/`-shm` у к
 read-only копии заранее закрой хосты и переведи `catalog.sqlite3` в `journal_mode=DELETE`:
 [SQLite рекомендует это перед переносом на носитель без записи](https://sqlite.org/wal.html#read_only_databases).
 
-Каталог и снимки используют одну текущую схему без нумерации и миграций.
-SQLite `application_id` отличает базы установки от посторонних файлов; таблицы и поля
-читаются в текущем формате. После изменения схемы локальную установку нужно создать
-заново импортом. Подробности хранения: [0002](../docs/decisions/0002-sqlite-installation.md).
+Каталог и снимки используют одну текущую схему без миграций.
+SQLite `application_id` отличает базы установки от посторонних файлов, а `user_version`
+хранит номер схемы (`SCHEMA_VERSION` в [`src/storage.rs`](src/storage.rs)). Базу с другим
+номером SDK отвергает ошибкой `SchemaVersion`, и установку создают заново импортом. Подробности хранения: [0002](../docs/decisions/0002-sqlite-installation.md).
 
 При отсутствии каталога и наличии файлов в `snapshots` импортёр и установщик возвращают
 `CorruptData`, сохраняя снимки. Восстанови каталог из согласованной резервной копии;

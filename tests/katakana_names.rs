@@ -260,9 +260,10 @@ fn reader_config_follows_the_profile_can_turn_the_filter_off_and_recall_preserve
             .words
             .is_empty()
     );
-    let off = ReaderLookupConfig {
-        filter_katakana_names: Some(false),
-        ..old_config.clone()
+    let off = {
+        let mut config = old_config.clone();
+        config.filter_katakana_names = Some(false);
+        config
     };
     assert!(
         !session
@@ -271,9 +272,10 @@ fn reader_config_follows_the_profile_can_turn_the_filter_off_and_recall_preserve
             .words
             .is_empty()
     );
-    let config = ReaderLookupConfig {
-        filter_katakana_names: Some(true),
-        ..old_config
+    let config = {
+        let mut config = old_config;
+        config.filter_katakana_names = Some(true);
+        config
     };
     assert!(
         session
@@ -282,9 +284,10 @@ fn reader_config_follows_the_profile_can_turn_the_filter_off_and_recall_preserve
             .words
             .is_empty()
     );
-    let recall = ReaderLookupConfig {
-        profile: ReaderLookupProfile::Recall,
-        ..config
+    let recall = {
+        let mut config = config;
+        config.profile = ReaderLookupProfile::Recall;
+        config
     };
     assert!(
         !session

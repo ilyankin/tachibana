@@ -285,10 +285,11 @@ fn nested_components_and_whole_word_survive_small_hit_limits_and_repeated_taps()
     let host = jp_dictionary::contract::HostEngine::from_engine(engine)
         .session()
         .unwrap();
-    let config = jp_dictionary::contract::ReaderLookupConfig {
-        nested_units: Some(true),
-        limit: 2,
-        ..Default::default()
+    let config = {
+        let mut config = jp_dictionary::contract::ReaderLookupConfig::default();
+        config.nested_units = Some(true);
+        config.limit = 2;
+        config
     };
     let request = jp_dictionary::contract::ReaderLookupRequest {
         request_id: 1,

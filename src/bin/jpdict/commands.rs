@@ -3,9 +3,9 @@ use super::{
     args::{Command, PositionOptions},
 };
 use jp_dictionary::{
-    AnalyzedToken, ContextAnalysis, ContextAnalyzer, ContextPolicies, Engine, FrequencyDictionary,
-    FrequencySource, ImportOptions, Importer, JapaneseLookupStats, JapaneseRanking,
-    NormalizationOptions, Utf8Span, contract::*, eval,
+    AnalyzedToken, ContextAnalysis, ContextAnalyzer, Engine, FrequencyDictionary, FrequencySource,
+    ImportOptions, Importer, JapaneseLookupStats, JapaneseRanking, NormalizationOptions, Utf8Span,
+    contract::*, eval,
 };
 use jp_dictionary::{FormOfOptions, JapaneseLookupOptions, LookupAtOptions, READER_LOOKUP_LIMIT};
 use serde::Serialize;
@@ -338,16 +338,17 @@ pub(crate) fn execute(
                     .map(|spec| parse_ruby(spec))
                     .collect::<Result<_, _>>()?,
             };
-            let config = ReaderLookupConfig {
-                profile: options.profile.into(),
-                limit: options.limit.unwrap_or(READER_LOOKUP_LIMIT),
-                word_hits: options.word_hits,
-                filter_katakana_names: options.filter_katakana_names,
-                nested_units: options.nested_context,
-                reading_ranking: options.reading_ranking,
-                particle_pairs: options.particle_pairs,
-                kana_expressions: options.kana_expressions,
-                ..ReaderLookupConfig::default()
+            let config = {
+                let mut config = ReaderLookupConfig::default();
+                config.profile = options.profile.into();
+                config.limit = options.limit.unwrap_or(READER_LOOKUP_LIMIT);
+                config.word_hits = options.word_hits;
+                config.filter_katakana_names = options.filter_katakana_names;
+                config.nested_units = options.nested_context;
+                config.reading_ranking = options.reading_ranking;
+                config.particle_pairs = options.particle_pairs;
+                config.kana_expressions = options.kana_expressions;
+                config
             };
             let start = Instant::now();
             let response = session.lookup_reader_cards_with(&request, &config)?;
@@ -499,27 +500,25 @@ fn search_session(
     )?;
     let session = HostEngine::from_engine(engine).session()?;
     require_dictionaries(&session)?;
-    let options = JapaneseLookupOptions {
-        normalization: Some(NormalizationOptions::default()),
-        form_of: Some(FormOfOptions::default()),
-        ranking: if frequency_attached {
+    let options = {
+        let mut options = JapaneseLookupOptions::default();
+        options.normalization = Some(NormalizationOptions::default());
+        options.form_of = Some(FormOfOptions::default());
+        options.ranking = if frequency_attached {
             JapaneseRanking::FrequencyGuarded
         } else {
             JapaneseRanking::Lexical
-        },
-        diversify_spans: config.diversify_spans,
-        context: ContextPolicies {
-            rerank: config.context.is_some(),
-            filter_katakana_names: config.filter_katakana_names,
-            nested_units: config.nested_context,
-            ..ContextPolicies::default()
-        },
-        transformation_ranking: if config.weighted_costs {
+        };
+        options.diversify_spans = config.diversify_spans;
+        options.context.rerank = config.context.is_some();
+        options.context.filter_katakana_names = config.filter_katakana_names;
+        options.context.nested_units = config.nested_context;
+        options.transformation_ranking = if config.weighted_costs {
             jp_dictionary::TransformationRanking::WeightedTieBreak
         } else {
             jp_dictionary::TransformationRanking::PathLength
-        },
-        ..Default::default()
+        };
+        options
     };
     writeln!(
         diagnostics,

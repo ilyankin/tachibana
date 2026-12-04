@@ -96,39 +96,37 @@ fn contract_inputs() -> Value {
         snapshot_id: "00000000-0000-4000-8000-000000000002".into(),
         entry_id: 1,
     };
-    let japanese = JapaneseLookupOptions {
-        normalization: Some(NormalizationOptions::default()),
-        form_of: Some(FormOfOptions::default()),
-        ranking: JapaneseRanking::FrequencyGuarded,
-        transformation_ranking: TransformationRanking::WeightedTieBreak,
-        diversify_spans: true,
-        morphology: MorphologyGroups {
-            kansai: true,
-            ..MorphologyGroups::default()
-        },
-        forward_span_chars: 2,
-        context: ContextPolicies {
-            rerank: true,
-            filter_katakana_names: true,
-            nested_units: true,
-            reading_ranking: true,
-            particle_pairs: true,
-            kana_expressions: true,
-            particle_capture: true,
-        },
-        word_hits: 8,
-        ..Default::default()
+    let japanese = {
+        let mut options = JapaneseLookupOptions::default();
+        options.normalization = Some(NormalizationOptions::default());
+        options.form_of = Some(FormOfOptions::default());
+        options.ranking = JapaneseRanking::FrequencyGuarded;
+        options.transformation_ranking = TransformationRanking::WeightedTieBreak;
+        options.diversify_spans = true;
+        options.morphology.kansai = true;
+        options.forward_span_chars = 2;
+        options.context.rerank = true;
+        options.context.filter_katakana_names = true;
+        options.context.nested_units = true;
+        options.context.reading_ranking = true;
+        options.context.particle_pairs = true;
+        options.context.kana_expressions = true;
+        options.context.particle_capture = true;
+        options.word_hits = 8;
+        options
     };
-    let reader = ReaderLookupConfig {
-        profile: ReaderLookupProfile::Contextual,
-        limit: 24,
-        word_hits: Some(8),
-        filter_katakana_names: Some(true),
-        transformation_ranking: Some(TransformationRanking::WeightedTieBreak),
-        nested_units: Some(true),
-        reading_ranking: Some(true),
-        particle_pairs: Some(true),
-        kana_expressions: Some(true),
+    let reader = {
+        let mut config = ReaderLookupConfig::default();
+        config.profile = ReaderLookupProfile::Contextual;
+        config.limit = 24;
+        config.word_hits = Some(8);
+        config.filter_katakana_names = Some(true);
+        config.transformation_ranking = Some(TransformationRanking::WeightedTieBreak);
+        config.nested_units = Some(true);
+        config.reading_ranking = Some(true);
+        config.particle_pairs = Some(true);
+        config.kana_expressions = Some(true);
+        config
     };
     json!({
         "requests": {
@@ -196,13 +194,10 @@ fn contract_inputs() -> Value {
             "ReaderLookupConfig": serialized(ReaderLookupConfig::default()),
             "ReaderLookupConfigCustom": serialized(reader),
             "HostEngineConfig": serialized(HostEngineConfig::default()),
-            "HostEngineConfigCustom": serialized(HostEngineConfig {
-                sudachi_dictionary: Some("system.dic".into()),
-                frequency: HostFrequency::Installed {
+            "HostEngineConfigCustom": serialized({ let mut config = HostEngineConfig::default(); config.sudachi_dictionary = Some("system.dic".into()); config.frequency = HostFrequency::Installed {
                     preferred: Some("00000000-0000-4000-8000-000000000001".into()),
                     mode: Some(jp_dictionary::FrequencyMode::Rank),
-                },
-            }),
+                }; config }),
         },
         "analyze_text_response": serialized(AnalyzeTextResponse {
             request_id: 7,
@@ -301,10 +296,11 @@ fn reader_policy_is_configurable_without_changing_existing_defaults() {
     assert_eq!(limited.cards[0].word.hits.len(), 1);
     assert!(!limited.limits_reached.is_empty());
     assert_eq!(limited.highlight, legacy.highlight);
-    let contextual = ReaderLookupConfig {
-        profile: ReaderLookupProfile::Contextual,
-        limit: 16,
-        ..Default::default()
+    let contextual = {
+        let mut config = ReaderLookupConfig::default();
+        config.profile = ReaderLookupProfile::Contextual;
+        config.limit = 16;
+        config
     };
     assert_eq!(
         session
@@ -313,9 +309,10 @@ fn reader_policy_is_configurable_without_changing_existing_defaults() {
             .code,
         ContractErrorCode::InvalidLookupOptions
     );
-    let invalid = ReaderLookupConfig {
-        limit: 0,
-        ..Default::default()
+    let invalid = {
+        let mut config = ReaderLookupConfig::default();
+        config.limit = 0;
+        config
     };
     assert_eq!(
         session
@@ -324,10 +321,11 @@ fn reader_policy_is_configurable_without_changing_existing_defaults() {
             .code,
         ContractErrorCode::InvalidLimit
     );
-    let recall = ReaderLookupConfig {
-        profile: ReaderLookupProfile::Recall,
-        limit: 1,
-        ..Default::default()
+    let recall = {
+        let mut config = ReaderLookupConfig::default();
+        config.profile = ReaderLookupProfile::Recall;
+        config.limit = 1;
+        config
     };
     assert!(!session.reader_options_with(&recall).context.rerank);
     assert_eq!(session.reader_options_with(&recall).limit, 1);
@@ -400,4 +398,158 @@ fn serialized_contract_matches_the_shared_v1_fixture() {
     let article: ContractArticle = serde_json::from_value(actual["article"].clone()).unwrap();
     assert_eq!(article.score, "9007199254740993");
     let _: ReaderCardsResponse = serde_json::from_value(actual["reader"].clone()).unwrap();
+}
+
+/// A field of a `uniffi::Record` in `src/`: the serde attributes of its record and its own, and its UniFFI default.
+struct RecordField {
+    record: String,
+    name: String,
+    ty: String,
+    serde_default: bool,
+    uniffi_default: Option<String>,
+}
+
+/// Reads the fields of every `uniffi::Record` from the source, since the UniFFI defaults exist only as attributes.
+fn uniffi_record_fields() -> Vec<RecordField> {
+    fn walk(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                walk(&path, files);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                files.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut files,
+    );
+    let mut fields = Vec::new();
+    for path in files {
+        let source = std::fs::read_to_string(path).unwrap();
+        let mut lines = source.lines().map(str::trim);
+        while let Some(line) = lines.next() {
+            if !line.contains("derive(uniffi::Record)") {
+                continue;
+            }
+            let mut container_default = false;
+            let record = loop {
+                let line = lines.next().unwrap();
+                container_default |= line.starts_with("#[serde(") && line.contains("default");
+                if let Some(rest) = line.strip_prefix("pub struct ") {
+                    break rest.split([' ', '<', '{']).next().unwrap().to_owned();
+                }
+            };
+            let (mut serde_default, mut uniffi_default) = (false, None);
+            for line in lines.by_ref().take_while(|line| *line != "}") {
+                if line.starts_with("#[serde(") && line.contains("default") {
+                    serde_default = true;
+                } else if let Some(at) = line.find("uniffi(default") {
+                    let value = line[at + "uniffi(default".len()..]
+                        .split(')')
+                        .next()
+                        .unwrap();
+                    let value = value.trim_start_matches([' ', '=']).trim();
+                    uniffi_default =
+                        Some(if value.is_empty() { "default" } else { value }.to_owned());
+                } else if let Some(rest) = line.strip_prefix("pub ") {
+                    let (name, ty) = rest.split_once(": ").unwrap();
+                    fields.push(RecordField {
+                        record: record.clone(),
+                        name: name.to_owned(),
+                        ty: ty.trim_end_matches(',').to_owned(),
+                        serde_default: serde_default || container_default,
+                        uniffi_default: uniffi_default.take(),
+                    });
+                    serde_default = false;
+                }
+            }
+        }
+    }
+    fields
+}
+
+/// UniFFI 0.33 has no default value for an enum field: `uniffi(default)` fails the Kotlin and Swift generators. A new
+/// enum field of an input record is `Option<…>` with `None` for the default instead.
+const ENUM_FIELDS_WITHOUT_UNIFFI_DEFAULT: [(&str, &str); 4] = [
+    ("JapaneseLookupOptions", "ranking"),
+    ("JapaneseLookupOptions", "transformation_ranking"),
+    ("ReaderLookupConfig", "profile"),
+    ("HostEngineConfig", "frequency"),
+];
+
+/// A Kotlin or Swift host that builds a record without a field gets the value a JSON host gets when the field is
+/// missing, so a new field with `#[serde(default)]` does not break the code that builds the record.
+#[test]
+fn every_field_with_a_serde_default_has_the_same_uniffi_default() {
+    let container_defaults: std::collections::HashMap<&str, Value> = [
+        (
+            "JapaneseLookupOptions",
+            serde_json::to_value(JapaneseLookupOptions::default()),
+        ),
+        (
+            "MorphologyGroups",
+            serde_json::to_value(MorphologyGroups::default()),
+        ),
+        (
+            "ContextPolicies",
+            serde_json::to_value(ContextPolicies::default()),
+        ),
+        (
+            "FormOfOptions",
+            serde_json::to_value(FormOfOptions::default()),
+        ),
+        (
+            "LookupAtOptions",
+            serde_json::to_value(LookupAtOptions::default()),
+        ),
+        (
+            "ReaderLookupConfig",
+            serde_json::to_value(ReaderLookupConfig::default()),
+        ),
+    ]
+    .map(|(name, value)| (name, value.unwrap()))
+    .into();
+    let fields = uniffi_record_fields();
+    assert!(
+        fields
+            .iter()
+            .any(|field| field.record == "JapaneseLookupOptions")
+    );
+    for field in fields.iter().filter(|field| field.serde_default) {
+        let at = format!("{}.{}", field.record, field.name);
+        if ENUM_FIELDS_WITHOUT_UNIFFI_DEFAULT.contains(&(&field.record, &field.name)) {
+            assert_eq!(field.uniffi_default, None, "{at}");
+            continue;
+        }
+        let literal = field
+            .uniffi_default
+            .as_deref()
+            .unwrap_or_else(|| panic!("{at} has a serde default and no uniffi(default)"));
+        // A record that fills every missing field takes them from its `Default`; a field-level serde default is the
+        // type's own default.
+        let expected = match container_defaults.get(field.record.as_str()) {
+            Some(defaults) => defaults[&field.name].clone(),
+            None => match field.ty.split('<').next().unwrap() {
+                "bool" => json!(false),
+                "u32" | "u64" => json!(0),
+                "String" => json!(""),
+                "Option" => Value::Null,
+                "Vec" => json!([]),
+                ty => panic!("{at}: no serde default known for {ty}"),
+            },
+        };
+        let actual = match literal {
+            "None" => Value::Null,
+            "[]" => json!([]),
+            "default" => match container_defaults.get(field.ty.as_str()) {
+                Some(nested) => nested.clone(),
+                None => expected.clone(),
+            },
+            literal => serde_json::from_str(literal).unwrap_or_else(|_| panic!("{at}: {literal}")),
+        };
+        assert_eq!(actual, expected, "{at}");
+    }
 }

@@ -31,6 +31,9 @@ pub enum ContractErrorCode {
     DiskFull,
     /// An import without `replace` found its dictionary installed already; [`ContractError::conflict`] names it.
     AlreadyInstalled,
+    /// The installation was written by a library with another storage schema; the host installs the dictionaries
+    /// again.
+    SchemaVersion,
 }
 
 impl ContractErrorCode {
@@ -56,6 +59,7 @@ impl ContractErrorCode {
             Self::LimitExceeded => "LimitExceeded",
             Self::DiskFull => "DiskFull",
             Self::AlreadyInstalled => "AlreadyInstalled",
+            Self::SchemaVersion => "SchemaVersion",
         }
     }
 }
@@ -190,6 +194,7 @@ impl ContractError {
                 conflict = Some(Box::new(ContractInstallConflict::from(*found)));
                 ContractErrorCode::AlreadyInstalled
             }
+            Error::SchemaVersion { .. } => ContractErrorCode::SchemaVersion,
         };
         Self {
             code,

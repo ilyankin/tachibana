@@ -3,7 +3,7 @@ use crate::{DictionaryId, Error, SnapshotId};
 use rusqlite::Connection;
 #[cfg(feature = "import")]
 use {
-    super::{initialize, open_path, sync_directory},
+    super::{SCHEMA_VERSION, initialize, open_path, sync_directory},
     rusqlite::{OptionalExtension, TransactionBehavior, params},
 };
 
@@ -132,7 +132,7 @@ fn create_in_store(location: &Location) -> Result<(), Error> {
     connection.pragma_update(None, "synchronous", "FULL")?;
     connection.execute_batch(&format!(
         "BEGIN IMMEDIATE; {SCHEMA}
-         PRAGMA application_id = {CATALOG_APP}; COMMIT;"
+         PRAGMA application_id = {CATALOG_APP}; PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;"
     ))?;
     drop(connection);
     open(location, true)?;

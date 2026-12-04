@@ -2,6 +2,19 @@
 
 All notable changes to `jp-dictionary` are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- Catalogs and snapshots store their schema number in `PRAGMA user_version` (4). A database with another number fails with `Error::SchemaVersion` and `ContractErrorCode::SchemaVersion` instead of an SQL error, and the host installs the dictionaries again.
+- Every field of the input options that has a serde default (`JapaneseLookupOptions`, `ContextPolicies`, `MorphologyGroups`, `FormOfOptions`, `LookupAtOptions`, `ReaderLookupConfig`) has the same UniFFI default, so Kotlin and Swift hosts can leave it out. `tests/contract_compatibility.rs` checks that the two agree.
+
+### Changed
+
+- `uniffi` is pinned to 0.32.0 again, the version the OxiKT 1.4.0 Kotlin generator is built on. 1.2.0 asked hosts to move to 0.33, which OxiKT does not support yet.
+- **Breaking:** these options and `HostEngineConfig` are `#[non_exhaustive]`. Rust hosts start from `Default::default()` or a profile and set fields.
+- **Breaking:** installations written before this change (`user_version` 0 to 3) fail with `SchemaVersion`; import the dictionaries again.
+
 ## [1.2.0] - 2026-12-04
 
 ### Added

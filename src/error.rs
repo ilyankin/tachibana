@@ -87,6 +87,13 @@ pub enum Error {
     ContextAnalysis(Box<dyn std::error::Error + Send + Sync>),
     /// An import without a dictionary to replace found the archive's dictionary installed already.
     AlreadyInstalled(Box<AlreadyInstalled>),
+    /// The catalog or a snapshot was written with another schema; the dictionaries are installed again.
+    SchemaVersion {
+        /// `catalog` or `snapshot`.
+        store: &'static str,
+        found: i64,
+        expected: i64,
+    },
 }
 
 /// The installed dictionary an import collides with, and what the archive says about itself. The two `title`s name
@@ -158,6 +165,14 @@ impl fmt::Display for Error {
                 f,
                 "dictionary {:?} (revision {:?}) is already installed as {} (revision {:?})",
                 found.archive_title, found.archive_revision, found.dictionary_id, found.revision
+            ),
+            Self::SchemaVersion {
+                store,
+                found,
+                expected,
+            } => write!(
+                f,
+                "the {store} has schema version {found}, this library reads {expected}; install the dictionaries again"
             ),
         }
     }

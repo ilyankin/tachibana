@@ -205,16 +205,14 @@ fn installed_frequency_without_a_mode_is_skipped_for_the_next_usable_prior() {
                 mode: None,
             });
     assert!(engine.session().unwrap().frequency_dictionary().is_none());
-    let host = HostEngine::open(
-        &root,
-        &jp_dictionary::contract::HostEngineConfig {
-            frequency: jp_dictionary::contract::HostFrequency::Installed {
-                preferred: None,
-                mode: None,
-            },
-            ..Default::default()
-        },
-    )
+    let host = HostEngine::open(&root, &{
+        let mut config = jp_dictionary::contract::HostEngineConfig::default();
+        config.frequency = jp_dictionary::contract::HostFrequency::Installed {
+            preferred: None,
+            mode: None,
+        };
+        config
+    })
     .unwrap()
     .session()
     .unwrap();
@@ -407,16 +405,14 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
                 .unwrap();
             assert_eq!(found.hits[0].hit.reading, expected, "{mode:?}, {ranking:?}");
         }
-        let host = HostEngine::open(
-            &root,
-            &jp_dictionary::contract::HostEngineConfig {
-                frequency: jp_dictionary::contract::HostFrequency::Installed {
-                    preferred: Some(info.dictionary_id.to_string()),
-                    mode: Some(mode),
-                },
-                ..Default::default()
-            },
-        )
+        let host = HostEngine::open(&root, &{
+            let mut config = jp_dictionary::contract::HostEngineConfig::default();
+            config.frequency = jp_dictionary::contract::HostFrequency::Installed {
+                preferred: Some(info.dictionary_id.to_string()),
+                mode: Some(mode),
+            };
+            config
+        })
         .unwrap()
         .session()
         .unwrap();
@@ -424,9 +420,10 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
         let request = jp_dictionary::contract::JapaneseQueryLookupRequest {
             request_id: 1,
             query: "生".into(),
-            options: jp_dictionary::JapaneseLookupOptions {
-                ranking: JapaneseRanking::Frequency,
-                ..Default::default()
+            options: {
+                let mut options = jp_dictionary::JapaneseLookupOptions::default();
+                options.ranking = JapaneseRanking::Frequency;
+                options
             },
         };
         assert_eq!(

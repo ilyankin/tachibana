@@ -27,8 +27,9 @@ zstd = { path = "../06-import-compression/zstd-rs", default-features = false, fe
 # Derives TypeScript declarations from serde attributes when `typescript` is enabled, naming wasm_bindgen in its macro.
 tsify = { version = "0.5.8", default-features = false, features = ["js"], optional = true }
 wasm-bindgen = { version = "0.2.129", optional = true }
-# UniFFI types of the contract DTOs for host binding crates, pinned to match the host adapter.
-uniffi = { version = "=0.33.0", optional = true }
+# UniFFI types of the contract DTOs for host binding crates. Pinned to the `uniffi_bindgen` of the Kotlin generator that
+# ../hotaru uses (OxiKT 1.4.0 builds on 0.32): a host generates its bindings with the same UniFFI version.
+uniffi = { version = "=0.32.0", optional = true }
 # Sudachi analyzer for context ranking via the local upstream checkout.
 sudachi = { path = "../02-language/sudachi-rs/sudachi", optional = true }
 
