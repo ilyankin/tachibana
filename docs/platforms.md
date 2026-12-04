@@ -1,6 +1,7 @@
-# Браузер и расширения
+# Browser and extension builds
 
-Движок собирается для `wasm32-unknown-unknown` без feature `zstd-c`:
+For `wasm32-unknown-unknown`, use Tachibana with default features disabled. Add
+`import` if the application installs dictionary ZIPs.
 
 ```toml
 [target.'cfg(target_family = "wasm")'.dependencies]
@@ -9,16 +10,26 @@ sqlite-wasm-rs = { version = "0.6", features = ["wasm-bindgen"] }
 sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
 ```
 
-- SQLite для браузера даёт `sqlite-wasm-rs`, его подключает rusqlite. Feature `wasm-bindgen` передаёт SQLite часы,
-  паузу и случайные числа браузера; без неё приложение должно реализовать их само.
-- `sqlite-wasm-rs` компилирует SQLite из C: нужны `clang` с целью wasm32 и `llvm-ar`
-  (`rustup component add llvm-tools`). `ar` из macOS собирает пустой архив, и линковка падает на `sqlite3_*`.
-  [`scripts/cargo-wasm.sh`](../scripts/cargo-wasm.sh) подставляет оба инструмента.
-- Установка хранится в OPFS через VFS `opfs-sahpool` из `sqlite-wasm-vfs`. Этот VFS работает только в dedicated
-  worker и только в защищённом контексте (HTTPS или `localhost`), поэтому весь движок живёт в одном воркере, а страница
-  общается с ним через `postMessage`. Рабочий пример: [`examples/browser-worker`](../examples/browser-worker/README.md).
-- В Chrome (Manifest V3) запускайте dedicated worker из [offscreen-документа](https://developer.chrome.com/docs/extensions/reference/api/offscreen).
-  Для WebAssembly добавьте `'wasm-unsafe-eval'` в [политику CSP страниц расширения](https://developer.chrome.com/docs/extensions/reference/manifest/content-security-policy).
-  В Firefox воркер создаёт фоновая страница расширения.
-- Sudachi в браузере открывается из байтов: `SudachiAnalyzer::from_bytes` принимает `system.dic`, прочитанный из OPFS.
-- Цель `wasm32-wasip1` не проверялась. Для неё крейт берёт обычный bundled SQLite из C, и сборке нужен wasi-sdk.
+Browser SQLite comes from `sqlite-wasm-rs` through rusqlite. Its `wasm-bindgen`
+feature supplies clocks, sleep, and randomness. Without it, the host supplies them.
+
+Build with a `clang` that targets wasm32 and `llvm-ar` from `rustup component add llvm-tools`.
+The macOS system `ar` can leave an empty archive and cause unresolved `sqlite3_*`
+symbols. [`scripts/cargo-wasm.sh`](../scripts/cargo-wasm.sh) selects both tools.
+
+## Store dictionaries in OPFS
+
+Use the `opfs-sahpool` VFS from `sqlite-wasm-vfs` in a dedicated worker on HTTPS
+or localhost. Keep the engine in that worker and use `postMessage` from the page.
+See the [worker example](../examples/browser-worker/README.md).
+
+| Host | Where to start the worker |
+|---|---|
+| Web page | The page or its JavaScript module |
+| Chrome Manifest V3 | An [offscreen document](https://developer.chrome.com/docs/extensions/reference/api/offscreen). Add `'wasm-unsafe-eval'` to the [extension page CSP](https://developer.chrome.com/docs/extensions/reference/manifest/content-security-policy). |
+| Firefox extension | The background page |
+
+To use Sudachi in the worker, read `system.dic` from OPFS and pass its bytes to
+`SudachiAnalyzer::from_bytes`.
+
+`wasm32-wasip1` uses bundled C SQLite and needs wasi-sdk. This target is untested.

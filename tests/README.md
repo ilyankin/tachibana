@@ -1,187 +1,151 @@
-# Тесты поиска
+# Test Tachibana
 
-Что движок отвечает на форму слова, на другое написание и на тап в тексте, записано таблицами Markdown в `tests/cases/`. Их можно читать и править, не зная Rust: строка таблицы — один случай и один тест, столбцы называют запрос, ожидаемый ответ и причину. Rust-тесты рядом проверяют то, что таблицей не записать: лимиты, отмену, ошибки, контракт, хранение, байтовые диапазоны при тапе.
+Run from the repository root with the toolchain in [`rust-toolchain.toml`](../rust-toolchain.toml).
 
-## Раскладка
+| What to run | Command |
+|---|---|
+| Markdown lookup cases | `cargo test --locked --features eval --test cases` |
+| One case by input | `cargo test --locked --features eval --test cases -- 食べなかった` |
+| One Rust test module | `cargo test --locked --features eval,uniffi --test it contract_compatibility::` |
+| Workspace tests | `cargo test --workspace --all-features --locked` |
+| CLI integration | `cargo test --locked -p tachibana-cli --test it cli::` |
+| Script tests | `python3 -m unittest discover -s scripts/tests` |
+| WASM under Node | `scripts/cargo-wasm.sh test --test wasm --features typescript --locked` |
 
-Тесты собраны в два бинарника. Каждый файл прямо в `tests/` cargo собрал бы отдельным бинарником и для каждого заново линковал бы библиотеку, поэтому в `Cargo.toml` стоит `autotests = false`.
+For WASM, install the [build tools](../docs/platforms.md), the
+`wasm32-unknown-unknown` target, and the `wasm-bindgen-test-runner` version from
+`Cargo.lock`. The suite covers byte imports, memory VFS, lookup, cleanup, integrity,
+and dictionary training with the pure-Rust codec.
 
-| Бинарник | Вход | Что внутри |
+[CI](../.github/workflows/ci.yml) checks native feature profiles on Linux, macOS, and
+Windows, plus WebAssembly, cross-builds for Android and iOS, and the Cargo package.
+
+## Test layout
+
+| Binary | Entry point | Coverage |
 |---|---|---|
-| `it` | `tests/it.rs` | все Rust-тесты, по модулю `mod` на файл `tests/*.rs` |
-| `cases` | `tests/cases/main.rs` | строки таблиц `tests/cases/*.md`; код каждой таблицы лежит рядом с ней: `forms.md` и `forms.rs` |
+| `it` | [`it.rs`](it.rs) | Rust integration tests for lookup, storage, limits, and the host contract |
+| `cases` | [`cases/main.rs`](cases/main.rs) | One test per Markdown table row |
+| `wasm` | [`wasm.rs`](wasm.rs) | Browser-target contract, storage, and import under Node |
 
-Помощники обоих бинарников лежат в `tests/common/`: `mod.rs` собирает синтетические архивы Yomitan, `cases.rs` читает таблицы, сравнивает ответ и записывает ответы в ячейки `?`. Общие помощники могут использовать и приёмочные тесты адаптеров.
+Register native integration modules in `it.rs`. Cargo auto-discovery is off so
+it links the library once per integration binary. [`common/`](common/) provides
+synthetic Yomitan ZIPs and table parsing. Append `-- --list` to list tests and use the
+full module-qualified name with `--exact`.
 
-Замер 2026-10-28 на M2 Pro: после правки `src/lib.rs` команда `cargo test --no-run` пересобирала тесты за 6,5 с, из них 20,7 с системного времени на линковку 21 файла. С двумя бинарниками стало 2,5–3,0 с и 4,1 с. Тест импорта полного ZIP Колобка шёл в обычном наборе 60 с из 67. Текущий `compression::kolobok_import_is_compact_and_preserves_source_articles` помечен ignored, как остальные тесты на пользовательском ZIP, и сравнивает статьи с исходным архивом.
+The [contract fixtures](fixtures/) pin wire values, exact scores, spans, and
+error codes. The [evaluation fixtures](fixtures/eval/README.md) are checked in,
+so schema and split tests run without external dictionaries.
 
-Зависимости собираются с оптимизацией и в debug (`[profile.dev.package."*"] opt-level = 2` в `Cargo.toml`), код крейта остаётся отлаживаемым. Почти всё время тестов на целых словарях уходило в неоптимизированные `serde_json`, `memchr` и `zlib-rs`, а C libzstd давал около 5 с из 64. Замер 2026-10-28 на тесте импорта Колобка: debug 64 с, с оптимизацией зависимостей 25 с, release 8 с. Обычный набор `it` — 12,2 и 7,9 с. Цена: чистая сборка тестов 10,6 с → 29,2 с, один раз, дальше зависимости берутся из кэша.
+## Markdown cases
 
-У зависимостей отключена отладочная информация (`debug = false` в той же секции `Cargo.toml`), у самого крейта она остаётся полной. Это уменьшает артефакты, но ограничивает просмотр переменных внутри зависимостей. Для такой отладки временно добавь к команде Cargo `--config 'profile.dev.package."*".debug=2'`, например `cargo --config 'profile.dev.package."*".debug=2' test --test it error_codes::` из корня репозитория.
+The parser uses the existing Russian headings and column names. Keep them when
+adding rows. Each table follows a level-two heading and starts with a header row
+and separator. Use a blank cell or `—` for no value. A literal pipe inside a cell
+is unsupported. Test names include the file, line, and first cell. To fill
+unanswered `?` cells, run with `CASES_UPDATE=1` and review the diff.
 
-## Где какой вопрос
+### Inflections
 
-| Вопрос | Таблица | Строк | Данные |
-|---|---|---|---|
-| Какую словарную форму и какую цепочку шагов движок видит в форме слова | [`cases/forms.md`](cases/forms.md) | 395 | словарь из таблицы |
-| Какое слово находит запрос в другом написании и какими шагами нормализации | [`cases/spelling.md`](cases/spelling.md) | 25 | словарь из таблицы |
-| Какая карточка первая при тапе в предложении, без разбора и с разбором Sudachi, и в каком порядке идут слова от места тапа | [`cases/tap.md`](cases/tap.md) | 47 | словарь из таблицы, разбор записан руками |
-| Какая карточка первая по частоте и с защитой морфологии | [`cases/ranking.md`](cases/ranking.md) | 5 | словарь и частоты из таблицы |
-| Насколько хорош порядок на корпусах | — | — | `09-experimental/engine-comparison/score_profiles.py`, `corpus-checks/`, замороженные наборы |
+[`cases/forms.md`](cases/forms.md) searches the entire input against the synthetic
+dictionary in `Словарь`. `Шаги` lists the expected inflections from the lemma
+outward. For `食べさせられたくなかった`, expect
+`Causative → Passive → Desiderative → Negative → Past`. The harness also checks
+that the reverse analysis forms a continuous chain from input to term or reading.
 
-Таблица — это строки, которые начинаются с `|`: заголовок, разделитель `|---|` и сами строки. Каждая таблица относится к заголовку `##` над ней. Пустая ячейка и `—` значат «нет значения». Тест называется по файлу, строке и первой ячейке: `[forms] forms.md:50 食べなかった`. При падении он печатает, что ждали и что пришло: `forms.md:50: «Шаги»: ждали Past → Negative, получили Negative → Past`.
+`Правила` picks the group required for the match. The harness tests the case
+with the group on and off.
 
-## Словоформы
+| Column value | Group |
+|---|---|
+| `расширенные` | `extended` |
+| `основы` | `stem` |
+| `связки` | `connective` |
+| `вспомогательные` | `auxiliary` |
+| `кансай` | `kansai` |
 
-`cases/forms.md` начинается с раздела «Словарь» (`Слово | Чтение | Класс`). Класс — тег спряжения Yomitan: `v1`, `v5`, `vs`, `vk`, `adj-i`, `—` у слова без спряжения. Тест ставит этот словарь и ищет каждую форму целиком, без предложения вокруг.
+`Не находит` expects zero hits with every group enabled. `Не объясняет целиком`
+allows partial hits but rejects a full-span analysis of the specified lemma.
 
-Таблицы `Форма | Лемма | Шаги | Правила`:
+### Spelling
 
-- «Шаги» — цепочка от словарной формы наружу: `Causative → Passive → Desiderative → Negative → Past` для 食べさせられたくなかった. Имена шагов — варианты `Inflection` из `src/language/deinflect.rs:90`, те же, что приложение показывает в карточке. Строка проходит, если хоть один хит леммы покрывает всю форму с такой цепочкой.
-- «Правила» — группа правил, без которой форма не находится: `расширенные`, `основы`, `связки`, `вспомогательные`, `кансай` (поля `extended`, `stem`, `connective`, `auxiliary`, `kansai` группы `JapaneseLookupOptions::morphology`, `MorphologyGroups` в `src/japanese_lookup.rs:41`). Тест проверяет оба исхода: с группой форма находится, без неё лемма не находится. `кансай` по умолчанию выключена, с ней тест ищет только строки своей группы.
+[`cases/spelling.md`](cases/spelling.md) searches the whole query with
+`NormalizationOptions::default()`. `Нормализация` lists steps such as
+`HalfwidthKatakana → KatakanaToHiragana`. `Шаги` records inflection, `Первая карточка`
+records the first term, and `v3` records whether the frozen `context_retrieval_v3()`
+profile finds it (`да` or `нет`). The dictionary's optional `Оценка` column sets
+the article score.
 
-Ещё тест проверяет каждую цепочку на связность: первый шаг начинается с формы, каждый следующий — с результата предыдущего, последний кончается заголовком или чтением.
+A normalization case must need normalization to find its expected match. For a
+match that also works without normalization, use `Запасной путь` to check that
+the alternate kana form is present and the expected card stays first.
+`Не находит` expects zero hits. The `Почему` column identifies invisible
+voicing marks such as U+3099 and U+FF9E.
 
-Таблица «Не находит» (`Запрос | Почему`) ждёт пустой ответ со всеми группами правил, включая кансайскую. Таблица «Не объясняет целиком» (`Запрос | Лемма | Почему`) разрешает найти слово внутри запроса, но не как форму всего запроса; если лемма указана, проверяется только она.
+### Taps
 
-## Написание
+[`cases/tap.md`](cases/tap.md) uses the shared dictionary plus a separate dictionary
+for each section. In `Текст`, wrap the tapped scalar in `［］`. `Разбор` lists
+space-separated tokens as `surface/lemma/normalized:POS1.POS2.POS3`. Missing
+lemma and normalized fields inherit the preceding value. Missing POS levels
+default to `*`. Append `?` for OOV. The surfaces must concatenate to the input.
 
-`cases/spelling.md` ищет запрос целиком с `NormalizationOptions::default()`. В словаре может быть столбец «Оценка» — собственная оценка статьи в словаре, большая идёт первой.
+`Без разбора` and `Первая карточка` record the first card without and with
+analysis as `term (highlight)`. `Выражение` is `да` when
+`DictionaryExpressionAtStart` put an expression first. The harness compares the
+hit set, spans, and transformations across both calls.
 
-Таблицы `Запрос | Слово | Нормализация | Шаги | Первая карточка | v3 | Почему`:
+Tables without `Разбор` compare the full order with and without
+`forward_span_chars = 2`. Use [`context_ranking.rs`](context_ranking.rs) for
+analyzer errors, guards, or gaps in token coverage.
 
-- «Нормализация» — шаги нормализации по порядку, варианты `NormalizationRule`: `HalfwidthKatakana → KatakanaToHiragana`.
-- «Шаги» — цепочка деинфлексии, как в `forms.md`.
-- «Первая карточка» — заголовок первого хита.
-- «v3» — находит ли слово узкий профиль эксперимента `context_retrieval_v3()` из `tests/common/mod.rs`: `да` или `нет`.
+### Frequency ranking
 
-Тест проверяет, что без нормализации слово не находится: иначе строка нормализацию не проверяет. Таблица «Запасной путь» (`Запрос | Первая карточка | Катакана тоже в списке`) проверяет обратное чтение каны: слово по чтению идёт первым при `Lexical` и `SourceOrder`, а катакана из столбца находится шагом `HiraganaToKatakana`. «Не находит» ждёт пустой ответ.
+[`cases/ranking.md`](cases/ranking.md) builds a rank-based frequency profile from
+`Частота` (lower means more frequent). It compares the first card under
+`Frequency` and `FrequencyGuarded`, the latter's inflection steps, and a hit
+that must still appear in `Тоже в списке`.
 
-В трёх строках стоят невидимые символы: комбинирующий знак озвончения U+3099 в がー и およぎました, полуширинный U+FF9E в ｶｸﾞ. Их называет столбец «Почему».
+## External dictionaries and corpus tests
 
-## Слово под пальцем
+Tests marked `#[ignore]` list their data requirements at the test site. Depending
+on the test, supply current installations under `data/kolobok` or `data/nyars`,
+a Kolobok ZIP, pinned frequencies, reference dictionaries, or SudachiDict small.
+Run the selected ignored test separately and record its inputs with the result.
 
-`cases/tap.md` делится на разделы по правилу ранжирования. У каждого раздела свой словарь (таблица `Слово | Чтение | Класс` в разделе) плюс «Общий словарь» в начале файла: тест ставит для раздела отдельную установку, чтобы слова одного случая не меняли порядок в другом.
+```sh
+cargo test --release --workspace --all-features --locked -- --ignored --nocapture
+```
 
-Таблицы `Текст | Разбор | Без разбора | Первая карточка | Выражение | Почему`:
+For retrieval-quality comparisons, use the [evaluation guide](../docs/evaluation/README.md).
+The frozen replay `replays_frozen_context_boundaries_v2_pools` reports which
+stored candidate pools changed.
 
-- «Текст» — предложение, тапнутый символ стоит в скобках ［］.
-- «Разбор» — токены Sudachi подряд через пробел, в записи `поверхность/лемма/нормализация:POS1.POS2.POS3`. Лемма по умолчанию равна поверхности, нормализация — лемме, недостающие уровни POS — `*`. Знак `?` в конце токена значит, что анализатор этого слова не знает (OOV). Пример: `行き/行く:動詞.非自立可能`, `でき/できる/出来る:動詞.非自立可能`. Тест проверяет, что токены складываются ровно в текст.
-- «Без разбора» и «Первая карточка» — первая карточка без анализатора и с ним, в записи `заголовок (подсвеченный текст)`: `見に行く (見に行きました)`.
-- «Выражение» — `да`, если первым поставлено словарное выражение, которое начинается на тапнутом токене (`ContextPromotion::DictionaryExpressionAtStart`), иначе `нет`.
+## Compare tap output before and after a change
 
-Ещё тест проверяет, что разбор только переставляет карточки: набор хитов, их диапазоны и цепочки с анализатором и без него совпадают.
+Build [`reader_taps`](../crates/tachibana-sudachi/examples/reader_taps.rs) on both
+revisions with `cargo build --release --locked -p tachibana-sudachi --example reader_taps`.
+Copy the two binaries to a separate directory as `reader_taps-base` and
+`reader_taps-new`. Use the same installation for both because snapshot IDs are
+part of the digest.
 
-Таблица без «Разбора» (`Текст | Карточки | Карточки с правилом 0017 | Почему`) перечисляет все карточки по порядку без анализатора: по длине и с правилом приоритета от тапа (`forward_span_chars` = 2), которое ставит слова от места тапа раньше слов, начатых до него.
+Supply a SudachiDict small `system.dic`, the Jiten frequency ZIP, and a corpus.
+The [particle-capture report](../docs/evaluation/horizon-3/particle-capture/README.md)
+describes the Tatoeba reference slice.
 
-Запись разбора не умеет пропустить токен, поэтому случай с дырой в разборе остался Rust-тестом `a_gap_in_the_analysis_does_not_confirm_an_expression` в `tests/context_ranking.rs`. Там же остались guard'ы с откатом порядка, ошибки анализатора, контракт хоста и случай с частотным словарём.
+```sh
+for build in base new; do
+  "./reader_taps-$build" data/kolobok "$corpus" "$dic" "$frequency" digest
+  "./reader_taps-$build" data/kolobok "$corpus" "$dic" "$frequency" --cards digest
+done
+```
 
-## Частота и защита морфологии
+For a latency-only change, the lookup and card digests must each match across
+builds. Use `dump` to locate a differing tap. Use `time 10` to measure latency
+and alternate builds across runs. Compare p50 and p95. Use `--profile extended`
+to measure the path without an analyzer.
 
-`cases/ranking.md` ставит словарь со столбцом «Частота». Это ранг: чем меньше число, тем чаще слово, тест собирает из столбца частотный словарь `rank-based`. Таблица `Запрос | По частоте | С защитой | Шаги с защитой | Тоже в списке | Почему` сравнивает первую карточку при `JapaneseRanking::Frequency` и `FrequencyGuarded`. «Тоже в списке» означает слово, которое защита не должна выкинуть из ответа.
-
-## Совместимость клиентов
-
-`contract_compatibility.rs` проверяет коды, настраиваемые профили, статьи, карточки,
-ошибки и координаты по `fixtures/contract-codes-v1.json` и `fixtures/contract-v1.json`.
-Эти фикстуры доступны native- и WebAssembly-адаптерам: сравниваются значения полей,
-точные числа и диапазоны, а способ передачи данных остаётся платформенным.
-
-`storage_integrity.rs` проверяет пустые фильтры, усечение SQLite-файла, повреждения
-непрочитанных страниц и явную проверку тел статей, фильтров и счётчиков манифеста.
-`installer.rs` и `file_store.rs` проверяют сохранение снимков при потере каталога, в том
-числе при повторном открытии. `contract_limits.rs` проверяет лимиты текста и ruby,
-граничные значения и Unicode-координаты; `reader_cards.rs` — запрос с 16 000 ruby.
-
-[`crates/tachibana-cli/tests/cli.rs`](../crates/tachibana-cli/tests/cli.rs) запускает бинарник и проверяет текст, JSON, разделение потоков, ошибки,
-сохранение точного `score` и завершение при закрытом pipe. Для clap проверяются справка каждой
-команды, группировка экспериментальных опций, зависимости до обращения к файлам,
-глобальные опции, JSON справки/версии/ошибок и буквальные запросы после `--`. Проверку JSON-отчёта
-`eval` дополняет `evaluation.rs`. Также проверяются экранирование управляющих символов,
-текстовые диапазоны `--utf16`, ошибка `EmptyInstallation` и команда `verify`.
-
-`evaluation.rs` также сравнивает читательские профили и проверяет отделение основного списка хитов
-от диагностического recall. `paradigms.rs` проверяет независимый срез J-UniMorph, классы спряжения
-и диапазоны при тапах; источник, исключения и воспроизведение находятся в
-[описании фикстуры](../third_party/j-unimorph/README.md). Запуск: `cargo test --locked --features eval --test it paradigms::`.
-
-`transformation_costs.rs` проверяет порядок стоимости после score и частоты, приоритет прямого написания,
-минимальный допустимый путь, лимиты и исходные координаты. `context_policies.rs` проверяет
-захват частиц, защиту выражений и глагольных цепочек, вложенные A/B/C-единицы, кэш,
-лимиты хитов и группировку карточек. Проверка реального Sudachi small:
-`cargo test -p tachibana-sudachi --test it nested_splits_preserve_primary_tokens_and_original_spans -- --ignored`.
-
-`katakana_names.rs` проверяет включаемый фильтр имён, прямые совпадения, обычную катакану, OOV,
-канонические формы анализатора, географическое чтение `ﾀﾍﾞﾙ`, наполнение списка после фильтрации,
-кэш и профиль `Recall`.
-Запуск: `cargo test --locked --features eval --test it katakana_names::`.
-
-`promoted_policies.rs` проверяет продвинутые политики профилей: `contextual` включает фильтр имён и вложенные единицы, `reader` использует WeightedTieBreak, `extended`, `recall` и `eval::presets::reader_baseline` сохраняют базовое поведение, а клиент может выключить каждую политику полем `ReaderLookupOptions` со значением `Some(false)`. Запуск: `cargo test --locked --features eval --test it promoted_policies::`.
-
-Клиентские сценарии с EPUB, UI и установленными пользовательскими словарями
-проверяются рядом с соответствующим адаптером. Поисковые правила и ожидаемые
-словоформы остаются в тестах SDK.
-
-## Как запустить
-
-Команды выполняются из каталога крейта. Синтетические native-наборы проверены 2026-11-14,
-WebAssembly — 2026-11-14. Для native-тестов нужен Rust 1.100.0 из `rust-toolchain.toml` (`cargo --version`); для WebAssembly —
-`wasm32-unknown-unknown`, компонент `llvm-tools` и `wasm-bindgen-test-runner` версии из `Cargo.lock`.
-
-CI в [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) проверяет ядро без default features и только с
-`import`, весь workspace с default и со всеми features на Linux, весь workspace со всеми features на macOS и Windows,
-WASM с TypeScript и анализатором Sudachi, сборку библиотеки для Android ARM64/ARMv7, iOS ARM64 и ARM64-симулятора
-и архив для crates.io (`cargo package`). Python-проверки запускаются командой
-`python3 -m unittest discover -s scripts/tests`. Три замороженных набора из `tests/fixtures/eval/` входят в checkout:
-тесты схемы eval не требуют соседней коллекции. Тесты CLI лежат в крейте `crates/tachibana-cli`, тесты анализатора — в
-`crates/tachibana-sudachi`.
-
-1. Таблицы движка:
-   ```sh
-   cargo test --locked --features eval --test cases
-   ```
-   Успех — все строки прошли, а при фильтрации найден хотя бы один тест. Для одной формы добавь `-- 食べなかった`.
-   Неверная ожидаемая цепочка должна приводить к падению с именем таблицы и столбца;
-   исправление возвращает тест в успешное состояние. Ответы сверяются в `cases/forms.rs`.
-2. Rust-тесты всего workspace, включая контракт, CLI и анализатор:
-   ```sh
-   cargo test --workspace --all-features --locked
-   ```
-   Успех — отсутствие упавших тестов; тесты на внешних данных остаются ignored. Один модуль ядра запускает
-   `cargo test --locked --features eval --test it contract_compatibility::`, тесты CLI — `cargo test -p tachibana-cli --test it cli::`.
-3. Тесты на внешних данных запускаются отдельно; их результаты указываются отдельно от основного набора.
-   Требуются установки `data/kolobok`, `data/nyars`, созданные текущим импортёром, ZIP Колобка в корне коллекции,
-   закреплённые частоты, словари из `../08-app-references` и SudachiDict small; конкретные требования указаны у `#[ignore]`.
-   ```sh
-   cargo test --release --workspace --all-features --locked -- --ignored --nocapture
-   ```
-   Успех — отсутствие упавших тестов. Повтор замороженного эксперимента
-   `replays_frozen_context_boundaries_v2_pools` печатает число обработанных запросов
-   и расхождения с сохранёнными пулами; это отдельная проверка границ контекста.
-4. SDK в WebAssembly под node: ZIP из байтов в memory VFS, тап, удаление и обучение zstd-словаря на Rust.
-   ```sh
-   scripts/cargo-wasm.sh test --test wasm --locked
-   ```
-   Успех: `test result: ok. 4 passed`. Тест использует хранилище с `Rc<RefCell<_>>`,
-   проверяя, что однопоточный browser store не требует `Send + Sync`. Тест обучения
-   требует непустой обученный словарь и сверяет статьи после декомпрессии.
-   Проверка целостности охватывает повреждение фильтра, лимиты запросов и сохранность снимков при потере каталога.
-   Нагрузочный тест выполняет 64 цикла импорта/удаления и 128 чтений карточек в обоих
-   видах координат, удерживая старую сессию; после её закрытия остаётся один каталог.
-   Без `llvm-ar` скрипт печатает `no llvm-ar at …` и команду установки.
-
-| Симптом | Причина | Что делать |
-|---|---|---|
-| `a table header must be followed by \|---\|` | после строки заголовка нет разделителя | добавь строку `\|---\|---\|…\|` под заголовком |
-| `N cells under M headers` | в строке лишний или пропущенный `\|` | сверь число ячеек с заголовком; символ `\|` внутри ячейки не поддерживается |
-| `разбор не совпадает с текстом` | токены разбора не складываются в текст | проверь поверхности токенов: они идут подряд и без пробелов внутри |
-| `unknown rule group` | в «Правилах» опечатка | возьми одно из пяти имён из раздела «Словоформы» |
-| `находится и без нормализации, строка её не проверяет` | слово находится по чтению или как есть | перенеси строку в «Запасной путь» или возьми запрос, которому нужна нормализация |
-| `no test named …` или `0 passed` после `--exact` | в общем бинарнике имя теста начинается с модуля | пиши `installation::subprocess_worker`, а не `subprocess_worker` |
-
-Список актуальных тестов: `cargo test --locked --features eval --test it -- --list` и `cargo test --locked --features eval --test cases -- --list` из каталога крейта. Для WebAssembly используется отдельный бинарник `wasm`.
-
-Сборки по features (из каталога крейта):
+## Feature builds
 
 ```sh
 cargo check --no-default-features --locked
@@ -190,69 +154,19 @@ cargo check --no-default-features --features import,uniffi --locked
 cargo test --no-default-features --features eval --locked
 ```
 
-Первые две команды проверяют библиотеку только для чтения, третья — derive UniFFI контракта. Четвёртая проверяет импорт и
-компрессию на чистом Rust: тесты `it` и `cases` требуют feature `eval`, с одной `import` cargo их пропускает; CLI-тесты
-лежат в `crates/tachibana-cli`.
+The first two commands check a reader-only build. The third checks UniFFI derives.
+The last tests pure-Rust imports and compression. Both `it` and `cases` require
+`eval`.
 
-## Сверка ответов на тапах
+## Hotaru fixture tests
 
-Для оптимизации, которая меняет только скорость, сверяйте полное совпадение ответов ([правила оценки](../docs/engine-principles.md#оценка-и-эксперименты)). Пример
-[`crates/tachibana-sudachi/examples/reader_taps.rs`](../crates/tachibana-sudachi/examples/reader_taps.rs) тапает каждый токен Sudachi в первых строках корпуса, как
-читалка, и печатает хэш всех ответов (`digest`), сами ответы по строке на тап (`dump`) или задержку (`time`).
-
-Нужны `data/kolobok`, SudachiDict small, `../jiten_freq_global.zip` и корпус: срез 4 Tatoeba по рецепту из раздела
-«Условия» отчёта [particle-capture](../docs/evaluation/horizon-3/particle-capture/README.md). Его первые 3000 строк дают
-34 722 тапа. Ниже `<corpus>` — путь к срезу, `<dic>` — `system.dic` SudachiDict small, `<dir>` — каталог вне
-репозитория для собранных примеров.
-
-1. Собери пример на коммите до изменения и сохрани его:
-   ```sh
-   git switch --detach <базовый коммит>
-   cargo build --release --locked -p tachibana-sudachi --example reader_taps
-   cp target/release/examples/reader_taps <dir>/reader_taps-base
-   git switch -
-   ```
-   Коммиты старше примера его не содержат: на время сборки скопируй туда `reader_taps.rs` и его `[[example]]`
-   из `Cargo.toml` крейта. До разделения на workspace пример лежал в `examples/` корня и собирался с
-   `--features sudachi`.
-2. Собери пример с изменением и сохрани его как `<dir>/reader_taps-new` теми же командами без `git switch`.
-3. Сравни ответы поиска и карточек:
-   ```sh
-   for build in base new; do
-     <dir>/reader_taps-$build data/kolobok <corpus> <dic> ../jiten_freq_global.zip digest
-     <dir>/reader_taps-$build data/kolobok <corpus> <dic> ../jiten_freq_global.zip --cards digest
-   done
-   ```
-   Успех: строки `digest … taps 34722` у двух сборок попарно совпадают. Ответы содержат id снимков, поэтому хэш
-   меняется после переимпорта: обе сборки запускай на одной установке.
-4. Если хэши разошлись, замени `digest` на `dump`, сохрани вывод обеих сборок и сравни через `diff`: номер строки
-   равен номеру тапа.
-5. Задержку меряй командой `time 10` вместо `digest`: четыре раунда, сборки по очереди, сравниваются медианы p50 и
-   p95. Профиль `--profile extended` проверяет путь без анализатора.
-
-Опорные числа от 2026-12-04 (релиз 1.2.0, release, aarch64-apple-darwin, профиль `contextual`): поиск p50 0,157 мс и
-p95 0,488 мс, с `--cards` p50 0,332 мс и p95 0,767 мс.
-
-## Тапы в фикстуре приложения
-
-`hotaru/engine/tests/fixture_lookups.rs` тапает каждую строку таблицы «Тапы» из
-`hotaru/engine/tests/cases/fixture-lookups.md` через адаптер читалки: настоящие словари, 16 хитов, с Sudachi Core и без
-него. Строки помечены ignored. Тесту нужны два пути:
-
-- `HOTARU_LOOKUP_ROOT` — папка `main` кэша flow-тестов hotaru (`~/.cache/hotaru-flow-tests/<ключ>/main`, в ней Колобок
-  и Jitendex);
-- `HOTARU_SUDACHI_CORE` — `system_core.dic` приложения. Файл лежит на устройстве, достать его:
-  `mkdir -p ~/.cache/hotaru-test-data/sudachi-core-20261015 && adb exec-out run-as dev.hotaru.reader cat files/analyzers/sudachi-core-*/system_core.dic > ~/.cache/hotaru-test-data/sudachi-core-20261015/system_core.dic`.
-
-Из каталога `hotaru`. `RUSTUP_TOOLCHAIN` задан явно: глобальная версия Rust из mise иначе перекрывает
-`rust-toolchain.toml`, и cargo отказывается собирать tachibana с `requires rustc 1.100`.
+Run the reader fixture in the Hotaru checkout. Set `HOTARU_LOOKUP_ROOT` to the
+`main` directory of a flow-test cache with Kolobok and Jitendex installed. Set
+`HOTARU_SUDACHI_CORE` to the app's `system_core.dic`.
 
 ```sh
 RUSTUP_TOOLCHAIN=1.100.0 \
-HOTARU_LOOKUP_ROOT=$(ls -d ~/.cache/hotaru-flow-tests/*/main | head -1) \
-HOTARU_SUDACHI_CORE=~/.cache/hotaru-test-data/sudachi-core-20261015/system_core.dic \
+HOTARU_LOOKUP_ROOT="$lookup_root" \
+HOTARU_SUDACHI_CORE="$system_dic" \
 cargo test --release --manifest-path engine/Cargo.toml --locked --test fixture_lookups -- --ignored
 ```
-
-Успех: `test result: ok. 46 passed` (проверено 2026-11-15). Без переменной каждая строка падает с
-`HOTARU_LOOKUP_ROOT is not set`.

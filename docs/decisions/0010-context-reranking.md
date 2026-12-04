@@ -1,22 +1,24 @@
-# 0010. Ранжировать по контексту внутри SDK
+# 0010. Rank context matches in the SDK
 
-Статус — действует. Сводка исходного решения 0010 и последующих изменений контекстного поиска.
+Active. Consolidates decision 0010 and later changes to context lookup.
 
-## Контекст
+## Context
 
-Словарный поиск строит кандидатов по исходному тексту. Анализатор помогает выбрать слово под тапом.
-Контекст можно было обрабатывать отдельно в каждом клиенте, использовать для отбора кандидатов или
-применять внутри движка к уже найденным хитам.
+Dictionary lookup finds candidates for a position in the source text. An analyzer can
+help identify the word under the tap. The options were to use context in each client,
+filter candidates during lookup, or reorder the engine's hits.
 
-## Решение
+## Decision
 
-Ядро принимает анализатор через `ContextAnalyzer`. Sudachi подключается отдельным крейтом. Контекстный
-этап меняет порядок готовых хитов, сохраняя их словарные ссылки, диапазоны и преобразования.
-При недостатке уверенности используются проверки отката к словарному порядку. Добор хитов для
-выбранного слова выполняет поиск с `word_hits`, отдельно от перестановки.
+Accept an optional `ContextAnalyzer`. The Sudachi implementation lives in a separate
+crate. Rerank the existing hits without changing their article references, spans, or
+transformations. Restore dictionary order when the analysis conflicts with the hits.
+Use `word_hits` separately to fill in hits for selected words.
 
-## Последствия и проверка
+## Consequences
 
-Наличие анализатора влияет на порядок, а поиск и карточки остаются доступны без него.
-Изменения проверяют [тесты контекста](../../tests/context_ranking.rs) и [таблицы тапов](../../tests/cases/tap.md).
-Сравнение политик выполняется по [протоколу оценки](../evaluation/README.md).
+Clients can perform lookup and render cards without an analyzer. With an analyzer,
+order may change and still use the same set of hits.
+
+See [context tests](../../tests/context_ranking.rs), [tap cases](../../tests/cases/tap.md),
+and the [evaluation guide](../evaluation/README.md).

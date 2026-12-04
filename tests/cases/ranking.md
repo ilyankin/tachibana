@@ -1,6 +1,6 @@
 # Частота и защита морфологии
 
-Тест `tests/cases/ranking.rs` ищет каждый запрос целиком с частотным словарём из столбца «Частота» двумя способами: просто по частоте (`JapaneseRanking::Frequency`) и с защитой морфологии (`JapaneseRanking::FrequencyGuarded`). Как читать столбцы, написано в [README тестов](../README.md#частота-и-защита-морфологии).
+The harness compares whole-query results under `Frequency` and `FrequencyGuarded` with the rank in `Частота`. See the [column guide](../README.md#frequency-ranking).
 
 ## Словарь
 

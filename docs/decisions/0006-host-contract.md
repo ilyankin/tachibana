@@ -1,22 +1,24 @@
-# 0006. Общий версионированный контракт для хостов
+# 0006. Share a versioned host contract
 
-Статус — действует. Сводка исходных записей 0006, 0035 и предрелизного решения 0053.
+Active. Consolidates decisions 0006, 0035, and 0053.
 
-## Контекст
+## Context
 
-Rust, Kotlin/Swift, браузер и CLI используют один движок. У платформ разное владение объектами и разные
-единицы смещения. Рассматривались отдельные модели адаптеров и общие DTO поверх Rust API.
+Rust, Kotlin, Swift, browser, and CLI callers share the lookup engine and differ in
+object ownership and text offsets. The options were per-adapter models or shared DTOs
+over the Rust API.
 
-## Решение
+## Decision
 
-Контракт отдаёт владеющие DTO и оба диапазона исходного текста через `DualSpan`. Методы поиска принимают
-типизированную позицию. Типы опций поиска общие для движка и контракта. Методы сессии хоста регистрируют
-запрос по `request_id`, чтобы отмена охватывала все этапы. Карточки отдают структурированные данные, а
-оформление остаётся у клиента.
+Use owned DTOs, typed input positions, and `DualSpan` for UTF-8 and UTF-16 output.
+Share lookup option types with the Rust API. Register host requests by `request_id`
+for cancellation across request stages. Return structured cards for the client to render.
 
-## Последствия и проверка
+## Consequences
 
-При передаче между языками данные копируются. Ленивый поиск позволяет отдельно загрузить тело выбранной
-статьи. Версию 1 фиксируют [контрактные фикстуры](../../tests/fixtures/). Для аддитивных полей входных DTO
-serde и UniFFI получают одинаковое умолчание. Несовместимое изменение требует новой версии контракта.
-См. [тесты совместимости](../../tests/contract_compatibility.rs) и [API хоста](../api.md).
+Cross-language calls copy data. A caller can keep lookups small by loading only selected
+articles. Additive input fields need matching Serde and UniFFI defaults. Incompatible
+changes require a new contract version.
+
+See the [v1 fixture](../../tests/fixtures/contract-v1.json),
+[compatibility tests](../../tests/contract_compatibility.rs), and [host API](../api.md#host-contract).

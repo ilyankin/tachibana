@@ -1,7 +1,7 @@
-# Командная строка
+# CLI reference
 
-Команды выполняются из корня репозитория. Для примеров нужен Yomitan ZIP с указанными словами.
-Для установки используйте новый каталог или каталог установки текущей версии.
+Run from the repository root. Use a Yomitan v3 ZIP containing the example entries
+and a fresh directory or a compatible installation.
 
 ```sh
 cargo run --release -p tachibana-cli -- import dictionary.zip data/dictionaries
@@ -12,35 +12,40 @@ cargo run --release -p tachibana-cli -- search-at data/dictionaries --utf16 2 '�
 cargo run --release -p tachibana-cli -- verify data/dictionaries
 ```
 
-`list` показывает ID словаря и снимка. Для обновления передайте `--replace` и ID словаря.
-`lookup` ищет целое слово, `at` ищет без морфологии по позиции, `search` включает нормализацию,
-деинфлексию и FormOf. `resolve` раскрывает ссылки FormOf существующей статьи.
-В примере `search-at` позиция 2 указывает на 食 сразу после эмодзи в UTF-16. Для UTF-8 это позиция 4.
-Диапазоны полуоткрытые. Смещение внутри байтов символа или суррогатной пары даёт ошибку.
-Для корпусных замеров см. [протокол оценки](evaluation/README.md).
+| Command | Purpose |
+|---|---|
+| `import`, `list`, `verify` | Install dictionaries, list dictionary and snapshot IDs, and check integrity. Pass `--replace` with a dictionary ID to update it. |
+| `lookup`, `at` | Match an entire query or find exact spans at a position. |
+| `search`, `search-at` | Search with normalization, deinflection, and FormOf. |
+| `resolve` | Follow FormOf links from an existing entry. |
+| `eval` | [Evaluate a corpus](evaluation/README.md). |
 
-## Карточки читалки и разбор анализатора
+In the `search-at` example, UTF-16 offset 2 points to 食 after the emoji. The same
+position is UTF-8 byte offset 4. Spans are half-open. An offset inside a character
+or surrogate pair is invalid.
 
-`tachibana reader <store> <offset> <text>` печатает карточки так, как их получит приложение:
-`lookup_reader_cards` с опциями запроса: профилем (`--profile automatic|extended|contextual|recall`), лимитом
-(`--limit`), добором хитов (`--word-hits`, `0` выключает), ruby книги (`--ruby START..END=READING`),
-частотным словарём (`--frequency`) и анализатором (`--context <system.dic>`; с ним у профилей,
-ранжирующих по контексту, в ответе есть `token`). Токены всего текста с чтениями печатает `tachibana analyze`.
-`--frequency-mode rank|occurrence` у `search`, `search-at`, `reader` и `eval` заменяет `frequencyMode` ZIP.
-Без обоих ZIP не даёт приора: поиск идёт как без `--frequency`, а stderr сообщает об этом.
-Если этот ZIP уже импортирован в `<store>`, `--frequency` не разбирает архив, а читает индекс из установки.
-Политики `--filter-katakana-names`, `--nested-context`, `--reading-ranking`, `--particle-pairs`, `--kana-expressions` и `--particle-capture` принимают `true` или `false`;
-без них действует профиль. С `--format json` ответ контракта без изменений лежит в `result.response`,
-рядом с `result.text`.
+## Reader cards and Sudachi
 
-`tachibana analyze <system.dic> <text>` показывает токены Sudachi (Mode C): диапазон, поверхность, лемму,
-нормализованную форму, чтение, уровни UniDic, `oov` и признак спряжённой формы; `--units` добавляет вложенные
-A/B-единицы. Словарь SDK не нужен. Обе команды с анализатором требуют сборку `cargo run -p tachibana-cli --features sudachi`.
+`tachibana reader <store> <offset> <text>` calls `lookup_reader_cards`. Use
+`--profile automatic|extended|contextual|recall` to choose a profile, `--limit` to cap
+hits, `--word-hits 0` to disable extra hits, and `--ruby START..END=READING` to pass book
+ruby. Supply `--context <system.dic>` for analyzer-backed ranking and the response
+`token`. The policy flags in `reader --help` accept `true` or `false` and otherwise
+follow the profile. JSON puts the contract response in `result.response` beside `result.text`.
 
-## Справка CLI
+Use `--frequency <zip>` to load frequency data. In `search`, `search-at`, `reader`,
+and `eval`, `--frequency-mode rank|occurrence` overrides the ZIP's `frequencyMode`.
+If neither specifies a mode, the CLI reports that it skipped frequency ranking on
+stderr. If the ZIP is already installed, the CLI uses its SQLite index.
 
-Парсер и справка генерируются [clap](https://docs.rs/clap/). `-h` показывает краткую справку,
-`--help` — подробные описания аргументов и флагов, значения по умолчанию, зависимости и примеры:
+Build with `cargo build -p tachibana-cli --features sudachi` to use the analyzer.
+`tachibana analyze <system.dic> <text>` prints Mode C tokens with spans, surface forms,
+lemmas, normalized forms, readings, UniDic levels, OOV and inflection flags. Add
+`--units` for nested A/B units. This command only needs the Sudachi dictionary.
+
+## Help
+
+Use `-h` for a summary or `--help` for defaults, flag dependencies, and examples.
 
 ```sh
 tachibana --help
@@ -49,32 +54,27 @@ tachibana help eval
 tachibana --version
 ```
 
-Зависимости флагов проверяются до открытия словарей и датасетов.
-Для буквального запроса, похожего на флаг, используется разделитель `--`:
-`tachibana lookup data/dictionaries -- --help`.
+The CLI validates flag dependencies before opening inputs. Use `--` to pass a query
+that starts with a dash, as in `tachibana lookup data/dictionaries -- --help`.
 
-## Текст и JSON
+## Text and JSON
 
-Команды приложения принимают глобальные `--format text|json` и `--quiet` (`-q`) до или после
-имени команды. Для служебной `help` глобальные опции ставятся перед ней:
-`tachibana --format json help search-at`. По умолчанию вывод текстовый.
-JSON использует общий контракт движка, включая статьи с исходным glossary,
-точным строковым `score` и диапазонами UTF-8/UTF-16:
+Text is the default. Put `--format text|json` and `--quiet` (`-q`) before or after an
+application command. Put global flags before the `help` subcommand.
 
 ```sh
 cargo run -p tachibana-cli -- --format json --quiet lookup data/dictionaries 猫
 ```
 
-Успешный ответ — один JSON-документ в `stdout` с полями `schema_version`, `command`
-и `result`. Для нескольких запросов `result` содержит массив в порядке запросов.
-Справка и версия также используют эту оболочку: `command` равен `help` или `version`,
-`result` содержит строку, сгенерированную clap.
-Ошибка завершает процесс кодом 1, оставляет `stdout` пустым и записывает в `stderr`
-JSON с полями `schema_version`, `command` и `error: { code, message, request_id }`.
-Например, некорректное смещение даёт `InvalidArguments`, а смещение внутри суррогатной
-пары — `InvalidPosition`. `--quiet` скрывает замеры времени, но сохраняет ошибки.
-Закрытый принимающей стороной pipe завершает вывод успешно.
+- Success writes one JSON document to stdout with `schema_version`, `command`, and `result`.
+  For multiple queries, `result` is an array in input order. For `help` and `version`,
+  it is a string. Articles include source glossary data, an exact string `score`, and
+  UTF-8 and UTF-16 spans where applicable.
+- Failure exits with code 1 and leaves stdout empty. Stderr contains `schema_version`,
+  `command`, and `error: { code, message, request_id }`. An invalid offset argument
+  gives `InvalidArguments`. An offset inside a surrogate pair gives `InvalidPosition`.
+- `--quiet` hides timing and preserves errors. A closed output pipe exits successfully.
+  `eval --output` writes the report without the CLI envelope.
 
-Текстовый режим обрабатывает каждый элемент glossary отдельно: использует переводы
-из распознанной семантической разметки либо общую текстовую проекцию. `eval --output`
-по-прежнему сохраняет сам отчёт без CLI-оболочки.
+Text output projects each glossary item separately. It uses marked translations
+when it recognizes the markup and falls back to a general text extract.

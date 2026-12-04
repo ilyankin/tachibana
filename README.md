@@ -1,41 +1,38 @@
 # Tachibana
 
-Офлайн-движок на Rust для поиска японских слов по позиции в тексте. Импортирует словари Yomitan v3
-в SQLite и возвращает словарную форму, чтение и диапазон совпадения в исходной строке.
+Tachibana is an offline Rust engine for Japanese dictionary lookup. It imports Yomitan v3
+dictionaries into SQLite and finds the dictionary form, reading, and source span of a word
+at a position in Japanese text.
 
-Тап по первому символу в **食**べました。
+Tap **食** in 食べました:
 
 ```text
 0..15: 食べました → 食べる [たべる]
     食べました → 食べる (PolitePast, v1)
 ```
 
-[Попробовать CLI](#попробовать-cli) · [Подключить из Rust](#подключить-из-rust) ·
-[Браузер и WebAssembly](examples/browser-worker/README.md) · [Контракт KMP и Swift](docs/api.md#общий-контракт-интеграции)
+[CLI quickstart](#cli-quickstart) · [Use from Rust](#use-from-rust) ·
+[Browser worker](examples/browser-worker/README.md) · [Kotlin and Swift](docs/api.md#host-contract)
 
-## Попробовать CLI
+## CLI quickstart
 
-Запускайте команды из корня checkout с [Rust 1.100.0](rust-toolchain.toml). Возьмите ZIP
-**Jitendex for Yomitan** со [страницы загрузок](https://jitendex.org/pages/downloads.html)
-и сохраните его целиком как `data/jitendex-yomitan.zip`.
+Download the **Jitendex for Yomitan** ZIP from the [Jitendex downloads page](https://jitendex.org/pages/downloads.html).
+Save it as `data/jitendex-yomitan.zip`. Any Yomitan v3 ZIP with an entry for `食べる` also works.
+Run these commands from the repository root with [Rust 1.100.0](rust-toolchain.toml).
 
 ```sh
 cargo run --release --locked -p tachibana-cli -- import data/jitendex-yomitan.zip data/readme-demo
 cargo run --release --locked -p tachibana-cli -- --quiet search-at data/readme-demo 0 '食べました。'
 ```
 
-Первая команда импортирует словарь в SQLite. Вторая ищет с позиции `0` в UTF-8 и показывает
-`食べました → 食べる [たべる]` среди совпадений. После импорта поиск работает офлайн и читает
-только установку `data/readme-demo`.
+The first command creates a SQLite installation in `data/readme-demo`. The second looks up
+the word at UTF-8 byte offset `0` using that installation. See the [CLI reference](docs/cli.md)
+for JSON output and [context ranking](docs/api.md#context-ranking) for Sudachi setup.
 
-Для примера подойдёт и другой Yomitan v3 ZIP со статьёй `食べる`. Для поиска с контекстным ранжированием
-можно отдельно подключить [Sudachi и его системный словарь](docs/api.md#контекстное-ранжирование).
-Другие команды, включая режим JSON для хостов, описаны в [справке CLI](docs/cli.md).
+## Use from Rust
 
-## Подключить из Rust
-
-Если каталог вашего приложения находится рядом с checkout `tachibana`, добавьте в свой `Cargo.toml`
-локальную зависимость. Пример использует установку из быстрого старта.
+If your application sits beside the Tachibana checkout, add this dependency to its
+`Cargo.toml`. The example opens the installation from the quickstart.
 
 ```toml
 [dependencies]
@@ -64,18 +61,18 @@ fn main() -> Result<(), tachibana::Error> {
 }
 ```
 
-[Справка по API](docs/api.md) описывает поиск, позиции UTF-8 и UTF-16 и настройки Cargo.
-[Справка по хранилищу](docs/storage.md) объясняет, как обновляются установки и снимки.
+## Documentation
 
-## Разработка
+| Topic | Guide |
+|---|---|
+| Lookup, Cargo features, bindings | [API](docs/api.md) |
+| Installations and snapshots | [Storage](docs/storage.md) |
+| WebAssembly and extensions | [Platforms](docs/platforms.md) |
+| Tests and lookup quality | [Tests and CI](tests/README.md), [Evaluation](docs/evaluation/README.md) |
+| Contributing | [AGENTS.md](AGENTS.md), [Engine rules](docs/engine-principles.md), [Architecture decisions](docs/decisions/README.md) |
+| Sudachi | [Adapter crate](crates/tachibana-sudachi/), [Vendored source and patches](third_party/sudachi-rs/README.md) |
 
-- [Тесты и CI](tests/README.md) · [протокол оценки](docs/evaluation/README.md)
-- [Правила движка](docs/engine-principles.md) · [архитектурные решения](docs/decisions/README.md) · [AGENTS.md](AGENTS.md)
-- [Адаптер Sudachi](crates/tachibana-sudachi/) · [исходники и патчи Sudachi](third_party/sudachi-rs/) ·
-  [обновление локальной копии](third_party/sudachi-rs/README.md)
+## License
 
-## Лицензия
-
-Код Tachibana распространяется по [MIT](LICENSE-MIT) или [Apache-2.0](LICENSE-APACHE).
-Условия сторонних материалов перечислены в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-Для словаря действуют [условия Jitendex](https://jitendex.org/pages/legal.html).
+Tachibana is available under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
+See the [third-party notices](THIRD_PARTY_NOTICES.md) and [Jitendex dictionary terms](https://jitendex.org/pages/legal.html).

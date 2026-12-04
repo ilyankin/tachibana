@@ -20,4 +20,6 @@
   `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings` and
   `cargo test --workspace --all-features --locked`. See the [test guide](tests/README.md) for WASM and optional
   datasets. Verify manifest or package changes with `cargo package -p tachibana --locked`.
+- Write active project docs in English. Lead with the command, result, or rule the reader needs.
+  Use headings for tasks and tables for comparisons. Cut generic claims, rhetorical contrasts, and repeated summaries.
 - Follow Conventional Commits. In a PR, explain behavior changes, required data or features, and checks run.

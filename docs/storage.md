@@ -1,80 +1,80 @@
-# Установка словарей и хранение
+# Dictionary installations
 
-`catalog.sqlite3` хранит активные версии; каждая версия лежит в отдельном
-`snapshots/<uuid>/dictionary.sqlite3`. Заголовки, JSON-тела, FormOf и ресурсы разделены.
-Каталог использует WAL, подготовленные snapshot – DELETE journal без обязательных
-WAL-файлов. Нельзя вручную удалять `-wal`/`-shm` у каталога.
+| Path | Purpose |
+|---|---|
+| `catalog.sqlite3` | Active dictionary versions. Uses WAL on native directory installations. |
+| `snapshots/<uuid>/dictionary.sqlite3` | Immutable dictionary version. Uses DELETE journaling. |
+| `.import.lock` | Coordinates imports with garbage collection. |
+| `.snapshots.lock` | Coordinates reader opens with snapshot removal. |
 
-## Проверка и совместимость
+Snapshots store entry headers, article bodies, FormOf links, and resources separately.
+Keep the catalog's SQLite `-wal` and `-shm` files under SQLite's control.
 
-Читатель открывает `.snapshots.lock` только на чтение и берёт shared lock. Файл создаётся
-при `Importer::open` до публикации каталога; при копировании установки сохраняй его. Если
-у прежней установки файла нет, один раз открой её через `Importer::open` с правом записи
-до ограничения прав записи. Без файла читатель возвращает I/O-ошибку. Для полностью
-read-only копии заранее закрой хосты и переведи `catalog.sqlite3` в `journal_mode=DELETE`:
-[SQLite рекомендует это перед переносом на носитель без записи](https://sqlite.org/wal.html#read_only_databases).
+## Open or verify an installation
 
-Каталог и снимки используют одну текущую схему без миграций.
-SQLite `application_id` отличает базы установки от посторонних файлов, а `user_version`
-хранит номер схемы ([`SCHEMA_VERSION`](../src/storage.rs)). При несовпадении идентификатора
-база отклоняется с `InvalidStore`, а при совпадающем идентификаторе и другой версии схемы —
-с `SchemaVersion`. Для обоих случаев создайте новую установку импортом ZIP.
-См. [решение о снимках SQLite](decisions/0002-sqlite-snapshots.md).
+`Importer::open` creates `.snapshots.lock` before catalog publication. The reader opens
+the file read-only and takes a shared lock. Keep it when copying an installation.
+If an older installation lacks the file, open it once with `Importer::open` while it
+is writable. The reader returns an I/O error until the lock file exists.
 
-При отсутствии каталога и наличии файлов в `snapshots` импортёр и установщик возвращают
-`CorruptData`, сохраняя снимки. Восстанови каталог из согласованной резервной копии;
-повторное открытие не создаёт пустую замену и не запускает GC.
+Before moving a copy to read-only media, close the hosts and switch the catalog to
+`journal_mode=DELETE`. See [SQLite on read-only WAL databases](https://sqlite.org/wal.html#read_only_databases).
 
-При открытии directory-установки проверяются заголовок SQLite и длина файла:
-неполная страница и несовпадение числа страниц снимка с размером файла дают `CorruptData`.
-Для сканирования всех страниц вызови `Engine::verify_integrity`, `HostEngine::verify_integrity`
-или `tachibana verify <store>`. Проверка охватывает каталог и активные снимки, включая
-выключенные словари: SQLite `integrity_check`, внешние ключи, тела статей, фильтры и
-число записей в манифесте. Возвращается число проверенных снимков; команда завершается
-с кодом 0 при успехе и ненулевым при повреждении. Сканирование не является побайтовой
-контрольной суммой: изменение корректных значений и неиспользуемых байтов может его пройти.
-Проверка держит shared-блокировку снимков на всё время сканирования, поэтому удаление
-словаря, сборка мусора и `HostInstaller::open` ждут её окончания.
-Для `FileStore` доступна та же явная проверка. Физический размер файла SDK через этот
-trait не получает; обнаружение неполной последней страницы при открытии остаётся адаптеру VFS.
+| Error | Meaning and recovery |
+|---|---|
+| `InvalidStore` | The SQLite `application_id` does not match. Reimport the ZIP into a fresh installation. |
+| `SchemaVersion` | The SQLite `user_version` differs from [`SCHEMA_VERSION`](../src/storage.rs). Reimport the ZIP. |
+| `CorruptData` | The catalog is missing despite existing snapshots, or a database is damaged. Restore a matching backup. Opening the importer or installer with a missing catalog preserves the snapshots and skips cleanup. |
 
-## Публикация и очистка
+Directory opens check SQLite headers and file lengths. A partial page or a snapshot
+page-count mismatch gives `CorruptData`. To scan all pages, call `Engine::verify_integrity`
+or `HostEngine::verify_integrity`, or run `tachibana verify <store>`. The scan covers the
+catalog and active snapshots, including disabled dictionaries. It checks SQLite integrity,
+foreign keys, article bodies, filters, and manifest counts. It reports the number of
+snapshots checked. The CLI exits with a nonzero status on failure. Valid changes to
+values or unused bytes can pass these checks.
 
-Импорты строят снимки параллельно; транзакцию публикации в каталоге держит только
-короткий финал, и конкурирующий писатель может получить ошибку по таймауту. После
-сбоя процесса до коммита остаётся старая активная версия и, возможно, неиспользуемые
-staging/snapshot-каталоги. `HostInstaller::collect_garbage` удаляет их и заменённые снимки,
-которые больше не входят в `active`; очистку вызывает и `HostInstaller::open`. Импорт держит
-shared-замок на `.import.lock` в корне установки от создания staging-каталога до коммита,
-а очистка берёт замок exclusive и пропускает проход, пока идёт импорт, в этом или другом
-процессе. Отдельный `.snapshots.lock` защищает открытие сессии и списка словарей от удаления
-и GC: читающая сторона держит shared-замок, пока открывает файлы, удаляющая — exclusive.
-Старые сессии продолжают читать удалённые файлы через unlink-семантику unix. Устойчивость к
-отключению питания и работа на сетевых файловых системах (там замки файлов могут не
-работать) не проверены.
+The scan holds a shared snapshot lock until it completes. Dictionary removal, garbage
+collection, and `HostInstaller::open` wait for it. `FileStore` supports the same scan.
+The VFS adapter detects partial pages at open because `FileStore` exposes no physical file length.
 
-## Файловый адаптер хоста
+## Publish and collect snapshots
 
-Браузерную установку хранит `FileStore` хоста: VFS из
-`sqlite-wasm-rs` (OPFS, IndexedDB, память) и четыре операции над её файлами — `path`, `exists`,
-`remove`, `list`. Хост оборачивает его в `HostStore::new` и открывает из клонов
-одного `HostStore` все входы: `Importer::open_store`, `Engine::open_store`,
-`HostInstaller::open_store`, `HostEngine::open_store`; ZIP приходит байтами через
-`Importer::import_reader` или `HostInstaller::import(source, &ImportRequest, &ImportJob, observe)`. Источник —
-любой `Read + Seek`, `ImportRequest::replace` с ID установленного словаря публикует его новую версию, а `observe`
-получает прогресс на потоке импорта. Снимок пишется сразу под своим
-UUID и становится видимым с коммитом каталога, каталог работает без WAL. `HostStore` считает
-открытые снимки: файлы удалённого словаря и снимки, заменённые при обновлении, уходят,
-когда закроется последняя читающая их сессия. GC убирает заменённые снимки из каталога
-и отмечает их файлы для удаления; незавершённые импорты сохраняются, пока держат pin
-([платформы и хранилище](platforms.md)). Браузерный адаптер
-работает в Dedicated Worker ([браузерный пример](../examples/browser-worker/README.md)).
-В однопоточном `wasm32-unknown-unknown` `FileStore` может владеть JavaScript-объектами
-без `unsafe impl Send/Sync`. На native-целях и при WebAssembly `atomics` граница хранилища
-требует `Send + Sync`.
+Imports can build snapshots in parallel. Each import takes a shared `.import.lock`
+from staging through commit. The final catalog transaction switches the active
+version. A competing writer can time out. If the process stops before commit, the
+previous version stays active and unused directories can remain.
 
-## Исходные архивы
+`HostInstaller::collect_garbage` removes unused directories and snapshots outside
+the active set. `HostInstaller::open` also runs cleanup. Cleanup takes an exclusive
+`.import.lock` and skips its pass while an import holds the lock, including imports
+in other processes. Readers hold a shared `.snapshots.lock` while opening files.
+Removal and cleanup take it exclusively. On Unix, open sessions can still read
+files after unlink. Power-loss recovery and network filesystem locking are untested.
 
-`YomitanArchive::open` загружает ZIP в память. Этот режим показан в [примере lookup](../examples/lookup.rs).
-Для постоянной установки используйте `Importer` и затем открывайте её через `Engine`.
-Лицензии словарей и атрибуция определяются источниками данных.
+See the [snapshot decision](decisions/0002-sqlite-snapshots.md).
+
+## Store files through a host adapter
+
+Implement `FileStore` over the SQLite VFS with `path`, `exists`, `remove`, and `list`.
+Wrap it with `HostStore::new`. Share clones of that store between
+`Importer::open_store`, `Engine::open_store`, `HostInstaller::open_store`, and
+`HostEngine::open_store`.
+
+Pass a `Read + Seek` ZIP source to `Importer::import_reader` or
+`HostInstaller::import(source, &request, &job, observe)`. The progress observer
+runs on the import thread. Set `ImportRequest::replace` to the installed dictionary
+ID to publish a new version. The host adapter writes directly to the UUID path,
+uses a catalog without WAL, and exposes the snapshot after commit. Cleanup defers
+file removal until the last session releases its snapshot. In-progress imports pin
+their snapshots.
+
+Run the [browser adapter](platforms.md) in a dedicated worker. On single-threaded
+`wasm32-unknown-unknown`, `FileStore` can hold JavaScript objects. Native and
+WebAssembly with atomics require `Send + Sync`.
+
+## Read a ZIP directly
+
+`YomitanArchive::open` loads a ZIP into memory. See the [lookup example](../examples/lookup.rs).
+For persistent lookup, import the ZIP and open the installation with `Engine`.
+Check the dictionary source for license and attribution terms.

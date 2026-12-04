@@ -1,29 +1,30 @@
-# Пример: движок в браузерном воркере
+# Browser worker example
 
-Крейт показывает, как веб-страница или расширение браузера держит словари Yomitan в OPFS и ищет слово по тапу.
-Rust-часть лежит в [`src/lib.rs`](src/lib.rs), воркер на JavaScript — в [`worker.js`](worker.js).
+The worker installs Yomitan ZIPs into OPFS and looks up Japanese text by position.
+[`src/lib.rs`](src/lib.rs) exposes the Rust API. [`worker.js`](worker.js) handles messages.
 
-## Сборка
+## Build and run
 
-Нужны те же инструменты, что для wasm-сборки самого движка ([Браузер и расширения](../../docs/platforms.md)),
-и `wasm-bindgen-cli` той же версии, что `wasm-bindgen` в `Cargo.lock`.
+Install the [WASM build tools](../../docs/platforms.md) and the `wasm-bindgen-cli`
+version that matches `wasm-bindgen` in `Cargo.lock`. Run the commands from the
+repository root.
 
-1. Соберите крейт из корня репозитория:
+1. Build the crate.
 
    ```sh
    scripts/cargo-wasm.sh build -p browser-worker --release
    ```
 
-2. Сгенерируйте JavaScript-обвязку рядом с воркером:
+2. Generate the bindings beside the worker. The `pkg/` directory will contain
+   the JavaScript module, WebAssembly binary, and TypeScript declarations.
 
    ```sh
    wasm-bindgen --target web --out-dir examples/browser-worker/pkg \
      target/wasm32-unknown-unknown/release/browser_worker.wasm
    ```
 
-   В `pkg/` появятся `browser_worker.js`, `browser_worker_bg.wasm` и объявления TypeScript.
-
-3. Запустите воркер со страницы как модуль:
+3. Start the worker from a page served over HTTPS or localhost. Pass a Yomitan ZIP
+   as `zipFile`. The worker queues the lookup behind the import.
 
    ```js
    const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
@@ -31,5 +32,3 @@ Rust-часть лежит в [`src/lib.rs`](src/lib.rs), воркер на Java
    worker.postMessage({ id: 2, type: "lookup", text: "日本へ行く", position: 0 });
    worker.onmessage = ({ data }) => console.log(data.id, data.result ?? data.error);
    ```
-
-   Страницу отдавайте по HTTPS или с `localhost`: OPFS работает только в защищённом контексте.

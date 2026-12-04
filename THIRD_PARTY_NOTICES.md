@@ -1,9 +1,8 @@
-# Third-Party Notices and Data Attribution
+# Third-party notices
 
-`tachibana` is dual-licensed under `MIT OR Apache-2.0` (`LICENSE-MIT`, `LICENSE-APACHE`).
-This repository also incorporates third-party data, patches, and Rust crate dependencies subject to their respective licenses.
+Tachibana uses [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
 
-## 1. Embedded Runtime Data (compiled into `tachibana`)
+## Embedded data
 
 - **`kanji-processor` (`1.0.2`)** — MIT License, Copyright (c) 2024 Lyroxide.
   - Used in [`src/language/kanji_variants.rs`](src/language/kanji_variants.rs).
@@ -12,19 +11,19 @@ This repository also incorporates third-party data, patches, and Rust crate depe
   - Used in [`src/language/kanji_variants.rs`](src/language/kanji_variants.rs).
   - License text: [`third_party/kanji-variants/unicode-license.txt`](third_party/kanji-variants/unicode-license.txt).
 
-## 2. Modified Upstream Dependencies
+## Vendored Sudachi
 
 - **`WorksApplications/sudachi.rs`** (`Apache-2.0`, used only by the `tachibana-sudachi` crate, not by the published library)
   - A copy of commit `1c21940` with the patches `0001-android-and-32-bit-targets.patch` and `0002-wasm32.patch` applied lives in [`third_party/sudachi-rs/`](third_party/sudachi-rs/README.md), together with its `LICENSE`.
   - The patches adapt plugin loading and 32-bit/WASM targets for Android and `wasm32-unknown-unknown`; the changed lines are marked `tachibana:`, and the original copyright and Apache-2.0 terms are kept.
 
-## 3. Test and Reference Data (not compiled into the library)
+## Test data
 
 - **`j-unimorph` (`paradigms.tsv`)** — Creative Commons Attribution 4.0 International (`CC-BY-4.0`).
   - Used only in integration tests ([`tests/paradigms.rs`](tests/paradigms.rs)) and fixture scripts ([`scripts/junimorph-fixture.py`](scripts/junimorph-fixture.py)).
   - License text and provenance: [`third_party/j-unimorph/LICENSE.txt`](third_party/j-unimorph/LICENSE.txt), [`third_party/j-unimorph/README.md`](third_party/j-unimorph/README.md).
 
-## 4. Cargo Crate Dependencies
+## Cargo dependencies
 
 Runtime and optional feature dependencies are declared in [`Cargo.toml`](Cargo.toml) and pinned in [`Cargo.lock`](Cargo.lock), including:
 

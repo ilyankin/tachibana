@@ -1,21 +1,23 @@
-# 0002. Публиковать неизменяемые снимки через каталог SQLite
+# 0002. Publish immutable snapshots through the SQLite catalog
 
-Статус — действует. Исходное решение принято 2026-10-20.
+Active. Decided on 2026-10-20.
 
-## Контекст
+## Context
 
-Импорт может завершиться ошибкой, пока читатели пользуются предыдущей версией словаря. Рассматривались
-изменение базы на месте и публикация новой базы с отдельной записью об активной версии.
+Readers need the previous version of a dictionary while an import runs. The options
+were to update the database in place or publish a separate database for each version.
 
-## Решение
+## Decision
 
-Импорт строит новый снимок, переносит его в UUID-каталог и только затем обновляет активный снимок
-транзакцией каталога SQLite. Сессия закрепляет снимки до завершения чтения. Очистка убирает неактивные снимки. Открытые соединения сохраняют доступ к файлам на диске,
-а файловый адаптер откладывает удаление до закрытия сессии.
+The importer writes a snapshot to a UUID directory and switches the active version in
+one catalog transaction. Open sessions keep their original snapshots. Native sessions
+retain access through open file handles. The host file adapter defers deletion until
+the last session closes.
 
-## Последствия и проверка
+## Consequences
 
-Файловый перенос и коммит каталога независимы. Ошибка между ними может оставить неактивный снимок
-для последующей очистки. Для несовместимой схемы хост строит новую установку из исходного ZIP.
-Порядок публикации, ошибки и жизненный цикл проверяют [тесты установки](../../tests/installation.rs)
-и [целостности](../../tests/storage_integrity.rs). Текущий формат описан в [справке по хранению](../storage.md).
+An interruption between writing the snapshot and committing the catalog can leave an
+inactive snapshot for garbage collection. A schema change can require a fresh import.
+
+See [installation tests](../../tests/installation.rs), [integrity tests](../../tests/storage_integrity.rs),
+and the [storage format](../storage.md).

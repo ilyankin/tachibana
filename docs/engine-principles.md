@@ -1,53 +1,51 @@
-# Правила движка Tachibana
+# Engine rules
 
-Эти правила действуют при изменении офлайн-импорта Yomitan, поиска, SQLite и API хостов.
-Технические решения собраны в [ADR](decisions/README.md), команды разработки — в [AGENTS.md](../AGENTS.md).
+See [architecture decisions](decisions/README.md) for design history and [AGENTS.md](../AGENTS.md)
+for development commands.
 
-## Поиск и ранжирование
+## Lookup and ranking
 
-- Сосредоточьте соглашения источника там, где они интерпретируются. Держите теги спряжения в
-  [деинфлексоре](../src/language/deinflect.rs), части речи UniDic в [модуле POS](../src/context/pos.rs),
-  семантическую разметку Jitendex в [проекции содержимого](../src/content.rs). Общий поиск работает
-  со словарями Yomitan независимо от их названия.
-- Возвращайте из поиска лёгкие ссылки и загружайте тело статьи отдельным вызовом после выбора хита.
-  Порядок вызовов задают [`LookupSession`](../src/engine.rs) и [контракт хоста](decisions/0006-host-contract.md).
-- На контекстном этапе сохраняйте множество хитов, их диапазоны и цепочки преобразований. Для добора
-  используйте `word_hits` в [поиске](../src/japanese_lookup.rs) с сохранением порядка первых `limit` хитов.
-  См. [решение о контексте](decisions/0010-context-reranking.md) и [таблицы тапов](../tests/cases/tap.md).
-- Подключайте анализатор через [`ContextAnalyzer`](../src/context.rs). Поддерживайте словарный поиск
-  без анализатора. При наличии анализа дополняйте им [карточки](../src/contract/analysis.rs), сохраняя
-  приоритет словарных данных. Реализация Sudachi живёт в [отдельном крейте](../crates/tachibana-sudachi/).
+- Keep source conventions where they are interpreted. Read conjugation tags in the
+  [deinflector](../src/language/deinflect.rs), UniDic parts of speech in
+  [context POS](../src/context/pos.rs), and Jitendex markup in the [content module](../src/content.rs).
+  Keep generic Yomitan lookup independent of dictionary names.
+- Return lightweight references from lookup. Load the article body only when the caller
+  selects a hit. See [`LookupSession`](../src/engine.rs) and the [host contract](decisions/0006-host-contract.md).
+- Keep the hit set, spans, and transformations intact during context reranking. Use
+  [`word_hits`](../src/japanese_lookup.rs) to add hits for selected words while preserving the
+  first `limit` hits and their order. See the [ranking decision](decisions/0010-context-reranking.md)
+  and [tap cases](../tests/cases/tap.md).
+- Attach analyzers through [`ContextAnalyzer`](../src/context.rs). Keep dictionary lookup
+  available without an analyzer. Let dictionary data take precedence when adding analyzer
+  tags to [reader cards](../src/contract/analysis.rs). Keep Sudachi in its [adapter crate](../crates/tachibana-sudachi/).
 
-## Оценка и эксперименты
+## Evaluation and experiments
 
-- Добавляйте новую политику выключенной. Включайте её в профиль отдельным изменением после проверки
-  на отложенных документах. Набор настройки используйте для регрессионной проверки.
-- Принимайте изменение по результатам целевой метрики, полноты кандидатов, ложных совпадений,
-  задержки и памяти. Для каждого замера сохраняйте коммит, хеши входов, Cargo features и настройки.
-  Порядок замеров описан в [протоколе оценки](evaluation/README.md).
-- При закрытии отклонённого эксперимента удаляйте реализацию, варианты evaluator, регрессии и справку
-  по его опциям. Сохраняйте выводы и условия замеров в [архиве экспериментов](evaluation/README.md#архив).
-- При изменении только скорости или памяти сохраняйте результаты поиска на той же выборке.
+- Add each experimental policy disabled. Enable it in a profile in a separate change
+  after testing on held-out documents. Keep tuning data for regression tests.
+- Check the target metric, candidate recall, false positives, latency, and memory.
+  Record the commit, input hashes, Cargo features, and settings. See the [evaluation guide](evaluation/README.md).
+- When rejecting an experiment, remove its implementation, evaluator variants, regression tests,
+  and option docs. Keep its results and test conditions in the [evaluation archive](evaluation/README.md#archive).
+- Compare the full lookup output on the same inputs for changes that target only latency or memory.
 
-## Контракт хоста
+## Host contract
 
-- Передавайте типизированные смещения UTF-8 и UTF-16. Проверяйте границы символов и суррогатных пар.
-  Возвращайте хосту [`DualSpan`](../src/contract/coordinates.rs) в обеих системах координат.
-- Сохраняйте версию контракта для аддитивных изменений. Для новых входных полей согласуйте умолчания
-  serde и UniFFI. Для нового поля-enum используйте `Option<…>` с `None`. Учитывайте чтение незнакомых
-  вариантов перечислений клиентами. Несовместимое изменение требует новой версии и обновления фикстур.
-- Сохраняйте `#[non_exhaustive]` у расширяемых Rust-опций и конфигов. При изменении DTO сверяйте
-  [форму JSON](../tests/fixtures/contract-v1.json) и [коды](../tests/fixtures/contract-codes-v1.json)
-  с [тестами совместимости](../tests/contract_compatibility.rs).
-- Держите поиск, группировку статей и разрешение словарных тегов в SDK. Клиент оформляет
-  [структурированные карточки](../src/contract/reader.rs) и локализует интерфейс.
+- Use typed UTF-8 and UTF-16 offsets. Validate scalar boundaries and surrogate pairs.
+  Return both ranges in [`DualSpan`](../src/contract/coordinates.rs).
+- Keep the contract version for additive changes. Match Serde and UniFFI defaults on new
+  input fields. Use `Option<…>` with `None` for a new enum field. Allow for unknown response
+  enum values in clients. Bump the version and update fixtures for incompatible changes.
+- Keep extensible Rust options and configs `#[non_exhaustive]`. Run the
+  [compatibility tests](../tests/contract_compatibility.rs) against the
+  [JSON](../tests/fixtures/contract-v1.json) and [code](../tests/fixtures/contract-codes-v1.json) fixtures.
+- Keep lookup, article grouping, and tag resolution in the SDK. The client formats
+  [reader cards](../src/contract/reader.rs) and localizes the UI.
 
-## Хранение и платформы
+## Storage and platforms
 
-- При обновлении публикуйте новый снимок одной транзакцией каталога после записи данных.
-  Сохраняйте доступ открытой сессии к её версии. Меняйте `SCHEMA_VERSION` при изменении схемы.
-  Для несовместимой установки используйте повторный импорт. См. [хранение](storage.md) и
-  [тесты установки](../tests/installation.rs).
-- Используйте один движок поиска для native, WebAssembly и CLI. Платформенный выбор SQLite и
-  реализацию ввода-вывода держите у границы платформы. Статьи декодируйте на чистом Rust через
-  [`structured-zstd`](../src/storage/codec.rs).
+- Write the new snapshot before publishing it in one catalog transaction. Keep open
+  sessions on their original snapshots. Bump `SCHEMA_VERSION` when the schema changes.
+  Reimport incompatible installations. See [storage](storage.md) and [installation tests](../tests/installation.rs).
+- Share the lookup engine across native, WebAssembly, and CLI. Keep SQLite and I/O choices
+  at the platform boundary. Decode article bodies with pure-Rust [`structured-zstd`](../src/storage/codec.rs).
