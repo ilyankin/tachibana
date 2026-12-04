@@ -1,4 +1,4 @@
-//! Reproducible quality and latency evaluation harness (see `docs/EVALUATION.md`).
+//! Reproducible quality and latency evaluation harness (see `docs/evaluation/README.md`).
 
 use crate::{
     CancellationToken, DictionaryInfo, Engine, Error, FormOfPath, FrequencyInfo,
@@ -545,7 +545,7 @@ fn validate_cases(cases: &[EvalCase]) -> Result<(), Error> {
             )));
         }
         // J-UniMorph cases are generated forms of one lemma, so a lemma on both sides would let the rules be tuned on
-        // the very words the held-out split measures (docs/EVALUATION.md, "Разделение выборок").
+        // the very words the held-out split measures (docs/evaluation/README.md, "Разделение выборок").
         if case.domain == "unimorph" {
             for lemma in &case.accepted_lemmas {
                 let key: String = lemma.nfc().collect();

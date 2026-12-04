@@ -103,7 +103,7 @@
 `evaluation.rs` также сравнивает читательские профили и проверяет отделение основного списка хитов
 от диагностического recall. `paradigms.rs` проверяет независимый срез J-UniMorph, классы спряжения
 и диапазоны при тапах; источник, исключения и воспроизведение находятся в
-[описании фикстуры](../third_party/j-unimorph/README.md). Запуск: `cargo test --test it paradigms::`.
+[описании фикстуры](../third_party/j-unimorph/README.md). Запуск: `cargo test --locked --features eval --test it paradigms::`.
 
 `transformation_costs.rs` проверяет порядок стоимости после score и частоты, приоритет прямого написания,
 минимальный допустимый путь, лимиты и исходные координаты. `context_policies.rs` проверяет
@@ -114,9 +114,9 @@
 `katakana_names.rs` проверяет включаемый фильтр имён, прямые совпадения, обычную катакану, OOV,
 канонические формы анализатора, географическое чтение `ﾀﾍﾞﾙ`, наполнение списка после фильтрации,
 кэш и профиль `Recall`.
-Запуск: `cargo test --test it katakana_names::`.
+Запуск: `cargo test --locked --features eval --test it katakana_names::`.
 
-`promoted_policies.rs` проверяет продвинутые политики профилей: `contextual` включает фильтр имён и вложенные единицы, `reader` использует WeightedTieBreak, `extended`, `recall` и `eval::presets::reader_baseline` сохраняют базовое поведение, а клиент может выключить каждую политику полем `ReaderLookupOptions` со значением `Some(false)`. Запуск: `cargo test --test it promoted_policies::`.
+`promoted_policies.rs` проверяет продвинутые политики профилей: `contextual` включает фильтр имён и вложенные единицы, `reader` использует WeightedTieBreak, `extended`, `recall` и `eval::presets::reader_baseline` сохраняют базовое поведение, а клиент может выключить каждую политику полем `ReaderLookupOptions` со значением `Some(false)`. Запуск: `cargo test --locked --features eval --test it promoted_policies::`.
 
 Клиентские сценарии с EPUB, UI и установленными пользовательскими словарями
 проверяются рядом с соответствующим адаптером. Поисковые правила и ожидаемые
@@ -138,9 +138,9 @@ WASM с TypeScript и анализатором Sudachi, сборку библи�
 
 1. Таблицы движка:
    ```sh
-   cargo test --locked --test cases
+   cargo test --locked --features eval --test cases
    ```
-   Успех: `test result: ok. 545 passed`. Для одной формы добавь `-- 食べなかった`.
+   Успех — все строки прошли, а при фильтрации найден хотя бы один тест. Для одной формы добавь `-- 食べなかった`.
    Неверная ожидаемая цепочка должна приводить к падению с именем таблицы и столбца;
    исправление возвращает тест в успешное состояние. Ответы сверяются в `cases/forms.rs`.
 2. Rust-тесты всего workspace, включая контракт, CLI и анализатор:
@@ -148,7 +148,7 @@ WASM с TypeScript и анализатором Sudachi, сборку библи�
    cargo test --workspace --all-features --locked
    ```
    Успех — отсутствие упавших тестов; тесты на внешних данных остаются ignored. Один модуль ядра запускает
-   `cargo test --test it contract_compatibility::`, тесты CLI — `cargo test -p tachibana-cli --test it cli::`.
+   `cargo test --locked --features eval --test it contract_compatibility::`, тесты CLI — `cargo test -p tachibana-cli --test it cli::`.
 3. Тесты на внешних данных запускаются отдельно; их результаты указываются отдельно от основного набора.
    Требуются установки `data/kolobok`, `data/nyars`, созданные текущим импортёром, ZIP Колобка в корне коллекции,
    закреплённые частоты, словари из `../08-app-references` и SudachiDict small; конкретные требования указаны у `#[ignore]`.
@@ -179,7 +179,7 @@ WASM с TypeScript и анализатором Sudachi, сборку библи�
 | `находится и без нормализации, строка её не проверяет` | слово находится по чтению или как есть | перенеси строку в «Запасной путь» или возьми запрос, которому нужна нормализация |
 | `no test named …` или `0 passed` после `--exact` | в общем бинарнике имя теста начинается с модуля | пиши `installation::subprocess_worker`, а не `subprocess_worker` |
 
-Список актуальных тестов: `cargo test --test it -- --list` и `cargo test --test cases -- --list` из каталога крейта. Для WebAssembly используется отдельный бинарник `wasm`.
+Список актуальных тестов: `cargo test --locked --features eval --test it -- --list` и `cargo test --locked --features eval --test cases -- --list` из каталога крейта. Для WebAssembly используется отдельный бинарник `wasm`.
 
 Сборки по features (из каталога крейта):
 

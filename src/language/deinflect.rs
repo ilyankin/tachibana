@@ -1,7 +1,6 @@
 //! Independently authored reverse conjugation rules for a deliberately small subset.
-//! Linguistic references and exclusions are recorded in ADR 0005, 0008 and 0011-0013; the order in which rules take
-//! a word apart is recorded in ADR 0026; the colloquial forms and the te-constructions of giving and receiving in
-//! ADR 0033.
+//! Rule families and representative forms are described in `docs/api.md`. Lookup regressions are in
+//! `tests/cases/forms.md`.
 
 use crate::{
     CancellationToken, Error, Utf8Span,

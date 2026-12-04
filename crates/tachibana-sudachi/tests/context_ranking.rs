@@ -46,11 +46,9 @@ fn reading_options() -> JapaneseLookupOptions {
 }
 
 /// Replays the frozen experiment end to end: SDK Top-20, Sudachi C, context rules.
-/// When the rules were ported (ADR 0010), the Top-20 pools and the context order matched the saved pools and the Python
-/// predictor `boundaries_refined.predict(..., "combined")` 1330/1330. The deinflection of ADR 0020 changed pools and
-/// the rules of ADR 0018-0023 changed orders on purpose, so the test now checks that context only permutes the pool and
-/// counts the queries that differ from the saved data. The quality of the
-/// order is measured on the frozen sets by `09-experimental/engine-comparison/score_profiles.py`.
+/// The initial port matched all 1330 saved queries. Later morphology and ranking changes can change the pool or
+/// its order. Compare the current baseline and contextual runs for the permutation invariant from
+/// `docs/decisions/0010-context-reranking.md`, and report differences from the frozen data separately.
 /// Requires both installed dictionaries, the Jiten ZIP and SudachiDict small 20261015
 /// (`TACHIBANA_SUDACHI_DICTIONARY`).
 #[test]
@@ -82,8 +80,7 @@ fn replays_frozen_context_boundaries_v2_pools() {
         crate::common::open_frequency(datasets.join("jiten-frequency/jiten-global-2026-10-21.zip"))
             .unwrap(),
     );
-    // The frozen orders predate the optional morphology groups of ADR 0011-0013
-    // and the orthographic normalizations of ADR 0014.
+    // The frozen orders predate the optional stem, connective and auxiliary morphology and the current normalization.
     let mut contextual = crate::common::presets::contextual_core();
     contextual.morphology.stem = false;
     contextual.morphology.connective = false;

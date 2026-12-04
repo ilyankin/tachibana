@@ -69,7 +69,7 @@ core вложенные единицы поднимают Top-1 у 8 из 200 с
 
 ## Как часто WeightedTieBreak меняет выдачу
 
-Пример [horizon3_order_diff.rs](../../../examples/horizon3_order_diff.rs) сравнивает весь возвращаемый список (какие
+Пример horizon3_order_diff.rs (исторический путь: `../../../examples/horizon3_order_diff.rs`) сравнивает весь возвращаемый список (какие
 статьи и в каком порядке), а не только первый хит. Профиль `extended`, базовый против базового с WeightedTieBreak, Колобок.
 В `contextual` числа те же, кроме v1 (36 вместо 35).
 

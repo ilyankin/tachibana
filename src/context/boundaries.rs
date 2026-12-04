@@ -139,7 +139,7 @@ pub(super) fn extend_negative<'t>(context: &Context<'t>) -> Context<'t> {
     context.clone().with_ends(added)
 }
 
-/// Inflections of ADR 0011-0013 whose surface tail Sudachi splits into separate
+/// Inflections whose surface tail Sudachi splits into separate
 /// grammatical tokens (書け|ば, 浴び|さす, 食べ|て|みる).
 fn explains_tail(step: &DeinflectionStep) -> bool {
     use crate::Inflection::*;

@@ -145,7 +145,7 @@ pub struct JapaneseLookupOptions {
     /// Longest chain of inflection steps; 食べさせられたくなかったです takes six.
     #[cfg_attr(feature = "uniffi", uniffi(default = 6))]
     pub max_depth: u32,
-    /// Optional bounded character-level normalization (Variant C in EVALUATION.md).
+    /// Optional bounded character-level normalization before dictionary lookup.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub normalization: Option<NormalizationOptions>,
     /// Optional request-wide FormOf traversal across matched entries.
