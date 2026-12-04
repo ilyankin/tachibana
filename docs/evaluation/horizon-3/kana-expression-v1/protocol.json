@@ -1,6 +1,6 @@
 {
   "description": "Taps on the first kana of a dictionary expression written in kana (いつも, なんでもない, そのまま) and on the same kana inside other words (この+みせ, ところ+が). whole cases accept the expression; split cases forbid it.",
-  "labels": "Language models, no manual review. Generated sentences: one model wrote each sentence for a role (expression or split), another model labeled it blind; only agreements are kept. Tatoeba sentences: two models labeled independently (labels-a: Sonnet, labels-b: Haiku); only agreements are kept. The labels name one headword; every Kolobok row of the same positive JMdict sequence with the same kana reading (様にする and ようにする) is accepted for whole cases and forbidden for split cases. NYARS rows carry no sequence.",
+  "labels": "Language models, no manual review. Generated sentences: one model wrote each sentence for a role (expression or split), another model labeled it blind; only agreements are kept. Tatoeba sentences: two models labeled independently (labels-a: Sonnet, labels-b: Haiku); only agreements are kept. The labels name one headword; every Kolobok row of the same positive JMdict sequence with the same kana reading (様にする and ようにする) is accepted for whole cases and forbidden for split cases. NYARS rows carry no sequence. After freezing, review.json changes 25 whole cases: every Kolobok whole case that reader_contextual (SudachiDict small, commit da49630) missed was read, and a case was changed only when the first card is an entry correct in the sentence that covers at least the labeled span (24 cases gain that entry and span, 1 misread label is replaced). The reviewer is Claude (claude-opus-5-5), not a human.",
   "selection": {
     "pool": "Kolobok rows with a hiragana reading of 3-8 chars, a kanji headword with kana, Jiten global rank <= 15000, and a SudachiDict small split of >= 2 tokens whose first token is a pronoun, noun, adnominal, adverb, adjectival noun or interjection",
     "generation": "120 readings, 80 from ranks 1-3000 and 40 from 3001-15000, evenly spaced; generation-input-v0.json is the first draft of the list, read while the rule was written",
@@ -15,17 +15,17 @@
   },
   "files": {
     "kana-kolobok.jsonl": {
-      "sha256": "59d38e92dfd9147182826bf1b8eb6553b3dfc471b1d6002f1ec61adf3c65d8d2",
+      "sha256": "b8d4b53aa09a02b7fd840daa3ff375b929d934de4e218e02eb612079571d2aa9",
       "cases": 871,
       "whole": 781,
       "whole_with_entry": 781,
       "split": 90
     },
     "kana-nyars.jsonl": {
-      "sha256": "5746c16dc9901b48767ee1c3e3171d7c9b897cbb221b2a024bdea09bb4af0139",
+      "sha256": "3714b64727de4dab373fb540b80f02cf8304c7101e57f90647016f361763a194",
       "cases": 871,
       "whole": 781,
-      "whole_with_entry": 130,
+      "whole_with_entry": 131,
       "split": 90
     }
   },
@@ -38,7 +38,8 @@
     "tatoeba-queue.jsonl": "cc0f20190576169d1066812e6054fd11277fa4a942070a1025c9cd5f9418e8c5",
     "tatoeba-labels-a.jsonl": "9cd69a914ee039946ffef8fc0260496959321641f9f8dca7720b81bc46c9b368",
     "tatoeba-labels-b.jsonl": "98e0b47f4d70de21b5f94a80b819c2feeb4d60a3e78ec69e3940af6c89aed3f8",
-    "excluded-headwords.json": "bf930716e30360cc95f11ccf7b1cdcc360274128cf55d1f774df0f894d4e7e33"
+    "excluded-headwords.json": "bf930716e30360cc95f11ccf7b1cdcc360274128cf55d1f774df0f894d4e7e33",
+    "review.json": "c8705f75d6b3a2607cccceedc27894912cd1ddf1a8e9404bc0d3ea05e5e748ce"
   },
   "sources": {
     "kolobok": {

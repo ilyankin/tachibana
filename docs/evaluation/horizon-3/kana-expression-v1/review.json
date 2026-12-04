@@ -1,0 +1,357 @@
+{
+  "description": "Label review after the model labels: every Kolobok whole case that reader_contextual (SudachiDict small) missed at commit da49630 was read with its sentence and the engine first card. A case is changed only when the first card is a dictionary entry that is correct in the sentence and covers at least the labeled span: a longer expression, the same entry over a span that adds an auxiliary, or a label that misreads the sentence (replace). A shorter word (ため for 為に) is not accepted. The reviewer is Claude (claude-opus-5-5), not a human; a control sample of 40 hits by SHA-256 of \"review:\" + id found no label error in the engine favor.",
+  "reviewer": "claude-opus-5-5",
+  "date": "2026-12-04",
+  "cases": [
+    {
+      "ref": "Tatoeba:236485:mookeee",
+      "case": "kana-0035",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "どの様に",
+          "reading": "どのように",
+          "span": "どのように"
+        }
+      ],
+      "reason": "どのようにして: наречие どの様に «каким образом» шире どの様 и верно",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:147962:\\N",
+      "case": "kana-0411",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "どの様に",
+          "reading": "どのように",
+          "span": "どのように"
+        }
+      ],
+      "reason": "どのように有効に使う: наречие どの様に верно",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:9981989:small_snow",
+      "case": "kana-0059",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "ここら辺",
+          "reading": "ここらへん",
+          "span": "ここら辺"
+        }
+      ],
+      "reason": "в тексте ここら辺: выражение ここら辺 покрывает ここら и верно",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:9972246:small_snow",
+      "case": "kana-0331",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "ここら辺",
+          "reading": "ここらへん",
+          "span": "ここら辺"
+        }
+      ],
+      "reason": "в тексте ここら辺: выражение ここら辺 покрывает ここら и верно",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:11056578:KK_kaku_",
+      "case": "kana-0375",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "そこら辺",
+          "reading": "そこらへん",
+          "span": "そこらへん"
+        }
+      ],
+      "reason": "そこらへんは: выражение そこら辺 покрывает そこら и верно",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:10989594:bunbuku",
+      "case": "kana-0376",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "それなりに",
+          "reading": "それなりに",
+          "span": "それなりに"
+        }
+      ],
+      "reason": "それなりにいる: наречие それなりに «в некоторой мере» верно",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:220705:\\N",
+      "case": "kana-0202",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "どうしたの",
+          "reading": "どうしたの",
+          "span": "どうしたの"
+        }
+      ],
+      "reason": "この騒ぎはどうしたの: выражение どうしたの «что случилось?» верно",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:4715644:tommy_san",
+      "case": "kana-0715",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "どうしたの",
+          "reading": "どうしたの",
+          "span": "どうしたの"
+        }
+      ],
+      "reason": "「どうしたの？」: выражение どうしたの верно",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:184723:\\N",
+      "case": "kana-0285",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "よくある事",
+          "reading": "よくあること",
+          "span": "よくあること"
+        }
+      ],
+      "reason": "よくあることだが: выражение よくある事 верно",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:13535238:LeviHighway",
+      "case": "kana-0470",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "幾つか",
+          "reading": "いくつか",
+          "span": "いくつか"
+        }
+      ],
+      "reason": "いくつかあげた: いくつか «несколько» — это слово, а не いくつ «сколько»",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:11508387:bunbuku",
+      "case": "kana-0536",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "幾つか",
+          "reading": "いくつか",
+          "span": "いくつか"
+        }
+      ],
+      "reason": "いくつか質問: いくつか «несколько» — это слово, а не いくつ «сколько»",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "kana-expression-v1:generated:w010:n090",
+      "case": "kana-0532",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "考え事にふける",
+          "reading": "かんがえごとにふける",
+          "span": "かんがえごとにふけっていた"
+        }
+      ],
+      "reason": "考え事にふけっていた: выражение 考え事にふける верно",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:3465887:arnab",
+      "case": "kana-0641",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "誠にありがとうございます",
+          "reading": "まことにありがとうございます",
+          "span": "まことにありがとうございます"
+        }
+      ],
+      "reason": "まことにありがとうございます: вежливое выражение 誠にありがとうございます верно",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:10175903:bunbuku",
+      "case": "kana-0646",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "どうも有難うございます",
+          "reading": "どうもありがとうございます",
+          "span": "どうもありがとうございます"
+        }
+      ],
+      "reason": "どうもありがとうございます: выражение どうも有難うございます верно",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:144316:\\N",
+      "case": "kana-0691",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "これまでに",
+          "reading": "これまでに",
+          "span": "これまでに"
+        }
+      ],
+      "reason": "これまでに最も高い: наречие これまでに верно",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:146054:\\N",
+      "case": "kana-0742",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "どうにもならない",
+          "reading": "どうにもならない",
+          "span": "どうにもならなく"
+        }
+      ],
+      "reason": "どうにもならなくなった: прилагательное どうにもならない верно",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:159204:\\N",
+      "case": "kana-0770",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "何よりもまず",
+          "reading": "なによりもまず",
+          "span": "なによりもまず"
+        }
+      ],
+      "reason": "なによりもまず: выражение 何よりもまず верно",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "kana-expression-v1:generated:v144:x068",
+      "case": "kana-0862",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "何なのか",
+          "reading": "なんなのか",
+          "span": "なんなのか"
+        }
+      ],
+      "reason": "なんなのか: выражение 何なのか «что это такое» верно",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "kana-expression-v1:generated:v117:x056",
+      "case": "kana-0850",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "気をつける",
+          "reading": "きをつける",
+          "span": "きをつけて"
+        }
+      ],
+      "reason": "足もとにきをつけて進む: て-форма глагола 気をつける, а не восклицание 気をつけて",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "kana-expression-v1:generated:v158:x075",
+      "case": "kana-0005",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "力になる",
+          "reading": "ちからになる",
+          "span": "ちからになるだろう"
+        }
+      ],
+      "reason": "та же статья 力になる; диапазон захватывает だろう, которую статья принимает как вспомогательный глагол",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:152197:\\N",
+      "case": "kana-0586",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "大人になる",
+          "reading": "おとなになる",
+          "span": "おとなになるだろう"
+        }
+      ],
+      "reason": "та же статья 大人になる; диапазон захватывает だろう",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:144914:\\N",
+      "case": "kana-0446",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "訳がない",
+          "reading": "わけがない",
+          "span": "わけがないだろう"
+        }
+      ],
+      "reason": "та же статья 訳がない; диапазон захватывает だろう",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:228789:\\N",
+      "case": "kana-0600",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "どうにもならない",
+          "reading": "どうにもならない",
+          "span": "どうにもならないだろう"
+        }
+      ],
+      "reason": "та же статья どうにもならない; диапазон захватывает だろう",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "kana-expression-v1:generated:v134:x063",
+      "case": "kana-0724",
+      "replace": false,
+      "accept": [
+        {
+          "headword": "はっきり言う",
+          "reading": "はっきりいう",
+          "span": "はっきりいうべき"
+        }
+      ],
+      "reason": "та же статья はっきり言う; диапазон захватывает べき",
+      "reviewer": "claude-opus-5-5"
+    },
+    {
+      "ref": "Tatoeba:161783:\\N",
+      "case": "kana-0789",
+      "replace": true,
+      "accept": [
+        {
+          "headword": "申しよう",
+          "reading": "もうしよう",
+          "span": "申しよう"
+        }
+      ],
+      "reason": "в тексте 申しようがない: тап внутри 申し, слово — 申しよう, а не しようがない",
+      "reviewer": "claude-opus-5-5"
+    }
+  ]
+}

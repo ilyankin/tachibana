@@ -202,6 +202,35 @@ def spellings(rows, reading, by_row, groups):
     return sorted(found.values(), key=lambda r: (r["bank"], r["row"]))
 
 
+def apply_review(case, change, text, by_pair, groups):
+    """Applies one decision of review.json to a whole case: the entries of each accepted headword (with the other
+    spellings of its sequence) and the span it covers join the labels, or replace them. The span is the occurrence of
+    the given text that covers the tap. A headword the dictionary lacks adds nothing, so NYARS keeps its labels; a
+    replacement still sets the span, lemma and reading, as for other NYARS cases without an entry."""
+    byte = lambda index: len(text[:index].encode())
+    tap = case["position"]
+    if change["replace"]:
+        case.update({"accepted_spans": [], "accepted_lemmas": [], "accepted_readings": [], "accepted_entries": []})
+    for accept in change["accept"]:
+        entries = spellings(by_pair.get((accept["headword"], accept["reading"]), []), accept["reading"], *groups)
+        if not entries and not change["replace"]:
+            continue
+        starts = [i for i in range(len(text)) if text.startswith(accept["span"], i)]
+        spans = [[byte(i), byte(i + len(accept["span"]))] for i in starts]
+        span = next(s for s in spans if s[0] <= tap < s[1])
+        if span not in case["accepted_spans"]:
+            case["accepted_spans"].append(span)
+        for row in entries:
+            entry = {k: row[k] for k in ("bank", "row", "term", "reading")}
+            if entry not in case["accepted_entries"]:
+                case["accepted_entries"].append(entry)
+        case["accepted_lemmas"] = list(dict.fromkeys([*case["accepted_lemmas"], accept["headword"],
+                                                      *(r["term"] for r in entries)]))
+        case["accepted_readings"] = list(dict.fromkeys([*case["accepted_readings"], accept["reading"]]))
+    case["reviewer"] = f"{case['reviewer']}+{change['reviewer']}"
+    case["phenomena"].append("label_review")
+
+
 def freeze(args, root):
     out = args.output
     zips = {"kolobok": root / "jp-ru-kolobok-400k-v1.0.1-yomitan.zip", "nyars": root / "nyars_yomitan_20261021.zip"}
@@ -234,6 +263,10 @@ def freeze(args, root):
                       "text": q["sentence"], "reading": q["reading"], "headword": q["headword"], "label": label,
                       "usage": USAGE_TATOEBA})
     items.sort(key=lambda item: key(item["ref"]))
+    review = {c["ref"]: c for c in json.loads((out / "review.json").read_text())["cases"]}
+    missing = set(review) - {item["ref"] for item in items}
+    if missing:
+        raise SystemExit(f"review.json names cases that are not in the set: {sorted(missing)}")
     written = {}
     for dictionary, (snapshot, by_pair, _, _) in loaded.items():
         cases = []
@@ -262,6 +295,9 @@ def freeze(args, root):
                 # The answer is some shorter word at the tap; the expression over the whole kana is forbidden.
                 case.update({"accepted_spans": [], "accepted_lemmas": [], "accepted_readings": [], "accepted_entries": [],
                              "forbidden_spans": [whole], "forbidden_lemmas": lemmas})
+            change = review.get(item["ref"])
+            if change and item["label"] == "whole":
+                apply_review(case, change, text, by_pair, grouped[dictionary])
             cases.append(case)
         path = out / f"kana-{dictionary}.jsonl"
         path.write_text("".join(json.dumps(case, ensure_ascii=False) + "\n" for case in cases))
@@ -277,7 +313,7 @@ def freeze(args, root):
         "files": written,
         "inputs": {name: fresh.sha(out / name) for name in (
             "pool.json", "generation-input.json", "generation-input-v0.json", "generated.jsonl", "generated-verify.jsonl", "tatoeba-queue.jsonl",
-            "tatoeba-labels-a.jsonl", "tatoeba-labels-b.jsonl", "excluded-headwords.json")},
+            "tatoeba-labels-a.jsonl", "tatoeba-labels-b.jsonl", "excluded-headwords.json", "review.json")},
         "sources": {name: {"path": str(path), "sha256": fresh.sha(path)} for name, path in zips.items()},
     })
     (out / "protocol.json").write_text(json.dumps(protocol, ensure_ascii=False, indent=2) + "\n")
