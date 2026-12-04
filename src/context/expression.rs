@@ -180,7 +180,7 @@ impl<'a> Expression<'a> {
             && (noun_particle_adverb
                 || !(group[1].particle() == Some(Particle::Case)
                     && (group.len() == 2
-                        || first.is_adverbial_noun()
+                        || (first.is_adverbial_noun() && modified)
                         || (first.is_formal_noun()
                             && matches!(group[2].word(), Word::Verb | Word::Adjective)))))
             && spells_headword(candidate.term, &group, loose);
@@ -334,76 +334,85 @@ const PARTICLE_KANJI: [(&str, &str); 5] = [
 /// may use its normalized stem with the typed ending (なく for 無く). With `loose`, an adverbial particle may also use its
 /// kanji (ほど for 程) and a kana content word the kanji it leaves out (かえる for 返る).
 fn spells_headword(headword: &str, group: &[&AnalyzedToken], loose: bool) -> bool {
-    let mut rest = headword;
-    for token in group {
-        let mut forms = vec![
-            token.surface.clone(),
-            token.normalized.clone(),
-            token.lemma.clone(),
-        ];
-        if loose
-            && token.particle() == Some(Particle::Adverbial)
-            && let Some(&(_, kanji)) = PARTICLE_KANJI
-                .iter()
-                .find(|(kana, _)| *kana == token.surface)
-        {
-            forms.push(kanji.to_owned());
-        }
-        // UniDic normalizes the polite prefix to 御 inside a noun (おかげ is 御陰); dictionaries write お陰.
-        if loose
-            && let Some(rest_of_noun) = token.normalized.strip_prefix('御')
-            && let Some(prefix) = token.surface.chars().next()
-            && matches!(prefix, 'お' | 'ご')
-        {
-            forms.push(format!("{prefix}{rest_of_noun}"));
-        }
-        let mut stem = token.normalized.chars();
-        if let (Some(_), Some(end)) = (stem.next_back(), token.surface.chars().last()) {
-            forms.push(format!("{}{end}", stem.as_str()));
-        }
-        forms.sort_by_key(|form| std::cmp::Reverse(form.len()));
-        if let Some(form) = forms
+    let Some((token, tail)) = group.split_first() else {
+        return headword.is_empty();
+    };
+    token_rests(headword, token, loose)
+        .into_iter()
+        .any(|rest| spells_headword(rest, tail, loose))
+}
+
+/// What may remain of the headword after one token spells its start, the longest spelling first. A kana content word
+/// gives several: いま in いままでにない takes 今, and the ま it ends with may belong to it or to the まで after it.
+fn token_rests<'h>(rest: &'h str, token: &AnalyzedToken, loose: bool) -> Vec<&'h str> {
+    let mut forms = vec![
+        token.surface.clone(),
+        token.normalized.clone(),
+        token.lemma.clone(),
+    ];
+    if loose
+        && token.particle() == Some(Particle::Adverbial)
+        && let Some(&(_, kanji)) = PARTICLE_KANJI
             .iter()
-            .find(|form| !form.is_empty() && rest.starts_with(form.as_str()))
-        {
-            rest = &rest[form.len()..];
-            continue;
-        }
-        // Interrogative and demonstrative pronouns have ateji spellings that SudachiDict small leaves in kana: いつ
-        // for 何時, どこ for 何処, いずれ for 何れ. Their run of kanji stands for the token. A noun, verb or adjective
-        // that the analyzer leaves in kana because its kanji are ambiguous (かえる for 帰る/返る, いま) takes the run
-        // too, with the kana after it that end the token (かえる for 返る); the exact key already matched the
-        // headword's reading.
-        let ateji = matches!(token.word(), Word::Pronoun | Word::Adnominal)
-            && super::is_kana(&token.normalized);
-        let kana_content = loose
-            && matches!(token.word(), Word::Noun | Word::Verb | Word::Adjective)
+            .find(|(kana, _)| *kana == token.surface)
+    {
+        forms.push(kanji.to_owned());
+    }
+    // UniDic normalizes the polite prefix to 御 inside a noun (おかげ is 御陰); dictionaries write お陰.
+    if loose
+        && let Some(rest_of_noun) = token.normalized.strip_prefix('御')
+        && let Some(prefix) = token.surface.chars().next()
+        && matches!(prefix, 'お' | 'ご')
+    {
+        forms.push(format!("{prefix}{rest_of_noun}"));
+    }
+    let mut stem = token.normalized.chars();
+    if let (Some(_), Some(end)) = (stem.next_back(), token.surface.chars().last()) {
+        forms.push(format!("{}{end}", stem.as_str()));
+    }
+    forms.sort_by_key(|form| std::cmp::Reverse(form.len()));
+    if let Some(form) = forms
+        .iter()
+        .find(|form| !form.is_empty() && rest.starts_with(form.as_str()))
+    {
+        return vec![&rest[form.len()..]];
+    }
+    // Interrogative and demonstrative pronouns have ateji spellings that SudachiDict small leaves in kana: いつ
+    // for 何時, どこ for 何処, いずれ for 何れ. Their run of kanji stands for the token. A noun, verb or adjective
+    // that the analyzer leaves in kana because its kanji are ambiguous (かえる for 帰る/返る, いま) takes the run
+    // too, with the kana after it that end the token (かえる for 返る); the exact key already matched the
+    // headword's reading.
+    let ateji = matches!(token.word(), Word::Pronoun | Word::Adnominal)
+        && super::is_kana(&token.normalized);
+    let kana_content = loose
+            && (matches!(token.word(), Word::Noun | Word::Verb | Word::Adjective)
+                || token.is_auxiliary_stem())
             // ばか+に and ばか+な are the copula after an adjectival noun: 馬鹿に ("terribly") and そんな馬鹿な
             // ("absurd!") are other words.
             && !token.is_adjectival_common_noun()
             && super::is_kana(&token.surface)
             && super::is_kana(&token.normalized);
-        let kanji = rest
-            .find(crate::language::kana::is_kana)
-            .unwrap_or(rest.len());
-        if !(ateji || kana_content) || kanji == 0 {
-            return false;
-        }
-        rest = &rest[kanji..];
-        if kana_content {
-            let tail = rest
-                .find(|c: char| !crate::language::kana::is_kana(c))
-                .unwrap_or(rest.len());
-            let ending = (1..=tail)
-                .rev()
-                .filter(|&end| rest.is_char_boundary(end))
-                .find(|&end| token.surface.ends_with(&rest[..end]) && token.surface.len() > end);
-            if let Some(end) = ending {
-                rest = &rest[end..];
-            }
-        }
+    let kanji = rest
+        .find(crate::language::kana::is_kana)
+        .unwrap_or(rest.len());
+    if !(ateji || kana_content) || kanji == 0 {
+        return Vec::new();
     }
-    rest.is_empty()
+    let rest = &rest[kanji..];
+    if !kana_content {
+        return vec![rest];
+    }
+    let tail = rest
+        .find(|c: char| !crate::language::kana::is_kana(c))
+        .unwrap_or(rest.len());
+    let mut rests: Vec<&str> = (1..=tail)
+        .rev()
+        .filter(|&end| rest.is_char_boundary(end))
+        .filter(|&end| token.surface.ends_with(&rest[..end]) && token.surface.len() > end)
+        .map(|end| &rest[end..])
+        .collect();
+    rests.push(rest);
+    rests
 }
 
 /// A headword with kana (との事, かも知れない), not a plain noun such as 内海 for ないかい, whose kana appear in the
