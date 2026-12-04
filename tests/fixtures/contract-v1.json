@@ -286,7 +286,8 @@
             "filter_katakana_names": true,
             "nested_units": true,
             "reading_ranking": true,
-            "particle_pairs": true
+            "particle_pairs": true,
+            "kana_expressions": true
           },
           "experimental": {
             "boundary_ranking": true,
@@ -324,7 +325,8 @@
             "filter_katakana_names": false,
             "nested_units": false,
             "reading_ranking": false,
-            "particle_pairs": false
+            "particle_pairs": false,
+            "kana_expressions": false
           },
           "experimental": {
             "boundary_ranking": false,
@@ -412,7 +414,8 @@
           "filter_katakana_names": false,
           "nested_units": false,
           "reading_ranking": false,
-          "particle_pairs": false
+          "particle_pairs": false,
+          "kana_expressions": false
         },
         "experimental": {
           "boundary_ranking": false,
@@ -429,6 +432,7 @@
         "nested_units": null,
         "reading_ranking": null,
         "particle_pairs": null,
+        "kana_expressions": null,
         "experimental": {
           "boundary_ranking": false,
           "rendaku": false
@@ -443,6 +447,7 @@
         "nested_units": true,
         "reading_ranking": true,
         "particle_pairs": true,
+        "kana_expressions": true,
         "experimental": {
           "boundary_ranking": true,
           "rendaku": true

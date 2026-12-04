@@ -78,6 +78,7 @@ pub mod presets {
         options.context.nested_units = false;
         options.context.reading_ranking = false;
         options.context.particle_pairs = false;
+        options.context.kana_expressions = false;
         options
     }
 
@@ -251,6 +252,9 @@ pub enum EvalVariant {
     /// Baseline contextual profile plus `particle_pairs` alone.
     #[serde(rename = "reader_contextual_pairs")]
     ReaderContextualPairs,
+    /// Baseline contextual profile plus `kana_expressions` alone.
+    #[serde(rename = "reader_contextual_kana")]
+    ReaderContextualKana,
     #[serde(rename = "reader_extended_rendaku")]
     ReaderExtendedRendaku,
     #[serde(rename = "reader_contextual_rendaku")]
@@ -297,6 +301,7 @@ impl EvalVariant {
             Self::ReaderContextualNested => "reader_contextual_nested",
             Self::ReaderContextualReading => "reader_contextual_reading",
             Self::ReaderContextualPairs => "reader_contextual_pairs",
+            Self::ReaderContextualKana => "reader_contextual_kana",
             Self::ReaderExtendedRendaku => "reader_extended_rendaku",
             Self::ReaderContextualRendaku => "reader_contextual_rendaku",
             Self::ReaderExtendedHiraMin => "reader_extended_hira_min",
@@ -771,6 +776,8 @@ pub struct ReaderExperiments {
     pub reading_ranking: bool,
     /// Add `reader_contextual_pairs`: the baseline contextual profile plus `particle_pairs`.
     pub particle_pairs: bool,
+    /// Add `reader_contextual_kana`: the baseline contextual profile plus `kana_expressions`.
+    pub kana_expressions: bool,
     pub rendaku: bool,
     /// Add `reader_extended_hira_min` and, with an analyzer, `reader_contextual_hira_min`: the baseline plus
     /// `hiragana_to_katakana_min_chars` = [`HIRAGANA_TO_KATAKANA_MIN_CHARS`].
@@ -789,7 +796,8 @@ pub fn evaluate_reader_experiments(
     if (experiments.name_filter
         || experiments.nested_context
         || experiments.reading_ranking
-        || experiments.particle_pairs)
+        || experiments.particle_pairs
+        || experiments.kana_expressions)
         && session.context_analyzer().is_none()
     {
         return Err(Error::InvalidLookupOptions(
@@ -807,6 +815,7 @@ pub fn evaluate_reader_experiments(
         || experiments.nested_context
         || experiments.reading_ranking
         || experiments.particle_pairs
+        || experiments.kana_expressions
         || experiments.rendaku
         || experiments.hiragana_min;
     if experiments.baseline || experimental {
@@ -836,6 +845,9 @@ pub fn evaluate_reader_experiments(
     }
     if experiments.particle_pairs {
         variants.push(EvalVariant::ReaderContextualPairs);
+    }
+    if experiments.kana_expressions {
+        variants.push(EvalVariant::ReaderContextualKana);
     }
     if experiments.rendaku {
         variants.push(EvalVariant::ReaderExtendedRendaku);
@@ -977,6 +989,10 @@ fn evaluate_engine(
         (
             EvalVariant::ReaderContextualBaseline,
             EvalVariant::ReaderContextualPairs,
+        ),
+        (
+            EvalVariant::ReaderContextualBaseline,
+            EvalVariant::ReaderContextualKana,
         ),
         (
             EvalVariant::ReaderExtendedBaseline,
@@ -1165,6 +1181,7 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<JapaneseLooku
         variant,
         ReaderContextual
             | ReaderContextualPairs
+            | ReaderContextualKana
             | ReaderContextualBaseline
             | ReaderContextualNameFiltered
             | ReaderContextualWeightedTie
@@ -1188,6 +1205,7 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<JapaneseLooku
         | ReaderContextualNested
         | ReaderContextualReading
         | ReaderContextualPairs
+        | ReaderContextualKana
         | ReaderExtendedRendaku
         | ReaderContextualRendaku
         | ReaderExtendedHiraMin
@@ -1199,6 +1217,7 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> Option<JapaneseLooku
     options.context.nested_units = variant == ReaderContextualNested;
     options.context.reading_ranking = variant == ReaderContextualReading;
     options.context.particle_pairs = variant == ReaderContextualPairs;
+    options.context.kana_expressions = variant == ReaderContextualKana;
     options.experimental.rendaku =
         matches!(variant, ReaderExtendedRendaku | ReaderContextualRendaku);
     if matches!(variant, ReaderExtendedHiraMin | ReaderContextualHiraMin)

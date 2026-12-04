@@ -52,6 +52,9 @@ pub struct ReaderLookupConfig {
     pub reading_ranking: Option<bool>,
     /// Two-character expressions read as one word by UniDic lead their tap. `None` follows the profile (`contextual` enables it).
     pub particle_pairs: Option<bool>,
+    /// A kana-written expression whose tokens spell its kanji headword leads its tap (`いつも` for 何時も). `None`
+    /// follows the profile.
+    pub kana_expressions: Option<bool>,
     /// Experiments, off by default; applied to every profile but `Recall`.
     pub experimental: ExperimentalPolicies,
 }
@@ -67,6 +70,7 @@ impl Default for ReaderLookupConfig {
             nested_units: None,
             reading_ranking: None,
             particle_pairs: None,
+            kana_expressions: None,
             experimental: ExperimentalPolicies::default(),
         }
     }
@@ -96,6 +100,9 @@ impl ReaderLookupConfig {
             }
             if let Some(pairs) = self.particle_pairs {
                 options.context.particle_pairs = pairs;
+            }
+            if let Some(kana) = self.kana_expressions {
+                options.context.kana_expressions = kana;
             }
             options.experimental = self.experimental;
         }

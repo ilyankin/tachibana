@@ -96,6 +96,12 @@ pub struct ContextPolicies {
     /// Pairs that usually occur split in corpus data (`には`, `では`) stay out so tapping `に` or `で` still surfaces
     /// the particle first. Enabled in the `contextual` reader profile.
     pub particle_pairs: bool,
+    /// Promote a kana-written expression of a kanji headword when tapping its first token, if every analyzer token
+    /// spells the next piece of the headword (`なん`→何 + で + も + ない for `何でもない`, `いつ`→何時 + も).
+    ///
+    /// The analyzer cuts these expressions into short units, so without the policy the tap shows a fragment
+    /// (`いつ` for `いつも`). A noun with a lone case particle (`ところ` + `が`, `なに` + `を`) stays split.
+    pub kana_expressions: bool,
 }
 
 /// Experimental policies kept disabled by default without stability guarantees.
@@ -210,6 +216,7 @@ impl JapaneseLookupOptions {
                 nested_units: true,
                 reading_ranking: true,
                 particle_pairs: true,
+                kana_expressions: false,
             },
             ..Self::extended()
         }
@@ -434,6 +441,11 @@ pub(crate) fn lookup(
     if options.context.particle_pairs && !options.context.rerank {
         return Err(Error::InvalidLookupOptions(
             "particle pairs require context ranking",
+        ));
+    }
+    if options.context.kana_expressions && !options.context.rerank {
+        return Err(Error::InvalidLookupOptions(
+            "kana expressions require context ranking",
         ));
     }
     if options.experimental.boundary_ranking
@@ -697,6 +709,7 @@ pub(crate) fn lookup(
                 &mut result.hits,
                 options.context.reading_ranking,
                 options.context.particle_pairs,
+                options.context.kana_expressions,
             )?;
             if !units.is_empty() {
                 if promote_units(&units, Some(position), &mut result.hits) {

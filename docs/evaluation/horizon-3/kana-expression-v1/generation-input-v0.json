@@ -1,0 +1,962 @@
+[
+ {
+  "id": "x001",
+  "reading": "ように",
+  "headword": "様に",
+  "sudachi_split": "よう/に",
+  "first_pos": "形状詞",
+  "jiten_rank": 88
+ },
+ {
+  "id": "x002",
+  "reading": "そういう",
+  "headword": "そう言う",
+  "sudachi_split": "そう/いう",
+  "first_pos": "副詞",
+  "jiten_rank": 142
+ },
+ {
+  "id": "x003",
+  "reading": "なんで",
+  "headword": "何で",
+  "sudachi_split": "なん/で",
+  "first_pos": "代名詞",
+  "jiten_rank": 201
+ },
+ {
+  "id": "x004",
+  "reading": "たしかに",
+  "headword": "確かに",
+  "sudachi_split": "たしか/に",
+  "first_pos": "形状詞",
+  "jiten_rank": 269
+ },
+ {
+  "id": "x005",
+  "reading": "すぐに",
+  "headword": "直ぐに",
+  "sudachi_split": "すぐ/に",
+  "first_pos": "副詞",
+  "jiten_rank": 307
+ },
+ {
+  "id": "x006",
+  "reading": "こういう",
+  "headword": "こう言う",
+  "sudachi_split": "こう/いう",
+  "first_pos": "副詞",
+  "jiten_rank": 323
+ },
+ {
+  "id": "x007",
+  "reading": "だれも",
+  "headword": "誰も",
+  "sudachi_split": "だれ/も",
+  "first_pos": "代名詞",
+  "jiten_rank": 338
+ },
+ {
+  "id": "x008",
+  "reading": "ごめんなさい",
+  "headword": "ご免なさい",
+  "sudachi_split": "ごめん/なさい",
+  "first_pos": "名詞",
+  "jiten_rank": 373
+ },
+ {
+  "id": "x009",
+  "reading": "どこか",
+  "headword": "何処か",
+  "sudachi_split": "どこ/か",
+  "first_pos": "代名詞",
+  "jiten_rank": 428
+ },
+ {
+  "id": "x010",
+  "reading": "きゅうに",
+  "headword": "急に",
+  "sudachi_split": "きゅう/に",
+  "first_pos": "名詞",
+  "jiten_rank": 436
+ },
+ {
+  "id": "x011",
+  "reading": "きがする",
+  "headword": "気がする",
+  "sudachi_split": "き/が/する",
+  "first_pos": "名詞",
+  "jiten_rank": 473
+ },
+ {
+  "id": "x012",
+  "reading": "もしかして",
+  "headword": "若しかして",
+  "sudachi_split": "もし/か/し/て",
+  "first_pos": "副詞",
+  "jiten_rank": 513
+ },
+ {
+  "id": "x013",
+  "reading": "もういちど",
+  "headword": "もう一度",
+  "sudachi_split": "もう/いち/ど",
+  "first_pos": "副詞",
+  "jiten_rank": 539
+ },
+ {
+  "id": "x014",
+  "reading": "そういえば",
+  "headword": "そう言えば",
+  "sudachi_split": "そう/いえ/ば",
+  "first_pos": "副詞",
+  "jiten_rank": 552
+ },
+ {
+  "id": "x015",
+  "reading": "かんけいない",
+  "headword": "関係ない",
+  "sudachi_split": "かんけい/ない",
+  "first_pos": "名詞",
+  "jiten_rank": 561
+ },
+ {
+  "id": "x016",
+  "reading": "おかげで",
+  "headword": "お蔭で",
+  "sudachi_split": "おかげ/で",
+  "first_pos": "名詞",
+  "jiten_rank": 613
+ },
+ {
+  "id": "x017",
+  "reading": "みなさん",
+  "headword": "皆さん",
+  "sudachi_split": "みな/さん",
+  "first_pos": "名詞",
+  "jiten_rank": 668
+ },
+ {
+  "id": "x018",
+  "reading": "ことにする",
+  "headword": "事にする",
+  "sudachi_split": "こと/に/する",
+  "first_pos": "名詞",
+  "jiten_rank": 692
+ },
+ {
+  "id": "x019",
+  "reading": "だれにも",
+  "headword": "誰にも",
+  "sudachi_split": "だれ/に/も",
+  "first_pos": "代名詞",
+  "jiten_rank": 797
+ },
+ {
+  "id": "x020",
+  "reading": "これまで",
+  "headword": "これ迄",
+  "sudachi_split": "これ/まで",
+  "first_pos": "代名詞",
+  "jiten_rank": 885
+ },
+ {
+  "id": "x021",
+  "reading": "まちがいない",
+  "headword": "間違いない",
+  "sudachi_split": "まちがい/ない",
+  "first_pos": "名詞",
+  "jiten_rank": 912
+ },
+ {
+  "id": "x022",
+  "reading": "しつれいします",
+  "headword": "失礼します",
+  "sudachi_split": "しつれい/し/ます",
+  "first_pos": "名詞",
+  "jiten_rank": 948
+ },
+ {
+  "id": "x023",
+  "reading": "おまえら",
+  "headword": "お前ら",
+  "sudachi_split": "おまえ/ら",
+  "first_pos": "代名詞",
+  "jiten_rank": 1013
+ },
+ {
+  "id": "x024",
+  "reading": "ぎゃくに",
+  "headword": "逆に",
+  "sudachi_split": "ぎゃく/に",
+  "first_pos": "名詞",
+  "jiten_rank": 1033
+ },
+ {
+  "id": "x025",
+  "reading": "わけにはいかない",
+  "headword": "わけには行かない",
+  "sudachi_split": "わけ/に/は/いか/ない",
+  "first_pos": "名詞",
+  "jiten_rank": 1051
+ },
+ {
+  "id": "x026",
+  "reading": "どうでもいい",
+  "headword": "どうでも良い",
+  "sudachi_split": "どう/で/も/いい",
+  "first_pos": "副詞",
+  "jiten_rank": 1098
+ },
+ {
+  "id": "x027",
+  "reading": "なにもない",
+  "headword": "何もない",
+  "sudachi_split": "なに/も/ない",
+  "first_pos": "代名詞",
+  "jiten_rank": 1113
+ },
+ {
+  "id": "x028",
+  "reading": "もうす",
+  "headword": "申す",
+  "sudachi_split": "もう/す",
+  "first_pos": "副詞",
+  "jiten_rank": 1160
+ },
+ {
+  "id": "x029",
+  "reading": "ようなきがする",
+  "headword": "ような気がする",
+  "sudachi_split": "よう/なき/が/する",
+  "first_pos": "副詞",
+  "jiten_rank": 1183
+ },
+ {
+  "id": "x030",
+  "reading": "それいじょう",
+  "headword": "それ以上",
+  "sudachi_split": "それ/いじょう",
+  "first_pos": "代名詞",
+  "jiten_rank": 1210
+ },
+ {
+  "id": "x031",
+  "reading": "そのひ",
+  "headword": "その日",
+  "sudachi_split": "その/ひ",
+  "first_pos": "連体詞",
+  "jiten_rank": 1252
+ },
+ {
+  "id": "x032",
+  "reading": "このさき",
+  "headword": "この先",
+  "sudachi_split": "この/さき",
+  "first_pos": "連体詞",
+  "jiten_rank": 1280
+ },
+ {
+  "id": "x033",
+  "reading": "いきよい",
+  "headword": "勢い",
+  "sudachi_split": "いき/よい",
+  "first_pos": "名詞",
+  "jiten_rank": 1321
+ },
+ {
+  "id": "x034",
+  "reading": "それに",
+  "headword": "其れに",
+  "sudachi_split": "それ/に",
+  "first_pos": "代名詞",
+  "jiten_rank": 1366
+ },
+ {
+  "id": "x035",
+  "reading": "ひつようない",
+  "headword": "必要ない",
+  "sudachi_split": "ひつよう/ない",
+  "first_pos": "名詞",
+  "jiten_rank": 1385
+ },
+ {
+  "id": "x036",
+  "reading": "もんだいない",
+  "headword": "問題ない",
+  "sudachi_split": "もんだい/ない",
+  "first_pos": "名詞",
+  "jiten_rank": 1447
+ },
+ {
+  "id": "x037",
+  "reading": "ついでに",
+  "headword": "序でに",
+  "sudachi_split": "ついで/に",
+  "first_pos": "名詞",
+  "jiten_rank": 1488
+ },
+ {
+  "id": "x038",
+  "reading": "なぜか",
+  "headword": "何故か",
+  "sudachi_split": "なぜ/か",
+  "first_pos": "副詞",
+  "jiten_rank": 1557
+ },
+ {
+  "id": "x039",
+  "reading": "そのなか",
+  "headword": "その中",
+  "sudachi_split": "その/なか",
+  "first_pos": "連体詞",
+  "jiten_rank": 1571
+ },
+ {
+  "id": "x040",
+  "reading": "もとも",
+  "headword": "最も",
+  "sudachi_split": "もと/も",
+  "first_pos": "名詞",
+  "jiten_rank": 1599
+ },
+ {
+  "id": "x041",
+  "reading": "ちがいない",
+  "headword": "違いない",
+  "sudachi_split": "ちがい/ない",
+  "first_pos": "名詞",
+  "jiten_rank": 1647
+ },
+ {
+  "id": "x042",
+  "reading": "このあいだ",
+  "headword": "この間",
+  "sudachi_split": "この/あいだ",
+  "first_pos": "連体詞",
+  "jiten_rank": 1690
+ },
+ {
+  "id": "x043",
+  "reading": "ほかにも",
+  "headword": "他にも",
+  "sudachi_split": "ほか/に/も",
+  "first_pos": "名詞",
+  "jiten_rank": 1706
+ },
+ {
+  "id": "x044",
+  "reading": "くちにする",
+  "headword": "口にする",
+  "sudachi_split": "くち/に/する",
+  "first_pos": "名詞",
+  "jiten_rank": 1723
+ },
+ {
+  "id": "x045",
+  "reading": "そうすれば",
+  "headword": "然うすれば",
+  "sudachi_split": "そう/すれ/ば",
+  "first_pos": "副詞",
+  "jiten_rank": 1805
+ },
+ {
+  "id": "x046",
+  "reading": "こいつら",
+  "headword": "こいつ等",
+  "sudachi_split": "こいつ/ら",
+  "first_pos": "代名詞",
+  "jiten_rank": 1816
+ },
+ {
+  "id": "x047",
+  "reading": "かえってくる",
+  "headword": "帰ってくる",
+  "sudachi_split": "かえって/くる",
+  "first_pos": "副詞",
+  "jiten_rank": 1831
+ },
+ {
+  "id": "x048",
+  "reading": "それまで",
+  "headword": "それ迄",
+  "sudachi_split": "それ/まで",
+  "first_pos": "代名詞",
+  "jiten_rank": 1866
+ },
+ {
+  "id": "x049",
+  "reading": "あなたたち",
+  "headword": "あなた達",
+  "sudachi_split": "あなた/たち",
+  "first_pos": "代名詞",
+  "jiten_rank": 1947
+ },
+ {
+  "id": "x050",
+  "reading": "このへん",
+  "headword": "この辺",
+  "sudachi_split": "この/へん",
+  "first_pos": "連体詞",
+  "jiten_rank": 1969
+ },
+ {
+  "id": "x051",
+  "reading": "じぶんでも",
+  "headword": "自分でも",
+  "sudachi_split": "じぶん/で/も",
+  "first_pos": "名詞",
+  "jiten_rank": 1971
+ },
+ {
+  "id": "x052",
+  "reading": "おまえたち",
+  "headword": "お前たち",
+  "sudachi_split": "おまえ/たち",
+  "first_pos": "代名詞",
+  "jiten_rank": 1983
+ },
+ {
+  "id": "x053",
+  "reading": "ことなく",
+  "headword": "事なく",
+  "sudachi_split": "こと/なく",
+  "first_pos": "名詞",
+  "jiten_rank": 2046
+ },
+ {
+  "id": "x054",
+  "reading": "そのため",
+  "headword": "其のため",
+  "sudachi_split": "その/ため",
+  "first_pos": "連体詞",
+  "jiten_rank": 2079
+ },
+ {
+  "id": "x055",
+  "reading": "だいじにする",
+  "headword": "大事にする",
+  "sudachi_split": "だいじ/に/する",
+  "first_pos": "形状詞",
+  "jiten_rank": 2120
+ },
+ {
+  "id": "x056",
+  "reading": "きをつけて",
+  "headword": "気をつけて",
+  "sudachi_split": "き/を/つけ/て",
+  "first_pos": "名詞",
+  "jiten_rank": 2175
+ },
+ {
+  "id": "x057",
+  "reading": "このて",
+  "headword": "この手",
+  "sudachi_split": "この/て",
+  "first_pos": "連体詞",
+  "jiten_rank": 2189
+ },
+ {
+  "id": "x058",
+  "reading": "このみ",
+  "headword": "好み",
+  "sudachi_split": "この/み",
+  "first_pos": "連体詞",
+  "jiten_rank": 2219
+ },
+ {
+  "id": "x059",
+  "reading": "それら",
+  "headword": "それ等",
+  "sudachi_split": "それ/ら",
+  "first_pos": "代名詞",
+  "jiten_rank": 2242
+ },
+ {
+  "id": "x060",
+  "reading": "じっさいに",
+  "headword": "実際に",
+  "sudachi_split": "じっさい/に",
+  "first_pos": "名詞",
+  "jiten_rank": 2266
+ },
+ {
+  "id": "x061",
+  "reading": "ふたりとも",
+  "headword": "二人とも",
+  "sudachi_split": "ふたり/と/も",
+  "first_pos": "名詞",
+  "jiten_rank": 2312
+ },
+ {
+  "id": "x062",
+  "reading": "あまりにも",
+  "headword": "余りにも",
+  "sudachi_split": "あまり/に/も",
+  "first_pos": "形状詞",
+  "jiten_rank": 2329
+ },
+ {
+  "id": "x063",
+  "reading": "はっきりいう",
+  "headword": "はっきり言う",
+  "sudachi_split": "はっきり/いう",
+  "first_pos": "副詞",
+  "jiten_rank": 2397
+ },
+ {
+  "id": "x064",
+  "reading": "すきにする",
+  "headword": "好きにする",
+  "sudachi_split": "すき/に/する",
+  "first_pos": "形状詞",
+  "jiten_rank": 2422
+ },
+ {
+  "id": "x065",
+  "reading": "ゆめをみる",
+  "headword": "夢を見る",
+  "sudachi_split": "ゆめ/を/みる",
+  "first_pos": "名詞",
+  "jiten_rank": 2444
+ },
+ {
+  "id": "x066",
+  "reading": "めがさめる",
+  "headword": "目が覚める",
+  "sudachi_split": "め/が/さめる",
+  "first_pos": "名詞",
+  "jiten_rank": 2478
+ },
+ {
+  "id": "x067",
+  "reading": "さっする",
+  "headword": "察する",
+  "sudachi_split": "さっ/する",
+  "first_pos": "副詞",
+  "jiten_rank": 2513
+ },
+ {
+  "id": "x068",
+  "reading": "なんなの",
+  "headword": "何なの",
+  "sudachi_split": "なん/な/の",
+  "first_pos": "代名詞",
+  "jiten_rank": 2523
+ },
+ {
+  "id": "x069",
+  "reading": "きはない",
+  "headword": "気はない",
+  "sudachi_split": "き/は/ない",
+  "first_pos": "名詞",
+  "jiten_rank": 2553
+ },
+ {
+  "id": "x070",
+  "reading": "もうしあげる",
+  "headword": "申し上げる",
+  "sudachi_split": "もう/しあげる",
+  "first_pos": "副詞",
+  "jiten_rank": 2594
+ },
+ {
+  "id": "x071",
+  "reading": "どうにも",
+  "headword": "如何にも",
+  "sudachi_split": "どう/に/も",
+  "first_pos": "副詞",
+  "jiten_rank": 2614
+ },
+ {
+  "id": "x072",
+  "reading": "まんがいつ",
+  "headword": "万が一",
+  "sudachi_split": "まんが/いつ",
+  "first_pos": "名詞",
+  "jiten_rank": 2654
+ },
+ {
+  "id": "x073",
+  "reading": "ねんのため",
+  "headword": "念のため",
+  "sudachi_split": "ねん/の/ため",
+  "first_pos": "名詞",
+  "jiten_rank": 2682
+ },
+ {
+  "id": "x074",
+  "reading": "しりあう",
+  "headword": "知り合う",
+  "sudachi_split": "しり/あう",
+  "first_pos": "名詞",
+  "jiten_rank": 2734
+ },
+ {
+  "id": "x075",
+  "reading": "ちからになる",
+  "headword": "力になる",
+  "sudachi_split": "ちから/に/なる",
+  "first_pos": "名詞",
+  "jiten_rank": 2788
+ },
+ {
+  "id": "x076",
+  "reading": "ほんきで",
+  "headword": "本気で",
+  "sudachi_split": "ほんき/で",
+  "first_pos": "名詞",
+  "jiten_rank": 2816
+ },
+ {
+  "id": "x077",
+  "reading": "きょうみない",
+  "headword": "興味ない",
+  "sudachi_split": "きょうみ/ない",
+  "first_pos": "名詞",
+  "jiten_rank": 2876
+ },
+ {
+  "id": "x078",
+  "reading": "つぎに",
+  "headword": "次に",
+  "sudachi_split": "つぎ/に",
+  "first_pos": "名詞",
+  "jiten_rank": 2925
+ },
+ {
+  "id": "x079",
+  "reading": "めにあう",
+  "headword": "目に遭う",
+  "sudachi_split": "め/に/あう",
+  "first_pos": "名詞",
+  "jiten_rank": 2952
+ },
+ {
+  "id": "x080",
+  "reading": "どれほど",
+  "headword": "どれ程",
+  "sudachi_split": "どれ/ほど",
+  "first_pos": "代名詞",
+  "jiten_rank": 2957
+ },
+ {
+  "id": "x081",
+  "reading": "はずない",
+  "headword": "筈ない",
+  "sudachi_split": "はず/ない",
+  "first_pos": "名詞",
+  "jiten_rank": 3017
+ },
+ {
+  "id": "x082",
+  "reading": "おばさん",
+  "headword": "伯母さん",
+  "sudachi_split": "おば/さん",
+  "first_pos": "名詞",
+  "jiten_rank": 3319
+ },
+ {
+  "id": "x083",
+  "reading": "めにする",
+  "headword": "目にする",
+  "sudachi_split": "め/に/する",
+  "first_pos": "名詞",
+  "jiten_rank": 3706
+ },
+ {
+  "id": "x084",
+  "reading": "なによりも",
+  "headword": "何よりも",
+  "sudachi_split": "なに/より/も",
+  "first_pos": "代名詞",
+  "jiten_rank": 3931
+ },
+ {
+  "id": "x085",
+  "reading": "たったいま",
+  "headword": "たった今",
+  "sudachi_split": "たった/いま",
+  "first_pos": "副詞",
+  "jiten_rank": 4248
+ },
+ {
+  "id": "x086",
+  "reading": "めつき",
+  "headword": "目つき",
+  "sudachi_split": "め/つき",
+  "first_pos": "名詞",
+  "jiten_rank": 4589
+ },
+ {
+  "id": "x087",
+  "reading": "いちどだけ",
+  "headword": "一度だけ",
+  "sudachi_split": "いち/ど/だけ",
+  "first_pos": "名詞",
+  "jiten_rank": 4881
+ },
+ {
+  "id": "x088",
+  "reading": "もとにもどす",
+  "headword": "元に戻す",
+  "sudachi_split": "もと/に/もどす",
+  "first_pos": "名詞",
+  "jiten_rank": 5198
+ },
+ {
+  "id": "x089",
+  "reading": "めをひらく",
+  "headword": "目を開く",
+  "sudachi_split": "め/を/ひらく",
+  "first_pos": "名詞",
+  "jiten_rank": 5423
+ },
+ {
+  "id": "x090",
+  "reading": "あたいする",
+  "headword": "値する",
+  "sudachi_split": "あたい/する",
+  "first_pos": "名詞",
+  "jiten_rank": 5762
+ },
+ {
+  "id": "x091",
+  "reading": "かくしごと",
+  "headword": "隠し事",
+  "sudachi_split": "かくし/ごと",
+  "first_pos": "名詞",
+  "jiten_rank": 6069
+ },
+ {
+  "id": "x092",
+  "reading": "なしに",
+  "headword": "無しに",
+  "sudachi_split": "なし/に",
+  "first_pos": "名詞",
+  "jiten_rank": 6400
+ },
+ {
+  "id": "x093",
+  "reading": "さんこうになる",
+  "headword": "参考になる",
+  "sudachi_split": "さんこう/に/なる",
+  "first_pos": "名詞",
+  "jiten_rank": 6752
+ },
+ {
+  "id": "x094",
+  "reading": "こうごに",
+  "headword": "交互に",
+  "sudachi_split": "こうご/に",
+  "first_pos": "名詞",
+  "jiten_rank": 7155
+ },
+ {
+  "id": "x095",
+  "reading": "きがある",
+  "headword": "気がある",
+  "sudachi_split": "き/が/ある",
+  "first_pos": "名詞",
+  "jiten_rank": 7386
+ },
+ {
+  "id": "x096",
+  "reading": "かぶりをふる",
+  "headword": "頭を振る",
+  "sudachi_split": "かぶり/を/ふる",
+  "first_pos": "名詞",
+  "jiten_rank": 7668
+ },
+ {
+  "id": "x097",
+  "reading": "きびすをかえす",
+  "headword": "踵を返す",
+  "sudachi_split": "きびす/を/かえす",
+  "first_pos": "名詞",
+  "jiten_rank": 8003
+ },
+ {
+  "id": "x098",
+  "reading": "じかんをかせぐ",
+  "headword": "時間を稼ぐ",
+  "sudachi_split": "じかん/を/かせぐ",
+  "first_pos": "名詞",
+  "jiten_rank": 8170
+ },
+ {
+  "id": "x099",
+  "reading": "ばちがい",
+  "headword": "場違い",
+  "sudachi_split": "ば/ちがい",
+  "first_pos": "副詞",
+  "jiten_rank": 8488
+ },
+ {
+  "id": "x100",
+  "reading": "わがこ",
+  "headword": "我が子",
+  "sudachi_split": "わが/こ",
+  "first_pos": "連体詞",
+  "jiten_rank": 8846
+ },
+ {
+  "id": "x101",
+  "reading": "きわまりない",
+  "headword": "極まりない",
+  "sudachi_split": "きわまり/ない",
+  "first_pos": "名詞",
+  "jiten_rank": 9181
+ },
+ {
+  "id": "x102",
+  "reading": "はじめは",
+  "headword": "初めは",
+  "sudachi_split": "はじめ/は",
+  "first_pos": "名詞",
+  "jiten_rank": 9509
+ },
+ {
+  "id": "x103",
+  "reading": "いますぐにでも",
+  "headword": "今すぐにでも",
+  "sudachi_split": "いま/すぐ/に/で/も",
+  "first_pos": "名詞",
+  "jiten_rank": 9801
+ },
+ {
+  "id": "x104",
+  "reading": "むねのうち",
+  "headword": "胸の内",
+  "sudachi_split": "むね/の/うち",
+  "first_pos": "名詞",
+  "jiten_rank": 10128
+ },
+ {
+  "id": "x105",
+  "reading": "まちがいなし",
+  "headword": "間違いなし",
+  "sudachi_split": "まちがい/なし",
+  "first_pos": "名詞",
+  "jiten_rank": 10344
+ },
+ {
+  "id": "x106",
+  "reading": "めをかがやかす",
+  "headword": "目を輝かす",
+  "sudachi_split": "め/を/かがやかす",
+  "first_pos": "名詞",
+  "jiten_rank": 10600
+ },
+ {
+  "id": "x107",
+  "reading": "しんいり",
+  "headword": "新入り",
+  "sudachi_split": "しん/いり",
+  "first_pos": "名詞",
+  "jiten_rank": 10913
+ },
+ {
+  "id": "x108",
+  "reading": "ねらいをさだめる",
+  "headword": "狙いを定める",
+  "sudachi_split": "ねらい/を/さだめる",
+  "first_pos": "名詞",
+  "jiten_rank": 11196
+ },
+ {
+  "id": "x109",
+  "reading": "かたちだけ",
+  "headword": "形だけ",
+  "sudachi_split": "かたち/だけ",
+  "first_pos": "名詞",
+  "jiten_rank": 11398
+ },
+ {
+  "id": "x110",
+  "reading": "こくびをかしげる",
+  "headword": "小首を傾げる",
+  "sudachi_split": "こくび/を/かしげる",
+  "first_pos": "名詞",
+  "jiten_rank": 11577
+ },
+ {
+  "id": "x111",
+  "reading": "みずをさす",
+  "headword": "水を差す",
+  "sudachi_split": "みず/を/さす",
+  "first_pos": "名詞",
+  "jiten_rank": 11866
+ },
+ {
+  "id": "x112",
+  "reading": "かくれが",
+  "headword": "隠れ家",
+  "sudachi_split": "かくれ/が",
+  "first_pos": "名詞",
+  "jiten_rank": 12141
+ },
+ {
+  "id": "x113",
+  "reading": "ものとする",
+  "headword": "物とする",
+  "sudachi_split": "もの/と/する",
+  "first_pos": "名詞",
+  "jiten_rank": 12397
+ },
+ {
+  "id": "x114",
+  "reading": "ほかならぬ",
+  "headword": "他ならぬ",
+  "sudachi_split": "ほか/なら/ぬ",
+  "first_pos": "名詞",
+  "jiten_rank": 12677
+ },
+ {
+  "id": "x115",
+  "reading": "よりうえ",
+  "headword": "より上",
+  "sudachi_split": "より/うえ",
+  "first_pos": "副詞",
+  "jiten_rank": 13029
+ },
+ {
+  "id": "x116",
+  "reading": "きがとおくなる",
+  "headword": "気が遠くなる",
+  "sudachi_split": "き/が/とおく/なる",
+  "first_pos": "名詞",
+  "jiten_rank": 13361
+ },
+ {
+  "id": "x117",
+  "reading": "けんとうちがい",
+  "headword": "見当違い",
+  "sudachi_split": "けんとう/ちがい",
+  "first_pos": "名詞",
+  "jiten_rank": 13714
+ },
+ {
+  "id": "x118",
+  "reading": "ふろあがり",
+  "headword": "風呂上がり",
+  "sudachi_split": "ふろ/あがり",
+  "first_pos": "名詞",
+  "jiten_rank": 14083
+ },
+ {
+  "id": "x119",
+  "reading": "ねっする",
+  "headword": "熱する",
+  "sudachi_split": "ねっ/する",
+  "first_pos": "感動詞",
+  "jiten_rank": 14315
+ },
+ {
+  "id": "x120",
+  "reading": "めんぼくない",
+  "headword": "面目ない",
+  "sudachi_split": "めんぼく/ない",
+  "first_pos": "名詞",
+  "jiten_rank": 14607
+ }
+]

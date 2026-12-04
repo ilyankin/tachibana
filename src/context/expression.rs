@@ -2,8 +2,12 @@
 //! inflected expression that ends on a predicate, and an exact key made of whole analyzer tokens.
 
 use super::{
-    AnalyzedToken, boundaries::Context, boundaries::tail_token, candidate::Candidate, hiragana,
-    pos::Word,
+    AnalyzedToken,
+    boundaries::Context,
+    boundaries::tail_token,
+    candidate::Candidate,
+    hiragana,
+    pos::{Particle, Word},
 };
 
 /// Two-character expressions starting on a particle or auxiliary that UniDic reads as one long unit, so tapping
@@ -40,6 +44,7 @@ impl<'a> Expression<'a> {
         candidate: &'a Candidate<'a>,
         tokens: &'a [AnalyzedToken],
         particle_pairs: bool,
+        kana_expressions: bool,
     ) -> Option<Self> {
         if !candidate.normalizations.is_empty() {
             return None;
@@ -131,13 +136,35 @@ impl<'a> Expression<'a> {
         // whose kanji contradicts the analyzer's normalized form (浴する for よく/良く + する).
         let kana_adverb =
             matches!(first.word(), Word::Adverb | Word::AdjectivalNoun) && normalized_agrees;
+        // A kana phrase whose tokens spell the headword piece by piece, by surface or by the analyzer's normalized
+        // form: いつ→何時 + も, その + まま→儘, なん→何 + で + も + ない. A case particle right after a noun keeps the noun
+        // reading when it is the whole tail (なに+を, ところ+が, ため+に), when the noun is one a clause modifies
+        // (…たとき+に+は is "when", not 時には "sometimes"), or when a predicate follows (欲しいもの+が+あれば).
+        let token_spelled = kana_expressions
+            && group.len() >= 2
+            && matches!(
+                first.word(),
+                Word::Noun
+                    | Word::Pronoun
+                    | Word::Adnominal
+                    | Word::Adverb
+                    | Word::AdjectivalNoun
+                    | Word::Interjection
+            )
+            && !(group[1].particle() == Some(Particle::Case)
+                && (group.len() == 2
+                    || first.is_adverbial_noun()
+                    || (first.word() == Word::Noun
+                        && matches!(group[2].word(), Word::Verb | Word::Adjective))))
+            && spells_headword(candidate.term, &group);
         let spelled_in_kana = long
             && kana_spelling_of(candidate.term, key)
             && ((grammatical && same_start)
                 || formal_noun
                 || verb_phrase
                 || kana_compound
-                || kana_adverb);
+                || kana_adverb
+                || token_spelled);
         let grammatical_start = long && grammatical && (written || spelled_in_kana);
         Some(Self {
             candidate,
@@ -257,11 +284,49 @@ fn dictionary_expression(
     candidate: &Candidate,
     tokens: &[AnalyzedToken],
     particle_pairs: bool,
+    kana_expressions: bool,
     same_span: bool,
 ) -> bool {
-    Expression::new(candidate, tokens, particle_pairs).is_some_and(|expression| {
+    Expression::new(candidate, tokens, particle_pairs, kana_expressions).is_some_and(|expression| {
         expression.ends_on_predicate(text) || expression.whole_tokens(same_span)
     })
+}
+
+/// Each token, in order, starts the rest of the headword with its surface, normalized form or lemma; an inflected token
+/// may use its normalized stem with the typed ending (なく for 無く).
+fn spells_headword(headword: &str, group: &[&AnalyzedToken]) -> bool {
+    let mut rest = headword;
+    for token in group {
+        let mut forms = vec![
+            token.surface.clone(),
+            token.normalized.clone(),
+            token.lemma.clone(),
+        ];
+        let mut stem = token.normalized.chars();
+        if let (Some(_), Some(end)) = (stem.next_back(), token.surface.chars().last()) {
+            forms.push(format!("{}{end}", stem.as_str()));
+        }
+        forms.sort_by_key(|form| std::cmp::Reverse(form.len()));
+        if let Some(form) = forms
+            .iter()
+            .find(|form| !form.is_empty() && rest.starts_with(form.as_str()))
+        {
+            rest = &rest[form.len()..];
+            continue;
+        }
+        // Interrogative and demonstrative pronouns have ateji spellings that SudachiDict small leaves in kana: いつ
+        // for 何時, どこ for 何処, いずれ for 何れ. Their run of kanji stands for the token.
+        let ateji = matches!(token.word(), Word::Pronoun | Word::Adnominal)
+            && super::is_kana(&token.normalized);
+        let kanji = rest
+            .find(crate::language::kana::is_kana)
+            .unwrap_or(rest.len());
+        if !ateji || kanji == 0 {
+            return false;
+        }
+        rest = &rest[kanji..];
+    }
+    rest.is_empty()
 }
 
 /// A headword with kana (との事, かも知れない), not a plain noun such as 内海 for ないかい, whose kana appear in the
@@ -287,6 +352,7 @@ pub(super) fn prefer_expression_at_start(
     context: &Context,
     order: &mut [usize],
     particle_pairs: bool,
+    kana_expressions: bool,
 ) -> bool {
     let Some(&first) = order.first() else {
         return false;
@@ -300,7 +366,14 @@ pub(super) fn prefer_expression_at_start(
             && c.span.start == inner.start
             && (inner.end < c.span.end
                 || (same_span && c.steps.len() < candidates[first].steps.len()))
-            && dictionary_expression(text, c, context.tokens, particle_pairs, same_span)
+            && dictionary_expression(
+                text,
+                c,
+                context.tokens,
+                particle_pairs,
+                kana_expressions,
+                same_span,
+            )
     });
     let Some(expression) = expression else {
         return false;

@@ -346,6 +346,7 @@ pub(crate) fn execute(
                 nested_units: options.nested_context,
                 reading_ranking: options.reading_ranking,
                 particle_pairs: options.particle_pairs,
+                kana_expressions: options.kana_expressions,
                 ..ReaderLookupConfig::default()
             };
             let start = Instant::now();
@@ -413,6 +414,7 @@ pub(crate) fn execute(
             nested_context,
             reading_ranking,
             particle_pairs,
+            kana_expressions,
             context,
         } => {
             let dataset = eval::load_dataset_jsonl(dataset)?;
@@ -444,6 +446,7 @@ pub(crate) fn execute(
                         nested_context,
                         reading_ranking,
                         particle_pairs,
+                        kana_expressions,
                         rendaku,
                         hiragana_min,
                     },

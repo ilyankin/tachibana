@@ -196,7 +196,7 @@ JSON-отчёт фиксирует commit SDK, наличие локальных
 `--frequency-mode rank|occurrence` у `search`, `search-at`, `reader` и `eval` заменяет `frequencyMode` ZIP.
 Без обоих ZIP не даёт приора: поиск идёт как без `--frequency`, а stderr сообщает об этом.
 Если этот ZIP уже импортирован в `<store>`, `--frequency` не разбирает архив, а читает индекс из установки.
-Политики `--filter-katakana-names`, `--nested-context`, `--reading-ranking` и `--particle-pairs` принимают `true` или `false`;
+Политики `--filter-katakana-names`, `--nested-context`, `--reading-ranking`, `--particle-pairs` и `--kana-expressions` принимают `true` или `false`;
 без них действует профиль. С `--format json` ответ контракта без изменений лежит в `result.response`,
 рядом с `result.text`.
 
@@ -760,7 +760,7 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 
 Запросы контракта принимают те же `JapaneseLookupOptions`, `LookupAtOptions` и `FormOfOptions`, что и `LookupSession` (версия контракта `CONTRACT_SCHEMA_VERSION = 1`). Флаги сгруппированы:
 `morphology` (`extended`, `stem`, `connective`, `auxiliary`, `kansai`), `context` (`rerank`, `filter_katakana_names`,
-`nested_units`, `reading_ranking`, `particle_pairs`) и `experimental` (`boundary_ranking`, `rendaku`). Поле, которого нет
+`nested_units`, `reading_ranking`, `particle_pairs`, `kana_expressions`) и `experimental` (`boundary_ranking`, `rendaku`). Поле, которого нет
 в JSON, получает значение по умолчанию. `JapaneseLookupOptions::extended()` включает все группы морфологии, кроме
 кансайской, как и значения по умолчанию. Профили оценки лежат в `eval::presets` (feature `eval`):
 `variant_c_lexical()` включает нормализацию, FormOf и новое ранжирование, `variant_c()` выбирает `SourceOrder` и
@@ -875,6 +875,9 @@ release, 9 запусков, медиана) открытие занимает �
 и пары частиц (`context.particle_pairs`: тап на первый токен `ので`, `のだ`, `だが`, `かも` просит выражение целиком),
 а оба профиля `reader()` включают `transformation_ranking: WeightedTieBreak`. В `JapaneseLookupOptions::default()`
 все эти политики выключены.
+Политика `context.kana_expressions` пока выключена во всех профилях: тап на первый токен выражения, записанного каной
+(`いつも`, `なんでもない`), просит выражение с кандзи-заголовком (`何時も`, `何でもない`), если токены анализатора по очереди
+пишут этот заголовок. Её проверяет набор `docs/evaluation/horizon-3/kana-expression-v1/` (`scripts/kana-expression-eval.py`).
 В `ReaderLookupConfig` эти пять полей имеют тип `Option`: `None` следует профилю, `Some(false)` или `Some(PathLength)`
 выключает политику. Базовый профиль до переноса этих политик возвращает `eval::presets::reader_baseline`.
 Остальные эксперименты Горизонта 3 доступны отдельно от профилей: группа `experimental` (`boundary_ranking` и
@@ -882,9 +885,9 @@ release, 9 запусков, медиана) открытие занимает �
 `Recall` сохраняет прежние настройки. `search-at --weighted-costs` выбирает `WeightedTieBreak`,
 `--boundary-ranking` включает предпочтения границ, `--nested-context --context <system.dic>` —
 вложенные A/B/C-единицы. Для независимых ablation-вариантов evaluator принимает
-`--reader-profiles --baseline --transformation-costs --boundary-ranking --nested-context --reading-ranking --particle-pairs --rendaku --hiragana-min --context <system.dic>`.
+`--reader-profiles --baseline --transformation-costs --boundary-ranking --nested-context --reading-ranking --particle-pairs --kana-expressions --rendaku --hiragana-min --context <system.dic>`.
 В отчётах `reader_extended` и `reader_contextual` означают действующие профили, `reader_*_baseline` — базовые профили до продвижения политик,
-а остальные варианты добавляют ровно одну политику (`reader_contextual_reading` — только тир чтения, `reader_contextual_pairs` — только пары частиц).
+а остальные варианты добавляют ровно одну политику (`reader_contextual_reading` — только тир чтения, `reader_contextual_pairs` — только пары частиц, `reader_contextual_kana` — только выражения каной).
 `--hiragana-min` добавляет варианты `reader_extended_hira_min` и `reader_contextual_hira_min`: базовый профиль плюс
 `hiragana_to_katakana_min_chars = 4` (хирагана-фрагмент короче четырёх знаков не даёт катаканного варианта, опция в
 `NormalizationOptions` по умолчанию равна 0 и в профили не входит).

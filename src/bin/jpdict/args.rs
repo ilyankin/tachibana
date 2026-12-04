@@ -336,6 +336,14 @@ pub(crate) enum Command {
         /// Пары には, では остаются частицей. Требует --reader-profiles и --context.
         #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
         particle_pairs: bool,
+        /// [EXPERIMENTAL] Добавить вариант, где кановое выражение кандзи-заголовка ведёт свой тап.
+        ///
+        /// Добавляет reader_contextual_kana: базовый профиль плюс политика, по которой тап на первый токен
+        /// выражения каной (いつも, なんでもない, そのまま) просит выражение целиком, если токены по очереди
+        /// пишут заголовок (いつ→何時 + も). Существительное с одним падежным показателем (ところ+が) остаётся
+        /// словом. Требует --reader-profiles и --context.
+        #[arg(long, requires_all = ["reader_profiles", "context"], help_heading = "Experimental options")]
+        kana_expressions: bool,
         /// Подключить Sudachi и добавить читательский Contextual.
         ///
         /// Требует --reader-profiles и сборку с --features sudachi.
@@ -416,6 +424,9 @@ pub(crate) struct ReaderOptions {
     /// Пары ので, のだ, だが, かも ведут свой тап. Без флага следует профилю.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub particle_pairs: Option<bool>,
+    /// Выражение каной с кандзи-заголовком (いつも, なんでもない) ведёт свой тап. Без флага следует профилю.
+    #[arg(long, value_name = "BOOL", requires = "context")]
+    pub kana_expressions: Option<bool>,
 }
 
 impl ReaderOptions {

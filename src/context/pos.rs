@@ -141,6 +141,11 @@ impl AnalyzedToken {
         }
     }
 
+    /// 名詞,普通名詞,副詞可能 (とき, ため, うち): a noun that a clause before it usually modifies.
+    pub(super) fn is_adverbial_noun(&self) -> bool {
+        self.word() == Word::Noun && self.level(2) == "副詞可能"
+    }
+
     pub(super) fn is_conjunctive_particle(&self) -> bool {
         self.particle() == Some(Particle::Conjunctive)
     }

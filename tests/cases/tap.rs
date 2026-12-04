@@ -150,11 +150,16 @@ fn forward(store: &Store, row: &cases::Row) -> Result<(), String> {
     )
 }
 
-/// «Текст | Разбор | Карточки | Карточки с политикой 0043»: every card in order, with the same analyzer, without and
-/// with `particle_pairs`. The policy only moves hits, so the set of hits has to stay the same. The base is what the
-/// reader profile `contextual` sets besides `context_ranking` when no frequency dictionary is attached: the order by
-/// span length is left to the analyzer (`forward_span_chars = 0`).
-fn pairs(store: &Store, row: &cases::Row) -> Result<(), String> {
+/// «Текст | Разбор | Карточки | Карточки с политикой …»: every card in order, with the same analyzer, without and
+/// with one policy (`particle_pairs` for 0043, `kana_expressions`). The policy only moves hits, so the set of hits
+/// has to stay the same. The base is what the reader profile `contextual` sets besides `context_ranking` when no
+/// frequency dictionary is attached: the order by span length is left to the analyzer (`forward_span_chars = 0`).
+fn with_policy(
+    store: &Store,
+    row: &cases::Row,
+    column: &str,
+    enable: Enable,
+) -> Result<(), String> {
     let (text, position) = marked(row)?;
     let analyzer =
         Written(tokens(&text, row.value("Разбор")).map_err(|e| format!("{}: {e}", row.at))?);
@@ -169,7 +174,7 @@ fn pairs(store: &Store, row: &cases::Row) -> Result<(), String> {
     let before = session
         .lookup_japanese_at(&text, position, &options, &CancellationToken::default())
         .unwrap();
-    options.context.particle_pairs = true;
+    enable(&mut options);
     let after = session
         .lookup_japanese_at(&text, position, &options, &CancellationToken::default())
         .unwrap();
@@ -188,10 +193,23 @@ fn pairs(store: &Store, row: &cases::Row) -> Result<(), String> {
         row,
         &[
             ("Карточки", cards(&text, &before.hits)),
-            ("Карточки с политикой 0043", cards(&text, &after.hits)),
+            (column, cards(&text, &after.hits)),
         ],
     )
 }
+
+/// Turns one policy on in the options.
+type Enable = fn(&mut JapaneseLookupOptions);
+
+/// Policy columns of the tables and the option each one turns on.
+const POLICIES: [(&str, Enable); 2] = [
+    ("Карточки с политикой 0043", |o| {
+        o.context.particle_pairs = true
+    }),
+    ("Карточки с kana_expressions", |o| {
+        o.context.kana_expressions = true
+    }),
+];
 
 pub(crate) fn trials() -> Vec<Trial> {
     let tables = tables("tap.md");
@@ -220,8 +238,10 @@ pub(crate) fn trials() -> Vec<Trial> {
         {
             for row in table.rows.clone() {
                 let (name, store) = (row.name(), Arc::clone(&store));
-                let trial = if table.has("Карточки с политикой 0043") {
-                    Trial::test(name, move || Ok(pairs(&store, &row)?))
+                let trial = if let Some(&(column, enable)) =
+                    POLICIES.iter().find(|(column, _)| table.has(column))
+                {
+                    Trial::test(name, move || Ok(with_policy(&store, &row, column, enable)?))
                 } else if table.has("Разбор") {
                     Trial::test(name, move || Ok(analyzed(&store, &row)?))
                 } else {

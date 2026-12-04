@@ -113,6 +113,7 @@ fn contract_inputs() -> Value {
             nested_units: true,
             reading_ranking: true,
             particle_pairs: true,
+            kana_expressions: true,
         },
         experimental: ExperimentalPolicies {
             boundary_ranking: true,
@@ -130,6 +131,7 @@ fn contract_inputs() -> Value {
         nested_units: Some(true),
         reading_ranking: Some(true),
         particle_pairs: Some(true),
+        kana_expressions: Some(true),
         experimental: ExperimentalPolicies {
             boundary_ranking: true,
             rendaku: true,

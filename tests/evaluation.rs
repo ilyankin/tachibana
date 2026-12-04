@@ -117,12 +117,13 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
             nested_context: true,
             reading_ranking: true,
             particle_pairs: true,
+            kana_expressions: true,
             rendaku: true,
             hiragana_min: true,
         },
     )
     .unwrap();
-    assert_eq!(experiments.variants.len(), 15);
+    assert_eq!(experiments.variants.len(), 16);
     for (name, variant) in &experiments.variants {
         let options = variant.reader_options.as_ref().unwrap();
         let contextual = name.starts_with("reader_contextual");
@@ -152,6 +153,11 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
         assert_eq!(
             options.context.particle_pairs,
             current || name.ends_with("pairs"),
+            "{name}"
+        );
+        assert_eq!(
+            options.context.kana_expressions,
+            name.ends_with("kana"),
             "{name}"
         );
         assert_eq!(

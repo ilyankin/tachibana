@@ -1,0 +1,53 @@
+{
+  "description": "Taps on the first kana of a dictionary expression written in kana (いつも, なんでもない, そのまま) and on the same kana inside other words (この+みせ, ところ+が). whole cases accept the expression; split cases forbid it.",
+  "labels": "Language models, no manual review. Generated sentences: one model wrote each sentence for a role (expression or split), another model labeled it blind; only agreements are kept. Tatoeba sentences: two models labeled independently (labels-a: Sonnet, labels-b: Haiku); only agreements are kept. The labels name one headword; every Kolobok row of the same positive JMdict sequence with the same kana reading (様にする and ようにする) is accepted for whole cases and forbidden for split cases. NYARS rows carry no sequence.",
+  "selection": {
+    "pool": "Kolobok rows with a hiragana reading of 3-8 chars, a kanji headword with kana, Jiten global rank <= 15000, and a SudachiDict small split of >= 2 tokens whose first token is a pronoun, noun, adnominal, adverb, adjectival noun or interjection",
+    "generation": "120 readings, 80 from ranks 1-3000 and 40 from 3001-15000, evenly spaced; generation-input-v0.json is the first draft of the list, read while the rule was written",
+    "tatoeba": "jpn_sentences_detailed.tsv.bz2 without lines 7, 67, 127… (the sample read while the rule was written) and without texts of earlier datasets; up to 2 sentences per reading, 600 in total, ordered by SHA-256"
+  },
+  "frozen": {
+    "items": 871,
+    "generated": 312,
+    "tatoeba": 559,
+    "tatoeba_disagreed_or_unclear": 41,
+    "generated_rejected_by_check": 0
+  },
+  "files": {
+    "kana-kolobok.jsonl": {
+      "sha256": "59d38e92dfd9147182826bf1b8eb6553b3dfc471b1d6002f1ec61adf3c65d8d2",
+      "cases": 871,
+      "whole": 781,
+      "whole_with_entry": 781,
+      "split": 90
+    },
+    "kana-nyars.jsonl": {
+      "sha256": "5746c16dc9901b48767ee1c3e3171d7c9b897cbb221b2a024bdea09bb4af0139",
+      "cases": 871,
+      "whole": 781,
+      "whole_with_entry": 130,
+      "split": 90
+    }
+  },
+  "inputs": {
+    "pool.json": "420c6098f54767ff3363bb67be2aaf30590e0b38bc5606d34e791e22919f5db8",
+    "generation-input.json": "93095c2ee28e01dbaf35055e5c33411930ec293eb0a4bf5edb11c61caf149aaa",
+    "generation-input-v0.json": "b762101648ea46c862adc0427b24d5ecb6b2d0c62c360492533e8b17687f31ba",
+    "generated.jsonl": "63df25c1d3e62948718d0a32871b948250aab538b7fa239929926d39bf4f59e1",
+    "generated-verify.jsonl": "494f05ac9c20374cf4a08b7eb26f0a04f6953a51517579b2be6dfce9c6639305",
+    "tatoeba-queue.jsonl": "cc0f20190576169d1066812e6054fd11277fa4a942070a1025c9cd5f9418e8c5",
+    "tatoeba-labels-a.jsonl": "9cd69a914ee039946ffef8fc0260496959321641f9f8dca7720b81bc46c9b368",
+    "tatoeba-labels-b.jsonl": "98e0b47f4d70de21b5f94a80b819c2feeb4d60a3e78ec69e3940af6c89aed3f8",
+    "excluded-headwords.json": "bf930716e30360cc95f11ccf7b1cdcc360274128cf55d1f774df0f894d4e7e33"
+  },
+  "sources": {
+    "kolobok": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/jp-ru-kolobok-400k-v1.0.1-yomitan.zip",
+      "sha256": "f0e8a6d8823398401994d0c7738aee4dca83b225bf276f9b08282cafbbac68b7"
+    },
+    "nyars": {
+      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/nyars_yomitan_20261021.zip",
+      "sha256": "38e10dbe9d3d74462f9ed9157b3076575702af3207f7f259037c39c21fd8df89"
+    }
+  }
+}
