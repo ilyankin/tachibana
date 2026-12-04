@@ -122,7 +122,7 @@ impl<'a> Expression<'a> {
             || [&first.lemma, &first.normalized]
                 .into_iter()
                 .any(|form| form.chars().next() == initial)
-            || (initial == Some('無') && matches!(first.lemma.as_str(), "ない" | "無い"));
+            || (initial == Some('無') && first.has_negative_lemma());
         let normalized_agrees = first.normalized == first.lemma || same_start;
         let verb_phrase = first.word() == Word::Verb && group.len() >= 3;
         let kana_compound = normalized_agrees

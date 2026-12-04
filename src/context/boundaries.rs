@@ -122,8 +122,7 @@ pub(super) fn extend_negative<'t>(context: &Context<'t>) -> Context<'t> {
             let negative_adjective = token.is_negative_adjective()
                 && matches!(before.word(), Word::Auxiliary | Word::Adjective)
                 && before.is_renyokei();
-            let polite_negative = token.word() == Word::Verb
-                && matches!(token.lemma.as_str(), "ある" | "有る")
+            let polite_negative = token.is_aru()
                 && token.is_non_independent()
                 && matches!(before.word(), Word::Adjective | Word::Auxiliary)
                 && before.surface.ends_with('く');
@@ -206,13 +205,7 @@ pub(super) fn tail_token(token: &AnalyzedToken) -> bool {
                 || (token.particle() == Some(super::pos::Particle::Adverbial)
                     && matches!(token.surface.as_str(), "たり" | "だり"))
         }
-        Word::Verb => {
-            token.is_non_independent()
-                || matches!(
-                    token.lemma.as_str(),
-                    "いらっしゃる" | "らっしゃる" | "やがる"
-                )
-        }
+        Word::Verb => token.is_tail_verb(),
         Word::Adjective => token.is_non_independent(),
         Word::Suffix => {
             token.is_nominal_suffix() || token.is_adjectival_suffix() || token.is_verbal_suffix()
@@ -256,36 +249,13 @@ fn keigo_tail_token(tokens: &[AnalyzedToken], index: usize) -> bool {
     }
     if token.surface == "に"
         && token.particle() == Some(super::pos::Particle::Case)
-        && tokens.get(index + 1).is_some_and(|next| {
-            next.begin() == token.end()
-                && next.word() == Word::Verb
-                && matches!(next.lemma.as_str(), "なる" | "成る")
-        })
+        && tokens
+            .get(index + 1)
+            .is_some_and(|next| next.begin() == token.end() && next.is_naru())
     {
         return true;
     }
-    token.word() == Word::Verb
-        && matches!(
-            token.lemma.as_str(),
-            "なる"
-                | "成る"
-                | "くださる"
-                | "下さる"
-                | "なさる"
-                | "為さる"
-                | "する"
-                | "為る"
-                | "いたす"
-                | "致す"
-                | "いただく"
-                | "頂く"
-                | "いただける"
-                | "頂ける"
-                | "申し上げる"
-                | "もうしあげる"
-                | "願う"
-                | "ねがう"
-        )
+    token.is_keigo_verb()
 }
 
 fn keigo_end(

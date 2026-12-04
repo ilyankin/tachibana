@@ -239,9 +239,62 @@ impl AnalyzedToken {
         self.level(5).starts_with("連用形")
     }
 
+    /// The lemma ない in either spelling Sudachi gives it (ない, 無い), whatever the part of speech.
+    pub(super) fn has_negative_lemma(&self) -> bool {
+        matches!(self.lemma.as_str(), "ない" | "無い")
+    }
+
     /// The adjective ない, as in 食べたくない.
     pub(super) fn is_negative_adjective(&self) -> bool {
-        self.word() == Word::Adjective && matches!(self.lemma.as_str(), "ない" | "無い")
+        self.word() == Word::Adjective && self.has_negative_lemma()
+    }
+
+    /// The verb ある (有る), as in the あり of 高くありません.
+    pub(super) fn is_aru(&self) -> bool {
+        self.word() == Word::Verb && matches!(self.lemma.as_str(), "ある" | "有る")
+    }
+
+    /// The verb なる (成る), as in お読みになる.
+    pub(super) fn is_naru(&self) -> bool {
+        self.word() == Word::Verb && matches!(self.lemma.as_str(), "なる" | "成る")
+    }
+
+    /// A verb that closes an honorific or humble predicate (なさる, いたす, いただく, 申し上げる; する and なる too).
+    /// UniDic tags most of them as ordinary verbs, so the lemmas are listed in both spellings Sudachi gives.
+    pub(super) fn is_keigo_verb(&self) -> bool {
+        self.word() == Word::Verb
+            && matches!(
+                self.lemma.as_str(),
+                "なる"
+                    | "成る"
+                    | "くださる"
+                    | "下さる"
+                    | "なさる"
+                    | "為さる"
+                    | "する"
+                    | "為る"
+                    | "いたす"
+                    | "致す"
+                    | "いただく"
+                    | "頂く"
+                    | "いただける"
+                    | "頂ける"
+                    | "申し上げる"
+                    | "もうしあげる"
+                    | "願う"
+                    | "ねがう"
+            )
+    }
+
+    /// A verb UniDic tags as 一般 that still closes an inflected word: the honorific いらっしゃる and the pejorative
+    /// やがる (食べやがる).
+    pub(super) fn is_tail_verb(&self) -> bool {
+        self.word() == Word::Verb
+            && (self.is_non_independent()
+                || matches!(
+                    self.lemma.as_str(),
+                    "いらっしゃる" | "らっしゃる" | "やがる"
+                ))
     }
 
     /// A suffix that makes a noun or an adjectival noun (さ, げ).
