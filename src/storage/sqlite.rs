@@ -697,13 +697,12 @@ impl Reader {
                    AND (rules_mask & q.mask) = q.mask
                  ORDER BY (term = q.q) DESC, score_int DESC, (score_frac IS NOT NULL) DESC,
                      score_frac COLLATE jp_score DESC,
-                     (CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END) IS NULL,
-                     CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END, id
+                     CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END NULLS LAST, id
                  LIMIT +?2
              )
              ORDER BY q.ord, (e.term = q.q) DESC, e.score_int DESC,
                       (e.score_frac IS NOT NULL) DESC, e.score_frac COLLATE jp_score DESC,
-                      frequency_key IS NULL, frequency_key, e.id
+                      frequency_key NULLS LAST, e.id
              LIMIT +?2",
         )?;
         let rows = statement.query_map(params![payload, limit, frequency], |row| {
