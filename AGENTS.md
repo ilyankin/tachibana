@@ -5,7 +5,7 @@
 - Preserve `#![forbid(unsafe_code)]`. Propagate external input failures via `Error` and `?`. Keep UTF-8 and
   UTF-16 offsets typed. Use rust-analyzer for type and reference searches when available.
 - Keep articles lazy and context ranking a permutation of the existing hit pool. Keep Sudachi optional.
-  For ranking, storage, or host-contract changes, read the [engine rules](docs/engine-principles.md) and the
+  For search, evaluation, storage, or host-contract changes, read the [engine rules](docs/engine-principles.md) and the
   relevant [decision](docs/decisions/README.md).
 - For DTO changes, maintain matching serde and UniFFI defaults and update the contract fixtures as needed.
   Run `cargo test --locked --features eval,uniffi --test it contract_compatibility::`.

@@ -74,7 +74,7 @@ fn main() -> Result<(), tachibana::Error> {
 | Хосты и платформы | [`src/contract/`](src/contract/), [`examples/browser-worker/`](examples/browser-worker/) | [Браузер и расширения](docs/platforms.md) |
 | CLI | [`crates/tachibana-cli/`](crates/tachibana-cli/) | [Командная строка](docs/cli.md) |
 | Sudachi | Адаптер в [`crates/tachibana-sudachi/`](crates/tachibana-sudachi/), исходники и патчи в [`third_party/sudachi-rs/`](third_party/sudachi-rs/) | [Обновление копии Sudachi](third_party/sudachi-rs/README.md) |
-| Проверки и решения | [`tests/`](tests/), [`docs/`](docs/) | [Запуск тестов](tests/README.md), [оценка качества](docs/evaluation/README.md), [решения](docs/decisions/README.md), [правила для агентов](AGENTS.md) |
+| Проверки и решения | [`tests/`](tests/), [`docs/`](docs/) | [Запуск тестов](tests/README.md), [оценка качества](docs/evaluation/README.md), [решения](docs/decisions/README.md), [правила движка](docs/engine-principles.md), [работа с репозиторием](AGENTS.md) |
 
 ## Лицензия
 

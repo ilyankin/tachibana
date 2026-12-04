@@ -196,7 +196,7 @@ cargo test --no-default-features --features eval --locked
 
 ## Сверка ответов на тапах
 
-Оптимизация не должна менять ни одного ответа (закон 8 в `docs/engine-principles.md`). Пример
+Для оптимизации, которая меняет только скорость, сверяйте полное совпадение ответов ([правила оценки](../docs/engine-principles.md#оценка-и-эксперименты)). Пример
 [`crates/tachibana-sudachi/examples/reader_taps.rs`](../crates/tachibana-sudachi/examples/reader_taps.rs) тапает каждый токен Sudachi в первых строках корпуса, как
 читалка, и печатает хэш всех ответов (`digest`), сами ответы по строке на тап (`dump`) или задержку (`time`).
 
