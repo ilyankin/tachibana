@@ -45,6 +45,7 @@ impl<'a> Expression<'a> {
         tokens: &'a [AnalyzedToken],
         particle_pairs: bool,
         kana_expressions: bool,
+        particle_kanji: bool,
     ) -> Option<Self> {
         if !candidate.normalizations.is_empty() {
             return None;
@@ -156,7 +157,7 @@ impl<'a> Expression<'a> {
                     || first.is_adverbial_noun()
                     || (first.word() == Word::Noun
                         && matches!(group[2].word(), Word::Verb | Word::Adjective))))
-            && spells_headword(candidate.term, &group);
+            && spells_headword(candidate.term, &group, particle_kanji);
         let spelled_in_kana = long
             && kana_spelling_of(candidate.term, key)
             && ((grammatical && same_start)
@@ -285,16 +286,35 @@ fn dictionary_expression(
     tokens: &[AnalyzedToken],
     particle_pairs: bool,
     kana_expressions: bool,
+    particle_kanji: bool,
     same_span: bool,
 ) -> bool {
-    Expression::new(candidate, tokens, particle_pairs, kana_expressions).is_some_and(|expression| {
+    Expression::new(
+        candidate,
+        tokens,
+        particle_pairs,
+        kana_expressions,
+        particle_kanji,
+    )
+    .is_some_and(|expression| {
         expression.ends_on_predicate(text) || expression.whole_tokens(same_span)
     })
 }
 
+/// Adverbial particles that dictionaries also write in kanji (それ程, 此処迄, どれ位, 此れ丈), while UniDic keeps them in
+/// kana as both the lemma and the normalized form.
+const PARTICLE_KANJI: [(&str, &str); 5] = [
+    ("ほど", "程"),
+    ("まで", "迄"),
+    ("くらい", "位"),
+    ("ぐらい", "位"),
+    ("だけ", "丈"),
+];
+
 /// Each token, in order, starts the rest of the headword with its surface, normalized form or lemma; an inflected token
-/// may use its normalized stem with the typed ending (なく for 無く).
-fn spells_headword(headword: &str, group: &[&AnalyzedToken]) -> bool {
+/// may use its normalized stem with the typed ending (なく for 無く), and with `particle_kanji` an adverbial particle its
+/// kanji (ほど for 程).
+fn spells_headword(headword: &str, group: &[&AnalyzedToken], particle_kanji: bool) -> bool {
     let mut rest = headword;
     for token in group {
         let mut forms = vec![
@@ -302,6 +322,14 @@ fn spells_headword(headword: &str, group: &[&AnalyzedToken]) -> bool {
             token.normalized.clone(),
             token.lemma.clone(),
         ];
+        if particle_kanji
+            && token.particle() == Some(Particle::Adverbial)
+            && let Some(&(_, kanji)) = PARTICLE_KANJI
+                .iter()
+                .find(|(kana, _)| *kana == token.surface)
+        {
+            forms.push(kanji.to_owned());
+        }
         let mut stem = token.normalized.chars();
         if let (Some(_), Some(end)) = (stem.next_back(), token.surface.chars().last()) {
             forms.push(format!("{}{end}", stem.as_str()));
@@ -358,23 +386,29 @@ pub(super) fn prefer_expression_at_start(
         return false;
     };
     let inner = &candidates[first].span;
-    let expression = (0..candidates.len()).find(|&index| {
-        let c = &candidates[index];
-        let same_span = inner.end == c.span.end;
-        index != first
-            && context.start == Some(c.span.start)
-            && c.span.start == inner.start
-            && (inner.end < c.span.end
-                || (same_span && c.steps.len() < candidates[first].steps.len()))
-            && dictionary_expression(
-                text,
-                c,
-                context.tokens,
-                particle_pairs,
-                kana_expressions,
-                same_span,
-            )
-    });
+    let find = |particle_kanji: bool| {
+        (0..candidates.len()).find(|&index| {
+            let c = &candidates[index];
+            let same_span = inner.end == c.span.end;
+            index != first
+                && context.start == Some(c.span.start)
+                && c.span.start == inner.start
+                && (inner.end < c.span.end
+                    || (same_span && c.steps.len() < candidates[first].steps.len()))
+                && dictionary_expression(
+                    text,
+                    c,
+                    context.tokens,
+                    particle_pairs,
+                    kana_expressions,
+                    particle_kanji,
+                    same_span,
+                )
+        })
+    };
+    // A headword that keeps the particle in kana (其れだけ) is closer to the text than its kanji spelling (其れ丈), so
+    // the kanji of a particle only confirms an expression that has no such spelling (どの位 for どのくらい).
+    let expression = find(false).or_else(|| if kana_expressions { find(true) } else { None });
     let Some(expression) = expression else {
         return false;
     };
