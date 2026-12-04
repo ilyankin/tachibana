@@ -130,7 +130,7 @@ pub(super) fn confidence_guarded(
 
 /// A particle token lies at the start or the end of the candidate's span and the span reaches past it, while no
 /// headword of the candidate spells that particle at the same edge, so the candidate reads the particle as part of a
-/// word: `は` + `いつ` as `ハイツ`, `ある` + `と` as `アルト`. A headword that keeps the particle (`二度と` for
+/// word: `は` + `いつ` as `ハイツ`, `ある` + `と` as `アルト`, sentence-final `ね` in `なったね` as `菜種`. A headword that keeps the particle (`二度と` for
 /// `２度と`) is a word with it. A conjunctive `て` closing a deinflected expression counts as captured too: on a tap
 /// on `言っ` in `ハッキリ言って` the analyzer's `言う` leads, as it does for `はっきり言って`. The particle must be
 /// spelled as its normalized form: Sudachi reads an elongated `しー` in `肉々しー` as a particle, and there the
@@ -138,7 +138,7 @@ pub(super) fn confidence_guarded(
 fn captures_particle(candidate: &Candidate, context: &Context) -> bool {
     let span = &candidate.span;
     context.tokens.iter().any(|token| {
-        if token.particle().is_none()
+        if token.word() != Word::Particle
             || token.surface != token.normalized
             || token.begin() >= token.end()
             || token.begin() < span.start
@@ -311,6 +311,21 @@ mod tests {
         let text = "言って";
         let pieces = tokens(text, &[("言っ", "言う", VERB), ("て", "て", CONJUNCTIVE)]);
         assert!(captures(text, &pieces, 0, 0..9, "言う"));
+    }
+
+    #[test]
+    fn a_sentence_final_particle_is_captured_too() {
+        // なったね: 菜種 reads なっ + た + ね.
+        let text = "なったね";
+        let pieces = tokens(
+            text,
+            &[
+                ("なっ", "なる", VERB),
+                ("た", "た", ["助動詞", "*"]),
+                ("ね", "ね", ["助詞", "終助詞"]),
+            ],
+        );
+        assert!(captures(text, &pieces, 0, 0..12, "菜種"));
     }
 
     #[test]
