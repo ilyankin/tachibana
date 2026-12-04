@@ -776,6 +776,7 @@ fn convert_katakana_to_hiragana(input: &str, keep_script_boundary: bool) -> Opti
 fn convert_nfkc(input: &str) -> Option<String> {
     if input.chars().all(|ch| {
         matches!(ch, '\u{ff61}'..='\u{ff9f}' | '\u{3099}'..='\u{309c}')
+            || is_nfkc_stable(ch)
             || unicode_normalization::is_nfkc_quick(std::iter::once(ch))
                 == unicode_normalization::IsNormalized::Yes
     }) {
@@ -795,6 +796,13 @@ fn convert_nfkc(input: &str) -> Option<String> {
 /// Maps half-width ASCII alphanumerics to full-width so modern text matches JMdict/EDICT headwords
 /// (Tシャツ → Ｔシャツ, 3D → ３Ｄ, NHK → ＮＨＫ, 3人 → ３人). Skips single-char ASCII (q → ｑ) and
 /// pure ASCII digits (12345 → １２) so plain letters and numbers do not match alphabet/digit entries.
+/// ASCII, hiragana, katakana and CJK unified ideographs, which NFKC leaves as they are. Japanese text is almost all of
+/// these, and the range check spares the Unicode table lookup of `is_nfkc_quick` for each character.
+fn is_nfkc_stable(ch: char) -> bool {
+    ch.is_ascii()
+        || matches!(ch, '\u{3041}'..='\u{3096}' | '\u{30a1}'..='\u{30fa}' | 'ー' | '\u{4e00}'..='\u{9fff}')
+}
+
 fn convert_fullwidth_alphanumeric(input: &str) -> Option<String> {
     let len = input.chars().count();
     if !(2..=12).contains(&len)
@@ -1305,6 +1313,20 @@ fn hiragana_vowel(ch: char) -> Option<char> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_nfkc_stable_ranges_agree_with_the_unicode_table() {
+        let stable = (0..=0x10ffff)
+            .filter_map(char::from_u32)
+            .filter(|&ch| is_nfkc_stable(ch));
+        for ch in stable {
+            assert_eq!(
+                unicode_normalization::is_nfkc_quick(std::iter::once(ch)),
+                unicode_normalization::IsNormalized::Yes,
+                "{ch:?}"
+            );
+        }
+    }
 
     #[test]
     fn prolonged_vowels_preserve_existing_readings_and_combine_alternatives_per_mark() {
