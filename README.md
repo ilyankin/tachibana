@@ -72,7 +72,8 @@ fn main() -> Result<(), tachibana::Error> {
 | Импорт и SQLite | [`src/import/`](src/import/), [`src/storage/`](src/storage/) | [Установки и снимки](docs/storage.md) |
 | Поиск и морфология | [`src/japanese_lookup.rs`](src/japanese_lookup.rs), [`src/language/`](src/language/), [`src/context/`](src/context/) | [Поиск и контракт хоста](docs/api.md) |
 | Хосты и платформы | [`src/contract/`](src/contract/), [`examples/browser-worker/`](examples/browser-worker/) | [Браузер и расширения](docs/platforms.md) |
-| CLI и анализатор | [`crates/tachibana-cli/`](crates/tachibana-cli/), [`crates/tachibana-sudachi/`](crates/tachibana-sudachi/) | [Командная строка](docs/cli.md), [обновление Sudachi](third_party/sudachi-rs/README.md) |
+| CLI | [`crates/tachibana-cli/`](crates/tachibana-cli/) | [Командная строка](docs/cli.md) |
+| Sudachi | Адаптер в [`crates/tachibana-sudachi/`](crates/tachibana-sudachi/), исходники и патчи в [`third_party/sudachi-rs/`](third_party/sudachi-rs/) | [Обновление копии Sudachi](third_party/sudachi-rs/README.md) |
 | Проверки и решения | [`tests/`](tests/), [`docs/`](docs/) | [Запуск тестов](tests/README.md), [оценка качества](docs/evaluation/README.md), [решения](docs/decisions/README.md), [правила для агентов](AGENTS.md) |
 
 ## Лицензия
