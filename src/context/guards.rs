@@ -5,7 +5,7 @@ use super::{
     AnalyzedToken, ContextFallback,
     boundaries::{Context, proposal, repair_particle_boundary, starts_at_boundary},
     candidate::Candidate,
-    pos::{Particle, Word},
+    pos::Word,
 };
 use crate::InflectionClass;
 use std::ops::Range;
@@ -131,9 +131,8 @@ pub(super) fn confidence_guarded(
 /// A particle token lies at the start or the end of the candidate's span and the span reaches past it, while no
 /// headword of the candidate spells that particle at the same edge, so the candidate reads the particle as part of a
 /// word: `は` + `いつ` as `ハイツ`, `ある` + `と` as `アルト`. A headword that keeps the particle (`二度と` for
-/// `２度と`) is a word with it. A conjunctive `て` or `ば` right after a verb closes the inflection of a deinflected
-/// headword that ends with that verb (`ハッキリ言って` for `はっきり言う`). The light verb
-/// `する` is left out: `カットして` read as `可とする` is a misread noun, not an expression. The particle must be
+/// `２度と`) is a word with it. A conjunctive `て` closing a deinflected expression counts as captured too: on a tap
+/// on `言っ` in `ハッキリ言って` the analyzer's `言う` leads, as it does for `はっきり言って`. The particle must be
 /// spelled as its normalized form: Sudachi reads an elongated `しー` in `肉々しー` as a particle, and there the
 /// normalized word is right.
 fn captures_particle(candidate: &Candidate, context: &Context) -> bool {
@@ -149,30 +148,14 @@ fn captures_particle(candidate: &Candidate, context: &Context) -> bool {
             return false;
         }
         let surface = token.surface.as_str();
-        let at_start = token.begin() == span.start
-            && !candidate
+        let spelled = |edge: fn(&str, &str) -> bool| {
+            candidate
                 .entries
                 .iter()
-                .any(|(term, _)| term.starts_with(surface));
-        // The verb right before the particle, tapped or not: `クジを引いて` keeps `くじを引く` on a tap on `クジ`.
-        let inflection = !candidate.steps.is_empty()
-            && token.particle() == Some(Particle::Conjunctive)
-            && context.tokens.iter().any(|verb| {
-                verb.end() == token.begin()
-                    && verb.begin() < verb.end()
-                    && verb.normalized != "為る"
-                    && candidate.entries.iter().any(|(term, _)| {
-                        term.ends_with(verb.lemma.as_str())
-                            || term.ends_with(verb.normalized.as_str())
-                    })
-            });
-        let at_end = token.end() == span.end
-            && !inflection
-            && !candidate
-                .entries
-                .iter()
-                .any(|(term, _)| term.ends_with(surface));
-        at_start || at_end
+                .any(|(term, _)| edge(term, surface))
+        };
+        (token.begin() == span.start && !spelled(|term, particle| term.starts_with(particle)))
+            || (token.end() == span.end && !spelled(|term, particle| term.ends_with(particle)))
     })
 }
 
@@ -259,43 +242,39 @@ pub(super) fn whole_entry_protection(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        DeinflectionStep, EntryId, EntryRef, Inflection, SnapshotId, Utf8Offset, Utf8Span,
-    };
+    use crate::{EntryId, EntryRef, SnapshotId, Utf8Offset, Utf8Span};
     use std::str::FromStr;
 
+    const NOUN: [&str; 2] = ["名詞", "普通名詞"];
+    const BINDING: [&str; 2] = ["助詞", "係助詞"];
+    const CASE: [&str; 2] = ["助詞", "格助詞"];
+    const CONJUNCTIVE: [&str; 2] = ["助詞", "接続助詞"];
+    const VERB: [&str; 2] = ["動詞", "一般"];
+
     /// Consecutive tokens of `text`, each given as surface, lemma (also its normalized form) and two POS levels.
-    fn tokens(text: &str, pieces: &[(&str, &str, &str, &str)]) -> Vec<AnalyzedToken> {
+    fn tokens(text: &str, pieces: &[(&str, &str, [&str; 2])]) -> Vec<AnalyzedToken> {
         let mut start = 0;
         pieces
             .iter()
-            .map(|&(surface, lemma, pos0, pos1)| {
+            .map(|&(surface, lemma, [pos0, pos1])| {
                 let end = start + surface.len();
                 let pos = [pos0, pos1, "*", "*", "*", "*"].map(String::from).to_vec();
-                let token = AnalyzedToken::new(
-                    surface,
-                    lemma,
-                    lemma,
-                    pos,
-                    Utf8Span::new(text, start..end).unwrap(),
-                    false,
-                );
+                let span = Utf8Span::new(text, start..end).unwrap();
                 start = end;
-                token
+                AnalyzedToken::new(surface, lemma, lemma, pos, span, false)
             })
             .collect()
     }
 
+    /// Whether a candidate over `span` with headword `term` captures a particle of `tokens` for a tap at `tap`.
     fn captures(
         text: &str,
-        pieces: &[(&str, &str, &str, &str)],
+        tokens: &[AnalyzedToken],
         tap: usize,
         span: Range<usize>,
         term: &str,
-        steps: &[DeinflectionStep],
     ) -> bool {
-        let tokens = tokens(text, pieces);
-        let context = Context::new(Utf8Offset::new(text, tap).unwrap(), &tokens, false);
+        let context = Context::new(Utf8Offset::new(text, tap).unwrap(), tokens, false);
         let article = EntryRef {
             snapshot: SnapshotId::from_str("00000000-0000-0000-0000-000000000000").unwrap(),
             entry: EntryId(1),
@@ -307,46 +286,42 @@ mod tests {
             entries: vec![(term, "")],
             has_form_of: false,
             article: &article,
-            steps,
+            steps: &[],
             normalizations: &[],
         };
         captures_particle(&candidate, &context)
     }
 
-    const NOUN: (&str, &str) = ("名詞", "普通名詞");
-    const BINDING: (&str, &str) = ("助詞", "係助詞");
-    const CASE: (&str, &str) = ("助詞", "格助詞");
-    const CONJUNCTIVE: (&str, &str) = ("助詞", "接続助詞");
-    const VERB: (&str, &str) = ("動詞", "一般");
-
     #[test]
     fn a_normalized_word_over_a_particle_captures_it() {
-        // 彼はいつ: ハイツ reads は + いつ; あると: アルト reads ある + と.
+        // 彼はいつ: ハイツ reads は + いつ; あると: アルト reads ある + と; 言って: て closes the inflection.
         let text = "彼はいつ";
-        let pieces = [
-            ("彼", "彼", NOUN.0, NOUN.1),
-            ("は", "は", BINDING.0, BINDING.1),
-            ("いつ", "いつ", NOUN.0, NOUN.1),
-        ];
-        assert!(captures(text, &pieces, 6, 3..12, "ハイツ", &[]));
+        let pieces = tokens(
+            text,
+            &[
+                ("彼", "彼", NOUN),
+                ("は", "は", BINDING),
+                ("いつ", "いつ", NOUN),
+            ],
+        );
+        assert!(captures(text, &pieces, 6, 3..12, "ハイツ"));
         let text = "あると";
-        let pieces = [
-            ("ある", "ある", VERB.0, VERB.1),
-            ("と", "と", CASE.0, CASE.1),
-        ];
-        assert!(captures(text, &pieces, 0, 0..9, "アルト", &[]));
+        let pieces = tokens(text, &[("ある", "ある", VERB), ("と", "と", CASE)]);
+        assert!(captures(text, &pieces, 0, 0..9, "アルト"));
+        let text = "言って";
+        let pieces = tokens(text, &[("言っ", "言う", VERB), ("て", "て", CONJUNCTIVE)]);
+        assert!(captures(text, &pieces, 0, 0..9, "言う"));
     }
 
     #[test]
     fn a_headword_that_spells_the_particle_keeps_it() {
         // ２度と: 二度と ends with the particle と, so the word holds it.
         let text = "２度と";
-        let pieces = [
-            ("２", "２", NOUN.0, NOUN.1),
-            ("度", "度", NOUN.0, NOUN.1),
-            ("と", "と", CASE.0, CASE.1),
-        ];
-        assert!(!captures(text, &pieces, 3, 0..9, "二度と", &[]));
+        let pieces = tokens(
+            text,
+            &[("２", "２", NOUN), ("度", "度", NOUN), ("と", "と", CASE)],
+        );
+        assert!(!captures(text, &pieces, 3, 0..9, "二度と"));
     }
 
     #[test]
@@ -356,79 +331,12 @@ mod tests {
         let mut pieces = tokens(
             text,
             &[
-                ("肉", "肉", NOUN.0, NOUN.1),
-                ("々", "々", "補助記号", "一般"),
-                ("しー", "しー", CONJUNCTIVE.0, CONJUNCTIVE.1),
+                ("肉", "肉", NOUN),
+                ("々", "々", ["補助記号", "一般"]),
+                ("しー", "しー", CONJUNCTIVE),
             ],
         );
         pieces[2].normalized = "し".into();
-        let context = Context::new(Utf8Offset::new(text, 0).unwrap(), &pieces, false);
-        let article = EntryRef {
-            snapshot: SnapshotId::from_str("00000000-0000-0000-0000-000000000000").unwrap(),
-            entry: EntryId(1),
-        };
-        let candidate = Candidate {
-            span: 0..text.len(),
-            surface: text,
-            term: "肉々しい",
-            entries: vec![("肉々しい", "")],
-            has_form_of: false,
-            article: &article,
-            steps: &[],
-            normalizations: &[],
-        };
-        assert!(!captures_particle(&candidate, &context));
-    }
-
-    #[test]
-    fn a_te_form_ending_its_verb_is_inflection() {
-        // ハッキリ言って: はっきり言う conjugates to the te-form, so て belongs to the hit; カットして read as 可とする
-        // ends with the light verb する and still captures て.
-        let step = DeinflectionStep {
-            from: "て".into(),
-            to: "う".into(),
-            inflection: Inflection::Te,
-            required_class: InflectionClass::Godan,
-        };
-        let text = "ハッキリ言って";
-        let pieces = [
-            ("ハッキリ", "はっきり", "副詞", "*"),
-            ("言っ", "言う", VERB.0, VERB.1),
-            ("て", "て", CONJUNCTIVE.0, CONJUNCTIVE.1),
-        ];
-        assert!(!captures(
-            text,
-            &pieces,
-            12,
-            0..text.len(),
-            "はっきり言う",
-            std::slice::from_ref(&step)
-        ));
-        let text = "カットして";
-        let mut pieces = tokens(
-            text,
-            &[
-                ("カット", "カット", NOUN.0, NOUN.1),
-                ("し", "する", VERB.0, "非自立可能"),
-                ("て", "て", CONJUNCTIVE.0, CONJUNCTIVE.1),
-            ],
-        );
-        pieces[1].normalized = "為る".into();
-        let context = Context::new(Utf8Offset::new(text, 0).unwrap(), &pieces, false);
-        let article = EntryRef {
-            snapshot: SnapshotId::from_str("00000000-0000-0000-0000-000000000000").unwrap(),
-            entry: EntryId(1),
-        };
-        let candidate = Candidate {
-            span: 0..text.len(),
-            surface: text,
-            term: "可とする",
-            entries: vec![("可とする", "")],
-            has_form_of: false,
-            article: &article,
-            steps: std::slice::from_ref(&step),
-            normalizations: &[],
-        };
-        assert!(captures_particle(&candidate, &context));
+        assert!(!captures(text, &pieces, 0, 0..text.len(), "肉々しい"));
     }
 }
