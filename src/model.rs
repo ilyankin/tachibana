@@ -179,6 +179,7 @@ impl<'de> Deserialize<'de> for Glossary {
                 let text: String = serde_json::from_str(trimmed).map_err(de::Error::custom)?;
                 GlossaryKind::Text(text)
             }
+            Some(b'{') if is_plain_structured_content(trimmed) => GlossaryKind::StructuredContent,
             Some(b'{') => {
                 let header: GlossaryObjectHeader<'_> =
                     serde_json::from_str(trimmed).map_err(de::Error::custom)?;
@@ -220,6 +221,22 @@ impl<'de> Deserialize<'de> for Glossary {
         };
         Ok(Self { raw, kind })
     }
+}
+
+/// A structured-content object with only `content` and `type`, in either order, read from its text. The raw value
+/// is already valid JSON, so the outer keys settle the kind without a second pass over the content, which is most of
+/// an article. Kolobok and NYARS write `content` first.
+fn is_plain_structured_content(object: &str) -> bool {
+    let content = object
+        .strip_prefix(r#"{"content":"#)
+        .filter(|_| object.ends_with(r#","type":"structured-content"}"#))
+        .or_else(|| object.strip_prefix(r#"{"type":"structured-content","content":"#));
+    content.is_some_and(|content| {
+        matches!(
+            content.as_bytes().first().copied(),
+            Some(b'"' | b'[' | b'{')
+        )
+    })
 }
 
 impl Serialize for Glossary {
@@ -341,5 +358,38 @@ impl Entry {
     }
     pub fn form_of(&self) -> impl Iterator<Item = &FormOf> {
         self.record.form_of()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kind(raw: &str) -> Result<GlossaryKind, serde_json::Error> {
+        serde_json::from_str::<Glossary>(raw).map(|glossary| glossary.kind().clone())
+    }
+
+    #[test]
+    fn the_shortcut_and_the_full_parse_agree_on_structured_content() {
+        for raw in [
+            r#"{"content":[{"tag":"div","content":"猫"}],"type":"structured-content"}"#,
+            r#"{"type":"structured-content","content":"猫"}"#,
+            r#"{ "type": "structured-content", "content": {"tag":"div"} }"#,
+        ] {
+            assert_eq!(kind(raw).unwrap(), GlossaryKind::StructuredContent, "{raw}");
+        }
+    }
+
+    #[test]
+    fn objects_the_shortcut_does_not_match_take_the_full_parse() {
+        assert!(kind(r#"{"content":5,"type":"structured-content"}"#).is_err());
+        assert_eq!(
+            kind(r#"{"content":{"type":"structured-content"}}"#).unwrap(),
+            GlossaryKind::Unknown
+        );
+        assert_eq!(
+            kind(r#"{"content":"x","type":"structured-content","x":1}"#).unwrap(),
+            GlossaryKind::StructuredContent
+        );
     }
 }
