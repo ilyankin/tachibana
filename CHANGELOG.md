@@ -2,11 +2,16 @@
 
 All notable changes to `jp-dictionary` are documented in this file.
 
-## [Unreleased]
+## [1.2.0] - 2026-12-04
 
 ### Added
 
+- `ContextPolicies::kana_expressions`, on in `contextual` and `reader(true, _)`: a tap on the first token of an expression written in kana (`いつも`, `なんでもない`, `それほど`, `われにかえる`) leads with the kanji headword the tokens spell in order (`何時も`, `何でもない`, `それ程`, `我に返る`). A noun before a case particle keeps the noun reading after a formal noun or a modifier. `jpdict reader --kana-expressions` and the `reader_contextual_kana` eval variant expose it. On `kana-expression-v1`, `reader_contextual` Top-1 on Kolobok small rose from 444 to 718 of 781 ([report](docs/evaluation/horizon-3/kana-expression-v1/README.md)).
 - Experimental `ContextPolicies::particle_capture`, off in every profile: a normalized first hit that takes in a whole particle token at its edge (`は` + `いつ` read as `ハイツ`) no longer keeps the lexical order, so the analyzer's word leads the tap. `jpdict eval --reader-profiles --particle-capture` adds the `reader_contextual_particle_capture` variant ([report](docs/evaluation/horizon-3/particle-capture/README.md)).
+
+### Fixed
+
+- A lookup no longer panics when the noun + `に`/`で` expression rule meets a candidate over a single token (`呼ばれる` over `呼ばれ` in `お呼ばれ`).
 
 ### Removed
 
