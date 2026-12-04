@@ -3,7 +3,7 @@
 //! Every token that Sudachi finds in the first `--lines` lines of the corpus is a tap, as in the reader: the tap is at the
 //! token start, and punctuation and blanks are skipped. `digest` prints one FNV-1a hash of the serialized responses of all
 //! taps, `dump` prints one JSON line per tap for `diff`, and `time` repeats the taps for the given seconds and prints
-//! p50, p95 and p99. The procedure is in `tests/README.md`, section «Сверка ответов на тапах».
+//! p50, p95 and p99 of the lookups without serialization. The procedure is in `tests/README.md`, section «Сверка ответов на тапах».
 
 use jp_dictionary::{
     ContextAnalyzer, Engine, FrequencyDictionary, FrequencySource, SudachiAnalyzer,
@@ -29,18 +29,22 @@ struct Taps {
 }
 
 impl Taps {
-    fn response(
-        &self,
-        id: u64,
-        (text, position): &(String, u32),
-    ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-        let request = ReaderLookupRequest {
+    fn request(id: u64, (text, position): &(String, u32)) -> ReaderLookupRequest {
+        ReaderLookupRequest {
             request_id: id,
             text: text.clone(),
             position: *position,
             unit: CoordinateUnit::Utf8Bytes,
             ruby: Vec::new(),
-        };
+        }
+    }
+
+    fn response(
+        &self,
+        id: u64,
+        tap: &(String, u32),
+    ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+        let request = Self::request(id, tap);
         Ok(if self.cards {
             serde_json::to_vec(
                 &self
@@ -50,6 +54,20 @@ impl Taps {
         } else {
             serde_json::to_vec(&self.session.lookup_reader_at_with(&request, &self.config)?)?
         })
+    }
+
+    /// One lookup without serializing it, so that `time` measures the engine only.
+    fn lookup(&self, id: u64, tap: &(String, u32)) -> Result<(), Box<dyn std::error::Error>> {
+        let request = Self::request(id, tap);
+        if self.cards {
+            std::hint::black_box(
+                self.session
+                    .lookup_reader_cards_with(&request, &self.config)?,
+            );
+        } else {
+            std::hint::black_box(self.session.lookup_reader_at_with(&request, &self.config)?);
+        }
+        Ok(())
     }
 }
 
@@ -123,7 +141,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             'taps: for id in 1.. {
                 for tap in &taps.taps {
                     let started = Instant::now();
-                    std::hint::black_box(taps.response(id, tap)?);
+                    taps.lookup(id, tap)?;
                     times.push(started.elapsed());
                     if start.elapsed() > budget {
                         break 'taps;
