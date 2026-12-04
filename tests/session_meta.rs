@@ -91,6 +91,7 @@ fn synthetic(dir: &Path, name: &str, extra: &[(&str, Vec<u8>)]) -> PathBuf {
 }
 
 #[test]
+#[ignore = "requires ../jiten_freq_global.zip in the collection root"]
 fn frequency_lookup_returns_value_and_display_for_no() {
     let dir = tempfile::tempdir().unwrap();
     install(dir.path(), &collection("jiten_freq_global.zip"));
@@ -108,6 +109,7 @@ fn frequency_lookup_returns_value_and_display_for_no() {
 }
 
 #[test]
+#[ignore = "requires ../jiten_freq_global.zip in the collection root"]
 fn row_with_reading_only_matches_that_reading() {
     // Jiten lists three rows for 乃: two with reading の (1㋕ and 26439) and one with いまし (75267).
     let dir = tempfile::tempdir().unwrap();
@@ -148,6 +150,7 @@ fn katakana_reading_matches_hiragana_key() {
 }
 
 #[test]
+#[ignore = "requires ../08-app-references/reader-stack-research-2026-10-23/dictionaries/kanjium_pitch_accents.zip"]
 fn pitch_lookup_returns_downstep_three() {
     let dir = tempfile::tempdir().unwrap();
     install(

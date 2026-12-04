@@ -151,7 +151,7 @@ WASM с TypeScript и анализатором Sudachi, сборку библи�
    `cargo test --test it contract_compatibility::`, тесты CLI — `cargo test -p jpdict --test it cli::`.
 3. Тесты на внешних данных запускаются отдельно; их результаты указываются отдельно от основного набора.
    Требуются установки `data/kolobok`, `data/nyars`, созданные текущим импортёром, ZIP Колобка в корне коллекции,
-   закреплённые частоты и SudachiDict small; конкретные требования указаны у `#[ignore]`.
+   закреплённые частоты, словари из `../08-app-references` и SudachiDict small; конкретные требования указаны у `#[ignore]`.
    ```sh
    cargo test --release --workspace --all-features --locked -- --ignored --nocapture
    ```

@@ -18,6 +18,7 @@ fn installer(dir: &Path) -> HostInstaller {
 }
 
 #[test]
+#[ignore = "requires ../jiten_freq_global.zip in the collection root"]
 fn frequency_only_zip_installs_with_exact_row_count() {
     let dir = tempfile::tempdir().unwrap();
     let zip = collection("jiten_freq_global.zip");
@@ -40,6 +41,7 @@ fn frequency_only_zip_installs_with_exact_row_count() {
 }
 
 #[test]
+#[ignore = "requires ../08-app-references/reader-stack-research-2026-10-23/dictionaries/kanjium_pitch_accents.zip"]
 fn pitch_only_zip_installs_with_exact_row_count() {
     let dir = tempfile::tempdir().unwrap();
     let zip = dictionaries("kanjium_pitch_accents.zip");
@@ -58,6 +60,7 @@ fn pitch_only_zip_installs_with_exact_row_count() {
 }
 
 #[test]
+#[ignore = "requires ../08-app-references/reader-stack-research-2026-10-23/dictionaries/KANJIDIC_english.zip"]
 fn kanji_only_zip_installs_without_term_rows_and_keeps_the_raw_bank() {
     let dir = tempfile::tempdir().unwrap();
     let zip = dictionaries("KANJIDIC_english.zip");
@@ -195,6 +198,7 @@ fn non_zip_file_is_rejected_with_corrupt_data() {
 }
 
 #[test]
+#[ignore = "requires ../jiten_freq_global.zip in the collection root"]
 fn cancel_during_meta_phase_leaves_no_trace() {
     let dir = tempfile::tempdir().unwrap();
     let zip = collection("jiten_freq_global.zip");
