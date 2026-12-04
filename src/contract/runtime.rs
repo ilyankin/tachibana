@@ -1,26 +1,25 @@
 //! Thread-safe host engine and pinned sessions.
 
 use super::{
-    AnalyzeTextRequest, AnalyzeTextResponse, ArticleRequest, ArticleResponse, ArticlesRequest,
-    ArticlesResponse, ContractArticle, ContractDictionaryInfo, ContractEntryRef, ContractError,
-    ContractFormOfPath, ContractJapaneseLookupHit, ContractLookupHit, ContractMetadata,
-    ContractReaderCard, ContractReaderWord, ContractTag, ContractTermMeta, ContractTextLookupHit,
-    CoordinateUnit, DualSpan, ExactLookupRequest, ExactLookupResponse, FormOfRequest,
-    FormOfResponse, JapanesePositionLookupRequest, JapanesePositionLookupResponse,
-    JapaneseQueryLookupRequest, JapaneseQueryLookupResponse, MetadataRequest, MetadataResponse,
-    ReaderCardsResponse, ReaderLookupConfig, ReaderLookupRequest, ReaderLookupResponse,
-    ResourceRequest, ResourceResponse, TagsRequest, TagsResponse, TermKey, TermMetaRequest,
-    TermMetaResponse, TextPositionLookupRequest, TextPositionLookupResponse, analysis, limits,
+    AnalyzeTextRequest, AnalyzeTextResponse, Article, ArticleRequest, ArticleResponse,
+    ArticlesRequest, ArticlesResponse, ContractError, CoordinateUnit, DictionaryInfo, DualSpan,
+    EntryRef, ExactLookupRequest, ExactLookupResponse, FormOfPath, FormOfRequest, FormOfResponse,
+    JapaneseLookupAtRequest, JapaneseLookupAtResponse, JapaneseLookupHit, JapaneseLookupRequest,
+    JapaneseLookupResponse, LookupAtHit, LookupAtRequest, LookupAtResponse, LookupHit, Metadata,
+    MetadataRequest, MetadataResponse, ReaderCard, ReaderCardsResponse, ReaderLookupOptions,
+    ReaderLookupRequest, ReaderLookupResponse, ReaderWord, ResourceRequest, ResourceResponse, Tag,
+    TagsRequest, TagsResponse, TermMeta, TermMetaRequest, TermMetaResponse, analysis, limits,
 };
 use super::{
     cancellation::{CancellationRegistry, RequestRegistration},
     coordinates::{checked_u32_offset, map_dual_span, map_span, resolve_tap_position},
     reader::reader_card,
 };
+use crate as native;
 use crate::{
     AnalyzedToken, CancellationToken, ContextAnalyzer, Engine, Error, FrequencyMode,
-    FrequencySource, JapaneseLookupHit, JapaneseLookupOptions, LookupSession, SnapshotId,
-    TextCoordinateMap, TextPosition, Utf8Span,
+    FrequencySource, JapaneseLookupOptions, LookupSession, SnapshotId, TermKey, TextCoordinateMap,
+    TextPosition, Utf8Span,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -39,6 +38,7 @@ const LEMMA_LOOKUP_HITS: u32 = 64;
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[serde(tag = "type")]
+#[non_exhaustive]
 pub enum HostFrequency {
     /// No frequency prior; the frequency ranking options of a request are rejected.
     #[default]
@@ -60,7 +60,7 @@ pub enum HostFrequency {
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
-pub struct HostEngineConfig {
+pub struct HostEngineOptions {
     /// Sudachi system dictionary (`system_*.dic`); required by `context.rerank`.
     /// A library built without the `sudachi` feature rejects it with `ContextAnalysis`.
     #[serde(default)]
@@ -86,6 +86,16 @@ impl fmt::Debug for HostEngine {
     }
 }
 
+/// A host engine over an engine the host configured itself.
+impl From<Engine> for HostEngine {
+    fn from(engine: Engine) -> Self {
+        Self {
+            engine,
+            cancellations: Arc::new(CancellationRegistry::default()),
+        }
+    }
+}
+
 impl HostEngine {
     /// Explicitly scans the catalog and all active snapshots, including disabled dictionaries.
     pub fn verify_integrity(&self) -> Result<u64, ContractError> {
@@ -96,7 +106,7 @@ impl HostEngine {
 
     /// Opens an installation with the components of `config`, such as the context analyzer that
     /// [`JapaneseLookupOptions::contextual`] requires.
-    pub fn open(root: impl AsRef<Path>, config: &HostEngineConfig) -> Result<Self, ContractError> {
+    pub fn open(root: impl AsRef<Path>, config: &HostEngineOptions) -> Result<Self, ContractError> {
         let engine = Engine::open(root).map_err(|err| ContractError::from_engine(None, err))?;
         Self::configured(engine, config)
     }
@@ -105,14 +115,14 @@ impl HostEngine {
     /// files of the host's file system; a browser leaves them empty.
     pub fn open_store(
         store: crate::HostStore,
-        config: &HostEngineConfig,
+        config: &HostEngineOptions,
     ) -> Result<Self, ContractError> {
         let engine =
             Engine::open_store(store).map_err(|err| ContractError::from_engine(None, err))?;
         Self::configured(engine, config)
     }
 
-    fn configured(mut engine: Engine, config: &HostEngineConfig) -> Result<Self, ContractError> {
+    fn configured(mut engine: Engine, config: &HostEngineOptions) -> Result<Self, ContractError> {
         if let Some(path) = &config.sudachi_dictionary {
             let analyzer =
                 open_sudachi(path).map_err(|err| ContractError::from_engine(None, err))?;
@@ -129,14 +139,7 @@ impl HostEngine {
                 mode: *mode,
             });
         }
-        Ok(Self::from_engine(engine))
-    }
-
-    pub fn from_engine(engine: Engine) -> Self {
-        Self {
-            engine,
-            cancellations: Arc::new(CancellationRegistry::default()),
-        }
+        Ok(Self::from(engine))
     }
 
     /// Opens a thread-safe [`HostSession`] pinning the currently active dictionary snapshots.
@@ -162,7 +165,7 @@ impl HostEngine {
 /// thread can abort an in-flight lookup between candidate batches.
 pub struct HostSession {
     session: Mutex<LookupSession>,
-    dictionaries: Vec<ContractDictionaryInfo>,
+    dictionaries: Vec<DictionaryInfo>,
     cancellations: Arc<CancellationRegistry>,
 }
 
@@ -176,10 +179,7 @@ impl fmt::Debug for HostSession {
 
 impl HostSession {
     fn new(session: LookupSession, cancellations: Arc<CancellationRegistry>) -> Self {
-        let dictionaries = session
-            .dictionaries()
-            .map(ContractDictionaryInfo::from)
-            .collect();
+        let dictionaries = session.dictionaries().map(DictionaryInfo::from).collect();
         Self {
             session: Mutex::new(session),
             dictionaries,
@@ -188,7 +188,7 @@ impl HostSession {
     }
 
     /// Pinned dictionary snapshots visible to this session.
-    pub fn dictionaries(&self) -> Vec<ContractDictionaryInfo> {
+    pub fn dictionaries(&self) -> Vec<DictionaryInfo> {
         self.dictionaries.clone()
     }
 
@@ -197,16 +197,11 @@ impl HostSession {
         self.lock_session().frequency_dictionary().is_some()
     }
 
-    /// The options of a reader tap in this session: [`JapaneseLookupOptions::reader`] for the attached context
-    /// analyzer and frequency dictionary.
-    pub fn reader_options(&self) -> JapaneseLookupOptions {
-        self.reader_options_with(&ReaderLookupConfig::default())
-    }
-
-    /// Resolve a client's reader policy against the analyzer and frequency dictionary attached to this session.
-    pub fn reader_options_with(&self, config: &ReaderLookupConfig) -> JapaneseLookupOptions {
+    /// The options of a reader tap in this session: `options` resolved against the attached context analyzer and
+    /// frequency dictionary.
+    pub fn reader_options(&self, options: &ReaderLookupOptions) -> JapaneseLookupOptions {
         let session = self.lock_session();
-        config.options(
+        options.resolve(
             session.context_analyzer().is_some(),
             session.frequency_dictionary().is_some(),
         )
@@ -261,7 +256,7 @@ impl HostSession {
         let metadata = self.run(&call, |session, _| {
             session
                 .metadata(&snapshot)
-                .map(|metadata| ContractMetadata::from_engine(&snapshot, metadata))
+                .map(|metadata| Metadata::from_engine(&snapshot, metadata))
         })?;
         Ok(MetadataResponse {
             request_id: request.request_id,
@@ -280,15 +275,12 @@ impl HostSession {
         })?;
         Ok(ExactLookupResponse {
             request_id: request.request_id,
-            hits: results.hits.iter().map(ContractLookupHit::from).collect(),
+            hits: results.hits.iter().map(LookupHit::from).collect(),
             truncated: results.truncated,
         })
     }
 
-    pub fn lookup_at(
-        &self,
-        request: &TextPositionLookupRequest,
-    ) -> Result<TextPositionLookupResponse, ContractError> {
+    pub fn lookup_at(&self, request: &LookupAtRequest) -> Result<LookupAtResponse, ContractError> {
         limits::text(&request.text, request.request_id)?;
         let call = self.call(request.request_id)?;
         let map = TextCoordinateMap::new(&request.text);
@@ -305,12 +297,12 @@ impl HostSession {
         })?;
         let mut hits = Vec::with_capacity(results.hits.len());
         for found in &results.hits {
-            hits.push(ContractTextLookupHit {
-                hit: ContractLookupHit::from(&found.hit),
+            hits.push(LookupAtHit {
+                hit: LookupHit::from(&found.hit),
                 span: map_dual_span(&map, found.span, Some(request.request_id))?,
             });
         }
-        Ok(TextPositionLookupResponse {
+        Ok(LookupAtResponse {
             request_id: request.request_id,
             resolved_position,
             text_utf8_len,
@@ -323,8 +315,8 @@ impl HostSession {
 
     pub fn lookup_japanese(
         &self,
-        request: &JapaneseQueryLookupRequest,
-    ) -> Result<JapaneseQueryLookupResponse, ContractError> {
+        request: &JapaneseLookupRequest,
+    ) -> Result<JapaneseLookupResponse, ContractError> {
         limits::text(&request.query, request.request_id)?;
         let call = self.call(request.request_id)?;
         let map = TextCoordinateMap::new(&request.query);
@@ -335,7 +327,7 @@ impl HostSession {
         })?;
         let (hits, limits_reached, stats, context) =
             convert_japanese_results(&map, results, request.request_id)?;
-        Ok(JapaneseQueryLookupResponse {
+        Ok(JapaneseLookupResponse {
             request_id: request.request_id,
             text_utf8_len,
             text_utf16_len,
@@ -348,8 +340,8 @@ impl HostSession {
 
     pub fn lookup_japanese_at(
         &self,
-        request: &JapanesePositionLookupRequest,
-    ) -> Result<JapanesePositionLookupResponse, ContractError> {
+        request: &JapaneseLookupAtRequest,
+    ) -> Result<JapaneseLookupAtResponse, ContractError> {
         limits::text(&request.text, request.request_id)?;
         let map = TextCoordinateMap::new(&request.text);
         let call = self.call(request.request_id)?;
@@ -371,7 +363,7 @@ impl HostSession {
         position: (u32, CoordinateUnit),
         options: &JapaneseLookupOptions,
         map: &TextCoordinateMap,
-    ) -> Result<JapanesePositionLookupResponse, ContractError> {
+    ) -> Result<JapaneseLookupAtResponse, ContractError> {
         let request_id = call.request_id;
         let (utf8_offset, resolved_position) =
             resolve_tap_position(map, position.0, position.1, Some(request_id))?;
@@ -382,7 +374,7 @@ impl HostSession {
         })?;
         let (hits, limits_reached, stats, context) =
             convert_japanese_results(map, results, request_id)?;
-        Ok(JapanesePositionLookupResponse {
+        Ok(JapaneseLookupAtResponse {
             request_id,
             resolved_position,
             text_utf8_len,
@@ -394,25 +386,16 @@ impl HostSession {
         })
     }
 
-    /// A tap in the reader with [`Self::reader_options`]: the hits grouped into cards by headword and reading, and the
+    /// A tap in the reader with the request's options: the hits grouped into cards by headword and reading, and the
     /// span of the first card to highlight.
-    pub fn lookup_reader_at(
+    pub fn lookup_reader(
         &self,
         request: &ReaderLookupRequest,
-    ) -> Result<ReaderLookupResponse, ContractError> {
-        self.lookup_reader_at_with(request, &ReaderLookupConfig::default())
-    }
-
-    /// A reader lookup with an explicit client policy; the request's text, coordinates and ruby stay unchanged.
-    pub fn lookup_reader_at_with(
-        &self,
-        request: &ReaderLookupRequest,
-        config: &ReaderLookupConfig,
     ) -> Result<ReaderLookupResponse, ContractError> {
         limits::reader(request)?;
         let map = TextCoordinateMap::new(&request.text);
         let call = self.call(request.request_id)?;
-        let options = self.reader_options_with(config);
+        let options = self.reader_options(&request.options.clone().unwrap_or_default());
         self.reader_words(&call, request, &options, &map)
     }
 
@@ -443,27 +426,18 @@ impl HostSession {
         ReaderLookupResponse::from_lookup(response, &request.text, &ruby)
     }
 
-    /// A tap in the reader with its cards built: [`Self::lookup_reader_at`], then the articles of every hit, the
+    /// A tap in the reader with its cards built: [`Self::lookup_reader`], then the articles of every hit, the
     /// metadata of every card and the tags of every dictionary involved. A reader shows the result as it is; the two
     /// phases stay available for hosts that load articles on demand.
     pub fn lookup_reader_cards(
         &self,
         request: &ReaderLookupRequest,
     ) -> Result<ReaderCardsResponse, ContractError> {
-        self.lookup_reader_cards_with(request, &ReaderLookupConfig::default())
-    }
-
-    /// Build the same dictionary-neutral cards with a client-selected profile and hit limit.
-    pub fn lookup_reader_cards_with(
-        &self,
-        request: &ReaderLookupRequest,
-        config: &ReaderLookupConfig,
-    ) -> Result<ReaderCardsResponse, ContractError> {
         limits::reader(request)?;
         let map = TextCoordinateMap::new(&request.text);
         // One registration for the whole call: a cancellation that arrives during any step stops the next ones.
         let call = self.call(request.request_id)?;
-        let options = self.reader_options_with(config);
+        let options = self.reader_options(&request.options.clone().unwrap_or_default());
         let found = self.reader_words(&call, request, &options, &map)?;
         let request_id = request.request_id;
         // The analyzer shapes the cards only when the profile ranks by context: `Extended` and `Recall` keep the
@@ -604,7 +578,7 @@ impl HostSession {
         call: &Call,
         token: &AnalyzedToken,
         span: DualSpan,
-    ) -> Result<Vec<ContractReaderCard>, ContractError> {
+    ) -> Result<Vec<ReaderCard>, ContractError> {
         let reading = analysis::form_reading(token);
         let mut terms = Vec::new();
         for term in [&token.normalized, &token.lemma] {
@@ -628,11 +602,11 @@ impl HostSession {
         term: &str,
         preferred_reading: &str,
         span: DualSpan,
-    ) -> Result<Vec<ContractReaderCard>, ContractError> {
+    ) -> Result<Vec<ReaderCard>, ContractError> {
         let hits = self.run(call, |session, _| {
             session.lookup_headword(term, LEMMA_LOOKUP_HITS)
         })?;
-        let hits: Vec<ContractLookupHit> = hits.hits.iter().map(ContractLookupHit::from).collect();
+        let hits: Vec<LookupHit> = hits.hits.iter().map(LookupHit::from).collect();
         let mut readings: Vec<&str> = Vec::new();
         for hit in &hits {
             if !readings.contains(&hit.reading.as_str()) {
@@ -644,16 +618,16 @@ impl HostSession {
         if readings.is_empty() {
             return Ok(Vec::new());
         }
-        let words: Vec<ContractReaderWord> = readings
+        let words: Vec<ReaderWord> = readings
             .into_iter()
-            .map(|reading| ContractReaderWord {
+            .map(|reading| ReaderWord {
                 term: term.to_owned(),
                 reading: reading.to_owned(),
                 span,
                 hits: hits
                     .iter()
                     .filter(|hit| hit.reading == reading)
-                    .map(|hit| ContractJapaneseLookupHit {
+                    .map(|hit| JapaneseLookupHit {
                         hit: hit.clone(),
                         span,
                         normalizations: Vec::new(),
@@ -671,9 +645,9 @@ impl HostSession {
     fn cards_for(
         &self,
         call: &Call,
-        words: Vec<ContractReaderWord>,
-    ) -> Result<Vec<ContractReaderCard>, ContractError> {
-        let references: Vec<ContractEntryRef> = words
+        words: Vec<ReaderWord>,
+    ) -> Result<Vec<ReaderCard>, ContractError> {
+        let references: Vec<EntryRef> = words
             .iter()
             .flat_map(|word| word.hits.iter().map(|hit| hit.hit.entry.clone()))
             .collect();
@@ -687,7 +661,7 @@ impl HostSession {
         let (articles, meta, banks) = self.run_contract(call, |session, call| {
             let articles = load_articles(session, call, &references)?;
             let meta = term_meta(session, call, &keys)?;
-            let mut banks: HashMap<String, Vec<ContractTag>> = HashMap::new();
+            let mut banks: HashMap<String, Vec<Tag>> = HashMap::new();
             for reference in &references {
                 if !banks.contains_key(&reference.snapshot_id) {
                     let bank = snapshot_tags(session, call, &reference.snapshot_id)?;
@@ -696,7 +670,7 @@ impl HostSession {
             }
             Ok((articles, meta, banks))
         })?;
-        let articles: HashMap<ContractEntryRef, ContractArticle> = articles
+        let articles: HashMap<EntryRef, Article> = articles
             .into_iter()
             .map(|article| (article.entry.clone(), article))
             .collect();
@@ -719,7 +693,7 @@ impl HostSession {
         let paths = resolution
             .paths
             .iter()
-            .map(ContractFormOfPath::from_engine)
+            .map(FormOfPath::from_engine)
             .collect();
         Ok(FormOfResponse {
             request_id: request.request_id,
@@ -736,7 +710,7 @@ impl HostSession {
         let entry = self.run(&call, |session, _| session.load_article(&entry_ref))?;
         Ok(ArticleResponse {
             request_id: request.request_id,
-            article: ContractArticle::from_engine(&request.entry, &entry),
+            article: Article::from_engine(&request.entry, &entry),
         })
     }
 
@@ -814,7 +788,7 @@ fn open_sudachi(path: &str) -> Result<Arc<dyn ContextAnalyzer>, Error> {
 }
 
 type JapaneseParts = (
-    Vec<ContractJapaneseLookupHit>,
+    Vec<JapaneseLookupHit>,
     Vec<crate::JapaneseLookupLimit>,
     crate::JapaneseLookupStats,
     Option<crate::ContextRanking>,
@@ -835,15 +809,15 @@ fn convert_japanese_results(
 
 fn convert_japanese_hit(
     map: &TextCoordinateMap,
-    found: &JapaneseLookupHit,
+    found: &native::JapaneseLookupHit,
     request_id: Option<u64>,
-) -> Result<ContractJapaneseLookupHit, ContractError> {
+) -> Result<JapaneseLookupHit, ContractError> {
     let mut form_of = Vec::with_capacity(found.form_of.len());
     for path in &found.form_of {
-        form_of.push(ContractFormOfPath::from_engine(path));
+        form_of.push(FormOfPath::from_engine(path));
     }
-    Ok(ContractJapaneseLookupHit {
-        hit: ContractLookupHit::from(&found.hit),
+    Ok(JapaneseLookupHit {
+        hit: LookupHit::from(&found.hit),
         span: map_dual_span(map, found.span, request_id)?,
         normalizations: found.normalizations.clone(),
         transformations: found.transformations.clone(),
@@ -874,18 +848,12 @@ fn term_meta(
     session: &LookupSession,
     call: &Call,
     keys: &[TermKey],
-) -> Result<Vec<ContractTermMeta>, ContractError> {
-    let pairs: Vec<(&str, &str)> = keys
-        .iter()
-        .map(|key| (key.term.as_str(), key.reading.as_str()))
-        .collect();
-    let found = session
-        .term_meta(&pairs)
-        .map_err(|error| call.error(error))?;
+) -> Result<Vec<TermMeta>, ContractError> {
+    let found = session.term_meta(keys).map_err(|error| call.error(error))?;
     Ok(keys
         .iter()
         .zip(found)
-        .map(|(key, meta)| ContractTermMeta::from_engine(key, meta))
+        .map(|(key, meta)| TermMeta::from_engine(key, meta))
         .collect())
 }
 
@@ -893,13 +861,13 @@ fn snapshot_tags(
     session: &LookupSession,
     call: &Call,
     snapshot_id: &str,
-) -> Result<Vec<ContractTag>, ContractError> {
+) -> Result<Vec<Tag>, ContractError> {
     let snapshot = SnapshotId::from_str(snapshot_id).map_err(|error| call.error(error))?;
     Ok(session
         .tags(&snapshot)
         .map_err(|error| call.error(error))?
         .into_iter()
-        .map(ContractTag::from)
+        .map(Tag::from)
         .collect())
 }
 
@@ -907,8 +875,8 @@ fn snapshot_tags(
 fn load_articles(
     session: &LookupSession,
     call: &Call,
-    entries: &[ContractEntryRef],
-) -> Result<Vec<ContractArticle>, ContractError> {
+    entries: &[EntryRef],
+) -> Result<Vec<Article>, ContractError> {
     let mut articles = Vec::with_capacity(entries.len());
     for entry in entries {
         call.check()?;
@@ -916,7 +884,7 @@ fn load_articles(
         let loaded = session
             .load_article(&reference)
             .map_err(|error| call.error(error))?;
-        articles.push(ContractArticle::from_engine(entry, &loaded));
+        articles.push(Article::from_engine(entry, &loaded));
     }
     Ok(articles)
 }

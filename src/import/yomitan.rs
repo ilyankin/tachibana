@@ -206,7 +206,7 @@ pub(crate) fn visit_archive<R: Read + Seek>(
             }
             let location = SourceLocation {
                 bank,
-                row: index + 1,
+                row: index as u64 + 1,
             };
             let record: TermEntry = serde_json::from_str(raw.get())
                 .map_err(|source| Error::InvalidEntry { location, source })?;

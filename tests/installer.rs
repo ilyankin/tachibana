@@ -1,10 +1,9 @@
 use crate::common;
 
-use jp_dictionary::Engine;
 use jp_dictionary::contract::{
-    ContractDictionaryKind, ContractError, ContractErrorCode, ContractImportPhase,
-    ContractInstallConflict, HostInstaller, ImportJob, ImportRequest,
+    ContractError, ContractErrorCode, HostInstaller, ImportJob, ImportPhase, ImportRequest,
 };
+use jp_dictionary::{DictionaryKind, Engine, TermKey};
 use std::path::Path;
 
 fn add(installer: &HostInstaller, root: &Path, title: &str, rows: usize) -> String {
@@ -50,9 +49,9 @@ fn import_reports_done_phase_counts_and_terms_kind() {
         .unwrap();
     assert_eq!(installed.title, "a");
     assert_eq!(installed.entry_count, 5);
-    assert_eq!(installed.kinds, [ContractDictionaryKind::Terms]);
+    assert_eq!(installed.kinds, [DictionaryKind::Terms]);
     assert!(installed.enabled);
-    assert_eq!(job.progress().phase, ContractImportPhase::Done);
+    assert_eq!(job.progress().phase, ImportPhase::Done);
     assert_eq!(job.progress().entries, 5);
 }
 
@@ -301,9 +300,7 @@ fn replace_preserves_custom_title() {
     let replaced = installer
         .import(
             std::fs::File::open(&updated).unwrap(),
-            &ImportRequest {
-                replace: Some(id.clone()),
-            },
+            &ImportRequest::replacing(id.clone()),
             &ImportJob::new(),
             |_| {},
         )
@@ -448,7 +445,9 @@ fn concurrent_imports_of_multiple_dictionary_types_succeed() {
     let hit2 = session.lookup_exact("猫", 10).unwrap();
     assert!(!hit2.hits.is_empty());
 
-    let meta = session.term_meta(&[("語0", "ご"), ("猫", "ねこ")]).unwrap();
+    let meta = session
+        .term_meta(&[TermKey::new("語0", "ご"), TermKey::new("猫", "ねこ")])
+        .unwrap();
     assert_eq!(meta.len(), 2);
     assert!(!meta[0].frequencies.is_empty(), "no frequency for 語0");
     assert!(!meta[0].pitches.is_empty(), "no pitch for 語0");
@@ -543,7 +542,7 @@ fn a_missing_catalog_never_discards_orphaned_snapshots_on_repeated_opens() {
         assert_eq!(error.code, ContractErrorCode::CorruptData);
         assert!(!catalog.exists());
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
-        assert!(jp_dictionary::Importer::new(dir.path()).is_err());
+        assert!(jp_dictionary::Importer::open(dir.path()).is_err());
     }
 }
 
@@ -592,9 +591,7 @@ fn an_import_request_can_replace_an_installed_dictionary_and_reports_progress() 
     let replaced = installer
         .import(
             std::fs::File::open(&zip).unwrap(),
-            &ImportRequest {
-                replace: Some(id.clone()),
-            },
+            &ImportRequest::replacing(id.clone()),
             &ImportJob::new(),
             |progress| seen.push(progress.phase),
         )
@@ -603,13 +600,11 @@ fn an_import_request_can_replace_an_installed_dictionary_and_reports_progress() 
     assert_ne!(replaced.snapshot_id, before[0].snapshot_id);
     assert_eq!(replaced.entry_count, 3);
     assert_eq!(installer.list().unwrap().len(), 1);
-    assert_eq!(seen.last(), Some(&ContractImportPhase::Done));
+    assert_eq!(seen.last(), Some(&ImportPhase::Done));
     let unknown = installer
         .import(
             std::fs::File::open(&zip).unwrap(),
-            &ImportRequest {
-                replace: Some("00000000-0000-4000-8000-0000000000aa".into()),
-            },
+            &ImportRequest::replacing("00000000-0000-4000-8000-0000000000aa"),
             &ImportJob::new(),
             |_| {},
         )
@@ -673,21 +668,21 @@ fn import_reports_determinate_byte_progress_across_terms_meta_tags_and_resources
     let terms_end = index_len + terms.len() as u64;
     let during_terms = known
         .iter()
-        .filter(|p| p.phase == ContractImportPhase::Terms)
+        .filter(|p| p.phase == ImportPhase::Terms)
         .map(|p| p.processed_bytes)
         .filter(|bytes| *bytes > index_len && *bytes < terms_end)
         .count();
     assert!(during_terms > 3, "term rows report partial bank bytes");
     let during_meta = known
         .iter()
-        .filter(|p| p.phase == ContractImportPhase::Meta)
+        .filter(|p| p.phase == ImportPhase::Meta)
         .map(|p| p.processed_bytes)
         .filter(|bytes| *bytes > terms_end && *bytes < terms_end + meta.len() as u64)
         .count();
     assert!(during_meta > 3, "meta rows report partial bank bytes");
     // The resource phase ends on the full total: every file, tag bank twice, was counted.
     let last = seen.last().unwrap();
-    assert_eq!(last.phase, ContractImportPhase::Done);
+    assert_eq!(last.phase, ImportPhase::Done);
     assert_eq!(last.processed_bytes, expected_total);
     assert_eq!(job.progress().processed_bytes, expected_total);
     assert_eq!(job.progress().total_bytes, expected_total);
@@ -812,16 +807,14 @@ fn replace_keeps_the_place_and_switch_and_takes_the_new_revision() {
     let replaced = installer
         .import(
             std::fs::File::open(&updated).unwrap(),
-            &ImportRequest {
-                replace: Some(b.clone()),
-            },
+            &ImportRequest::replacing(b.clone()),
             &ImportJob::new(),
             |_| {},
         )
         .unwrap();
 
     let after = installer.list().unwrap();
-    let ids = |items: &[jp_dictionary::contract::ContractInstalledDictionary]| {
+    let ids = |items: &[jp_dictionary::contract::InstalledDictionary]| {
         items
             .iter()
             .map(|item| item.dictionary_id.clone())
@@ -858,12 +851,10 @@ fn import_file(
     installer: &HostInstaller,
     zip: &Path,
     replace: Option<&str>,
-) -> Result<jp_dictionary::contract::ContractInstalledDictionary, ContractError> {
+) -> Result<jp_dictionary::contract::InstalledDictionary, ContractError> {
     installer.import(
         std::fs::File::open(zip).unwrap(),
-        &ImportRequest {
-            replace: replace.map(str::to_owned),
-        },
+        &replace.map_or_else(ImportRequest::new, ImportRequest::replacing),
         &ImportJob::new(),
         |_| {},
     )
@@ -902,15 +893,14 @@ fn a_second_copy_of_the_same_revision_is_refused_before_the_write() {
 
     assert_eq!(error.code, ContractErrorCode::AlreadyInstalled);
     assert_eq!(
-        error.conflict,
-        Some(Box::new(ContractInstallConflict {
-            dictionary_id: installed.dictionary_id,
-            title: "Jiten".into(),
-            custom_title: None,
-            revision: "Jiten 26-10-18".into(),
-            archive_title: " Jiten ".into(),
-            archive_revision: "Jiten 26-10-18".into(),
-        }))
+        serde_json::to_value(&error.conflict).unwrap(),
+        serde_json::json!({
+            "dictionary_id": installed.dictionary_id,
+            "title": "Jiten",
+            "revision": "Jiten 26-10-18",
+            "archive_title": " Jiten ",
+            "archive_revision": "Jiten 26-10-18",
+        })
     );
     assert_eq!(updates, 0, "the refusal comes before any row is read");
     assert_eq!(installer.list().unwrap(), before);
@@ -1006,13 +996,13 @@ fn replace_skips_the_check_and_existing_copies_stay_installed() {
     let dir = tempfile::tempdir().unwrap();
     let installer = HostInstaller::open(dir.path()).unwrap();
     // Copies installed before the rule: the plain importer still installs them.
-    let importer = jp_dictionary::Importer::new(dir.path()).unwrap();
+    let importer = jp_dictionary::Importer::open(dir.path()).unwrap();
     let zip = index_zip(dir.path(), "nyars", "НЯРС [2026-11-16]", "nyars.2026-11-16");
     let first = importer
-        .import_yomitan(&zip, &jp_dictionary::ImportOptions::default())
+        .import_file(&zip, &jp_dictionary::ImportOptions::default())
         .unwrap();
     let second = importer
-        .import_yomitan(&zip, &jp_dictionary::ImportOptions::default())
+        .import_file(&zip, &jp_dictionary::ImportOptions::default())
         .unwrap();
     installer
         .set_order(&[
@@ -1052,7 +1042,7 @@ fn of_two_concurrent_imports_of_one_dictionary_only_the_first_to_publish_install
             &ImportRequest::default(),
             &ImportJob::new(),
             |progress| {
-                if progress.phase == ContractImportPhase::ReadyToPublish && published.is_none() {
+                if progress.phase == ImportPhase::ReadyToPublish && published.is_none() {
                     published = Some(import_file(&installer, &early, None).unwrap());
                 }
             },

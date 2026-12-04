@@ -20,9 +20,9 @@ fn setup(rows: Value) -> (tempfile::TempDir, Engine) {
         &[("term_bank_1.json", serde_json::to_vec(&rows).unwrap())],
     );
     let root = directory.path().join("store");
-    Importer::new(&root)
+    Importer::open(&root)
         .unwrap()
-        .import_yomitan(archive, &ImportOptions::default())
+        .import_file(archive, &ImportOptions::default())
         .unwrap();
     (directory, Engine::open(root).unwrap())
 }
@@ -39,14 +39,10 @@ impl ContextAnalyzer for ZeroWidthUnit {
             .into_iter()
             .map(|(start, end)| {
                 let surface = &text[start..end];
-                Ok(AnalyzedToken::new(
-                    surface,
-                    surface,
-                    surface,
-                    vec!["名詞".into()],
-                    Utf8Span::new(text, start..end)?,
-                    false,
-                ))
+                Ok(
+                    AnalyzedToken::new(surface, Utf8Span::new(text, start..end)?)
+                        .with_pos(vec!["名詞".into()]),
+                )
             })
             .collect()
     }
@@ -55,22 +51,17 @@ impl ContextAnalyzer for ZeroWidthUnit {
         let tokens = self.analyze(text)?;
         let empty = AnalyzedToken::new(
             if self.invalid_surface { "株" } else { "" },
-            "株",
-            "株",
-            vec!["名詞".into()],
             Utf8Span::new(text, self.offset..self.offset)?,
-            false,
-        );
+        )
+        .with_lemma("株")
+        .with_normalized("株")
+        .with_pos(vec!["名詞".into()]);
         let mut split = vec![tokens[0].clone()];
         split.insert(if self.offset == 0 { 0 } else { 1 }, empty);
-        Ok(ContextAnalysis {
-            units: vec![AnalyzedUnit {
-                parent: tokens[0].span,
-                mode: AnalysisMode::A,
-                tokens: split,
-            }],
-            tokens,
-        })
+        {
+            let units = vec![AnalyzedUnit::new(tokens[0].span, AnalysisMode::A, split)];
+            Ok(ContextAnalysis::new(tokens).with_units(units))
+        }
     }
 }
 
@@ -102,17 +93,16 @@ fn zero_width_nested_tokens_do_not_fail_search_or_supply_tapped_spans() {
             assert!(found.hits.iter().any(|hit| hit.hit.term == term));
             assert!(found.hits.iter().all(|hit| !hit.span.range().is_empty()));
         }
-        let host = jp_dictionary::contract::HostEngine::from_engine(engine)
+        let host = jp_dictionary::contract::HostEngine::from(engine)
             .session()
             .unwrap();
         for position in [0, 3] {
-            host.lookup_reader_cards(&jp_dictionary::contract::ReaderLookupRequest {
-                request_id: 7,
-                text: text.into(),
+            host.lookup_reader_cards(&jp_dictionary::contract::ReaderLookupRequest::new(
+                7,
+                text,
                 position,
-                unit: jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
-                ruby: vec![],
-            })
+                jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+            ))
             .unwrap();
         }
     }
@@ -156,35 +146,23 @@ impl ContextAnalyzer for Compound {
         let token = |range: std::ops::Range<usize>| -> Result<AnalyzedToken, Error> {
             let span = Utf8Span::new(text, start + range.start..start + range.end)?;
             let surface = text[span.range()].to_owned();
-            Ok(AnalyzedToken::new(
-                surface.clone(),
-                surface.clone(),
-                surface,
-                vec!["名詞".into()],
-                span,
-                false,
-            ))
+            Ok(AnalyzedToken::new(surface.clone(), span)
+                .with_normalized(surface)
+                .with_pos(vec!["名詞".into()]))
         };
         let parent = token(0..15)?;
         let mut a = vec![token(0..6)?, token(6..12)?, token(12..15)?];
         if self.invalid {
             a.remove(0);
         }
-        Ok(ContextAnalysis {
-            tokens: vec![parent.clone()],
-            units: vec![
-                AnalyzedUnit {
-                    parent: parent.span,
-                    mode: AnalysisMode::A,
-                    tokens: a,
-                },
-                AnalyzedUnit {
-                    parent: parent.span,
-                    mode: AnalysisMode::B,
-                    tokens: vec![token(0..6)?, token(6..15)?],
-                },
-            ],
-        })
+        Ok(ContextAnalysis::new(vec![parent.clone()]).with_units(vec![
+            AnalyzedUnit::new(parent.span, AnalysisMode::A, a),
+            AnalyzedUnit::new(
+                parent.span,
+                AnalysisMode::B,
+                vec![token(0..6)?, token(6..15)?],
+            ),
+        ]))
     }
 }
 
@@ -238,9 +216,9 @@ fn nested_components_and_whole_word_survive_small_hit_limits_and_repeated_taps()
             .unwrap(),
         )],
     );
-    Importer::new(_dir.path().join("store"))
+    Importer::open(_dir.path().join("store"))
         .unwrap()
-        .import_yomitan(extra, &ImportOptions::default())
+        .import_file(extra, &ImportOptions::default())
         .unwrap();
     let calls = Arc::new(AtomicUsize::new(0));
     let engine = engine.with_context_analyzer(Arc::new(Compound {
@@ -282,23 +260,24 @@ fn nested_components_and_whole_word_survive_small_hit_limits_and_repeated_taps()
     }
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     // Reader grouping must preserve the same first two cards despite duplicate articles.
-    let host = jp_dictionary::contract::HostEngine::from_engine(engine)
+    let host = jp_dictionary::contract::HostEngine::from(engine)
         .session()
         .unwrap();
     let config = {
-        let mut config = jp_dictionary::contract::ReaderLookupConfig::default();
+        let mut config = jp_dictionary::contract::ReaderLookupOptions::default();
         config.nested_units = Some(true);
         config.limit = 2;
         config
     };
-    let request = jp_dictionary::contract::ReaderLookupRequest {
-        request_id: 1,
-        text: text.into(),
-        position: 4,
-        unit: jp_dictionary::contract::CoordinateUnit::Utf16CodeUnits,
-        ruby: vec![],
-    };
-    let response = host.lookup_reader_at_with(&request, &config).unwrap();
+    let request = jp_dictionary::contract::ReaderLookupRequest::new(
+        1,
+        text,
+        4,
+        jp_dictionary::contract::CoordinateUnit::Utf16CodeUnits,
+    );
+    let response = host
+        .lookup_reader(&request.clone().with_options(config.clone()))
+        .unwrap();
     assert_eq!(
         response
             .words
@@ -365,24 +344,16 @@ impl ContextAnalyzer for SplitHead {
         let token = |range: std::ops::Range<usize>| -> Result<AnalyzedToken, Error> {
             let span = Utf8Span::new(text, range)?;
             let surface = text[span.range()].to_owned();
-            Ok(AnalyzedToken::new(
-                surface.clone(),
-                surface.clone(),
-                surface,
-                vec!["名詞".into()],
-                span,
-                false,
-            ))
+            Ok(AnalyzedToken::new(surface.clone(), span)
+                .with_normalized(surface)
+                .with_pos(vec!["名詞".into()]))
         };
         let head = token(0..9)?;
-        Ok(ContextAnalysis {
-            tokens: vec![head.clone(), token(9..15)?],
-            units: vec![AnalyzedUnit {
-                parent: head.span,
-                mode: AnalysisMode::A,
-                tokens: vec![token(0..6)?, token(6..9)?],
-            }],
-        })
+        Ok(
+            ContextAnalysis::new(vec![head.clone(), token(9..15)?]).with_units(vec![
+                AnalyzedUnit::new(head.span, AnalysisMode::A, vec![token(0..6)?, token(6..9)?]),
+            ]),
+        )
     }
 }
 
@@ -451,31 +422,23 @@ impl ContextAnalyzer for Prefecture {
         let token = |range: std::ops::Range<usize>| -> Result<AnalyzedToken, Error> {
             let span = Utf8Span::new(text, range)?;
             let surface = text[span.range()].to_owned();
-            Ok(AnalyzedToken::new(
-                surface.clone(),
-                surface.clone(),
-                surface,
-                vec!["名詞".into()],
-                span,
-                false,
-            ))
+            Ok(AnalyzedToken::new(surface.clone(), span)
+                .with_normalized(surface)
+                .with_pos(vec!["名詞".into()]))
         };
         let parent = token(0..21)?;
-        Ok(ContextAnalysis {
-            tokens: vec![parent.clone()],
-            units: vec![
-                AnalyzedUnit {
-                    parent: parent.span,
-                    mode: AnalysisMode::B,
-                    tokens: vec![token(0..12)?, token(12..21)?],
-                },
-                AnalyzedUnit {
-                    parent: parent.span,
-                    mode: AnalysisMode::A,
-                    tokens: vec![token(0..9)?, token(9..12)?, token(12..18)?, token(18..21)?],
-                },
-            ],
-        })
+        Ok(ContextAnalysis::new(vec![parent.clone()]).with_units(vec![
+            AnalyzedUnit::new(
+                parent.span,
+                AnalysisMode::B,
+                vec![token(0..12)?, token(12..21)?],
+            ),
+            AnalyzedUnit::new(
+                parent.span,
+                AnalysisMode::A,
+                vec![token(0..9)?, token(9..12)?, token(12..18)?, token(18..21)?],
+            ),
+        ]))
     }
 }
 

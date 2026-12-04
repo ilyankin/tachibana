@@ -116,7 +116,7 @@
 кэш и профиль `Recall`.
 Запуск: `cargo test --test it katakana_names::`.
 
-`promoted_policies.rs` проверяет продвинутые политики профилей: `contextual` включает фильтр имён и вложенные единицы, `reader` использует WeightedTieBreak, `extended`, `recall` и `eval::presets::reader_baseline` сохраняют базовое поведение, а клиент может выключить каждую политику полем `ReaderLookupConfig` со значением `Some(false)`. Запуск: `cargo test --test it promoted_policies::`.
+`promoted_policies.rs` проверяет продвинутые политики профилей: `contextual` включает фильтр имён и вложенные единицы, `reader` использует WeightedTieBreak, `extended`, `recall` и `eval::presets::reader_baseline` сохраняют базовое поведение, а клиент может выключить каждую политику полем `ReaderLookupOptions` со значением `Some(false)`. Запуск: `cargo test --test it promoted_policies::`.
 
 Клиентские сценарии с EPUB, UI и установленными пользовательскими словарями
 проверяются рядом с соответствующим адаптером. Поисковые правила и ожидаемые

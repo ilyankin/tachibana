@@ -177,9 +177,9 @@ fn core_nested_splits_produce_zero_width_tokens_and_nested_search_succeeds() {
             .unwrap(),
         )],
     );
-    Importer::new(&root)
+    Importer::open(&root)
         .unwrap()
-        .import_yomitan(&zip, &ImportOptions::default())
+        .import_file(&zip, &ImportOptions::default())
         .unwrap();
     let engine = Engine::open(root).unwrap().with_context_analyzer(analyzer);
     let session = engine.session().unwrap();

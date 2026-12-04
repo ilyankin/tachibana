@@ -59,11 +59,11 @@ pub(crate) fn synthetic_zip(path: &Path, title: &str, rows: usize) {
 pub(crate) mod cases;
 
 /// Loads a standalone frequency ZIP that declares its direction; an absent `frequencyMode` is an error here, as
-/// `FrequencyDictionary::open_yomitan` returns `None` for it.
+/// `FrequencyDictionary::open` returns `None` for it.
 pub(crate) fn open_frequency(
     path: impl AsRef<Path>,
 ) -> Result<jp_dictionary::FrequencyDictionary, jp_dictionary::Error> {
-    jp_dictionary::FrequencyDictionary::open_yomitan(path, None)?.ok_or_else(|| {
+    jp_dictionary::FrequencyDictionary::open(path, None)?.ok_or_else(|| {
         jp_dictionary::Error::InvalidArchive(
             "frequencyMode is absent; specify Rank or Occurrence explicitly".into(),
         )

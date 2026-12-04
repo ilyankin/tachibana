@@ -329,24 +329,6 @@ impl TextCoordinateMap {
     }
 }
 
-/// Decodes a UTF-16 buffer into a Rust `String`, rejecting unpaired high or low
-/// surrogates with the exact UTF-16 code-unit index where the invalid unit appears.
-pub fn decode_utf16_strict(units: &[u16]) -> Result<String, Error> {
-    let mut out = String::with_capacity(units.len());
-    let mut index = 0usize;
-    for decoded in char::decode_utf16(units.iter().copied()) {
-        let ch = decoded.map_err(|_| Error::InvalidUtf16Position { offset: index })?;
-        out.push(ch);
-        index += ch.len_utf16();
-    }
-    Ok(out)
-}
-
-/// Encodes a UTF-8 string into a `Vec<u16>` of UTF-16 code units.
-pub fn encode_utf16_units(text: &str) -> Vec<u16> {
-    text.encode_utf16().collect()
-}
-
 fn utf8_byte_to_utf16_unit(text: &str, target_byte: usize) -> Result<usize, Error> {
     if !text.is_char_boundary(target_byte) {
         return Err(Error::InvalidPosition {

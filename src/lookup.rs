@@ -58,14 +58,16 @@ impl LookupAtLimit {
 }
 
 #[derive(Debug, Clone)]
-pub struct TextLookupHit {
+#[non_exhaustive]
+pub struct LookupAtHit {
     pub hit: LookupHit,
     pub span: Utf8Span,
 }
 
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct LookupAtResults {
-    pub hits: Vec<TextLookupHit>,
+    pub hits: Vec<LookupAtHit>,
     /// A bounded miss does not prove absence outside the explored candidates.
     pub limits_reached: Vec<LookupAtLimit>,
     pub candidates_searched: u32,
@@ -151,7 +153,7 @@ pub(crate) fn lookup_at(
                 hits.iter()
                     .take(remaining)
                     .cloned()
-                    .map(|hit| TextLookupHit { hit, span }),
+                    .map(|hit| LookupAtHit { hit, span }),
             );
             if overflow {
                 result.limits_reached.push(LookupAtLimit::Results);

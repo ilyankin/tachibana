@@ -45,9 +45,9 @@ fn install(root: &Path, terms: &[(&str, &str)]) {
             .unwrap();
     }
     archive.finish().unwrap();
-    Importer::new(root)
+    Importer::open(root)
         .unwrap()
-        .import_yomitan(&path, &ImportOptions::default())
+        .import_file(&path, &ImportOptions::default())
         .unwrap();
 }
 

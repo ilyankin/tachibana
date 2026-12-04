@@ -14,6 +14,7 @@ const SQL_BATCH_CANDIDATES: usize = 64;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[non_exhaustive]
 pub enum JapaneseRanking {
     /// Original path/installation/row order, retained for reproducible A/B/C evaluation.
     SourceOrder,
@@ -185,12 +186,12 @@ pub struct JapaneseLookupOptions {
 /// Hits of one reader tap, over all dictionaries (an article of each term dictionary counts). On UD GSD the right word
 /// is among 12 hits for 93.4% of the words, among 16 for 95.8%, among 24 for 96.1%; 16 adds 17% to the page and
 /// nothing to the search time.
-pub const READER_LOOKUP_LIMIT: u32 = 16;
+pub(crate) const READER_LOOKUP_LIMIT: u32 = 16;
 
 /// Hits of one word in a reader tap at most, when the entries of the dictionaries that the limit left out of a word
 /// are added to it (`JapaneseLookupOptions::word_hits`), so that one dictionary's homophones do not take the card of a
 /// word away from the others.
-pub const READER_WORD_HITS: u32 = 16;
+pub(crate) const READER_WORD_HITS: u32 = 16;
 
 impl JapaneseLookupOptions {
     /// Normalization, FormOf and lexical ranking with the evaluated morphology groups;
@@ -236,12 +237,10 @@ impl JapaneseLookupOptions {
         }
     }
 
-    /// Default reader profile: [`Self::contextual`] when an analyzer is attached, [`Self::extended`] otherwise,
-    /// guarded frequency ranking and span diversification with a frequency prior, lexical ranking without one,
-    /// [`READER_LOOKUP_LIMIT`] hits, and `WeightedTieBreak` for equal candidates.
-    ///
-    /// Selected for sessions via [`crate::contract::HostSession::reader_options`].
-    pub fn reader(context: bool, frequency: bool) -> Self {
+    /// Reader profile: [`Self::contextual`] with an analyzer, [`Self::extended`] without one, guarded frequency ranking
+    /// and span diversification with a frequency prior, lexical ranking without one, `READER_LOOKUP_LIMIT` hits, and
+    /// `WeightedTieBreak` for equal candidates. A session picks it with [`crate::LookupSession::reader_options`].
+    pub(crate) fn reader(context: bool, frequency: bool) -> Self {
         Self {
             transformation_ranking: TransformationRanking::WeightedTieBreak,
             ..Self::reader_shape(context, frequency)
@@ -344,6 +343,7 @@ impl JapaneseLookupLimit {
 }
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct JapaneseLookupHit {
     pub hit: LookupHit,
     pub span: Utf8Span,
@@ -363,6 +363,7 @@ impl JapaneseLookupHit {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[non_exhaustive]
 pub struct JapaneseLookupStats {
     pub source_candidates: u32,
     pub candidates_generated: u32,
@@ -373,6 +374,7 @@ pub struct JapaneseLookupStats {
 }
 
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct JapaneseLookupResults {
     pub hits: Vec<JapaneseLookupHit>,
     pub limits_reached: Vec<JapaneseLookupLimit>,

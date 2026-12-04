@@ -1,9 +1,9 @@
 use crate::common;
 
+use jp_dictionary::TermKey;
 use jp_dictionary::contract::{
-    ArticlesRequest, ContractArticle, ContractEntryRef, ContractError, ContractErrorCode,
-    ContractTag, ContractTermMeta, ExactLookupRequest, HostEngine, HostInstaller, HostSession,
-    ImportJob, TagsRequest, TermKey, TermMetaRequest,
+    Article, ArticlesRequest, ContractError, ContractErrorCode, EntryRef, ExactLookupRequest,
+    HostEngine, HostInstaller, HostSession, ImportJob, Tag, TagsRequest, TermMeta, TermMetaRequest,
 };
 use serde_json::json;
 
@@ -13,17 +13,13 @@ trait Batches {
         &self,
         request_id: u64,
         keys: &[TermKey],
-    ) -> Result<Vec<ContractTermMeta>, ContractError>;
-    fn tags_of(
-        &self,
-        request_id: u64,
-        snapshot_id: &str,
-    ) -> Result<Vec<ContractTag>, ContractError>;
+    ) -> Result<Vec<TermMeta>, ContractError>;
+    fn tags_of(&self, request_id: u64, snapshot_id: &str) -> Result<Vec<Tag>, ContractError>;
     fn articles_of(
         &self,
         request_id: u64,
-        entries: &[ContractEntryRef],
-    ) -> Result<Vec<ContractArticle>, ContractError>;
+        entries: &[EntryRef],
+    ) -> Result<Vec<Article>, ContractError>;
 }
 
 impl Batches for HostSession {
@@ -31,36 +27,23 @@ impl Batches for HostSession {
         &self,
         request_id: u64,
         keys: &[TermKey],
-    ) -> Result<Vec<ContractTermMeta>, ContractError> {
-        self.term_meta(&TermMetaRequest {
-            request_id,
-            keys: keys.to_vec(),
-        })
-        .map(|response| response.items)
+    ) -> Result<Vec<TermMeta>, ContractError> {
+        self.term_meta(&TermMetaRequest::new(request_id, keys.to_vec()))
+            .map(|response| response.items)
     }
 
-    fn tags_of(
-        &self,
-        request_id: u64,
-        snapshot_id: &str,
-    ) -> Result<Vec<ContractTag>, ContractError> {
-        self.tags(&TagsRequest {
-            request_id,
-            snapshot_id: snapshot_id.to_owned(),
-        })
-        .map(|response| response.tags)
+    fn tags_of(&self, request_id: u64, snapshot_id: &str) -> Result<Vec<Tag>, ContractError> {
+        self.tags(&TagsRequest::new(request_id, snapshot_id.to_owned()))
+            .map(|response| response.tags)
     }
 
     fn articles_of(
         &self,
         request_id: u64,
-        entries: &[ContractEntryRef],
-    ) -> Result<Vec<ContractArticle>, ContractError> {
-        self.articles(&ArticlesRequest {
-            request_id,
-            entries: entries.to_vec(),
-        })
-        .map(|response| response.articles)
+        entries: &[EntryRef],
+    ) -> Result<Vec<Article>, ContractError> {
+        self.articles(&ArticlesRequest::new(request_id, entries.to_vec()))
+            .map(|response| response.articles)
     }
 }
 use std::path::{Path, PathBuf};
@@ -83,7 +66,7 @@ fn install(root: &Path, zip: &Path) -> String {
 }
 
 fn session(root: &Path) -> HostSession {
-    HostEngine::open(root, &jp_dictionary::contract::HostEngineConfig::default())
+    HostEngine::open(root, &jp_dictionary::contract::HostEngineOptions::default())
         .unwrap()
         .session()
         .unwrap()
@@ -211,11 +194,7 @@ fn articles_batch_matches_single_loads_and_keeps_order() {
         .iter()
         .map(|term| {
             session
-                .lookup_exact(&ExactLookupRequest {
-                    request_id: 1,
-                    query: (*term).into(),
-                    limit: 5,
-                })
+                .lookup_exact(&ExactLookupRequest::new(1, *term, 5))
                 .unwrap()
                 .hits[0]
                 .entry
@@ -327,13 +306,12 @@ fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
         .unwrap();
 
     let response = session(&root)
-        .lookup_reader_cards(&ReaderLookupRequest {
-            request_id: 7,
-            text: "白熊が".into(),
-            position: 0,
-            unit: CoordinateUnit::Utf8Bytes,
-            ruby: Vec::new(),
-        })
+        .lookup_reader_cards(&ReaderLookupRequest::new(
+            7,
+            "白熊が",
+            0,
+            CoordinateUnit::Utf8Bytes,
+        ))
         .unwrap();
     assert_eq!(response.request_id, 7);
     let card = &response.cards[0];
@@ -384,18 +362,17 @@ fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
     );
     install(&root, &zip);
     let response = session(&root)
-        .lookup_reader_cards(&ReaderLookupRequest {
-            request_id: 1,
-            text: "橋".into(),
-            position: 0,
-            unit: CoordinateUnit::Utf16CodeUnits,
-            ruby: Vec::new(),
-        })
+        .lookup_reader_cards(&ReaderLookupRequest::new(
+            1,
+            "橋",
+            0,
+            CoordinateUnit::Utf16CodeUnits,
+        ))
         .unwrap();
     let card = &response.cards[0];
     assert_eq!(card.word.hits.len(), 2);
     assert_eq!(card.sections.len(), 1);
-    let mut glossaries: Vec<&jp_dictionary::contract::ContractGlossaryItem> = card.sections[0]
+    let mut glossaries: Vec<&jp_dictionary::contract::GlossaryItem> = card.sections[0]
         .articles
         .iter()
         .map(|article| &article.glossary[0])
@@ -404,10 +381,10 @@ fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
     assert_eq!(
         glossaries,
         [
-            &jp_dictionary::contract::ContractGlossaryItem::Text {
+            &jp_dictionary::contract::GlossaryItem::Text {
                 text: "мост".into()
             },
-            &jp_dictionary::contract::ContractGlossaryItem::Text {
+            &jp_dictionary::contract::GlossaryItem::Text {
                 text: "переправа".into()
             },
         ]
@@ -486,13 +463,12 @@ fn reader_cards_interleave_multiple_dictionaries_and_prevent_starvation() {
         .unwrap();
 
     let response = session(&root)
-        .lookup_reader_cards(&ReaderLookupRequest {
-            request_id: 1,
-            text: "きょう一日なんぎしたけれど".into(),
-            position: 3, // tap on 一 in 一日
-            unit: CoordinateUnit::Utf16CodeUnits,
-            ruby: Vec::new(),
-        })
+        .lookup_reader_cards(&ReaderLookupRequest::new(
+            1,
+            "きょう一日なんぎしたけれど",
+            3,
+            CoordinateUnit::Utf16CodeUnits,
+        ))
         .unwrap();
 
     // Find the card for (一日, いちにち)

@@ -28,12 +28,12 @@ pub struct DualOffset {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-pub struct ContractSpan {
+pub struct Span {
     pub start: u32,
     pub end: u32,
 }
 
-impl ContractSpan {
+impl Span {
     pub const fn new(start: u32, end: u32) -> Self {
         Self { start, end }
     }
@@ -52,8 +52,8 @@ impl ContractSpan {
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct DualSpan {
-    pub utf8: ContractSpan,
-    pub utf16: ContractSpan,
+    pub utf8: Span,
+    pub utf16: Span,
 }
 
 /// Validates and converts a single cursor/boundary offset in `text` into both
@@ -98,7 +98,7 @@ pub fn convert_offset(
 /// UTF-16 code-unit spans.
 pub fn convert_span(
     text: &str,
-    span: ContractSpan,
+    span: Span,
     unit: CoordinateUnit,
 ) -> Result<DualSpan, ContractError> {
     let start = usize::try_from(span.start).map_err(|_| {
@@ -134,11 +134,11 @@ pub fn convert_span(
         }
     };
     Ok(DualSpan {
-        utf8: ContractSpan {
+        utf8: Span {
             start: checked_u32_span(utf8.start().get(), None)?,
             end: checked_u32_span(utf8.end().get(), None)?,
         },
-        utf16: ContractSpan {
+        utf16: Span {
             start: checked_u32_span(utf16.start().get(), None)?,
             end: checked_u32_span(utf16.end().get(), None)?,
         },
@@ -200,11 +200,11 @@ pub(super) fn map_dual_span(
         .span_utf8_to_utf16(span)
         .map_err(|err| ContractError::from_engine(request_id, err))?;
     Ok(DualSpan {
-        utf8: ContractSpan {
+        utf8: Span {
             start: checked_u32_span(span.start().get(), request_id)?,
             end: checked_u32_span(span.end().get(), request_id)?,
         },
-        utf16: ContractSpan {
+        utf16: Span {
             start: checked_u32_span(utf16.start().get(), request_id)?,
             end: checked_u32_span(utf16.end().get(), request_id)?,
         },
@@ -214,7 +214,7 @@ pub(super) fn map_dual_span(
 /// Validates both boundaries through one precomputed map instead of rescanning the text for every ruby.
 pub(super) fn map_span(
     map: &TextCoordinateMap,
-    span: ContractSpan,
+    span: Span,
     unit: CoordinateUnit,
     request_id: u64,
 ) -> Result<DualSpan, ContractError> {
@@ -238,7 +238,7 @@ pub(super) fn map_span(
             let to = map.utf8_to_utf16(end).map_err(|_| invalid())?;
             (
                 span,
-                ContractSpan::new(
+                Span::new(
                     checked_u32_span(from.get(), Some(request_id))?,
                     checked_u32_span(to.get(), Some(request_id))?,
                 ),
@@ -248,7 +248,7 @@ pub(super) fn map_span(
             let from = map.utf16_to_utf8(start).map_err(|_| invalid())?;
             let to = map.utf16_to_utf8(end).map_err(|_| invalid())?;
             (
-                ContractSpan::new(
+                Span::new(
                     checked_u32_span(from.get(), Some(request_id))?,
                     checked_u32_span(to.get(), Some(request_id))?,
                 ),

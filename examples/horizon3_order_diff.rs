@@ -12,7 +12,7 @@
 use jp_dictionary::JapaneseLookupOptions;
 use jp_dictionary::{
     Engine, FrequencyDictionary, FrequencySource,
-    contract::{CoordinateUnit, HostEngine, JapanesePositionLookupRequest},
+    contract::{CoordinateUnit, HostEngine, JapaneseLookupAtRequest},
     eval::load_dataset_jsonl,
 };
 use serde_json::json;
@@ -25,7 +25,7 @@ fn with_policy(
     frequency: bool,
 ) -> Result<JapaneseLookupOptions, String> {
     match policy {
-        "profile" => return Ok(JapaneseLookupOptions::reader(contextual, frequency)),
+        "profile" => return Ok(jp_dictionary::eval::presets::reader(contextual, frequency)),
         "weighted_tie" => {
             options.transformation_ranking = jp_dictionary::TransformationRanking::WeightedTieBreak;
         }
@@ -69,7 +69,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut engine = Engine::open(&store)?;
     if use_frequency {
         engine = engine.with_frequency(FrequencySource::Archive(Arc::new(
-            FrequencyDictionary::open_yomitan(&frequency, None)?
+            FrequencyDictionary::open(&frequency, None)?
                 .ok_or("the frequency ZIP declares no direction")?,
         )));
     }
@@ -79,20 +79,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         engine = engine.with_context_analyzer(analyzer(&context)?);
     }
-    let session = HostEngine::from_engine(engine).session()?;
+    let session = HostEngine::from(engine).session()?;
     let control = jp_dictionary::eval::presets::reader_baseline(contextual, use_frequency);
     let treated = with_policy(control.clone(), &policy, contextual, use_frequency)?;
 
     let identities = |options: &JapaneseLookupOptions,
                       case: &jp_dictionary::eval::EvalCase|
      -> Result<Vec<String>, Box<dyn std::error::Error>> {
-        let response = session.lookup_japanese_at(&JapanesePositionLookupRequest {
-            request_id: 1,
-            text: case.source_text.clone(),
-            position: case.position as u32,
-            unit: CoordinateUnit::Utf8Bytes,
-            options: options.clone(),
-        })?;
+        let response = session.lookup_japanese_at(
+            &JapaneseLookupAtRequest::new(
+                1,
+                case.source_text.clone(),
+                case.position as u32,
+                CoordinateUnit::Utf8Bytes,
+            )
+            .with_options(options.clone()),
+        )?;
         response
             .hits
             .iter()

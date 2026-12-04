@@ -8,7 +8,7 @@
 //! # #[cfg(feature = "import")]
 //! # {
 //! use jp_dictionary::{Importer, ImportOptions};
-//! Importer::new("data/dictionaries")?.import_yomitan(
+//! Importer::open("data/dictionaries")?.import_file(
 //!     "../jp-ru-kolobok-400k-v1.0.1-yomitan.zip", &ImportOptions::default(),
 //! )?;
 //! # }
@@ -27,14 +27,17 @@
 #[cfg(feature = "uniffi")]
 uniffi::setup_scaffolding!();
 
-pub mod content;
+#[cfg(feature = "import")]
+mod archive;
+mod content;
 mod context;
 pub mod contract;
-#[cfg(feature = "import")]
-mod dictionary;
 mod engine;
 mod error;
+// The evaluation harness serves the `eval` command, examples and tests; it changes with the evaluation protocol and
+// is not covered by semver.
 #[cfg(feature = "eval")]
+#[doc(hidden)]
 pub mod eval;
 mod form_of;
 mod frequency;
@@ -47,19 +50,19 @@ mod japanese_lookup;
 mod language;
 mod lookup;
 mod meta;
-pub mod model;
+mod model;
 mod ranking;
 mod storage;
 #[cfg(feature = "sudachi")]
 mod sudachi;
 mod text;
 
+#[cfg(feature = "import")]
+pub use archive::YomitanArchive;
 pub use context::{
     AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, ContextFallback,
     ContextPromotion, ContextRanking,
 };
-#[cfg(feature = "import")]
-pub use dictionary::Dictionary;
 pub use engine::{Engine, FrequencySource, LookupSession};
 pub use error::{AlreadyInstalled, Error, ZipError};
 pub use form_of::{
@@ -76,20 +79,16 @@ pub use installation::{
 pub use japanese_lookup::{
     ContextPolicies, JapaneseLookupHit, JapaneseLookupLimit, JapaneseLookupOptions,
     JapaneseLookupResults, JapaneseLookupStats, JapaneseRanking, MorphologyGroups,
-    READER_LOOKUP_LIMIT, READER_WORD_HITS,
 };
 pub use language::cost::TransformationRanking;
 pub use language::deinflect::{DeinflectionStep, Inflection, InflectionClass};
 pub use language::normalize::{NormalizationOptions, NormalizationRule, NormalizationStep};
-pub use lookup::{LookupAtLimit, LookupAtOptions, LookupAtResults, TextLookupHit};
+pub use lookup::{LookupAtHit, LookupAtLimit, LookupAtOptions, LookupAtResults};
 pub use meta::{
-    FrequencyValue, MetaSource, PitchAccent, PitchPosition, PitchRow, SourcedFrequency, SourcedIpa,
-    SourcedPitch, TagRow, TermMeta,
+    FrequencyValue, MetaSource, Pitch, PitchAccent, PitchPosition, SourcedFrequency, SourcedIpa,
+    SourcedPitch, Tag, TermKey, TermMeta,
 };
-pub use model::{Entry, Metadata};
+pub use model::{Entry, FormOf, Glossary, GlossaryKind, Metadata, SourceLocation, TermEntry};
 #[cfg(feature = "sudachi")]
 pub use sudachi::SudachiAnalyzer;
-pub use text::{
-    TextCoordinateMap, TextPosition, Utf8Offset, Utf8Span, Utf16Offset, Utf16Span,
-    decode_utf16_strict, encode_utf16_units,
-};
+pub use text::{TextCoordinateMap, TextPosition, Utf8Offset, Utf8Span, Utf16Offset, Utf16Span};

@@ -231,7 +231,7 @@
         "query": "猫",
         "limit": 16
       },
-      "TextPositionLookupRequest": {
+      "LookupAtRequest": {
         "request_id": 7,
         "text": "🍡猫",
         "position": 2,
@@ -242,7 +242,7 @@
           "max_candidates": 1024
         }
       },
-      "JapaneseQueryLookupRequest": {
+      "JapaneseLookupRequest": {
         "request_id": 7,
         "query": "猫",
         "options": {
@@ -293,7 +293,7 @@
           "word_hits": 8
         }
       },
-      "JapanesePositionLookupRequest": {
+      "JapaneseLookupAtRequest": {
         "request_id": 7,
         "text": "🍡猫",
         "position": 4,
@@ -342,7 +342,8 @@
             },
             "reading": "ねこ"
           }
-        ]
+        ],
+        "options": null
       },
       "FormOfRequest": {
         "request_id": 7,
@@ -414,7 +415,7 @@
         },
         "word_hits": 0
       },
-      "ReaderLookupConfig": {
+      "ReaderLookupOptions": {
         "profile": "Automatic",
         "limit": 16,
         "word_hits": null,
@@ -426,7 +427,7 @@
         "kana_expressions": null,
         "particle_capture": null
       },
-      "ReaderLookupConfigCustom": {
+      "ReaderLookupOptionsCustom": {
         "profile": "Contextual",
         "limit": 24,
         "word_hits": 8,
@@ -438,13 +439,13 @@
         "kana_expressions": true,
         "particle_capture": true
       },
-      "HostEngineConfig": {
+      "HostEngineOptions": {
         "sudachi_dictionary": null,
         "frequency": {
           "type": "Off"
         }
       },
-      "HostEngineConfigCustom": {
+      "HostEngineOptionsCustom": {
         "sudachi_dictionary": "system.dic",
         "frequency": {
           "type": "Installed",

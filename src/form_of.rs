@@ -32,6 +32,7 @@ impl Default for FormOfOptions {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FormOfLink {
     pub source: EntryRef,
     /// Zero-based ordinal among FormOf items, not among all glossary items.
@@ -40,6 +41,7 @@ pub struct FormOfLink {
 }
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct FormOfStep {
     pub link: FormOfLink,
     pub target: LookupHit,
@@ -62,6 +64,7 @@ pub enum FormOfOutcome {
 }
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct FormOfPath {
     pub steps: Vec<FormOfStep>,
     pub outcome: FormOfOutcome,
@@ -89,6 +92,7 @@ impl FormOfLimit {
 }
 
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct FormOfResolution {
     /// Always retained, including when every outgoing link is unresolved.
     pub source: EntryRef,

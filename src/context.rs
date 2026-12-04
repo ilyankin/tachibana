@@ -46,24 +46,40 @@ pub struct AnalyzedToken {
 }
 
 impl AnalyzedToken {
-    /// A token with no reading; [`Self::with_reading`] gives one.
-    pub fn new(
-        surface: impl Into<String>,
-        lemma: impl Into<String>,
-        normalized: impl Into<String>,
-        pos: Vec<String>,
-        span: Utf8Span,
-        oov: bool,
-    ) -> Self {
+    /// A known word whose lemma and normalized form are its surface, with no reading and no part of speech; the
+    /// `with_` methods set the rest.
+    pub fn new(surface: impl Into<String>, span: Utf8Span) -> Self {
+        let surface = surface.into();
         Self {
-            surface: surface.into(),
-            lemma: lemma.into(),
-            normalized: normalized.into(),
+            lemma: surface.clone(),
+            normalized: surface.clone(),
+            surface,
             reading: String::new(),
-            pos,
+            pos: Vec::new(),
             span,
-            oov,
+            oov: false,
         }
+    }
+
+    pub fn with_lemma(mut self, lemma: impl Into<String>) -> Self {
+        self.lemma = lemma.into();
+        self
+    }
+
+    pub fn with_normalized(mut self, normalized: impl Into<String>) -> Self {
+        self.normalized = normalized.into();
+        self
+    }
+
+    pub fn with_pos(mut self, pos: Vec<String>) -> Self {
+        self.pos = pos;
+        self
+    }
+
+    /// Marks a word the analyzer's dictionary does not know.
+    pub fn with_oov(mut self, oov: bool) -> Self {
+        self.oov = oov;
+        self
     }
 
     /// The analyzer's reading of the surface form, in katakana or hiragana.
@@ -75,22 +91,49 @@ impl AnalyzedToken {
 
 /// A split stored separately from the non-overlapping primary C analysis.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AnalyzedUnit {
     pub parent: Utf8Span,
     pub mode: AnalysisMode,
     pub tokens: Vec<AnalyzedToken>,
 }
 
+impl AnalyzedUnit {
+    pub fn new(parent: Utf8Span, mode: AnalysisMode, tokens: Vec<AnalyzedToken>) -> Self {
+        Self {
+            parent,
+            mode,
+            tokens,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum AnalysisMode {
     A,
     B,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ContextAnalysis {
     pub tokens: Vec<AnalyzedToken>,
     pub units: Vec<AnalyzedUnit>,
+}
+
+impl ContextAnalysis {
+    pub fn new(tokens: Vec<AnalyzedToken>) -> Self {
+        Self {
+            tokens,
+            units: Vec::new(),
+        }
+    }
+
+    pub fn with_units(mut self, units: Vec<AnalyzedUnit>) -> Self {
+        self.units = units;
+        self
+    }
 }
 
 /// Morphological analysis of the whole lookup text, tokens in text order.
@@ -252,6 +295,7 @@ impl ContextPromotion {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[non_exhaustive]
 pub struct ContextRanking {
     /// The returned order differs from the lexical/frequency order.
     pub reordered: bool,

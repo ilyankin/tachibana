@@ -1,4 +1,6 @@
-use crate::meta::{self, MetaSource, SourcedFrequency, SourcedIpa, SourcedPitch, TagRow, TermMeta};
+use crate::meta::{
+    self, MetaSource, SourcedFrequency, SourcedIpa, SourcedPitch, Tag, TermKey, TermMeta,
+};
 use crate::{
     CancellationToken, ContextAnalyzer, DictionaryId, DictionaryKind, InflectionClass,
     JapaneseLookupOptions, JapaneseLookupResults, TextPosition,
@@ -35,6 +37,7 @@ pub struct Engine {
 
 /// Where an engine takes its frequency prior from.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum FrequencySource {
     /// One immutable prior loaded from a ZIP; existing engines and sessions retain their profile.
     Archive(Arc<FrequencyDictionary>),
@@ -80,7 +83,7 @@ impl Engine {
     ///
     /// When the same archive is installed here (equal SHA-256, disabled dictionaries included), the prior comes
     /// from the installed index and the ZIP is only hashed, not parsed. Otherwise the ZIP is parsed as by
-    /// [`FrequencyDictionary::open_yomitan`]. Nothing is written to disk.
+    /// [`FrequencyDictionary::open`]. Nothing is written to disk.
     #[cfg(feature = "import")]
     pub fn open_frequency_archive(
         &self,
@@ -91,7 +94,7 @@ impl Engine {
         if let Some(prior) = self.installed_archive_prior(path, mode)? {
             return Ok(Some(prior));
         }
-        Ok(FrequencyDictionary::open_yomitan(path, mode)?.map(Arc::new))
+        Ok(FrequencyDictionary::open(path, mode)?.map(Arc::new))
     }
 
     /// `None` sends the caller to the ZIP, which also reports every malformed archive: a missing or invalid
@@ -107,14 +110,16 @@ impl Engine {
         };
         let _snapshots = self.location.lock_snapshots(false)?;
         let mut connection = catalog::open(&self.location, false)?;
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Deferred)
+            .map_err(Error::storage)?;
         let active = catalog::active(&transaction)?;
         for (dictionary, snapshot) in &active {
             let (info, metadata) = sqlite::read_info(&self.location, dictionary, snapshot)?;
             if info.source_sha256 != digest || !info.kinds.contains(&DictionaryKind::Frequency) {
                 continue;
             }
-            let Some(mode) = mode.or_else(|| FrequencyDictionary::declared_mode(&info)) else {
+            let Some(mode) = mode.or(info.frequency_mode) else {
                 return Ok(None);
             };
             return self.installed_prior(&info, &metadata, mode);
@@ -128,7 +133,9 @@ impl Engine {
     pub fn verify_integrity(&self) -> Result<u64, Error> {
         let _snapshots = self.location.lock_snapshots(false)?;
         let mut connection = catalog::open(&self.location, false)?;
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Deferred)
+            .map_err(Error::storage)?;
         crate::storage::verify_integrity(&transaction)?;
         let active = catalog::active(&transaction)?;
         for (dictionary, snapshot) in &active {
@@ -138,10 +145,10 @@ impl Engine {
                 &self.location,
                 &reader.info,
                 &reader.metadata,
-                FrequencyDictionary::declared_mode(&reader.info).unwrap_or(FrequencyMode::Rank),
+                reader.info.frequency_mode.unwrap_or(FrequencyMode::Rank),
             )?;
         }
-        transaction.commit()?;
+        transaction.commit().map_err(Error::storage)?;
         Ok(active.len() as u64)
     }
 
@@ -156,7 +163,9 @@ impl Engine {
     pub fn session(&self) -> Result<LookupSession, Error> {
         let _snapshots = self.location.lock_snapshots(false)?;
         let mut connection = catalog::open(&self.location, false)?;
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Deferred)?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Deferred)
+            .map_err(Error::storage)?;
         let mut rows = catalog::rows(&transaction)?;
         rows.retain(|row| row.enabled);
         let active: Vec<(DictionaryId, SnapshotId)> = rows
@@ -183,7 +192,7 @@ impl Engine {
             }
             readers.push(reader);
         }
-        transaction.commit()?;
+        transaction.commit().map_err(Error::storage)?;
         Ok(LookupSession {
             readers,
             frequency,
@@ -208,7 +217,7 @@ impl Engine {
                 continue;
             }
             let explicit = mode.filter(|_| Some(dictionary) == preferred);
-            let Some(mode) = explicit.or_else(|| FrequencyDictionary::declared_mode(&info)) else {
+            let Some(mode) = explicit.or(info.frequency_mode) else {
                 continue;
             };
             if let Some(profile) = self.installed_prior(&info, &metadata, mode)? {
@@ -283,6 +292,15 @@ impl LookupSession {
     pub fn frequency_dictionary(&self) -> Option<&FrequencyDictionary> {
         self.frequency.as_deref()
     }
+    /// The options of a reader tap in this session: the contextual profile when an analyzer is attached, the extended
+    /// one otherwise, ranked by the frequency dictionary when there is one.
+    pub fn reader_options(&self) -> JapaneseLookupOptions {
+        JapaneseLookupOptions::reader(
+            self.context_analyzer().is_some(),
+            self.frequency_dictionary().is_some(),
+        )
+    }
+
     pub fn context_analyzer(&self) -> Option<&dyn ContextAnalyzer> {
         self.context.as_deref()
     }
@@ -574,11 +592,10 @@ impl LookupSession {
         crate::lookup::lookup_at(self, text, position, options, cancellation)
     }
 
-    /// Frequency, pitch and IPA rows for each `(term, reading)` key, in key order. Dictionaries without
-    /// metadata contribute nothing.
-    pub fn term_meta(&self, keys: &[(&str, &str)]) -> Result<Vec<TermMeta>, Error> {
+    /// Frequency, pitch and IPA rows for each key, in key order. Dictionaries without metadata contribute nothing.
+    pub fn term_meta(&self, keys: &[TermKey]) -> Result<Vec<TermMeta>, Error> {
         keys.iter()
-            .map(|&(term, reading)| {
+            .map(|TermKey { term, reading }| {
                 let mut found = TermMeta::default();
                 for reader in &self.readers {
                     let source = MetaSource {
@@ -602,7 +619,7 @@ impl LookupSession {
                             }),
                             "pitch" => found.pitches.push(SourcedPitch {
                                 source: source.clone(),
-                                row: meta::parse_pitch(&data).map_err(corrupt)?,
+                                pitch: meta::parse_pitch(&data).map_err(corrupt)?,
                             }),
                             "ipa" => {
                                 let (reading, transcriptions) =
@@ -623,7 +640,7 @@ impl LookupSession {
     }
 
     /// Rows of the snapshot's `tag_bank`; empty when it had none.
-    pub fn tags(&self, snapshot: &SnapshotId) -> Result<Vec<TagRow>, Error> {
+    pub fn tags(&self, snapshot: &SnapshotId) -> Result<Vec<Tag>, Error> {
         self.reader(snapshot)?.tags()
     }
 
@@ -641,7 +658,7 @@ impl LookupSession {
         self.readers
             .iter()
             .find(|reader| &reader.info.snapshot_id == snapshot)
-            .ok_or_else(|| Error::SnapshotUnavailable(snapshot.to_string()))
+            .ok_or_else(|| Error::SnapshotUnavailable(snapshot.clone()))
     }
 }
 

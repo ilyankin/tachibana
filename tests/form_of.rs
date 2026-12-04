@@ -35,15 +35,13 @@ fn install(
             .unwrap();
     }
     archive.finish().unwrap();
-    Importer::new(root)
+    Importer::open(root)
         .unwrap()
-        .import_yomitan(
-            &source,
-            &ImportOptions {
-                dictionary_id: replace,
-                ..Default::default()
-            },
-        )
+        .import_file(&source, &{
+            let mut options = ImportOptions::default();
+            options.replace = replace;
+            options
+        })
         .unwrap()
 }
 

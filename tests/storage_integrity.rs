@@ -22,9 +22,9 @@ fn install(root: &Path, rows: serde_json::Value, meta: serde_json::Value) -> Pat
             ("kanji_bank_1.json", b"[]".to_vec()),
         ],
     );
-    let info = Importer::new(root)
+    let info = Importer::open(root)
         .unwrap()
-        .import_yomitan(&archive, &ImportOptions::default())
+        .import_file(&archive, &ImportOptions::default())
         .unwrap();
     root.join("snapshots")
         .join(info.snapshot_id.as_str())
@@ -46,7 +46,7 @@ fn nonempty_dictionaries_require_term_and_metadata_filters() {
             .unwrap();
         let error = HostEngine::open(
             dir.path(),
-            &jp_dictionary::contract::HostEngineConfig::default(),
+            &jp_dictionary::contract::HostEngineOptions::default(),
         )
         .unwrap()
         .session()
@@ -92,7 +92,7 @@ fn partial_and_whole_missing_pages_fail_when_a_snapshot_opens() {
             .unwrap();
         let error = HostEngine::open(
             dir.path(),
-            &jp_dictionary::contract::HostEngineConfig::default(),
+            &jp_dictionary::contract::HostEngineOptions::default(),
         )
         .unwrap()
         .session()
@@ -127,7 +127,7 @@ fn explicit_verification_finds_damage_in_an_unqueried_table() {
     drop(file);
     let engine = HostEngine::open(
         dir.path(),
-        &jp_dictionary::contract::HostEngineConfig::default(),
+        &jp_dictionary::contract::HostEngineOptions::default(),
     )
     .unwrap();
     engine.session().unwrap();
@@ -150,7 +150,7 @@ fn explicit_verification_checks_bodies_filters_and_manifest_counts() {
         Connection::open(path).unwrap().execute(damage, []).unwrap();
         let engine = HostEngine::open(
             dir.path(),
-            &jp_dictionary::contract::HostEngineConfig::default(),
+            &jp_dictionary::contract::HostEngineOptions::default(),
         )
         .unwrap();
         engine.session().unwrap();

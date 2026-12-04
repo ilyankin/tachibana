@@ -8,7 +8,7 @@
 use jp_dictionary::{
     ContextAnalyzer, Engine, FrequencyDictionary, FrequencySource, SudachiAnalyzer,
     contract::{
-        CoordinateUnit, HostEngine, HostSession, ReaderLookupConfig, ReaderLookupProfile,
+        CoordinateUnit, HostEngine, HostSession, ReaderLookupOptions, ReaderLookupProfile,
         ReaderLookupRequest,
     },
 };
@@ -23,20 +23,14 @@ const USAGE: &str = "usage: reader_taps <installation> <corpus.txt> <system.dic>
 
 struct Taps {
     session: HostSession,
-    config: ReaderLookupConfig,
+    config: ReaderLookupOptions,
     cards: bool,
     taps: Vec<(String, u32)>,
 }
 
 impl Taps {
     fn request(id: u64, (text, position): &(String, u32)) -> ReaderLookupRequest {
-        ReaderLookupRequest {
-            request_id: id,
-            text: text.clone(),
-            position: *position,
-            unit: CoordinateUnit::Utf8Bytes,
-            ruby: Vec::new(),
-        }
+        ReaderLookupRequest::new(id, text.clone(), *position, CoordinateUnit::Utf8Bytes)
     }
 
     fn response(
@@ -49,10 +43,14 @@ impl Taps {
             serde_json::to_vec(
                 &self
                     .session
-                    .lookup_reader_cards_with(&request, &self.config)?,
+                    .lookup_reader_cards(&request.clone().with_options(self.config.clone()))?,
             )?
         } else {
-            serde_json::to_vec(&self.session.lookup_reader_at_with(&request, &self.config)?)?
+            serde_json::to_vec(
+                &self
+                    .session
+                    .lookup_reader(&request.clone().with_options(self.config.clone()))?,
+            )?
         })
     }
 
@@ -62,10 +60,13 @@ impl Taps {
         if self.cards {
             std::hint::black_box(
                 self.session
-                    .lookup_reader_cards_with(&request, &self.config)?,
+                    .lookup_reader_cards(&request.clone().with_options(self.config.clone()))?,
             );
         } else {
-            std::hint::black_box(self.session.lookup_reader_at_with(&request, &self.config)?);
+            std::hint::black_box(
+                self.session
+                    .lookup_reader(&request.clone().with_options(self.config.clone()))?,
+            );
         }
         Ok(())
     }
@@ -93,12 +94,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err(USAGE.into());
     };
     let analyzer = Arc::new(SudachiAnalyzer::open(system)?);
-    let frequency = FrequencyDictionary::open_yomitan(frequency, None)?
+    let frequency = FrequencyDictionary::open(frequency, None)?
         .ok_or("the frequency archive declares no frequencyMode")?;
     let engine = Engine::open(store)?
         .with_context_analyzer(analyzer.clone())
         .with_frequency(FrequencySource::Archive(Arc::new(frequency)));
-    let mut config = ReaderLookupConfig::default();
+    let mut config = ReaderLookupOptions::default();
     config.profile = profile;
     let mut taps = Vec::new();
     let reader = std::io::BufReader::new(std::fs::File::open(corpus)?);
@@ -113,7 +114,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     let taps = Taps {
-        session: HostEngine::from_engine(engine).session()?,
+        session: HostEngine::from(engine).session()?,
         config,
         cards,
         taps,

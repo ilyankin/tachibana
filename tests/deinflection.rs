@@ -65,15 +65,13 @@ fn install(
         zip.write_all(&serde_json::to_vec(&value).unwrap()).unwrap();
     }
     zip.finish().unwrap();
-    Importer::new(root)
+    Importer::open(root)
         .unwrap()
-        .import_yomitan(
-            source,
-            &ImportOptions {
-                dictionary_id: replace,
-                ..Default::default()
-            },
-        )
+        .import_file(source, &{
+            let mut options = ImportOptions::default();
+            options.replace = replace;
+            options
+        })
         .unwrap()
 }
 fn lookup(session: &LookupSession, query: &str) -> JapaneseLookupResults {
@@ -1662,7 +1660,7 @@ fn zuru_tag_filter_precedes_limit() {
                 );
                 assert_eq!(found.hits.len(), 1, "{ranking:?}, {form}");
                 let hit = &found.hits[0];
-                assert_eq!(hit.hit.source.row, count);
+                assert_eq!(hit.hit.source.row, count as u64);
                 assert_eq!(
                     hit.transformations.last().unwrap().required_class,
                     InflectionClass::Zuru

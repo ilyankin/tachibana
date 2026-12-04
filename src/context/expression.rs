@@ -506,14 +506,8 @@ mod tests {
         let pos = ["名詞", "普通名詞", "一般", "*", "*", "*"]
             .map(String::from)
             .to_vec();
-        let tokens = [AnalyzedToken::new(
-            text,
-            text,
-            text,
-            pos,
-            Utf8Span::new(text, 0..text.len()).unwrap(),
-            false,
-        )];
+        let tokens =
+            [AnalyzedToken::new(text, Utf8Span::new(text, 0..text.len()).unwrap()).with_pos(pos)];
         let article = EntryRef {
             snapshot: SnapshotId::from_str("00000000-0000-0000-0000-000000000000").unwrap(),
             entry: EntryId(1),

@@ -1,7 +1,7 @@
 use crate::common;
 use std::assert_matches;
 
-use jp_dictionary::model::SourceLocation;
+use jp_dictionary::SourceLocation;
 use jp_dictionary::{Engine, Error, ImportOptions, Importer};
 use rusqlite::Connection;
 use serde_json::Value;
@@ -30,11 +30,15 @@ fn sample_rows(zip: &Path, count: usize) -> Vec<(SourceLocation, Value)> {
         let rows: Vec<Value> =
             serde_json::from_reader(archive.by_name(&format!("term_bank_{bank}.json")).unwrap())
                 .unwrap();
-        samples.extend(
-            rows.into_iter()
-                .enumerate()
-                .map(|(row, value)| (SourceLocation { bank, row: row + 1 }, value)),
-        );
+        samples.extend(rows.into_iter().enumerate().map(|(row, value)| {
+            (
+                SourceLocation {
+                    bank,
+                    row: row as u64 + 1,
+                },
+                value,
+            )
+        }));
     }
     let stride = (samples.len() / count).max(1);
     samples.into_iter().step_by(stride).take(count).collect()
@@ -45,9 +49,9 @@ fn small_dictionaries_round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let zip = dir.path().join("a.zip");
     common::synthetic_zip(&zip, "a", 5);
-    Importer::new(dir.path())
+    Importer::open(dir.path())
         .unwrap()
-        .import_yomitan(&zip, &ImportOptions::default())
+        .import_file(&zip, &ImportOptions::default())
         .unwrap();
     let session = Engine::open(dir.path()).unwrap().session().unwrap();
     let hit = session.lookup_exact("語3", 5).unwrap().hits.remove(0);
@@ -66,9 +70,9 @@ fn current_snapshots_require_their_codec_and_manifest_fields() {
         let dir = tempfile::tempdir().unwrap();
         let zip = dir.path().join("a.zip");
         common::synthetic_zip(&zip, "a", 5);
-        let info = Importer::new(dir.path())
+        let info = Importer::open(dir.path())
             .unwrap()
-            .import_yomitan(&zip, &ImportOptions::default())
+            .import_file(&zip, &ImportOptions::default())
             .unwrap();
         let connection = Connection::open(snapshot_file(dir.path(), &info.snapshot_id)).unwrap();
         connection.execute(damage, []).unwrap();
@@ -85,9 +89,9 @@ fn corrupt_compressed_bodies_fail_as_invalid_store() {
     let dir = tempfile::tempdir().unwrap();
     let zip = dir.path().join("a.zip");
     common::synthetic_zip(&zip, "a", 3);
-    let info = Importer::new(dir.path())
+    let info = Importer::open(dir.path())
         .unwrap()
-        .import_yomitan(&zip, &ImportOptions::default())
+        .import_file(&zip, &ImportOptions::default())
         .unwrap();
     let connection = Connection::open(snapshot_file(dir.path(), &info.snapshot_id)).unwrap();
     connection
@@ -132,9 +136,9 @@ fn corrupt_compressed_bodies_fail_as_invalid_store() {
 fn kolobok_import_is_compact_and_preserves_source_articles() {
     let zip = collection("jp-ru-kolobok-400k-v1.0.1-yomitan.zip");
     let dir = tempfile::tempdir().unwrap();
-    let info = Importer::new(dir.path())
+    let info = Importer::open(dir.path())
         .unwrap()
-        .import_yomitan(&zip, &ImportOptions::default())
+        .import_file(&zip, &ImportOptions::default())
         .unwrap();
     // Counts and size.
     assert_eq!(info.entry_count, 433_885);

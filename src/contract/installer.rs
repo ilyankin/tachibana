@@ -4,10 +4,11 @@
 //! Everything here is synchronous. A host runs [`HostInstaller::import`] on a worker thread and polls
 //! [`ImportJob::progress`] from another; sessions opened earlier keep their pinned snapshots.
 
+use crate as native;
 use crate::{
-    CancellationToken, DictionaryId, Error, FrequencyMode, HostStore, ImportLimits, ImportOptions,
-    ImportPhase, ImportProgress, Importer, InstalledDictionary,
-    contract::{ContractDictionaryKind, ContractError, ContractErrorCode},
+    CancellationToken, DictionaryId, DictionaryKind, Error, FrequencyMode, HostStore, ImportLimits,
+    ImportOptions, Importer,
+    contract::{ContractError, ContractErrorCode},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -19,7 +20,8 @@ use std::{
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-pub struct ContractInstalledDictionary {
+#[non_exhaustive]
+pub struct InstalledDictionary {
     pub dictionary_id: String,
     pub snapshot_id: String,
     /// Original title from the imported archive (`index.json`), preserved across renames for catalog matching.
@@ -29,7 +31,7 @@ pub struct ContractInstalledDictionary {
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub custom_title: Option<String>,
     pub revision: String,
-    pub kinds: Vec<ContractDictionaryKind>,
+    pub kinds: Vec<DictionaryKind>,
     pub entry_count: u64,
     pub meta_count: u64,
     pub enabled: bool,
@@ -63,7 +65,7 @@ pub struct ContractInstalledDictionary {
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
-pub enum ContractImportPhase {
+pub enum ImportPhase {
     Idle,
     Terms,
     Meta,
@@ -73,7 +75,7 @@ pub enum ContractImportPhase {
     Done,
 }
 
-impl ContractImportPhase {
+impl ImportPhase {
     fn from_u8(value: u8) -> Self {
         match value {
             1 => Self::Terms,
@@ -90,8 +92,9 @@ impl ContractImportPhase {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-pub struct ContractImportProgress {
-    pub phase: ContractImportPhase,
+#[non_exhaustive]
+pub struct ImportProgress {
+    pub phase: ImportPhase,
     pub entries: u64,
     pub meta_rows: u64,
     /// Uncompressed bytes of the archive's files read so far; `processed_bytes / total_bytes` is the progress of the
@@ -101,19 +104,15 @@ pub struct ContractImportProgress {
     pub total_bytes: u64,
 }
 
-impl From<InstalledDictionary> for ContractInstalledDictionary {
-    fn from(item: InstalledDictionary) -> Self {
+impl From<native::InstalledDictionary> for InstalledDictionary {
+    fn from(item: native::InstalledDictionary) -> Self {
         Self {
             dictionary_id: item.dictionary_id.to_string(),
             snapshot_id: item.snapshot_id.to_string(),
             title: item.title,
             custom_title: item.custom_title,
             revision: item.revision,
-            kinds: item
-                .kinds
-                .iter()
-                .map(ContractDictionaryKind::from)
-                .collect(),
+            kinds: item.kinds.clone(),
             entry_count: item.entry_count,
             meta_count: item.meta_count,
             enabled: item.enabled,
@@ -133,11 +132,26 @@ impl From<InstalledDictionary> for ContractInstalledDictionary {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[non_exhaustive]
 pub struct ImportRequest {
     /// Id of an installed dictionary to publish a new version of; `None` installs a new dictionary.
     #[serde(default)]
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub replace: Option<String>,
+}
+
+impl ImportRequest {
+    /// An import of a new dictionary.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// An import that publishes a new version of the installed dictionary `id`.
+    pub fn replacing(id: impl Into<String>) -> Self {
+        Self {
+            replace: Some(id.into()),
+        }
+    }
 }
 
 /// Single-use handle of one import: the worker updates it, any thread may poll or cancel. Share it between threads
@@ -157,9 +171,9 @@ impl ImportJob {
         Self::default()
     }
 
-    pub fn progress(&self) -> ContractImportProgress {
-        ContractImportProgress {
-            phase: ContractImportPhase::from_u8(self.phase.load(Ordering::Relaxed)),
+    pub fn progress(&self) -> ImportProgress {
+        ImportProgress {
+            phase: ImportPhase::from_u8(self.phase.load(Ordering::Relaxed)),
             entries: self.entries.load(Ordering::Relaxed),
             meta_rows: self.meta_rows.load(Ordering::Relaxed),
             processed_bytes: self.processed_bytes.load(Ordering::Relaxed),
@@ -172,13 +186,13 @@ impl ImportJob {
         self.token.cancel();
     }
 
-    fn update(&self, progress: ImportProgress) {
+    fn update(&self, progress: native::ImportProgress) {
         let phase = match progress.phase {
-            ImportPhase::Terms => 1,
-            ImportPhase::Meta => 2,
-            ImportPhase::Resources => 3,
-            ImportPhase::ReadyToPublish => 4,
-            ImportPhase::Publishing => 5,
+            native::ImportPhase::Terms => 1,
+            native::ImportPhase::Meta => 2,
+            native::ImportPhase::Resources => 3,
+            native::ImportPhase::ReadyToPublish => 4,
+            native::ImportPhase::Publishing => 5,
         };
         self.phase.store(phase, Ordering::Relaxed);
         self.entries.store(progress.entries, Ordering::Relaxed);
@@ -204,13 +218,13 @@ impl HostInstaller {
     /// Creates the installation if needed and removes leftovers of interrupted imports.
     /// Refuses to recreate a missing catalog while snapshot files exist, preserving them for recovery.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, ContractError> {
-        Self::with_importer(Importer::new(root.as_ref()).map_err(wrap)?)
+        Self::with_importer(Importer::open(root.as_ref()).map_err(wrap)?)
     }
 
     /// The same for an installation in a host's file store, such as a SQLite VFS of the browser. Open the engines of
     /// the installation from clones of the same `store`, so that removing files spares the snapshots they read.
     pub fn open_store(store: HostStore) -> Result<Self, ContractError> {
-        Self::with_importer(Importer::with_store(store).map_err(wrap)?)
+        Self::with_importer(Importer::open_store(store).map_err(wrap)?)
     }
 
     fn with_importer(importer: Importer) -> Result<Self, ContractError> {
@@ -218,13 +232,13 @@ impl HostInstaller {
         Ok(Self { importer })
     }
 
-    pub fn list(&self) -> Result<Vec<ContractInstalledDictionary>, ContractError> {
+    pub fn list(&self) -> Result<Vec<InstalledDictionary>, ContractError> {
         Ok(self
             .importer
             .list()
             .map_err(wrap)?
             .into_iter()
-            .map(ContractInstalledDictionary::from)
+            .map(InstalledDictionary::from)
             .collect())
     }
 
@@ -240,27 +254,27 @@ impl HostInstaller {
         source: impl Read + Seek,
         request: &ImportRequest,
         job: &ImportJob,
-        mut observe: impl FnMut(ContractImportProgress),
-    ) -> Result<ContractInstalledDictionary, ContractError> {
-        let dictionary_id = request
+        mut observe: impl FnMut(ImportProgress),
+    ) -> Result<InstalledDictionary, ContractError> {
+        let replace = request
             .replace
             .as_deref()
             .map(str::parse)
             .transpose()
             .map_err(wrap)?;
         let options = ImportOptions {
-            dictionary_id,
+            replace,
             limits: ImportLimits::default(),
             cancellation: job.token.clone(),
             refuse_installed_title: true,
         };
         let info = self
             .importer
-            .import_yomitan_reader(source, &options, |progress| {
+            .import_reader(source, &options, |progress| {
                 job.update(progress);
                 observe(job.progress());
             })
-            .map_err(ContractError::from_import)?;
+            .map_err(ContractError::from)?;
         job.finish();
         observe(job.progress());
         self.list()?

@@ -50,10 +50,12 @@ revision = "cdfeaad8cea22ede46b23a146798e8ce0f5d8f6b"
 # One test per row of the Markdown tables in tests/cases/.
 libtest-mimic = "0.8.2"
 
-# tests/wasm.rs exercises the library under Node using the in-memory VFS of sqlite-wasm-rs.
+# tests/wasm.rs exercises the library under Node using the in-memory VFS of sqlite-wasm-rs. Since 0.6 SQLite takes its
+# clock, sleep and randomness from host symbols, which the `wasm-bindgen` feature supplies; the library leaves the
+# choice of host to the application.
 [target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dev-dependencies]
 wasm-bindgen-test = "0.3"
-sqlite-wasm-rs = "0.6"
+sqlite-wasm-rs = { version = "0.6", features = ["wasm-bindgen"] }
 
 [[bin]]
 name = "jpdict"

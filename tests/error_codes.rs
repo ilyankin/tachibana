@@ -6,7 +6,7 @@ use std::assert_matches;
 use std::io;
 
 fn code(error: Error) -> ContractErrorCode {
-    ContractError::from_engine(None, error).code
+    ContractError::from(error).code
 }
 
 #[test]
@@ -28,7 +28,8 @@ fn archive_problems_map_to_invalid_archive() {
         ContractErrorCode::InvalidArchive
     );
     // `ZipError` is opaque, so the error comes from reading something that is not a ZIP.
-    let broken = jp_dictionary::Dictionary::from_reader(io::Cursor::new(b"not a ZIP")).unwrap_err();
+    let broken =
+        jp_dictionary::YomitanArchive::from_reader(io::Cursor::new(b"not a ZIP")).unwrap_err();
     assert_matches!(broken, Error::Zip(_));
     assert_eq!(code(broken), ContractErrorCode::InvalidArchive);
 }
@@ -77,25 +78,24 @@ fn sqlite_full_is_disk_full_but_other_storage_errors_keep_their_code() {
         error.sqlite_error_code(),
         Some(rusqlite::ErrorCode::DiskFull)
     );
-    let error = ContractError::from_engine(Some(12), error.into());
+    let error = ContractError::from(Error::Storage(Box::new(error)));
     assert_eq!(error.code, ContractErrorCode::DiskFull);
-    assert_eq!(error.request_id, Some(12));
     assert!(error.message.contains("full"));
     assert_eq!(
-        code(rusqlite::Error::InvalidQuery.into()),
+        code(Error::Storage(Box::new(rusqlite::Error::InvalidQuery))),
         ContractErrorCode::Storage
     );
 }
 
 #[test]
-fn store_corruption_keeps_the_corrupt_data_code() {
+fn malformed_archive_json_is_an_invalid_archive_and_a_damaged_store_corrupt_data() {
     let source = serde_json::from_str::<serde_json::Value>("[").unwrap_err();
     assert_eq!(
         code(Error::Json {
-            file: "installed metadata".into(),
+            file: "index.json".into(),
             source
         }),
-        ContractErrorCode::CorruptData
+        ContractErrorCode::InvalidArchive
     );
     assert_eq!(
         code(Error::InvalidStore("x".into())),
@@ -104,11 +104,10 @@ fn store_corruption_keeps_the_corrupt_data_code() {
 }
 
 #[test]
-fn sqlite_corruption_codes_preserve_request_correlation() {
+fn sqlite_corruption_codes_are_corrupt_data() {
     for sqlite_code in [rusqlite::ffi::SQLITE_CORRUPT, rusqlite::ffi::SQLITE_NOTADB] {
         let source = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(sqlite_code), None);
-        let error = ContractError::from_engine(Some(91), source.into());
+        let error = ContractError::from(Error::Storage(Box::new(source)));
         assert_eq!(error.code, ContractErrorCode::CorruptData);
-        assert_eq!(error.request_id, Some(91));
     }
 }

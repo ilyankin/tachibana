@@ -29,34 +29,28 @@ mod runtime;
 /// Version of the serialized contract. Additive fields retain this version; incompatible changes require a new one.
 pub const CONTRACT_SCHEMA_VERSION: u32 = 1;
 
-pub use coordinates::{
-    ContractSpan, CoordinateUnit, DualOffset, DualSpan, convert_offset, convert_span,
-};
-pub use error::{ContractError, ContractErrorCode, ContractInstallConflict};
+pub use coordinates::{CoordinateUnit, DualOffset, DualSpan, Span, convert_offset, convert_span};
+pub use error::{ContractError, ContractErrorCode, InstallConflict};
 #[cfg(feature = "import")]
 pub use installer::{
-    ContractImportPhase, ContractImportProgress, ContractInstalledDictionary, HostInstaller,
-    ImportJob, ImportRequest,
+    HostInstaller, ImportJob, ImportPhase, ImportProgress, ImportRequest, InstalledDictionary,
 };
 pub use limits::{MAX_LOOKUP_RUBY_COUNT, MAX_LOOKUP_RUBY_READING_BYTES, MAX_LOOKUP_TEXT_BYTES};
 pub use model::{
-    ContractArticle, ContractDictionaryInfo, ContractDictionaryKind, ContractEntryRef,
-    ContractFormOfLink, ContractFormOfOutcome, ContractFormOfPath, ContractFormOfStep,
-    ContractFrequency, ContractGlossaryItem, ContractIpa, ContractJapaneseLookupHit,
-    ContractLookupHit, ContractMetaSource, ContractMetadata, ContractPitch, ContractPitchAccent,
-    ContractSourceLocation, ContractTag, ContractTermMeta, ContractTextLookupHit, TermKey,
+    Article, DictionaryInfo, EntryRef, FormOfLink, FormOfOutcome, FormOfPath, FormOfStep,
+    Frequency, GlossaryItem, Ipa, JapaneseLookupHit, LookupAtHit, LookupHit, MetaSource, Metadata,
+    Pitch, PitchAccent, SourceLocation, Tag, TermMeta,
 };
 pub use reader::{
-    AnalyzeTextRequest, AnalyzeTextResponse, ContractReaderCard, ContractReaderSection,
-    ContractReaderWord, ContractRuby, ContractTokenInfo, ReaderCardsResponse, ReaderLookupConfig,
-    ReaderLookupProfile, ReaderLookupRequest, ReaderLookupResponse,
+    AnalyzeTextRequest, AnalyzeTextResponse, ReaderCard, ReaderCardsResponse, ReaderLookupOptions,
+    ReaderLookupProfile, ReaderLookupRequest, ReaderLookupResponse, ReaderSection, ReaderWord,
+    Ruby, TokenInfo,
 };
 pub use requests::{
     ArticleRequest, ArticleResponse, ArticlesRequest, ArticlesResponse, ExactLookupRequest,
-    ExactLookupResponse, FormOfRequest, FormOfResponse, JapanesePositionLookupRequest,
-    JapanesePositionLookupResponse, JapaneseQueryLookupRequest, JapaneseQueryLookupResponse,
-    MetadataRequest, MetadataResponse, ResourceRequest, ResourceResponse, TagsRequest,
-    TagsResponse, TermMetaRequest, TermMetaResponse, TextPositionLookupRequest,
-    TextPositionLookupResponse,
+    ExactLookupResponse, FormOfRequest, FormOfResponse, JapaneseLookupAtRequest,
+    JapaneseLookupAtResponse, JapaneseLookupRequest, JapaneseLookupResponse, LookupAtRequest,
+    LookupAtResponse, MetadataRequest, MetadataResponse, ResourceRequest, ResourceResponse,
+    TagsRequest, TagsResponse, TermMetaRequest, TermMetaResponse,
 };
-pub use runtime::{HostEngine, HostEngineConfig, HostFrequency, HostSession};
+pub use runtime::{HostEngine, HostEngineOptions, HostFrequency, HostSession};

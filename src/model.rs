@@ -105,7 +105,7 @@ impl Serialize for Metadata {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SourceLocation {
     pub bank: u64,
-    pub row: usize,
+    pub row: u64,
 }
 
 impl SourceLocation {
@@ -116,6 +116,7 @@ impl SourceLocation {
 
 /// A dictionary-provided path from a surface form to a dictionary form.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FormOf {
     pub term: String,
     pub rules: Vec<String>,
@@ -248,6 +249,7 @@ impl Serialize for Glossary {
 /// All eight fields of a Yomitan v3 term-bank row.
 /// Serialization produces a term-bank array rather than a JSON object.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct TermEntry {
     pub term: String,
     pub reading: String,
@@ -266,6 +268,24 @@ impl TermEntry {
         } else {
             &self.reading
         }
+    }
+
+    /// Translations of the glossary items marked as senses: plain text items and the structured content marked
+    /// `glossary` or `info-gloss-content` (the Jitendex convention that Колобок follows). A dictionary without these
+    /// markers gives only its plain text items; [`Self::glossary_summary`] reads any dictionary.
+    pub fn meanings(&self) -> serde_json::Result<Vec<String>> {
+        crate::content::marked_meanings(self)
+    }
+
+    /// Plain text of the glossary, including structured content without dictionary-specific markers. Unlike
+    /// [`Self::meanings`], this also includes examples and other text in the article; ruby is omitted.
+    pub fn glossary_text(&self) -> serde_json::Result<Vec<String>> {
+        crate::content::glossary_text(self)
+    }
+
+    /// Text for a compact article: the marked meanings where an item has them, plain text for the other items.
+    pub fn glossary_summary(&self) -> serde_json::Result<Vec<String>> {
+        crate::content::glossary_summary(self)
     }
 
     pub fn form_of(&self) -> impl Iterator<Item = &FormOf> {
@@ -345,16 +365,20 @@ impl Entry {
     pub fn sequence(&self) -> i64 {
         self.record.sequence
     }
-    /// Translations of the Kolobok and Jitendex markup ([`crate::content::marked_meanings`]), read from the record on
-    /// each call. Loading an article does not read them: the readers render the glossary itself.
+    /// [`TermEntry::meanings`], read from the record on each call. Loading an article does not read them: the readers
+    /// render the glossary itself.
     pub fn meanings(&self) -> serde_json::Result<Vec<String>> {
-        crate::content::marked_meanings(&self.record)
+        self.record.meanings()
     }
 
-    /// Plain text of the glossary, including structured content without dictionary-specific markers.
-    /// Unlike [`Self::meanings`], this also includes examples and other text in the article.
+    /// [`TermEntry::glossary_text`].
     pub fn glossary_text(&self) -> serde_json::Result<Vec<String>> {
-        crate::content::glossary_text(&self.record)
+        self.record.glossary_text()
+    }
+
+    /// [`TermEntry::glossary_summary`].
+    pub fn glossary_summary(&self) -> serde_json::Result<Vec<String>> {
+        self.record.glossary_summary()
     }
     pub fn form_of(&self) -> impl Iterator<Item = &FormOf> {
         self.record.form_of()

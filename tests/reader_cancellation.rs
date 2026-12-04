@@ -4,7 +4,7 @@ use crate::common;
 use jp_dictionary::{
     AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, Utf8Span,
     contract::{
-        ContractErrorCode, CoordinateUnit, HostEngine, HostSession, ReaderLookupConfig,
+        ContractErrorCode, CoordinateUnit, HostEngine, HostSession, ReaderLookupOptions,
         ReaderLookupRequest,
     },
 };
@@ -31,14 +31,11 @@ impl ContextAnalyzer for CancellingAnalyzer {
             let found = self.session.get().unwrap().cancel(REQUEST_ID);
             self.cancel_found_the_call.store(found, Ordering::SeqCst);
         }
-        Ok(vec![AnalyzedToken::new(
-            text.to_owned(),
-            "猫".to_owned(),
-            text.to_owned(),
-            vec!["名詞".to_owned()],
-            Utf8Span::new(text, 0..text.len())?,
-            false,
-        )])
+        Ok(vec![
+            AnalyzedToken::new(text.to_owned(), Utf8Span::new(text, 0..text.len())?)
+                .with_lemma("猫".to_owned())
+                .with_pos(vec!["名詞".to_owned()]),
+        ])
     }
 }
 
@@ -55,9 +52,9 @@ fn cancel_reaches_a_reader_call_during_its_late_steps() {
         )],
     );
     let root = directory.path().join("store");
-    Importer::new(&root)
+    Importer::open(&root)
         .unwrap()
-        .import_yomitan(archive, &ImportOptions::default())
+        .import_file(archive, &ImportOptions::default())
         .unwrap();
     let handle = Arc::new(OnceLock::new());
     let analyzer = Arc::new(CancellingAnalyzer {
@@ -68,25 +65,20 @@ fn cancel_reaches_a_reader_call_during_its_late_steps() {
     let engine = Engine::open(&root)
         .unwrap()
         .with_context_analyzer(analyzer.clone());
-    let session = Arc::new(HostEngine::from_engine(engine).session().unwrap());
+    let session = Arc::new(HostEngine::from(engine).session().unwrap());
     handle.set(Arc::clone(&session)).unwrap();
 
     // The token 猫が is longer than the only entry, so no card spans it. The reader asks for the nested units of the
     // token (a second analysis, after the search) and then for the cards of its lemma 猫, a later step of the call.
-    let request = ReaderLookupRequest {
-        request_id: REQUEST_ID,
-        text: "猫が".to_owned(),
-        position: 0,
-        unit: CoordinateUnit::Utf8Bytes,
-        ruby: Vec::new(),
-    };
+    let request =
+        ReaderLookupRequest::new(REQUEST_ID, "猫が".to_owned(), 0, CoordinateUnit::Utf8Bytes);
     let config = {
-        let mut config = ReaderLookupConfig::default();
+        let mut config = ReaderLookupOptions::default();
         config.nested_units = Some(false);
         config
     };
     let error = session
-        .lookup_reader_cards_with(&request, &config)
+        .lookup_reader_cards(&request.clone().with_options(config.clone()))
         .unwrap_err();
     assert_eq!(analyzer.calls.load(Ordering::SeqCst), 2);
     assert!(

@@ -2,7 +2,7 @@ use jp_dictionary::CancellationToken;
 use jp_dictionary::{
     AnalyzedToken, ContextAnalyzer, ContextFallback, ContextPolicies, ContextPromotion, Engine,
     Error, ImportOptions, Importer, JapaneseLookupOptions, LookupSession, Utf8Offset, Utf8Span,
-    contract::{CoordinateUnit, HostEngine, JapanesePositionLookupRequest},
+    contract::{CoordinateUnit, HostEngine, JapaneseLookupAtRequest},
 };
 use serde_json::json;
 use std::assert_matches;
@@ -21,14 +21,9 @@ impl ContextAnalyzer for Fixed {
             .map(|&(surface, pos, oov)| {
                 let span = Utf8Span::new(text, start..start + surface.len())?;
                 start += surface.len();
-                Ok(AnalyzedToken::new(
-                    surface.to_owned(),
-                    surface.to_owned(),
-                    surface.to_owned(),
-                    [pos, "*", "*", "*", "*", "*"].map(str::to_owned).to_vec(),
-                    span,
-                    oov,
-                ))
+                Ok(AnalyzedToken::new(surface.to_owned(), span)
+                    .with_pos([pos, "*", "*", "*", "*", "*"].map(str::to_owned).to_vec())
+                    .with_oov(oov))
             })
             .collect()
     }
@@ -58,14 +53,10 @@ struct OutOfText;
 impl ContextAnalyzer for OutOfText {
     fn analyze(&self, _: &str) -> Result<Vec<AnalyzedToken>, Error> {
         let longer = "日本語です";
-        Ok(vec![AnalyzedToken::new(
-            "です".to_owned(),
-            "です".to_owned(),
-            "です".to_owned(),
-            vec!["助動詞".to_owned()],
-            Utf8Span::new(longer, 9..15)?,
-            false,
-        )])
+        Ok(vec![
+            AnalyzedToken::new("です".to_owned(), Utf8Span::new(longer, 9..15)?)
+                .with_pos(vec!["助動詞".to_owned()]),
+        ])
     }
 }
 
@@ -97,9 +88,9 @@ fn install_rows(dir: &Path, rows: serde_json::Value) -> std::path::PathBuf {
     }
     zip.finish().unwrap();
     let root = dir.join("store");
-    Importer::new(&root)
+    Importer::open(&root)
         .unwrap()
-        .import_yomitan(&source, &ImportOptions::default())
+        .import_file(&source, &ImportOptions::default())
         .unwrap();
     root
 }
@@ -181,15 +172,10 @@ impl ContextAnalyzer for Pos2 {
             .map(|&(surface, first, second)| {
                 let span = Utf8Span::new(text, start..start + surface.len())?;
                 start += surface.len();
-                Ok(AnalyzedToken::new(
-                    surface.to_owned(),
-                    surface.to_owned(),
-                    surface.to_owned(),
+                Ok(AnalyzedToken::new(surface.to_owned(), span).with_pos(
                     [first, second, "*", "*", "*", "*"]
                         .map(str::to_owned)
                         .to_vec(),
-                    span,
-                    false,
                 ))
             })
             .collect()
@@ -263,16 +249,14 @@ fn expression_tokens(text: &str, rows: &[(&str, &str, &str, &str)]) -> Vec<Analy
         .map(|&(surface, lemma, first, second)| {
             let span = Utf8Span::new(text, start..start + surface.len()).unwrap();
             start += surface.len();
-            AnalyzedToken::new(
-                surface,
-                lemma,
-                lemma,
-                [first, second, "*", "*", "*", "*"]
-                    .map(str::to_owned)
-                    .to_vec(),
-                span,
-                false,
-            )
+            AnalyzedToken::new(surface, span)
+                .with_lemma(lemma)
+                .with_normalized(lemma)
+                .with_pos(
+                    [first, second, "*", "*", "*", "*"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                )
         })
         .collect()
 }
@@ -623,18 +607,14 @@ fn host_contract_carries_context_ranking() {
             ("本", "名詞", false),
             ("語", "名詞", false),
         ])));
-    let session = HostEngine::from_engine(engine).session().unwrap();
-    let mut request = JapanesePositionLookupRequest {
-        request_id: 7,
-        text: TEXT.to_owned(),
-        position: 1,
-        unit: CoordinateUnit::Utf16CodeUnits,
-        options: {
-            let mut options = JapaneseLookupOptions::default();
-            options.context.rerank = true;
-            options
-        },
-    };
+    let session = HostEngine::from(engine).session().unwrap();
+    let mut request =
+        JapaneseLookupAtRequest::new(7, TEXT.to_owned(), 1, CoordinateUnit::Utf16CodeUnits)
+            .with_options({
+                let mut options = JapaneseLookupOptions::default();
+                options.context.rerank = true;
+                options
+            });
     let response = session.lookup_japanese_at(&request).unwrap();
     assert_eq!(response.hits[0].hit.term, "本");
     assert!(response.context.as_ref().unwrap().reordered);
@@ -655,7 +635,7 @@ fn host_contract_carries_context_ranking() {
     let engine = Engine::open(install(dir.path()))
         .unwrap()
         .with_context_analyzer(Arc::new(Failing));
-    let session = HostEngine::from_engine(engine).session().unwrap();
+    let session = HostEngine::from(engine).session().unwrap();
     request.request_id = 8;
     let fallback = session.lookup_japanese_at(&request).unwrap();
     assert_eq!(fallback.request_id, 8);
@@ -898,14 +878,10 @@ fn session_caches_context_analysis_for_repeated_taps_in_the_same_text() {
     impl ContextAnalyzer for CountingAnalyzer {
         fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
             self.0.fetch_add(1, Ordering::SeqCst);
-            Ok(vec![AnalyzedToken::new(
-                text.to_owned(),
-                text.to_owned(),
-                text.to_owned(),
-                vec!["名詞".to_owned()],
-                Utf8Span::new(text, 0..text.len())?,
-                false,
-            )])
+            Ok(vec![
+                AnalyzedToken::new(text.to_owned(), Utf8Span::new(text, 0..text.len())?)
+                    .with_pos(vec!["名詞".to_owned()]),
+            ])
         }
     }
 
@@ -946,38 +922,26 @@ fn a_pronoun_token_keeps_the_conjugated_homophone_below_it() {
     impl ContextAnalyzer for PronounAnalyzer {
         fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
             Ok(vec![
-                AnalyzedToken::new(
-                    "これ",
-                    "これ",
-                    "これ",
-                    vec![
+                AnalyzedToken::new("これ", Utf8Span::new(text, 0..6)?)
+                    .with_pos(vec![
                         "代名詞".into(),
                         "*".into(),
                         "*".into(),
                         "*".into(),
                         "*".into(),
                         "*".into(),
-                    ],
-                    Utf8Span::new(text, 0..6)?,
-                    false,
-                )
-                .with_reading("コレ"),
-                AnalyzedToken::new(
-                    "は",
-                    "は",
-                    "は",
-                    vec![
+                    ])
+                    .with_reading("コレ"),
+                AnalyzedToken::new("は", Utf8Span::new(text, 6..9)?)
+                    .with_pos(vec![
                         "助詞".into(),
                         "係助詞".into(),
                         "*".into(),
                         "*".into(),
                         "*".into(),
                         "*".into(),
-                    ],
-                    Utf8Span::new(text, 6..9)?,
-                    false,
-                )
-                .with_reading("ワ"),
+                    ])
+                    .with_reading("ワ"),
             ])
         }
     }
@@ -1016,35 +980,23 @@ fn analyzer_reading_disambiguates_readings() {
     impl ContextAnalyzer for CornerAnalyzer {
         fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
             let mut tokens = vec![
-                AnalyzedToken::new(
-                    "角",
-                    "角",
-                    "角",
-                    vec![
+                AnalyzedToken::new("角", Utf8Span::new(text, 0..3)?)
+                    .with_pos(vec![
                         "名詞".into(),
                         "普通名詞".into(),
                         "一般".into(),
                         "*".into(),
                         "*".into(),
                         "*".into(),
-                    ],
-                    Utf8Span::new(text, 0..3)?,
-                    false,
-                )
-                .with_reading("カド"),
+                    ])
+                    .with_reading("カド"),
             ];
             if self.empty_before {
                 tokens.insert(
                     0,
-                    AnalyzedToken::new(
-                        "",
-                        "",
-                        "",
-                        vec!["名詞".into()],
-                        Utf8Span::new(text, 0..0)?,
-                        false,
-                    )
-                    .with_reading("ツノ"),
+                    AnalyzedToken::new("", Utf8Span::new(text, 0..0)?)
+                        .with_pos(vec!["名詞".into()])
+                        .with_reading("ツノ"),
                 );
             }
             Ok(tokens)
@@ -1148,17 +1100,15 @@ fn the_reading_of_a_conjugated_token_does_not_pick_an_entry_of_its_lemma() {
     impl ContextAnalyzer for PastAnalyzer {
         fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
             Ok(vec![
-                AnalyzedToken::new(
-                    "よんだ",
-                    "読む",
-                    "読む",
-                    ["動詞", "一般", "*", "*", "五段-マ行", "連用形-撥音便"]
-                        .map(str::to_owned)
-                        .to_vec(),
-                    Utf8Span::new(text, 0..9)?,
-                    false,
-                )
-                .with_reading(self.0),
+                AnalyzedToken::new("よんだ", Utf8Span::new(text, 0..9)?)
+                    .with_lemma("読む")
+                    .with_normalized("読む")
+                    .with_pos(
+                        ["動詞", "一般", "*", "*", "五段-マ行", "連用形-撥音便"]
+                            .map(str::to_owned)
+                            .to_vec(),
+                    )
+                    .with_reading(self.0),
             ])
         }
     }
@@ -1194,7 +1144,7 @@ fn the_word_of_the_analyzer_is_given_for_unknown_words_with_sudachi() {
         .join("../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_small/resources/system.dic");
 
     let config = {
-        let mut config = jp_dictionary::contract::HostEngineConfig::default();
+        let mut config = jp_dictionary::contract::HostEngineOptions::default();
         config.sudachi_dictionary = Some(system_dic.to_str().unwrap().to_owned());
         config
     };
@@ -1202,13 +1152,12 @@ fn the_word_of_the_analyzer_is_given_for_unknown_words_with_sudachi() {
     let engine = jp_dictionary::contract::HostEngine::open(&root, &config).unwrap();
     let session = engine.session().unwrap();
 
-    let request = jp_dictionary::contract::ReaderLookupRequest {
-        request_id: 1,
-        text: "これは猫です".to_string(),
-        position: 0,
-        unit: jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
-        ruby: Vec::new(),
-    };
+    let request = jp_dictionary::contract::ReaderLookupRequest::new(
+        1,
+        "これは猫です".to_string(),
+        0,
+        jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+    );
 
     let response = session.lookup_reader_cards(&request).unwrap();
     // No dictionary has これ, so there is no card; the analyzer's word is what the response has.
@@ -1241,7 +1190,7 @@ fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
         .join("../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_small/resources/system.dic");
 
     let config = {
-        let mut config = jp_dictionary::contract::HostEngineConfig::default();
+        let mut config = jp_dictionary::contract::HostEngineOptions::default();
         config.sudachi_dictionary = Some(system_dic.to_str().unwrap().to_owned());
         config
     };
@@ -1250,13 +1199,12 @@ fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
     let session = engine.session().unwrap();
 
     // 1. Tapping 'これ' in 'これは猫です' must NOT return 'こ' (child)
-    let req1 = jp_dictionary::contract::ReaderLookupRequest {
-        request_id: 1,
-        text: "これは猫です".to_string(),
-        position: 0,
-        unit: jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
-        ruby: Vec::new(),
-    };
+    let req1 = jp_dictionary::contract::ReaderLookupRequest::new(
+        1,
+        "これは猫です".to_string(),
+        0,
+        jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+    );
     let res1 = session.lookup_reader_cards(&req1).unwrap();
     assert!(res1.cards.is_empty());
     let token1 = res1.token.unwrap();
@@ -1265,13 +1213,12 @@ fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
     assert_eq!(token1.span.utf8.end, 6);
 
     // 2. Tapping kana 'きょう' in 'きょうは猫です' retrieves kanji '今日' from dictionary
-    let req2 = jp_dictionary::contract::ReaderLookupRequest {
-        request_id: 2,
-        text: "きょうは猫です".to_string(),
-        position: 0,
-        unit: jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
-        ruby: Vec::new(),
-    };
+    let req2 = jp_dictionary::contract::ReaderLookupRequest::new(
+        2,
+        "きょうは猫です".to_string(),
+        0,
+        jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+    );
     let res2 = session.lookup_reader_cards(&req2).unwrap();
     assert_eq!(res2.cards.len(), 1);
     assert_eq!(res2.cards[0].word.term, "今日");
@@ -1282,13 +1229,12 @@ fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
 
     // 3. Tapping '猫' in 'きょうは猫です' has the tags of the article under their own names (this dictionary has no tag
     //    bank, so no category), plus Sudachi POS tag '名詞'
-    let req3 = jp_dictionary::contract::ReaderLookupRequest {
-        request_id: 3,
-        text: "きょうは猫です".to_string(),
-        position: 12, // byte offset of "猫"
-        unit: jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
-        ruby: Vec::new(),
-    };
+    let req3 = jp_dictionary::contract::ReaderLookupRequest::new(
+        3,
+        "きょうは猫です".to_string(),
+        12,
+        jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+    );
     let res3 = session.lookup_reader_cards(&req3).unwrap();
     assert_eq!(res3.cards.len(), 1);
     assert_eq!(res3.cards[0].word.term, "猫");

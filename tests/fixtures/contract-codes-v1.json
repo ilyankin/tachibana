@@ -171,14 +171,14 @@
     "Reading",
     "Both"
   ],
-  "ContractDictionaryKind": [
+  "DictionaryKind": [
     "Terms",
     "Frequency",
     "Pitch",
     "Ipa",
     "Kanji"
   ],
-  "ContractImportPhase": [
+  "ImportPhase": [
     "Idle",
     "Terms",
     "Meta",

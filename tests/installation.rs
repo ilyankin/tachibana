@@ -1,6 +1,6 @@
 use jp_dictionary::{
-    CancellationToken, Dictionary, Engine, Error, ImportLimits, ImportOptions, ImportPhase,
-    Importer, MatchKind,
+    CancellationToken, Engine, Error, ImportLimits, ImportOptions, ImportPhase, Importer,
+    MatchKind, YomitanArchive,
     contract::{ContractError, ContractErrorCode},
 };
 use rusqlite::Connection;
@@ -54,9 +54,9 @@ fn sessions_read_with_a_read_only_snapshot_lock() {
     let root = temporary.path().join("store");
     let source = temporary.path().join("dictionary.zip");
     zip(&source, index(), rows(), &[]);
-    Importer::new(&root)
+    Importer::open(&root)
         .unwrap()
-        .import_yomitan(&source, &ImportOptions::default())
+        .import_file(&source, &ImportOptions::default())
         .unwrap();
     let path = root.join(".snapshots.lock");
     let original = path.metadata().unwrap().permissions();
@@ -96,9 +96,9 @@ fn sessions_read_an_installation_without_write_permissions() {
     let root = temporary.path().join("store");
     let source = temporary.path().join("dictionary.zip");
     zip(&source, index(), rows(), &[]);
-    let info = Importer::new(&root)
+    let info = Importer::open(&root)
         .unwrap()
-        .import_yomitan(&source, &ImportOptions::default())
+        .import_file(&source, &ImportOptions::default())
         .unwrap();
     // SQLite recommends DELETE before placing a database on read-only media: WAL needs its sidecar files.
     Connection::open(root.join("catalog.sqlite3"))
@@ -142,10 +142,10 @@ fn persists_source_records_resources_and_search_without_the_original_zip() {
         ],
     );
     let expected_hash = crate::common::sha256_hex(fs::read(&source).unwrap());
-    let baseline = Dictionary::open(&source).unwrap();
-    let info = Importer::new(&root)
+    let baseline = YomitanArchive::open(&source).unwrap();
+    let info = Importer::open(&root)
         .unwrap()
-        .import_yomitan(&source, &ImportOptions::default())
+        .import_file(&source, &ImportOptions::default())
         .unwrap();
     assert_eq!(info.entry_count, 3);
     assert_eq!(info.form_of_count, 1);
@@ -232,9 +232,9 @@ fn replacement_preserves_existing_sessions_and_never_reuses_their_entry_refs() {
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
     zip(&source, index(), rows(), &[]);
-    let importer = Importer::new(&root).unwrap();
+    let importer = Importer::open(&root).unwrap();
     let first = importer
-        .import_yomitan(&source, &ImportOptions::default())
+        .import_file(&source, &ImportOptions::default())
         .unwrap();
     let engine = Engine::open(&root).unwrap();
     let old = engine.session().unwrap();
@@ -243,13 +243,11 @@ fn replacement_preserves_existing_sessions_and_never_reuses_their_entry_refs() {
     changed[1][5] = json!(["новый перевод"]);
     zip(&source, index(), changed, &[]);
     let second = importer
-        .import_yomitan(
-            &source,
-            &ImportOptions {
-                dictionary_id: Some(first.dictionary_id.clone()),
-                ..Default::default()
-            },
-        )
+        .import_file(&source, &{
+            let mut options = ImportOptions::default();
+            options.replace = Some(first.dictionary_id.clone());
+            options
+        })
         .unwrap();
     assert_eq!(first.dictionary_id, second.dictionary_id);
     assert_ne!(first.snapshot_id, second.snapshot_id);
@@ -284,9 +282,9 @@ fn garbage_collection_removes_replaced_snapshots_while_existing_sessions_keep_re
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
     zip(&source, index(), rows(), &[]);
-    let importer = Importer::new(&root).unwrap();
+    let importer = Importer::open(&root).unwrap();
     let first = importer
-        .import_yomitan(&source, &ImportOptions::default())
+        .import_file(&source, &ImportOptions::default())
         .unwrap();
     let engine = Engine::open(&root).unwrap();
     let old = engine.session().unwrap();
@@ -297,13 +295,11 @@ fn garbage_collection_removes_replaced_snapshots_while_existing_sessions_keep_re
         .meanings()
         .unwrap();
     let second = importer
-        .import_yomitan(
-            &source,
-            &ImportOptions {
-                dictionary_id: Some(first.dictionary_id.clone()),
-                ..Default::default()
-            },
-        )
+        .import_file(&source, &{
+            let mut options = ImportOptions::default();
+            options.replace = Some(first.dictionary_id.clone());
+            options
+        })
         .unwrap();
     let installer = jp_dictionary::contract::HostInstaller::open(&root).unwrap();
     installer.collect_garbage().unwrap();
@@ -353,13 +349,13 @@ fn snapshot_removal_waits_until_sessions_and_installer_lists_have_opened_their_f
         let root = temporary.path().join("store");
         let source = temporary.path().join("source.zip");
         let installer = jp_dictionary::contract::HostInstaller::open(&root).unwrap();
-        let importer = Importer::new(&root).unwrap();
+        let importer = Importer::open(&root).unwrap();
         zip(&source, index(), rows(), &[]);
         let first = importer
-            .import_yomitan(&source, &ImportOptions::default())
+            .import_file(&source, &ImportOptions::default())
             .unwrap();
         let second = importer
-            .import_yomitan(&source, &ImportOptions::default())
+            .import_file(&source, &ImportOptions::default())
             .unwrap();
         let engine = Engine::open(&root).unwrap();
         let locked_snapshot = Connection::open(snapshot_file(&root, &first.snapshot_id)).unwrap();
@@ -407,13 +403,11 @@ fn snapshot_removal_waits_until_sessions_and_installer_lists_have_opened_their_f
             scope.spawn(move || {
                 if collect {
                     importer
-                        .import_yomitan(
-                            &source,
-                            &ImportOptions {
-                                dictionary_id: Some(second.dictionary_id.clone()),
-                                ..Default::default()
-                            },
-                        )
+                        .import_file(&source, &{
+                            let mut options = ImportOptions::default();
+                            options.replace = Some(second.dictionary_id.clone());
+                            options
+                        })
                         .unwrap();
                 }
                 started_tx.send(()).unwrap();
@@ -461,33 +455,39 @@ fn failed_and_cancelled_replacements_leave_the_installed_version_intact() {
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
     zip(&source, index(), rows(), &[]);
-    let importer = Importer::new(&root).unwrap();
+    let importer = Importer::open(&root).unwrap();
     let first = importer
-        .import_yomitan(&source, &ImportOptions::default())
+        .import_file(&source, &ImportOptions::default())
         .unwrap();
     let mut damaged = rows();
     damaged[1][5] = json!([42]);
     zip(&source, index(), damaged, &[]);
-    let options = ImportOptions {
-        dictionary_id: Some(first.dictionary_id.clone()),
-        ..Default::default()
+    let options = {
+        let mut options = ImportOptions::default();
+        options.replace = Some(first.dictionary_id.clone());
+        options
     };
     assert_matches!(
-        importer.import_yomitan(&source, &options),
+        importer.import_file(&source, &options),
         Err(Error::InvalidEntry { .. })
     );
     zip(&source, index(), rows(), &[]);
     for phase in [ImportPhase::Terms, ImportPhase::ReadyToPublish] {
         let token = CancellationToken::default();
-        let options = ImportOptions {
-            cancellation: token.clone(),
-            ..options.clone()
+        let options = {
+            let mut options = options.clone();
+            options.cancellation = token.clone();
+            options
         };
-        let result = importer.import_yomitan_with_progress(&source, &options, |progress| {
-            if progress.phase == phase && progress.entries > 0 {
-                token.cancel();
-            }
-        });
+        let result = importer.import_reader(
+            std::fs::File::open(&source).unwrap(),
+            &options,
+            |progress| {
+                if progress.phase == phase && progress.entries > 0 {
+                    token.cancel();
+                }
+            },
+        );
         assert_matches!(result, Err(Error::Cancelled));
         let session = Engine::open(&root).unwrap().session().unwrap();
         assert_eq!(
@@ -504,9 +504,9 @@ fn abrupt_exit_before_publication_keeps_the_previous_version_readable() {
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
     zip(&source, index(), rows(), &[]);
-    let info = Importer::new(&root)
+    let info = Importer::open(&root)
         .unwrap()
-        .import_yomitan(&source, &ImportOptions::default())
+        .import_file(&source, &ImportOptions::default())
         .unwrap();
     for mode in ["exit-during-terms", "exit-ready", "exit-publishing"] {
         let child = Command::new(std::env::current_exe().unwrap())
@@ -560,13 +560,14 @@ fn subprocess_worker() {
         return;
     }
     let source = std::env::var("JP_SDK_TEST_SOURCE").unwrap();
-    let options = ImportOptions {
-        dictionary_id: Some(std::env::var("JP_SDK_TEST_ID").unwrap().parse().unwrap()),
-        ..Default::default()
+    let options = {
+        let mut options = ImportOptions::default();
+        options.replace = Some(std::env::var("JP_SDK_TEST_ID").unwrap().parse().unwrap());
+        options
     };
-    Importer::new(root)
+    Importer::open(root)
         .unwrap()
-        .import_yomitan_with_progress(source, &options, |progress| {
+        .import_reader(std::fs::File::open(source).unwrap(), &options, |progress| {
             if (mode == "exit-during-terms"
                 && progress.phase == ImportPhase::Terms
                 && progress.entries == 1)
@@ -585,12 +586,12 @@ fn independent_dictionaries_with_the_same_title_preserve_order_and_limits() {
     let temporary = tempfile::tempdir().unwrap();
     let source = temporary.path().join("source.zip");
     zip(&source, index(), rows(), &[]);
-    let importer = Importer::new(temporary.path().join("store")).unwrap();
+    let importer = Importer::open(temporary.path().join("store")).unwrap();
     let first = importer
-        .import_yomitan(&source, &ImportOptions::default())
+        .import_file(&source, &ImportOptions::default())
         .unwrap();
     let second = importer
-        .import_yomitan(&source, &ImportOptions::default())
+        .import_file(&source, &ImportOptions::default())
         .unwrap();
     assert_ne!(first.dictionary_id, second.dictionary_id);
     let session = Engine::open(temporary.path().join("store"))
@@ -613,9 +614,9 @@ fn lookup_reads_only_headers_and_corrupt_bodies_fail_when_loaded() {
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
     zip(&source, index(), rows(), &[]);
-    let info = Importer::new(&root)
+    let info = Importer::open(&root)
         .unwrap()
-        .import_yomitan(&source, &ImportOptions::default())
+        .import_file(&source, &ImportOptions::default())
         .unwrap();
     let connection = Connection::open(snapshot_file(&root, &info.snapshot_id)).unwrap();
     connection
@@ -642,18 +643,18 @@ fn missing_and_foreign_stores_are_not_created_or_overwritten() {
     let file = root.join("catalog.sqlite3");
     fs::write(&file, b"unrelated file").unwrap();
     assert!(Engine::open(&root).is_err());
-    assert!(Importer::new(&root).is_err());
+    assert!(Importer::open(&root).is_err());
     assert_eq!(fs::read(&file).unwrap(), b"unrelated file");
 
     let valid = temporary.path().join("valid");
-    Importer::new(&valid).unwrap();
+    Importer::open(&valid).unwrap();
     let connection = Connection::open(valid.join("catalog.sqlite3")).unwrap();
     connection
         .pragma_update(None, "application_id", 99)
         .unwrap();
     drop(connection);
     assert_matches!(Engine::open(&valid), Err(Error::InvalidStore(_)));
-    assert!(Importer::new(&valid).is_err());
+    assert!(Importer::open(&valid).is_err());
 }
 
 #[test]
@@ -662,9 +663,9 @@ fn foreign_or_missing_snapshot_files_are_reported_without_recreation() {
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
     zip(&source, index(), rows(), &[]);
-    let info = Importer::new(&root)
+    let info = Importer::open(&root)
         .unwrap()
-        .import_yomitan(&source, &ImportOptions::default())
+        .import_file(&source, &ImportOptions::default())
         .unwrap();
     let path = snapshot_file(&root, &info.snapshot_id);
     let connection = Connection::open(&path).unwrap();
@@ -687,9 +688,9 @@ fn a_catalog_or_snapshot_of_another_schema_version_asks_for_a_reinstall() {
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
     zip(&source, index(), rows(), &[]);
-    let info = Importer::new(&root)
+    let info = Importer::open(&root)
         .unwrap()
-        .import_yomitan(&source, &ImportOptions::default())
+        .import_file(&source, &ImportOptions::default())
         .unwrap();
     let set_version = |path: &Path, version: i64| {
         let connection = Connection::open(path).unwrap();
@@ -713,7 +714,7 @@ fn a_catalog_or_snapshot_of_another_schema_version_asks_for_a_reinstall() {
         }
     );
     assert_eq!(
-        ContractError::from_engine(None, error).code,
+        ContractError::from(error).code,
         ContractErrorCode::SchemaVersion
     );
     set_version(&snapshot, 4);
@@ -728,7 +729,7 @@ fn a_catalog_or_snapshot_of_another_schema_version_asks_for_a_reinstall() {
         })
     );
     assert_matches!(
-        Importer::new(&root).err(),
+        Importer::open(&root).err(),
         Some(Error::SchemaVersion { .. })
     );
 }
@@ -738,7 +739,7 @@ fn metadata_rows_are_limited_across_banks_for_import_and_frequency_loading() {
     let temporary = tempfile::tempdir().unwrap();
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
-    let importer = Importer::new(&root).unwrap();
+    let importer = Importer::open(&root).unwrap();
     // Three rows in two banks; the row of an unknown mode still counts.
     let first = serde_json::to_vec(&json!([["猫", "freq", 1], ["犬", "freq", 2]])).unwrap();
     let second = serde_json::to_vec(&json!([["鳥", "unknown", 3]])).unwrap();
@@ -751,15 +752,17 @@ fn metadata_rows_are_limited_across_banks_for_import_and_frequency_loading() {
             ("term_meta_bank_2.json", &second),
         ],
     );
-    let options = |max_meta_rows| ImportOptions {
-        limits: ImportLimits {
-            max_meta_rows,
-            ..Default::default()
-        },
-        ..Default::default()
+    let options = |max_meta_rows| {
+        let mut options = ImportOptions::default();
+        options.limits = {
+            let mut limits = ImportLimits::default();
+            limits.max_meta_rows = max_meta_rows;
+            limits
+        };
+        options
     };
     assert_matches!(
-        importer.import_yomitan(&source, &options(2)),
+        importer.import_file(&source, &options(2)),
         Err(Error::LimitExceeded {
             what: "metadata rows",
             limit: 2
@@ -767,7 +770,7 @@ fn metadata_rows_are_limited_across_banks_for_import_and_frequency_loading() {
     );
     // The standalone frequency loader obeys the same budget (unit test in `src/frequency.rs`).
     // Exactly at the limit the importer accepts the archive.
-    importer.import_yomitan(&source, &options(3)).unwrap();
+    importer.import_file(&source, &options(3)).unwrap();
 }
 
 #[test]
@@ -775,34 +778,36 @@ fn archive_limits_and_unsafe_paths_cannot_publish_a_dictionary() {
     let temporary = tempfile::tempdir().unwrap();
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
-    let importer = Importer::new(&root).unwrap();
+    let importer = Importer::open(&root).unwrap();
     zip(&source, index(), rows(), &[]);
     for limits in [
-        ImportLimits {
-            max_entries: 1,
-            ..Default::default()
+        {
+            let mut limits = ImportLimits::default();
+            limits.max_entries = 1;
+            limits
         },
-        ImportLimits {
-            max_file_bytes: 1,
-            ..Default::default()
+        {
+            let mut limits = ImportLimits::default();
+            limits.max_file_bytes = 1;
+            limits
         },
-        ImportLimits {
-            max_row_bytes: 1,
-            ..Default::default()
+        {
+            let mut limits = ImportLimits::default();
+            limits.max_row_bytes = 1;
+            limits
         },
-        ImportLimits {
-            max_files: 1,
-            ..Default::default()
+        {
+            let mut limits = ImportLimits::default();
+            limits.max_files = 1;
+            limits
         },
     ] {
         assert_matches!(
-            importer.import_yomitan(
-                &source,
-                &ImportOptions {
-                    limits,
-                    ..Default::default()
-                }
-            ),
+            importer.import_file(&source, &{
+                let mut options = ImportOptions::default();
+                options.limits = limits;
+                options
+            }),
             Err(Error::LimitExceeded { .. })
         );
     }
@@ -813,16 +818,15 @@ fn archive_limits_and_unsafe_paths_cannot_publish_a_dictionary() {
         &[("compressible.bin", &vec![0; 32 * 1024])],
     );
     assert_matches!(
-        importer.import_yomitan(
-            &source,
-            &ImportOptions {
-                limits: ImportLimits {
-                    max_total_bytes: 16 * 1024,
-                    ..Default::default()
-                },
-                ..Default::default()
-            }
-        ),
+        importer.import_file(&source, &{
+            let mut options = ImportOptions::default();
+            options.limits = {
+                let mut limits = ImportLimits::default();
+                limits.max_total_bytes = 16 * 1024;
+                limits
+            };
+            options
+        }),
         Err(Error::LimitExceeded {
             what: "decoded bytes",
             ..
@@ -836,7 +840,7 @@ fn archive_limits_and_unsafe_paths_cannot_publish_a_dictionary() {
     ] {
         zip(&source, index(), rows(), &[(name, b"[]")]);
         assert_matches!(
-            importer.import_yomitan(&source, &ImportOptions::default()),
+            importer.import_file(&source, &ImportOptions::default()),
             Err(Error::InvalidArchive(_))
         );
     }
@@ -858,27 +862,23 @@ fn rejects_unknown_replacement_ids_and_pre_cancelled_imports() {
     let root = temporary.path().join("store");
     let source = temporary.path().join("source.zip");
     zip(&source, index(), rows(), &[]);
-    let importer = Importer::new(&root).unwrap();
+    let importer = Importer::open(&root).unwrap();
     assert_matches!(
-        importer.import_yomitan(
-            &source,
-            &ImportOptions {
-                dictionary_id: Some("00000000-0000-0000-0000-000000000001".parse().unwrap()),
-                ..Default::default()
-            }
-        ),
+        importer.import_file(&source, &{
+            let mut options = ImportOptions::default();
+            options.replace = Some("00000000-0000-0000-0000-000000000001".parse().unwrap());
+            options
+        }),
         Err(Error::UnknownDictionary(_))
     );
     let token = CancellationToken::default();
     token.cancel();
     assert_matches!(
-        importer.import_yomitan(
-            &source,
-            &ImportOptions {
-                cancellation: token,
-                ..Default::default()
-            }
-        ),
+        importer.import_file(&source, &{
+            let mut options = ImportOptions::default();
+            options.cancellation = token;
+            options
+        }),
         Err(Error::Cancelled)
     );
     assert!("../outside".parse::<jp_dictionary::SnapshotId>().is_err());
@@ -894,12 +894,12 @@ fn concurrent_replacements_and_searches_preserve_session_isolation() {
     zip(&source1, index(), rows(), &[]);
     zip(&source2, index(), rows(), &[]);
 
-    let importer = Importer::new(&root).unwrap();
+    let importer = Importer::open(&root).unwrap();
     let first = importer
-        .import_yomitan(&source1, &ImportOptions::default())
+        .import_file(&source1, &ImportOptions::default())
         .unwrap();
     let second = importer
-        .import_yomitan(&source2, &ImportOptions::default())
+        .import_file(&source2, &ImportOptions::default())
         .unwrap();
 
     let engine = Engine::open(&root).unwrap();
@@ -926,31 +926,27 @@ fn concurrent_replacements_and_searches_preserve_session_isolation() {
             scope.spawn(|| {
                 start.wait();
                 importer
-                    .import_yomitan(
-                        &update1,
-                        &ImportOptions {
-                            dictionary_id: Some(first.dictionary_id.clone()),
-                            ..Default::default()
-                        },
-                    )
+                    .import_file(&update1, &{
+                        let mut options = ImportOptions::default();
+                        options.replace = Some(first.dictionary_id.clone());
+                        options
+                    })
                     .unwrap();
             }),
             scope.spawn(|| {
                 start.wait();
                 importer
-                    .import_yomitan(
-                        &update2,
-                        &ImportOptions {
-                            dictionary_id: Some(second.dictionary_id.clone()),
-                            ..Default::default()
-                        },
-                    )
+                    .import_file(&update2, &{
+                        let mut options = ImportOptions::default();
+                        options.replace = Some(second.dictionary_id.clone());
+                        options
+                    })
                     .unwrap();
             }),
             scope.spawn(|| {
                 start.wait();
                 importer
-                    .import_yomitan(&source3, &ImportOptions::default())
+                    .import_file(&source3, &ImportOptions::default())
                     .unwrap();
             }),
         ];

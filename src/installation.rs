@@ -11,7 +11,7 @@ use std::{
     },
 };
 
-use crate::{Error, model::SourceLocation};
+use crate::{Error, FrequencyMode, model::SourceLocation};
 
 macro_rules! uuid_id {
     ($name:ident) => {
@@ -72,6 +72,7 @@ impl EntryRef {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[non_exhaustive]
 pub enum MatchKind {
     Term,
     Reading,
@@ -79,6 +80,7 @@ pub enum MatchKind {
 }
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct LookupHit {
     pub entry: EntryRef,
     pub term: String,
@@ -89,12 +91,14 @@ pub struct LookupHit {
 }
 
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct LookupResults {
     pub hits: Vec<LookupHit>,
     pub truncated: bool,
 }
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct DictionaryInfo {
     pub dictionary_id: DictionaryId,
     pub snapshot_id: SnapshotId,
@@ -110,13 +114,14 @@ pub struct DictionaryInfo {
     /// Rows of the interpreted `term_meta` banks (frequency, pitch, IPA).
     pub meta_count: u64,
     /// `frequencyMode` of `index.json`: `rank-based` or `occurrence-based`.
-    pub frequency_mode: Option<String>,
+    pub frequency_mode: Option<FrequencyMode>,
 }
 
 /// What an installed dictionary contains, in canonical order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[non_exhaustive]
 pub enum DictionaryKind {
     Terms,
     Frequency,
@@ -279,6 +284,10 @@ impl CancellationToken {
     pub fn cancel(&self) {
         self.0.store(true, Ordering::Relaxed);
     }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
     pub(crate) fn check(&self) -> Result<(), Error> {
         if self.0.load(Ordering::Relaxed) {
             Err(Error::Cancelled)
@@ -289,6 +298,7 @@ impl CancellationToken {
 }
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ImportLimits {
     pub max_files: usize,
     pub max_file_bytes: u64,
@@ -314,18 +324,20 @@ impl Default for ImportLimits {
 }
 
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct ImportOptions {
-    /// None installs a new dictionary; Some publishes a new version of that ID.
-    pub dictionary_id: Option<DictionaryId>,
+    /// The installed dictionary to publish a new version of; `None` installs a new dictionary.
+    pub replace: Option<DictionaryId>,
     pub limits: ImportLimits,
     pub cancellation: CancellationToken,
-    /// With `dictionary_id` `None`, refuse with [`crate::Error::AlreadyInstalled`] an archive of a dictionary the catalog
+    /// With `replace` `None`, refuse with [`crate::Error::AlreadyInstalled`] an archive of a dictionary the catalog
     /// has: the same `index.json` title, a build date in brackets at its end aside. [`crate::contract::HostInstaller`]
     /// always sets it; the default lets tools and tests install copies of one dictionary.
     pub refuse_installed_title: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ImportPhase {
     Terms,
     Meta,
@@ -335,6 +347,7 @@ pub enum ImportPhase {
 }
 
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub struct ImportProgress {
     pub phase: ImportPhase,
     pub entries: u64,

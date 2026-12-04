@@ -7,7 +7,7 @@ use jp_dictionary::{
     ImportOptions, Importer, JapaneseLookupStats, JapaneseRanking, NormalizationOptions, Utf8Span,
     contract::*, eval,
 };
-use jp_dictionary::{FormOfOptions, JapaneseLookupOptions, LookupAtOptions, READER_LOOKUP_LIMIT};
+use jp_dictionary::{FormOfOptions, JapaneseLookupOptions};
 use serde::Serialize;
 use std::{collections::HashSet, fs, io::Write, sync::Arc, time::Instant};
 
@@ -15,15 +15,15 @@ use std::{collections::HashSet, fs, io::Write, sync::Arc, time::Instant};
 #[serde(tag = "command", content = "result", rename_all = "kebab-case")]
 pub(crate) enum CommandOutput {
     Verify { snapshots: u64 },
-    Import(ContractDictionaryInfo),
+    Import(DictionaryInfo),
     Lookup(Vec<ExactResult>),
-    Search(Vec<JapaneseResult<JapaneseQueryLookupResponse>>),
-    SearchAt(JapaneseResult<JapanesePositionLookupResponse>),
+    Search(Vec<JapaneseResult<JapaneseLookupResponse>>),
+    SearchAt(JapaneseResult<JapaneseLookupAtResponse>),
     Resolve(Vec<ResolveResult>),
     Analyze(AnalysisResult),
     Reader(ReaderResult),
     At(PositionResult),
-    List(Vec<ContractDictionaryInfo>),
+    List(Vec<DictionaryInfo>),
     Eval(Box<eval::EvalReport>),
 }
 
@@ -31,21 +31,21 @@ pub(crate) enum CommandOutput {
 pub(crate) struct ExactResult {
     pub query: String,
     pub response: ExactLookupResponse,
-    pub articles: Vec<ContractArticle>,
+    pub articles: Vec<Article>,
 }
 
 #[derive(Serialize)]
 pub(crate) struct JapaneseResult<R> {
     pub text: String,
     pub response: R,
-    pub articles: Vec<ContractArticle>,
+    pub articles: Vec<Article>,
 }
 
 #[derive(Serialize)]
 pub(crate) struct PositionResult {
     pub text: String,
-    pub response: TextPositionLookupResponse,
-    pub articles: Vec<ContractArticle>,
+    pub response: LookupAtResponse,
+    pub articles: Vec<Article>,
 }
 
 #[derive(Serialize)]
@@ -90,7 +90,7 @@ pub(crate) struct ResolveResult {
     pub response: ExactLookupResponse,
     /// One resolution per hit, in the same order.
     pub resolutions: Vec<FormOfResponse>,
-    pub articles: Vec<ContractArticle>,
+    pub articles: Vec<Article>,
 }
 
 pub(crate) fn execute(
@@ -99,26 +99,28 @@ pub(crate) fn execute(
 ) -> Result<CommandOutput, CliError> {
     Ok(match command {
         Command::Verify { store } => CommandOutput::Verify {
-            snapshots: HostEngine::open(store, &HostEngineConfig::default())?.verify_integrity()?,
+            snapshots: HostEngine::open(store, &HostEngineOptions::default())?
+                .verify_integrity()?,
         },
         Command::Import {
             archive,
             store,
             replace,
         } => {
-            let options = ImportOptions {
-                dictionary_id: replace.map(|id| id.parse()).transpose()?,
-                ..Default::default()
+            let options = {
+                let mut options = ImportOptions::default();
+                options.replace = replace.map(|id| id.parse()).transpose()?;
+                options
             };
             let start = Instant::now();
-            let info = Importer::new(store)?
-                .import_yomitan(archive, &options)
-                .map_err(ContractError::from_import)?;
+            let info = Importer::open(store)?
+                .import_file(archive, &options)
+                .map_err(ContractError::from)?;
             writeln!(diagnostics, "import: {:.2}s", start.elapsed().as_secs_f64())?;
-            CommandOutput::Import(ContractDictionaryInfo::from(&info))
+            CommandOutput::Import(DictionaryInfo::from(&info))
         }
         Command::List { store } => CommandOutput::List(
-            HostEngine::open(&store, &HostEngineConfig::default())?
+            HostEngine::open(&store, &HostEngineOptions::default())?
                 .session()?
                 .dictionaries(),
         ),
@@ -127,11 +129,11 @@ pub(crate) fn execute(
             let mut results = Vec::new();
             for (request_id, query) in (1..).zip(words) {
                 let start = Instant::now();
-                let response = session.lookup_exact(&ExactLookupRequest {
+                let response = session.lookup_exact(&ExactLookupRequest::new(
                     request_id,
-                    query: query.clone(),
-                    limit: 20,
-                })?;
+                    query.clone(),
+                    20,
+                ))?;
                 writeln!(
                     diagnostics,
                     "lookup {query}: {:.3}ms",
@@ -168,11 +170,10 @@ pub(crate) fn execute(
             let mut results = Vec::new();
             for (request_id, text) in (1..).zip(words) {
                 let start = Instant::now();
-                let response = session.lookup_japanese(&JapaneseQueryLookupRequest {
-                    request_id,
-                    query: text.clone(),
-                    options: options.clone(),
-                })?;
+                let response = session.lookup_japanese(
+                    &JapaneseLookupRequest::new(request_id, text.clone())
+                        .with_options(options.clone()),
+                )?;
                 search_timing(diagnostics, &text, &response.stats, start)?;
                 let articles = japanese_articles(&session, response.request_id, &response.hits)?;
                 results.push(JapaneseResult {
@@ -192,13 +193,10 @@ pub(crate) fn execute(
             let unit = options.unit();
             let (session, options) = search_session(&store, &options, diagnostics)?;
             let start = Instant::now();
-            let response = session.lookup_japanese_at(&JapanesePositionLookupRequest {
-                request_id: 1,
-                text: text.clone(),
-                position,
-                unit,
-                options,
-            })?;
+            let response = session.lookup_japanese_at(
+                &JapaneseLookupAtRequest::new(1, text.clone(), position, unit)
+                    .with_options(options),
+            )?;
             search_timing(diagnostics, "search-at", &response.stats, start)?;
             if let Some(context) = &response.context {
                 writeln!(
@@ -234,17 +232,16 @@ pub(crate) fn execute(
         } => {
             let session = open_session(&store, diagnostics)?;
             let start = Instant::now();
-            let response = session.lookup_at(&TextPositionLookupRequest {
-                request_id: 1,
-                text: text.clone(),
+            let response = session.lookup_at(&LookupAtRequest::new(
+                1,
+                text.clone(),
                 position,
-                unit: if utf16 {
+                if utf16 {
                     CoordinateUnit::Utf16CodeUnits
                 } else {
                     CoordinateUnit::Utf8Bytes
                 },
-                options: LookupAtOptions::default(),
-            })?;
+            ))?;
             writeln!(
                 diagnostics,
                 "lookup_at: {:.3}ms; candidates: {}",
@@ -266,19 +263,16 @@ pub(crate) fn execute(
             let session = open_session(&store, diagnostics)?;
             let mut results = Vec::new();
             for (request_id, query) in (1..).zip(words) {
-                let response = session.lookup_exact(&ExactLookupRequest {
+                let response = session.lookup_exact(&ExactLookupRequest::new(
                     request_id,
-                    query: query.clone(),
-                    limit: 20,
-                })?;
+                    query.clone(),
+                    20,
+                ))?;
                 let mut resolutions = Vec::new();
                 for hit in &response.hits {
                     let start = Instant::now();
-                    let resolution = session.resolve_form_of(&FormOfRequest {
-                        request_id,
-                        entry: hit.entry.clone(),
-                        options: FormOfOptions::default(),
-                    })?;
+                    let resolution = session
+                        .resolve_form_of(&FormOfRequest::new(request_id, hit.entry.clone()))?;
                     writeln!(
                         diagnostics,
                         "FormOf {}: {:.3}ms; links: {}; targets: {}",
@@ -320,28 +314,25 @@ pub(crate) fn execute(
                 options.context.as_deref(),
                 diagnostics,
             )?;
-            let session = HostEngine::from_engine(engine).session()?;
+            let session = HostEngine::from(engine).session()?;
             require_dictionaries(&session)?;
             writeln!(
                 diagnostics,
                 "open + session: {:.3}ms",
                 start.elapsed().as_secs_f64() * 1000.0
             )?;
-            let request = ReaderLookupRequest {
-                request_id: 1,
-                text: text.clone(),
-                position,
-                unit: options.unit(),
-                ruby: options
-                    .ruby
-                    .iter()
-                    .map(|spec| parse_ruby(spec))
-                    .collect::<Result<_, _>>()?,
-            };
+            let request = ReaderLookupRequest::new(1, text.clone(), position, options.unit())
+                .with_ruby(
+                    options
+                        .ruby
+                        .iter()
+                        .map(|spec| parse_ruby(spec))
+                        .collect::<Result<_, _>>()?,
+                );
             let config = {
-                let mut config = ReaderLookupConfig::default();
+                let mut config = ReaderLookupOptions::default();
                 config.profile = options.profile.into();
-                config.limit = options.limit.unwrap_or(READER_LOOKUP_LIMIT);
+                config.limit = options.limit.unwrap_or(config.limit);
                 config.word_hits = options.word_hits;
                 config.filter_katakana_names = options.filter_katakana_names;
                 config.nested_units = options.nested_context;
@@ -352,7 +343,8 @@ pub(crate) fn execute(
                 config
             };
             let start = Instant::now();
-            let response = session.lookup_reader_cards_with(&request, &config)?;
+            let response =
+                session.lookup_reader_cards(&request.clone().with_options(config.clone()))?;
             writeln!(
                 diagnostics,
                 "reader cards: {:.3}ms; cards: {}",
@@ -371,10 +363,7 @@ pub(crate) fn execute(
             let analysis = if units {
                 analyzer.analyze_with_units(&text)?
             } else {
-                ContextAnalysis {
-                    tokens: analyzer.analyze(&text)?,
-                    units: Vec::new(),
-                }
+                ContextAnalysis::new(analyzer.analyze(&text)?)
             };
             writeln!(
                 diagnostics,
@@ -462,7 +451,7 @@ pub(crate) fn execute(
 
 fn open_session(store: &str, diagnostics: &mut dyn Write) -> Result<HostSession, CliError> {
     let start = Instant::now();
-    let session = HostEngine::open(store, &HostEngineConfig::default())?.session()?;
+    let session = HostEngine::open(store, &HostEngineOptions::default())?.session()?;
     require_dictionaries(&session)?;
     writeln!(
         diagnostics,
@@ -496,7 +485,7 @@ fn search_session(
         config.context.as_deref(),
         diagnostics,
     )?;
-    let session = HostEngine::from_engine(engine).session()?;
+    let session = HostEngine::from(engine).session()?;
     require_dictionaries(&session)?;
     let options = {
         let mut options = JapaneseLookupOptions::default();
@@ -575,7 +564,7 @@ fn missing_frequency_mode(path: &str, diagnostics: &mut dyn Write) -> Result<(),
 }
 
 /// `START..END=READING`, the range in the units of the tap.
-fn parse_ruby(spec: &str) -> Result<ContractRuby, CliError> {
+fn parse_ruby(spec: &str) -> Result<Ruby, CliError> {
     let invalid = || {
         CliError::from(format!(
             "invalid --ruby {spec:?}: expected START..END=READING"
@@ -583,8 +572,8 @@ fn parse_ruby(spec: &str) -> Result<ContractRuby, CliError> {
     };
     let (range, reading) = spec.split_once('=').ok_or_else(invalid)?;
     let (start, end) = range.split_once("..").ok_or_else(invalid)?;
-    Ok(ContractRuby {
-        base: ContractSpan::new(
+    Ok(Ruby {
+        base: Span::new(
             start.trim().parse().map_err(|_| invalid())?,
             end.trim().parse().map_err(|_| invalid())?,
         ),
@@ -596,7 +585,7 @@ fn span_view(text: &str, span: Utf8Span) -> Result<DualSpan, CliError> {
     let range = span.range();
     Ok(convert_span(
         text,
-        ContractSpan::new(
+        Span::new(
             u32::try_from(range.start).map_err(|_| "text is too long")?,
             u32::try_from(range.end).map_err(|_| "text is too long")?,
         ),
@@ -650,8 +639,8 @@ fn search_timing(
 fn japanese_articles(
     session: &HostSession,
     request_id: u64,
-    hits: &[ContractJapaneseLookupHit],
-) -> Result<Vec<ContractArticle>, CliError> {
+    hits: &[JapaneseLookupHit],
+) -> Result<Vec<Article>, CliError> {
     let references = hits.iter().map(|found| &found.hit.entry).chain(
         hits.iter()
             .flat_map(|found| found.form_of.iter())
@@ -664,8 +653,8 @@ fn japanese_articles(
 fn load_articles<'a>(
     session: &HostSession,
     request_id: u64,
-    references: impl IntoIterator<Item = &'a ContractEntryRef>,
-) -> Result<Vec<ContractArticle>, CliError> {
+    references: impl IntoIterator<Item = &'a EntryRef>,
+) -> Result<Vec<Article>, CliError> {
     let mut seen = HashSet::new();
     let references: Vec<_> = references
         .into_iter()
@@ -673,9 +662,6 @@ fn load_articles<'a>(
         .cloned()
         .collect();
     Ok(session
-        .articles(&ArticlesRequest {
-            request_id,
-            entries: references,
-        })?
+        .articles(&ArticlesRequest::new(request_id, references))?
         .articles)
 }

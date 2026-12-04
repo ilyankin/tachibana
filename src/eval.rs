@@ -14,12 +14,18 @@ use std::{
 };
 use unicode_normalization::UnicodeNormalization;
 
-/// The pre-promotion reader baseline that the ablation variants start from. Public profiles live on
-/// [`JapaneseLookupOptions`].
+/// The reader profiles the evaluation compares, with the analyzer and the frequency prior given explicitly. A session
+/// picks the current one with [`crate::LookupSession::reader_options`].
 pub mod presets {
     use crate::{JapaneseLookupOptions, TransformationRanking};
 
-    /// Pre-promotion reader policy: [`JapaneseLookupOptions::reader`] without the name filter, nested units,
+    /// The current reader profile ([`crate::LookupSession::reader_options`]) for a session with or without an analyzer
+    /// and a frequency prior.
+    pub fn reader(context: bool, frequency: bool) -> JapaneseLookupOptions {
+        JapaneseLookupOptions::reader(context, frequency)
+    }
+
+    /// Pre-promotion reader policy: [`reader`] without the name filter, nested units,
     /// reading tier, particle pairs, kana expressions, particle capture and `WeightedTieBreak`. Evaluation reports compare
     /// current profiles against this baseline.
     pub fn reader_baseline(context: bool, frequency: bool) -> JapaneseLookupOptions {
@@ -74,7 +80,7 @@ pub struct DictionarySnapshotRef {
 #[serde(deny_unknown_fields)]
 pub struct AcceptedEntry {
     pub bank: u64,
-    pub row: usize,
+    pub row: u64,
     pub term: String,
     pub reading: String,
 }

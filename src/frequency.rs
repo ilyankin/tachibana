@@ -30,6 +30,7 @@ pub enum FrequencyMode {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct FrequencyInfo {
     pub title: String,
     pub revision: String,
@@ -191,7 +192,7 @@ impl FrequencyDictionary {
     ///
     /// Returns `Ok(None)` when neither gives a direction: the archive is valid, but its numbers cannot rank.
     #[cfg(feature = "import")]
-    pub fn open_yomitan(
+    pub fn open(
         path: impl AsRef<Path>,
         mode: Option<FrequencyMode>,
     ) -> Result<Option<Self>, Error> {
@@ -405,15 +406,6 @@ impl FrequencyDictionary {
         Ok(Some(result))
     }
 
-    /// The direction declared at import; an unknown or absent `frequencyMode` gives none.
-    pub(crate) fn declared_mode(info: &DictionaryInfo) -> Option<FrequencyMode> {
-        match info.frequency_mode.as_deref() {
-            Some("rank-based") => Some(FrequencyMode::Rank),
-            Some("occurrence-based") => Some(FrequencyMode::Occurrence),
-            _ => None,
-        }
-    }
-
     /// Build the same immutable prior from installed metadata, without retaining the source ZIP.
     /// Display-only frequencies and unusable numeric values do not become ranking keys.
     pub(crate) fn from_installed(
@@ -434,7 +426,7 @@ impl FrequencyDictionary {
         };
         // Cached keys use the declared direction. An explicit direction needs the original values when the source
         // declares a different mode or none at all.
-        if Self::declared_mode(info) == Some(mode) {
+        if info.frequency_mode == Some(mode) {
             let bytes = crate::storage::sqlite::read_frequency_index(location, &info.snapshot_id)?;
             return Self::from_bytes(freq_info, &bytes);
         }

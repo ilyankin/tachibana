@@ -19,7 +19,7 @@ fn presets_keep_their_frozen_values() {
         for frequency in [false, true] {
             actual.push((
                 format!("reader_{context}_{frequency}"),
-                JapaneseLookupOptions::reader(context, frequency),
+                jp_dictionary::eval::presets::reader(context, frequency),
             ));
             actual.push((
                 format!("reader_baseline_{context}_{frequency}"),

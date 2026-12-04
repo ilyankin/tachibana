@@ -134,9 +134,9 @@ fn check_forms(lexemes: &BTreeMap<String, InflectionClass>, cases: Vec<(&str, &s
         &[("term_bank_1.json", serde_json::to_vec(&rows).unwrap())],
     );
     let root = temporary.path().join("store");
-    Importer::new(&root)
+    Importer::open(&root)
         .unwrap()
-        .import_yomitan(&archive, &ImportOptions::default())
+        .import_file(&archive, &ImportOptions::default())
         .unwrap();
     let session = Engine::open(root).unwrap().session().unwrap();
     let mut options = JapaneseLookupOptions::default();

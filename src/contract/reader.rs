@@ -1,12 +1,12 @@
 //! Reader cards, dictionary sections, tag chips and ruby preferences.
 
 use super::{
-    ContractArticle, ContractDictionaryInfo, ContractEntryRef, ContractError,
-    ContractJapaneseLookupHit, ContractSpan, ContractTag, ContractTermMeta, CoordinateUnit,
-    DualOffset, DualSpan, JapanesePositionLookupResponse, convert_span,
+    Article, ContractError, CoordinateUnit, DictionaryInfo, DualOffset, DualSpan, EntryRef,
+    JapaneseLookupAtResponse, JapaneseLookupHit, Span, Tag, TermMeta, convert_span,
 };
 use super::{coordinates::checked_u32_span, ruby};
-use crate::{ContextRanking, JapaneseLookupLimit, JapaneseLookupOptions, READER_LOOKUP_LIMIT};
+use crate::japanese_lookup::READER_LOOKUP_LIMIT;
+use crate::{ContextRanking, JapaneseLookupLimit, JapaneseLookupOptions};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -15,6 +15,7 @@ use std::collections::HashMap;
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[non_exhaustive]
 pub enum ReaderLookupProfile {
     /// Select context ranking when an analyzer is attached, extended morphology otherwise.
     #[default]
@@ -25,13 +26,13 @@ pub enum ReaderLookupProfile {
     Recall,
 }
 
-/// Client-configurable reader policy. Existing reader methods use this configuration's defaults.
+/// The reader policy a client chooses: a profile and the policies it overrides. The default follows the session.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[serde(default)]
 #[non_exhaustive]
-pub struct ReaderLookupConfig {
+pub struct ReaderLookupOptions {
     pub profile: ReaderLookupProfile,
     /// Maximum hits before grouping into cards, rather than the number of cards. Unless `word_hits` is 0, every
     /// profile but `Recall` then adds the hits of the dictionaries that have none of a chosen word, so a response can
@@ -67,7 +68,7 @@ pub struct ReaderLookupConfig {
     pub particle_capture: Option<bool>,
 }
 
-impl Default for ReaderLookupConfig {
+impl Default for ReaderLookupOptions {
     fn default() -> Self {
         Self {
             profile: ReaderLookupProfile::Automatic,
@@ -84,8 +85,8 @@ impl Default for ReaderLookupConfig {
     }
 }
 
-impl ReaderLookupConfig {
-    pub(super) fn options(&self, context: bool, frequency: bool) -> JapaneseLookupOptions {
+impl ReaderLookupOptions {
+    pub(super) fn resolve(&self, context: bool, frequency: bool) -> JapaneseLookupOptions {
         let mut options = match self.profile {
             ReaderLookupProfile::Automatic => JapaneseLookupOptions::reader(context, frequency),
             ReaderLookupProfile::Extended => JapaneseLookupOptions::reader(false, frequency),
@@ -124,10 +125,12 @@ impl ReaderLookupConfig {
     }
 }
 
-/// A tap in the reader; the session picks the options with [`super::HostSession::reader_options`].
+/// A tap in the reader. The session resolves `options` against its analyzer and frequency dictionary
+/// ([`super::HostSession::reader_options`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[non_exhaustive]
 pub struct ReaderLookupRequest {
     pub request_id: u64,
     pub text: String,
@@ -136,7 +139,40 @@ pub struct ReaderLookupRequest {
     /// The ruby of the book inside `text`, which the text itself leaves out.
     #[serde(default)]
     #[cfg_attr(feature = "uniffi", uniffi(default = []))]
-    pub ruby: Vec<ContractRuby>,
+    pub ruby: Vec<Ruby>,
+    /// The profile and limits of the tap; `None` takes [`ReaderLookupOptions::default`]. An option rather than a
+    /// default value, because `ReaderLookupOptions` has an enum field and UniFFI can give it no default.
+    #[serde(default)]
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub options: Option<ReaderLookupOptions>,
+}
+
+impl ReaderLookupRequest {
+    pub fn new(
+        request_id: u64,
+        text: impl Into<String>,
+        position: u32,
+        unit: CoordinateUnit,
+    ) -> Self {
+        Self {
+            request_id,
+            text: text.into(),
+            position,
+            unit,
+            ruby: Default::default(),
+            options: Default::default(),
+        }
+    }
+
+    pub fn with_ruby(mut self, ruby: Vec<Ruby>) -> Self {
+        self.ruby = ruby;
+        self
+    }
+
+    pub fn with_options(mut self, options: ReaderLookupOptions) -> Self {
+        self.options = Some(options);
+        self
+    }
 }
 
 /// One ruby base inside the text of a request, in the request's unit, with the text of its `rt`.
@@ -144,8 +180,8 @@ pub struct ReaderLookupRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-pub struct ContractRuby {
-    pub base: ContractSpan,
+pub struct Ruby {
+    pub base: Span,
     pub reading: String,
 }
 
@@ -154,23 +190,25 @@ pub struct ContractRuby {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-pub struct ContractReaderWord {
+#[non_exhaustive]
+pub struct ReaderWord {
     pub term: String,
     pub reading: String,
     pub span: DualSpan,
-    pub hits: Vec<ContractJapaneseLookupHit>,
+    pub hits: Vec<JapaneseLookupHit>,
 }
 
 /// What a reader tap shows: the cards in order and the text to highlight.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[non_exhaustive]
 pub struct ReaderLookupResponse {
     pub request_id: u64,
     pub resolved_position: DualOffset,
     /// The span of the first word; `None` when nothing was found.
     pub highlight: Option<DualSpan>,
-    pub words: Vec<ContractReaderWord>,
+    pub words: Vec<ReaderWord>,
     pub limits_reached: Vec<JapaneseLookupLimit>,
     /// Present when the session has a context analyzer.
     pub context: Option<ContextRanking>,
@@ -178,18 +216,18 @@ pub struct ReaderLookupResponse {
 
 impl ReaderLookupResponse {
     pub(super) fn from_lookup(
-        response: JapanesePositionLookupResponse,
+        response: JapaneseLookupAtResponse,
         text: &str,
         ruby: &[(DualSpan, &str)],
     ) -> Result<Self, ContractError> {
-        let mut words: Vec<ContractReaderWord> = Vec::new();
+        let mut words: Vec<ReaderWord> = Vec::new();
         for found in response.hits {
             let word = words
                 .iter_mut()
                 .find(|word| word.term == found.hit.term && word.reading == found.hit.reading);
             match word {
                 Some(word) => word.hits.push(found),
-                None => words.push(ContractReaderWord {
+                None => words.push(ReaderWord {
                     term: found.hit.term.clone(),
                     reading: found.hit.reading.clone(),
                     span: found.span,
@@ -216,48 +254,51 @@ impl ReaderLookupResponse {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-pub struct ContractReaderCard {
-    pub word: ContractReaderWord,
+#[non_exhaustive]
+pub struct ReaderCard {
+    pub word: ReaderWord,
     /// Frequencies (one per dictionary, value and display), pitch accents and IPA of `word.term` and `word.reading`.
-    pub meta: ContractTermMeta,
+    pub meta: TermMeta,
     /// The term tags of every article, each name and category once, sorted by `order` and then by name as Yomitan does.
-    pub term_tags: Vec<ContractTag>,
+    pub term_tags: Vec<Tag>,
     /// One section per dictionary that has an article for the card, in the session's dictionary order.
-    pub sections: Vec<ContractReaderSection>,
+    pub sections: Vec<ReaderSection>,
 }
 
-/// The articles of one dictionary in a [`ContractReaderCard`], in the order of the card's hits.
+/// The articles of one dictionary in a [`ReaderCard`], in the order of the card's hits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-pub struct ContractReaderSection {
+#[non_exhaustive]
+pub struct ReaderSection {
     pub snapshot_id: String,
     pub dictionary_id: String,
     pub title: String,
     /// Unique definitions from this dictionary's tag bank for names in `definition_tags` below, ordered by first use.
     ///
     /// Scoped per section because tag meanings differ across dictionaries. Names missing from the bank carry empty fields.
-    pub tags: Vec<ContractTag>,
-    pub articles: Vec<ContractArticle>,
+    pub tags: Vec<Tag>,
+    pub articles: Vec<Article>,
 }
 
 /// [`ReaderLookupResponse`] with the cards built: what a reader shows for a tap, in one call.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[non_exhaustive]
 pub struct ReaderCardsResponse {
     pub request_id: u64,
     pub resolved_position: DualOffset,
     /// The span of the first card; with an analyzer and no card, the span of its word; `None` when nothing was found.
     pub highlight: Option<DualSpan>,
-    pub cards: Vec<ContractReaderCard>,
+    pub cards: Vec<ReaderCard>,
     pub limits_reached: Vec<JapaneseLookupLimit>,
     pub context: Option<ContextRanking>,
     /// The analyzer's word under the tap, whether or not a dictionary has it; `None` without an analyzer, on a symbol
     /// and outside every token.
     #[serde(default)]
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
-    pub token: Option<ContractTokenInfo>,
+    pub token: Option<TokenInfo>,
 }
 
 /// All analyzer tokens for a sentence furigana pass or card export.
@@ -268,18 +309,29 @@ pub struct ReaderCardsResponse {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[non_exhaustive]
 pub struct AnalyzeTextRequest {
     pub request_id: u64,
     pub text: String,
+}
+
+impl AnalyzeTextRequest {
+    pub fn new(request_id: u64, text: impl Into<String>) -> Self {
+        Self {
+            request_id,
+            text: text.into(),
+        }
+    }
 }
 
 /// Every analyzer token of the request text, in order, each with its reading. Empty without an analyzer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[non_exhaustive]
 pub struct AnalyzeTextResponse {
     pub request_id: u64,
-    pub tokens: Vec<ContractTokenInfo>,
+    pub tokens: Vec<TokenInfo>,
 }
 
 /// What the analyzer says of the word under a reader tap. Names are the analyzer's (UniDic); nothing here is needed to
@@ -287,7 +339,8 @@ pub struct AnalyzeTextResponse {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-pub struct ContractTokenInfo {
+#[non_exhaustive]
+pub struct TokenInfo {
     /// The token in the text of the request.
     pub span: DualSpan,
     /// The analyzer's dictionary form, which a dictionary may spell otherwise.
@@ -298,7 +351,7 @@ pub struct ContractTokenInfo {
     pub reading: String,
     /// The part of speech (`partOfSpeech`), the subtype of a proper noun (`name`) and, for an inflected word, the
     /// conjugation class (`partOfSpeech`) and form (`rule`), sorted by `order`.
-    pub tags: Vec<ContractTag>,
+    pub tags: Vec<Tag>,
     /// The analyzer does not know the word.
     pub oov: bool,
 }
@@ -306,14 +359,14 @@ pub struct ContractTokenInfo {
 /// Tag names of an article (`definition_tags`, `term_tags`) with the definitions of the tag
 /// bank; a name the bank lacks keeps empty fields. The bank alone gives a tag its category, order, notes and score, as
 /// in Yomitan: the tag of a dictionary keeps its name, and the host styles it by category.
-fn tag_chips(names: &[String], bank: &[ContractTag]) -> Vec<ContractTag> {
+fn tag_chips(names: &[String], bank: &[Tag]) -> Vec<Tag> {
     names
         .iter()
         .map(|name| {
             bank.iter()
                 .find(|tag| tag.name == *name)
                 .cloned()
-                .unwrap_or_else(|| ContractTag {
+                .unwrap_or_else(|| Tag {
                     name: name.clone(),
                     category: String::new(),
                     order: 0,
@@ -327,10 +380,7 @@ fn tag_chips(names: &[String], bank: &[ContractTag]) -> Vec<ContractTag> {
 /// Adds `extra` to `tags` and orders the list the way Yomitan groups the tags of a result: a tag with the name and
 /// category of one already there is merged into it (the lower `order`, the higher `score`), and the list is sorted by
 /// `order`, then by name.
-pub(crate) fn merge_tags(
-    tags: &mut Vec<ContractTag>,
-    extra: impl IntoIterator<Item = ContractTag>,
-) {
+pub(crate) fn merge_tags(tags: &mut Vec<Tag>, extra: impl IntoIterator<Item = Tag>) {
     for tag in extra {
         match tags
             .iter_mut()
@@ -350,11 +400,11 @@ pub(crate) fn merge_tags(
 ///
 /// Confirmed uninflected words extend their span over trailing okurigana that continue the ruby reading.
 fn by_ruby(
-    mut words: Vec<ContractReaderWord>,
+    mut words: Vec<ReaderWord>,
     text: &str,
     ruby: &[(DualSpan, &str)],
     request_id: u64,
-) -> Result<Vec<ContractReaderWord>, ContractError> {
+) -> Result<Vec<ReaderWord>, ContractError> {
     let ruby: Vec<ruby::Ruby> = ruby
         .iter()
         .map(|(base, reading)| ruby::Ruby {
@@ -371,7 +421,7 @@ fn by_ruby(
         let span = word.span.utf8.start as usize..word.span.utf8.end as usize;
         match ruby::agreement(text, span, &word.reading, inflected, &ruby) {
             ruby::Agreement::Agrees { end } => {
-                let covered = ContractSpan::new(
+                let covered = Span::new(
                     word.span.utf8.start,
                     checked_u32_span(end, Some(request_id))?,
                 );
@@ -387,8 +437,8 @@ fn by_ruby(
             ruby::Agreement::Unknown => {}
         }
     }
-    let mut slots: Vec<Option<ContractReaderWord>> = words.into_iter().map(Some).collect();
-    let moved: Vec<ContractReaderWord> = confirmed
+    let mut slots: Vec<Option<ReaderWord>> = words.into_iter().map(Some).collect();
+    let moved: Vec<ReaderWord> = confirmed
         .iter()
         .chain(&contradicted)
         .map(|&place| slots[place].take().expect("each word moves once"))
@@ -403,12 +453,12 @@ fn by_ruby(
 }
 
 pub(super) fn reader_card(
-    dictionaries: &[ContractDictionaryInfo],
-    word: ContractReaderWord,
-    mut meta: ContractTermMeta,
-    articles: &HashMap<ContractEntryRef, ContractArticle>,
-    banks: &HashMap<String, Vec<ContractTag>>,
-) -> ContractReaderCard {
+    dictionaries: &[DictionaryInfo],
+    word: ReaderWord,
+    mut meta: TermMeta,
+    articles: &HashMap<EntryRef, Article>,
+    banks: &HashMap<String, Vec<Tag>>,
+) -> ReaderCard {
     // A dictionary may list one rank twice for a spelling; one badge says it.
     let mut frequencies = Vec::new();
     for frequency in meta.frequencies.drain(..) {
@@ -418,7 +468,7 @@ pub(super) fn reader_card(
     }
     meta.frequencies = frequencies;
     let bank = |snapshot: &str| banks.get(snapshot).map_or(&[][..], Vec::as_slice);
-    let mut term_tags: Vec<ContractTag> = Vec::new();
+    let mut term_tags: Vec<Tag> = Vec::new();
     for hit in &word.hits {
         let article = &articles[&hit.hit.entry];
         merge_tags(
@@ -439,7 +489,7 @@ pub(super) fn reader_card(
     let sections = order
         .into_iter()
         .filter_map(|snapshot| {
-            let articles: Vec<ContractArticle> = word
+            let articles: Vec<Article> = word
                 .hits
                 .iter()
                 .filter(|hit| hit.hit.entry.snapshot_id == snapshot)
@@ -448,7 +498,7 @@ pub(super) fn reader_card(
             if articles.is_empty() {
                 return None;
             }
-            let mut tags: Vec<ContractTag> = Vec::new();
+            let mut tags: Vec<Tag> = Vec::new();
             for article in &articles {
                 for tag in tag_chips(&article.definition_tags, bank(snapshot)) {
                     if !tags.iter().any(|known| known.name == tag.name) {
@@ -459,7 +509,7 @@ pub(super) fn reader_card(
             let info = dictionaries
                 .iter()
                 .find(|info| info.snapshot_id == snapshot);
-            Some(ContractReaderSection {
+            Some(ReaderSection {
                 snapshot_id: snapshot.to_owned(),
                 dictionary_id: info
                     .map(|info| info.dictionary_id.clone())
@@ -470,7 +520,7 @@ pub(super) fn reader_card(
             })
         })
         .collect();
-    ContractReaderCard {
+    ReaderCard {
         word,
         meta,
         term_tags,

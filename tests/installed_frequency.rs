@@ -25,9 +25,9 @@ fn install(
         index,
         &[("term_meta_bank_1.json", serde_json::to_vec(&rows).unwrap())],
     );
-    let info = Importer::new(root)
+    let info = Importer::open(root)
         .unwrap()
-        .import_yomitan(&zip, &ImportOptions::default())
+        .import_file(&zip, &ImportOptions::default())
         .unwrap();
     (info, zip)
 }
@@ -57,10 +57,11 @@ fn installed_priors_match_archive_keys_for_readings_duplicates_and_both_directio
                 ["見る", "freq", {"reading":"みる", "frequency":8}]
             ]),
         );
-        assert_eq!(info.frequency_mode.as_deref(), source_mode);
-        let archive = FrequencyDictionary::open_yomitan(&zip, mode)
-            .unwrap()
-            .unwrap();
+        assert_eq!(
+            info.frequency_mode,
+            source_mode.and_then(|mode| serde_json::from_value(serde_json::json!(mode)).ok())
+        );
+        let archive = FrequencyDictionary::open(&zip, mode).unwrap().unwrap();
         std::fs::remove_file(zip).unwrap();
         let engine = Engine::open(&root).unwrap();
         let engine = match mode {
@@ -206,7 +207,7 @@ fn installed_frequency_without_a_mode_is_skipped_for_the_next_usable_prior() {
             });
     assert!(engine.session().unwrap().frequency_dictionary().is_none());
     let host = HostEngine::open(&root, &{
-        let mut config = jp_dictionary::contract::HostEngineConfig::default();
+        let mut config = jp_dictionary::contract::HostEngineOptions::default();
         config.frequency = jp_dictionary::contract::HostFrequency::Installed {
             preferred: None,
             mode: None,
@@ -344,9 +345,9 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
             .unwrap(),
         )],
     );
-    Importer::new(&root)
+    Importer::open(&root)
         .unwrap()
-        .import_yomitan(&terms, &ImportOptions::default())
+        .import_file(&terms, &ImportOptions::default())
         .unwrap();
     // This is the existing v3 layout for a source without frequencyMode: values were stored, the index was not.
     let snapshot = root
@@ -406,7 +407,7 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
             assert_eq!(found.hits[0].hit.reading, expected, "{mode:?}, {ranking:?}");
         }
         let host = HostEngine::open(&root, &{
-            let mut config = jp_dictionary::contract::HostEngineConfig::default();
+            let mut config = jp_dictionary::contract::HostEngineOptions::default();
             config.frequency = jp_dictionary::contract::HostFrequency::Installed {
                 preferred: Some(info.dictionary_id.to_string()),
                 mode: Some(mode),
@@ -417,15 +418,11 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
         .session()
         .unwrap();
         assert!(host.has_frequency_dictionary());
-        let request = jp_dictionary::contract::JapaneseQueryLookupRequest {
-            request_id: 1,
-            query: "生".into(),
-            options: {
-                let mut options = jp_dictionary::JapaneseLookupOptions::default();
-                options.ranking = JapaneseRanking::Frequency;
-                options
-            },
-        };
+        let request = jp_dictionary::contract::JapaneseLookupRequest::new(1, "生").with_options({
+            let mut options = jp_dictionary::JapaneseLookupOptions::default();
+            options.ranking = JapaneseRanking::Frequency;
+            options
+        });
         assert_eq!(
             host.lookup_japanese(&request).unwrap().hits[0].hit.reading,
             expected
@@ -434,7 +431,7 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
             .open_frequency_archive(&archive, Some(mode))
             .unwrap()
             .unwrap();
-        let archive_host = HostEngine::from_engine(
+        let archive_host = HostEngine::from(
             engine
                 .clone()
                 .with_frequency(jp_dictionary::FrequencySource::Archive(prior)),
@@ -466,10 +463,10 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
             .unwrap()
             .is_none()
     );
-    let undirected = HostEngine::from_engine(engine.clone()).session().unwrap();
+    let undirected = HostEngine::from(engine.clone()).session().unwrap();
     assert!(!undirected.has_frequency_dictionary());
     assert_eq!(
-        undirected.reader_options().ranking,
+        undirected.reader_options(&Default::default()).ranking,
         JapaneseRanking::Lexical
     );
 }
@@ -513,7 +510,7 @@ fn a_missing_preference_falls_back_and_frequency_remains_opt_in_for_generic_sdk_
 fn empty_installation_and_unusable_frequency_metadata_leave_the_prior_absent() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
-    Importer::new(&root).unwrap();
+    Importer::open(&root).unwrap();
     let engine =
         Engine::open(&root)
             .unwrap()

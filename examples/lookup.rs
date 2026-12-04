@@ -2,7 +2,7 @@ use std::env;
 use std::error::Error;
 use std::time::Instant;
 
-use jp_dictionary::Dictionary;
+use jp_dictionary::YomitanArchive;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = env::args().skip(1);
@@ -15,7 +15,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let start = Instant::now();
-    let dictionary = Dictionary::open(path)?;
+    let dictionary = YomitanArchive::open(path)?;
     eprintln!(
         "{}: {} entries loaded in {:.2}s",
         dictionary.metadata().title(),

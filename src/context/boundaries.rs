@@ -455,14 +455,8 @@ mod tests {
 
     fn token(text: &str, span: std::ops::Range<usize>) -> AnalyzedToken {
         let surface = &text[span.clone()];
-        AnalyzedToken::new(
-            surface,
-            surface,
-            surface,
-            vec!["名詞".into()],
-            Utf8Span::new(text, span).unwrap(),
-            false,
-        )
+        AnalyzedToken::new(surface, Utf8Span::new(text, span).unwrap())
+            .with_pos(vec!["名詞".into()])
     }
 
     #[test]

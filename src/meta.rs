@@ -4,10 +4,30 @@
 //! Yomitan schema allows and report anything else as an error naming the problem.
 
 use crate::{DictionaryId, SnapshotId};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, value::RawValue};
+
+/// A term and reading to look up metadata for. An empty reading matches only rows without a reading.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+pub struct TermKey {
+    pub term: String,
+    pub reading: String,
+}
+
+impl TermKey {
+    pub fn new(term: impl Into<String>, reading: impl Into<String>) -> Self {
+        Self {
+            term: term.into(),
+            reading: reading.into(),
+        }
+    }
+}
 
 /// One frequency value of a term, optionally restricted to a reading.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FrequencyValue {
     pub value: Option<i64>,
     pub display: String,
@@ -23,6 +43,7 @@ pub enum PitchPosition {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct PitchAccent {
     pub position: PitchPosition,
     pub nasal: Vec<u32>,
@@ -31,13 +52,15 @@ pub struct PitchAccent {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PitchRow {
+#[non_exhaustive]
+pub struct Pitch {
     pub reading: String,
     pub accents: Vec<PitchAccent>,
 }
 
 /// The dictionary a metadata row came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct MetaSource {
     pub dictionary_id: DictionaryId,
     pub snapshot_id: SnapshotId,
@@ -45,18 +68,21 @@ pub struct MetaSource {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SourcedFrequency {
     pub source: MetaSource,
     pub value: FrequencyValue,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SourcedPitch {
     pub source: MetaSource,
-    pub row: PitchRow,
+    pub pitch: Pitch,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SourcedIpa {
     pub source: MetaSource,
     pub reading: String,
@@ -65,6 +91,7 @@ pub struct SourcedIpa {
 
 /// Everything the installed dictionaries know about one term and reading.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TermMeta {
     pub frequencies: Vec<SourcedFrequency>,
     pub pitches: Vec<SourcedPitch>,
@@ -73,7 +100,8 @@ pub struct TermMeta {
 
 /// A row of `tag_bank`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TagRow {
+#[non_exhaustive]
+pub struct Tag {
     pub name: String,
     pub category: String,
     pub order: i64,
@@ -364,7 +392,7 @@ fn parse_i64_or_numeric_str(raw: &str) -> Result<i64, &'static str> {
     }
 }
 
-pub(crate) fn parse_pitch(data: &RawValue) -> Result<PitchRow, String> {
+pub(crate) fn parse_pitch(data: &RawValue) -> Result<Pitch, String> {
     let value: Value = serde_json::from_str(data.get()).map_err(|error| error.to_string())?;
     let object = value.as_object().ok_or("pitch data must be an object")?;
     let reading = object
@@ -394,7 +422,7 @@ pub(crate) fn parse_pitch(data: &RawValue) -> Result<PitchRow, String> {
                 .unwrap_or_default(),
         });
     }
-    Ok(PitchRow { reading, accents })
+    Ok(Pitch { reading, accents })
 }
 
 fn position(value: Option<&Value>) -> Result<PitchPosition, String> {

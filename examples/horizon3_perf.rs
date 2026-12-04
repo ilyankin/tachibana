@@ -9,7 +9,7 @@ use std::{path::PathBuf, sync::Arc, time::Instant};
 use jp_dictionary::JapaneseLookupOptions;
 use jp_dictionary::{
     Engine, FrequencyDictionary, FrequencySource,
-    contract::{CoordinateUnit, HostEngine, JapanesePositionLookupRequest},
+    contract::{CoordinateUnit, HostEngine, JapaneseLookupAtRequest},
     eval::load_dataset_jsonl,
 };
 use serde_json::json;
@@ -31,7 +31,7 @@ fn options(variant: &str, frequency: bool) -> Result<JapaneseLookupOptions, Stri
     use jp_dictionary::TransformationRanking::WeightedTieBreak;
     let context = variant.starts_with("reader_contextual");
     if matches!(variant, "reader_extended" | "reader_contextual") {
-        return Ok(JapaneseLookupOptions::reader(context, frequency));
+        return Ok(jp_dictionary::eval::presets::reader(context, frequency));
     }
     let mut options = jp_dictionary::eval::presets::reader_baseline(context, frequency);
     match variant {
@@ -89,7 +89,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let use_frequency = frequency != "-";
     if use_frequency {
         engine = engine.with_frequency(FrequencySource::Archive(Arc::new(
-            FrequencyDictionary::open_yomitan(&frequency, None)?
+            FrequencyDictionary::open(&frequency, None)?
                 .ok_or("the frequency ZIP declares no direction")?,
         )));
     }
@@ -101,18 +101,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         engine = engine.with_context_analyzer(analyzer(&context)?);
     }
     let engine_open_ms = started.elapsed().as_secs_f64() * 1000.0;
-    let host = HostEngine::from_engine(engine);
+    let host = HostEngine::from(engine);
     let started = Instant::now();
     let session = host.session()?;
     let session_open_ms = started.elapsed().as_secs_f64() * 1000.0;
     let options = options(&variant, use_frequency)?;
 
-    let request = |id: u64, case: &jp_dictionary::eval::EvalCase| JapanesePositionLookupRequest {
-        request_id: id,
-        text: case.source_text.clone(),
-        position: case.position as u32,
-        unit: CoordinateUnit::Utf8Bytes,
-        options: options.clone(),
+    let request = |id: u64, case: &jp_dictionary::eval::EvalCase| {
+        JapaneseLookupAtRequest::new(
+            id,
+            case.source_text.clone(),
+            case.position as u32,
+            CoordinateUnit::Utf8Bytes,
+        )
+        .with_options(options.clone())
     };
 
     // Cold query: the first request of the process, nothing run before it.

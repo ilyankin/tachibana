@@ -7,9 +7,9 @@ use std::path::Path;
 fn install(root: &Path, title: &str, rows: usize) -> DictionaryInfo {
     let zip = root.join(format!("{title}.zip"));
     common::synthetic_zip(&zip, title, rows);
-    Importer::new(root)
+    Importer::open(root)
         .unwrap()
-        .import_yomitan(&zip, &ImportOptions::default())
+        .import_file(&zip, &ImportOptions::default())
         .unwrap()
 }
 
@@ -31,7 +31,7 @@ fn has_enabled_column(root: &Path) -> bool {
 #[test]
 fn empty_installation_opens_with_an_empty_session() {
     let dir = tempfile::tempdir().unwrap();
-    Importer::new(dir.path()).unwrap();
+    Importer::open(dir.path()).unwrap();
     let session = Engine::open(dir.path()).unwrap().session().unwrap();
     assert!(session.lookup_exact("語0", 10).unwrap().hits.is_empty());
     assert_eq!(session.dictionaries().len(), 0);

@@ -1,6 +1,6 @@
 use std::{fs::File, io::BufReader, path::Path};
 
-use jp_dictionary::Dictionary;
+use jp_dictionary::YomitanArchive;
 use serde_json::{Value, value::RawValue};
 use zip::ZipArchive;
 
@@ -9,7 +9,7 @@ use zip::ZipArchive;
 fn reads_the_complete_kolobok_archive() {
     let path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../jp-ru-kolobok-400k-v1.0.1-yomitan.zip");
-    let dictionary = Dictionary::open(&path).unwrap();
+    let dictionary = YomitanArchive::open(&path).unwrap();
 
     assert_eq!(dictionary.metadata().title(), "Колобок 400k");
     assert_eq!(dictionary.entries().len(), 433_885);
@@ -70,7 +70,8 @@ fn reads_the_complete_kolobok_archive() {
                 archive.by_name(&source.bank_name()).unwrap(),
             ))
             .unwrap();
-            let original: Value = serde_json::from_str(bank[source.row - 1].get()).unwrap();
+            let original: Value =
+                serde_json::from_str(bank[source.row as usize - 1].get()).unwrap();
             assert_eq!(serde_json::to_value(entry.record()).unwrap(), original);
         }
     }

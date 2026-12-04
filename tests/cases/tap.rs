@@ -45,9 +45,13 @@ fn tokens(text: &str, written: &str) -> Result<Vec<AnalyzedToken>, String> {
         }
         let span = Utf8Span::new(text, start..start + surface.len()).map_err(|e| e.to_string())?;
         start += surface.len();
-        tokens.push(AnalyzedToken::new(
-            surface, lemma, normalized, levels, span, oov,
-        ));
+        tokens.push(
+            AnalyzedToken::new(surface, span)
+                .with_lemma(lemma)
+                .with_normalized(normalized)
+                .with_pos(levels)
+                .with_oov(oov),
+        );
     }
     if start != text.len() {
         return Err("разбор кончается раньше текста".into());

@@ -1,4 +1,4 @@
-use crate::{DictionaryId, model::SourceLocation};
+use crate::{DictionaryId, EntryRef, SnapshotId, model::SourceLocation};
 use std::{fmt, io};
 
 cfg_select! {
@@ -57,9 +57,9 @@ pub enum Error {
     },
     Storage(Box<dyn std::error::Error + Send + Sync>),
     InvalidStore(String),
-    UnknownDictionary(String),
-    SnapshotUnavailable(String),
-    EntryNotFound(i64),
+    UnknownDictionary(DictionaryId),
+    SnapshotUnavailable(SnapshotId),
+    EntryNotFound(EntryRef),
     InvalidId(String),
     InvalidLimit,
     InvalidPosition {
@@ -97,8 +97,9 @@ pub enum Error {
 }
 
 /// The installed dictionary an import collides with, and what the archive says about itself. The two `title`s name
-/// the same dictionary; see `Importer::import_yomitan_reader` for how they are compared.
+/// the same dictionary; see `Importer::import_reader` for how they are compared.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AlreadyInstalled {
     pub dictionary_id: DictionaryId,
     /// `title` of the installed version's `index.json`.
@@ -138,7 +139,14 @@ impl fmt::Display for Error {
             Self::InvalidStore(message) => write!(f, "invalid installed dictionary: {message}"),
             Self::UnknownDictionary(id) => write!(f, "unknown dictionary: {id}"),
             Self::SnapshotUnavailable(id) => write!(f, "snapshot is not in this session: {id}"),
-            Self::EntryNotFound(id) => write!(f, "entry not found: {id}"),
+            Self::EntryNotFound(entry) => {
+                write!(
+                    f,
+                    "entry not found: {} in {}",
+                    entry.id().get(),
+                    entry.snapshot()
+                )
+            }
             Self::InvalidId(id) => write!(f, "invalid identifier: {id}"),
             Self::InvalidLimit => write!(f, "result limit must be positive and fit in i64"),
             Self::InvalidPosition { offset } => {
@@ -190,8 +198,9 @@ impl std::error::Error for Error {
     }
 }
 
-impl From<rusqlite::Error> for Error {
-    fn from(source: rusqlite::Error) -> Self {
+impl Error {
+    /// A failure of SQLite. The conversion is explicit so that the version of `rusqlite` stays out of the public API.
+    pub(crate) fn storage(source: rusqlite::Error) -> Self {
         Self::Storage(Box::new(source))
     }
 }

@@ -261,7 +261,10 @@ mod tests {
                 let pos = [pos0, pos1, "*", "*", "*", "*"].map(String::from).to_vec();
                 let span = Utf8Span::new(text, start..end).unwrap();
                 start = end;
-                AnalyzedToken::new(surface, lemma, lemma, pos, span, false)
+                AnalyzedToken::new(surface, span)
+                    .with_lemma(lemma)
+                    .with_normalized(lemma)
+                    .with_pos(pos)
             })
             .collect()
     }

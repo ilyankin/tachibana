@@ -17,9 +17,9 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
     let source =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../jp-ru-kolobok-400k-v1.0.1-yomitan.zip");
     let temporary = tempfile::tempdir().unwrap();
-    let info = Importer::new(temporary.path())
+    let info = Importer::open(temporary.path())
         .unwrap()
-        .import_yomitan(&source, &ImportOptions::default())
+        .import_file(&source, &ImportOptions::default())
         .unwrap();
     assert_eq!(info.entry_count, 433_885);
     assert_eq!(info.form_of_count, 136_668);
@@ -46,7 +46,8 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
                 archive.by_name(&location.bank_name()).unwrap(),
             ))
             .unwrap();
-            let original: Value = serde_json::from_str(bank[location.row - 1].get()).unwrap();
+            let original: Value =
+                serde_json::from_str(bank[location.row as usize - 1].get()).unwrap();
             assert_eq!(serde_json::to_value(entry.record()).unwrap(), original);
             if entry.term() == "食べる" {
                 assert!(entry.meanings().unwrap().contains(&"есть".to_owned()));

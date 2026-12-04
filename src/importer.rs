@@ -1,6 +1,6 @@
 use crate::{
-    AlreadyInstalled, DictionaryId, DictionaryInfo, DictionaryKind, Error, FrequencyDictionary,
-    FrequencyMode, HostStore, ImportOptions, ImportPhase, ImportProgress, Metadata, SnapshotId,
+    AlreadyInstalled, DictionaryId, DictionaryInfo, DictionaryKind, Error, FrequencyMode,
+    HostStore, ImportOptions, ImportPhase, ImportProgress, Metadata, SnapshotId,
     import::yomitan::{self, ArchiveItem},
     installation::SnapshotPin,
     storage::{DirectoryLock, Location, SNAPSHOTS, catalog, snapshot_name, sqlite, sync_directory},
@@ -17,6 +17,7 @@ use std::{
 
 /// An installed dictionary with the version it has active.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct InstalledDictionary {
     pub dictionary_id: DictionaryId,
     pub snapshot_id: SnapshotId,
@@ -98,7 +99,8 @@ fn store_snapshot(written: WrittenSnapshot) -> StoreSnapshot {
 }
 
 impl Importer {
-    pub fn new(root: impl AsRef<Path>) -> Result<Self, Error> {
+    /// Opens the installation in the directory `root`, creating it when it does not exist.
+    pub fn open(root: impl AsRef<Path>) -> Result<Self, Error> {
         fs::create_dir_all(root.as_ref())?;
         let location = Location::directory(root.as_ref())?;
         location.prepare_snapshot_lock()?;
@@ -110,7 +112,7 @@ impl Importer {
     }
 
     /// Opens or creates an installation in a host's file store.
-    pub fn with_store(store: HostStore) -> Result<Self, Error> {
+    pub fn open_store(store: HostStore) -> Result<Self, Error> {
         let location = Location::Store(store);
         catalog::create(&location)?;
         Ok(Self { location })
@@ -135,7 +137,7 @@ impl Importer {
                 entry_count: info.entry_count,
                 meta_count: info.meta_count,
                 enabled: row.enabled,
-                frequency_mode: FrequencyDictionary::declared_mode(&info),
+                frequency_mode: info.frequency_mode,
                 attribution: metadata.attribution().to_owned(),
                 source_sha256: info.source_sha256.clone(),
                 is_updatable: metadata.is_updatable(),
@@ -150,7 +152,9 @@ impl Importer {
     /// `ids` must list every installed dictionary exactly once; the first becomes the first in results.
     pub fn set_order(&self, ids: &[DictionaryId]) -> Result<(), Error> {
         let mut connection = catalog::open(&self.location, true)?;
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(Error::storage)?;
         let installed: Vec<DictionaryId> = catalog::rows(&transaction)?
             .into_iter()
             .map(|row| row.dictionary)
@@ -158,7 +162,7 @@ impl Importer {
         let mut seen = HashSet::new();
         for id in ids {
             if !installed.contains(id) {
-                return Err(Error::UnknownDictionary(id.to_string()));
+                return Err(Error::UnknownDictionary(id.clone()));
             }
             if !seen.insert(id) {
                 return Err(Error::InvalidId(format!("duplicate id in order: {id}")));
@@ -170,25 +174,31 @@ impl Importer {
             ));
         }
         // `ordinal` is UNIQUE: move everything out of the way before assigning the final values.
-        transaction.execute("UPDATE dictionaries SET ordinal = -ordinal - 1", [])?;
+        transaction
+            .execute("UPDATE dictionaries SET ordinal = -ordinal - 1", [])
+            .map_err(Error::storage)?;
         for (index, id) in ids.iter().enumerate() {
-            transaction.execute(
-                "UPDATE dictionaries SET ordinal = ?1 WHERE id = ?2",
-                params![index as i64 + 1, id.as_str()],
-            )?;
+            transaction
+                .execute(
+                    "UPDATE dictionaries SET ordinal = ?1 WHERE id = ?2",
+                    params![index as i64 + 1, id.as_str()],
+                )
+                .map_err(Error::storage)?;
         }
-        transaction.commit()?;
+        transaction.commit().map_err(Error::storage)?;
         Ok(())
     }
 
     pub fn set_enabled(&self, id: &DictionaryId, enabled: bool) -> Result<(), Error> {
         let connection = catalog::open(&self.location, true)?;
-        let changed = connection.execute(
-            "UPDATE dictionaries SET enabled = ?1 WHERE id = ?2",
-            params![enabled as i64, id.as_str()],
-        )?;
+        let changed = connection
+            .execute(
+                "UPDATE dictionaries SET enabled = ?1 WHERE id = ?2",
+                params![enabled as i64, id.as_str()],
+            )
+            .map_err(Error::storage)?;
         if changed == 0 {
-            return Err(Error::UnknownDictionary(id.to_string()));
+            return Err(Error::UnknownDictionary(id.clone()));
         }
         Ok(())
     }
@@ -205,12 +215,14 @@ impl Importer {
             None => None,
         };
         let connection = catalog::open(&self.location, true)?;
-        let changed = connection.execute(
-            "UPDATE dictionaries SET title = ?1 WHERE id = ?2",
-            params![next, id.as_str()],
-        )?;
+        let changed = connection
+            .execute(
+                "UPDATE dictionaries SET title = ?1 WHERE id = ?2",
+                params![next, id.as_str()],
+            )
+            .map_err(Error::storage)?;
         if changed == 0 {
-            return Err(Error::UnknownDictionary(id.to_string()));
+            return Err(Error::UnknownDictionary(id.clone()));
         }
         Ok(())
     }
@@ -220,23 +232,34 @@ impl Importer {
     pub fn delete(&self, id: &DictionaryId) -> Result<(), Error> {
         let _snapshots = self.location.lock_snapshots(true)?;
         let mut connection = catalog::open(&self.location, true)?;
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(Error::storage)?;
         let snapshots: Vec<String> = {
-            let mut statement =
-                transaction.prepare("SELECT id FROM snapshots WHERE dictionary_id = ?1")?;
-            let rows = statement.query_map([id.as_str()], |row| row.get(0))?;
-            rows.collect::<Result<_, _>>()?
+            let mut statement = transaction
+                .prepare("SELECT id FROM snapshots WHERE dictionary_id = ?1")
+                .map_err(Error::storage)?;
+            let rows = statement
+                .query_map([id.as_str()], |row| row.get(0))
+                .map_err(Error::storage)?;
+            rows.collect::<Result<_, _>>().map_err(Error::storage)?
         };
         if snapshots.is_empty() {
-            return Err(Error::UnknownDictionary(id.to_string()));
+            return Err(Error::UnknownDictionary(id.clone()));
         }
-        transaction.execute("DELETE FROM active WHERE dictionary_id = ?1", [id.as_str()])?;
-        transaction.execute(
-            "DELETE FROM snapshots WHERE dictionary_id = ?1",
-            [id.as_str()],
-        )?;
-        transaction.execute("DELETE FROM dictionaries WHERE id = ?1", [id.as_str()])?;
-        transaction.commit()?;
+        transaction
+            .execute("DELETE FROM active WHERE dictionary_id = ?1", [id.as_str()])
+            .map_err(Error::storage)?;
+        transaction
+            .execute(
+                "DELETE FROM snapshots WHERE dictionary_id = ?1",
+                [id.as_str()],
+            )
+            .map_err(Error::storage)?;
+        transaction
+            .execute("DELETE FROM dictionaries WHERE id = ?1", [id.as_str()])
+            .map_err(Error::storage)?;
+        transaction.commit().map_err(Error::storage)?;
         // Files go after the commit; whatever fails here is collected by the next `open`. A store cannot keep a removed
         // file readable, so there the files of a snapshot a session reads go when it closes.
         for snapshot in snapshots {
@@ -263,24 +286,36 @@ impl Importer {
             }
         }
         let mut connection = catalog::open(&self.location, true)?;
-        let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let transaction = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(Error::storage)?;
         let mut garbage: HashSet<String> = {
-            let mut statement = transaction.prepare(
-                "SELECT id FROM snapshots WHERE id NOT IN (SELECT snapshot_id FROM active)",
-            )?;
-            let rows = statement.query_map([], |row| row.get(0))?;
-            rows.collect::<Result<_, _>>()?
+            let mut statement = transaction
+                .prepare(
+                    "SELECT id FROM snapshots WHERE id NOT IN (SELECT snapshot_id FROM active)",
+                )
+                .map_err(Error::storage)?;
+            let rows = statement
+                .query_map([], |row| row.get(0))
+                .map_err(Error::storage)?;
+            rows.collect::<Result<_, _>>().map_err(Error::storage)?
         };
-        transaction.execute(
-            "DELETE FROM snapshots WHERE id NOT IN (SELECT snapshot_id FROM active)",
-            [],
-        )?;
+        transaction
+            .execute(
+                "DELETE FROM snapshots WHERE id NOT IN (SELECT snapshot_id FROM active)",
+                [],
+            )
+            .map_err(Error::storage)?;
         let known: HashSet<String> = {
-            let mut statement = transaction.prepare("SELECT id FROM snapshots")?;
-            let rows = statement.query_map([], |row| row.get(0))?;
-            rows.collect::<Result<_, _>>()?
+            let mut statement = transaction
+                .prepare("SELECT id FROM snapshots")
+                .map_err(Error::storage)?;
+            let rows = statement
+                .query_map([], |row| row.get(0))
+                .map_err(Error::storage)?;
+            rows.collect::<Result<_, _>>().map_err(Error::storage)?
         };
-        transaction.commit()?;
+        transaction.commit().map_err(Error::storage)?;
         // Store snapshots may still be pinned by an existing session. Mark them deleted now so their last pin
         // removes the files; the remaining candidates are abandoned imports or previously deleted dictionaries.
         garbage.extend(
@@ -294,27 +329,19 @@ impl Importer {
         Ok(())
     }
 
-    pub fn import_yomitan(
+    /// Imports the Yomitan ZIP at `path`; [`Self::import_reader`] reports progress.
+    pub fn import_file(
         &self,
-        source: impl AsRef<Path>,
+        path: impl AsRef<Path>,
         options: &ImportOptions,
-    ) -> Result<DictionaryInfo, Error> {
-        self.import_yomitan_with_progress(source, options, |_| {})
-    }
-
-    /// Callbacks run on the importing thread. Cancellation before publication rolls back.
-    pub fn import_yomitan_with_progress(
-        &self,
-        source: impl AsRef<Path>,
-        options: &ImportOptions,
-        progress: impl FnMut(ImportProgress),
     ) -> Result<DictionaryInfo, Error> {
         options.cancellation.check()?;
-        self.import_yomitan_reader(File::open(source)?, options, progress)
+        self.import_reader(File::open(path)?, options, |_| {})
     }
 
-    /// Imports a Yomitan ZIP from any seekable reader, such as the bytes of a file the browser handed over.
-    pub fn import_yomitan_reader(
+    /// Imports a Yomitan ZIP from any seekable reader, such as an open file or the bytes of a file the browser handed
+    /// over. `progress` runs on the importing thread; cancellation before publication rolls back.
+    pub fn import_reader(
         &self,
         mut source: impl Read + Seek,
         options: &ImportOptions,
@@ -322,7 +349,7 @@ impl Importer {
     ) -> Result<DictionaryInfo, Error> {
         options.cancellation.check()?;
         // Both checks fail before the long write; they run again inside the publishing transaction.
-        let dictionary = if let Some(id) = &options.dictionary_id {
+        let dictionary = if let Some(id) = &options.replace {
             require_installed(&catalog::open(&self.location, false)?, id)?;
             id.clone()
         } else if options.refuse_installed_title {
@@ -460,14 +487,16 @@ impl Importer {
         options.cancellation.check()?;
         // Titles are read from the snapshots, so a new dictionary takes the snapshot lock before the catalog, as `list`
         // and `delete` do, and drops it once they are read: a progress callback below may call `list`.
-        let snapshots = match options.dictionary_id {
+        let snapshots = match options.replace {
             None if options.refuse_installed_title => Some(self.location.lock_snapshots(false)?),
             _ => None,
         };
         let mut catalog = catalog::open(&self.location, true)?;
         // One writer owns catalog publication while readers keep using committed data.
-        let transaction = catalog.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        match &options.dictionary_id {
+        let transaction = catalog
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(Error::storage)?;
+        match &options.replace {
             Some(id) => require_installed(&transaction, id)?,
             // A concurrent import of the same dictionary passed the first check too; only one of them commits.
             None if options.refuse_installed_title => {
@@ -488,7 +517,7 @@ impl Importer {
             total_bytes,
         });
         options.cancellation.check()?;
-        transaction.commit()?;
+        transaction.commit().map_err(Error::storage)?;
         match published {
             Published::Store(written) => drop(DropGuard::dismiss(written)),
             Published::Directory(_lock) => {}
@@ -600,7 +629,7 @@ fn require_installed(connection: &rusqlite::Connection, id: &DictionaryId) -> Re
     if catalog::contains(connection, id)? {
         Ok(())
     } else {
-        Err(Error::UnknownDictionary(id.to_string()))
+        Err(Error::UnknownDictionary(id.clone()))
     }
 }
 

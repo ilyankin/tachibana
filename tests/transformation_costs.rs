@@ -15,9 +15,9 @@ fn setup(rows: Value) -> (tempfile::TempDir, jp_dictionary::LookupSession) {
         &[("term_bank_1.json", serde_json::to_vec(&rows).unwrap())],
     );
     let root = directory.path().join("store");
-    Importer::new(&root)
+    Importer::open(&root)
         .unwrap()
-        .import_yomitan(archive, &ImportOptions::default())
+        .import_file(archive, &ImportOptions::default())
         .unwrap();
     (directory, Engine::open(root).unwrap().session().unwrap())
 }
@@ -132,7 +132,7 @@ fn top_three_contains_distinct_articles_before_applying_the_result_limit() {
                     .iter()
                     .map(|hit| hit.hit.source.row)
                     .collect::<Vec<_>>(),
-                (1..=limit as usize).collect::<Vec<_>>(),
+                (1..=limit as u64).collect::<Vec<_>>(),
                 "{ranking:?}, limit={limit}",
             );
             assert_eq!(

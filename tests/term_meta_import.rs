@@ -1,9 +1,7 @@
 use crate::common;
 
-use jp_dictionary::Engine;
-use jp_dictionary::contract::{
-    ContractDictionaryKind, ContractErrorCode, ContractImportPhase, HostInstaller, ImportJob,
-};
+use jp_dictionary::contract::{ContractErrorCode, HostInstaller, ImportJob, ImportPhase};
+use jp_dictionary::{DictionaryKind, Engine};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -32,7 +30,7 @@ fn frequency_only_zip_installs_with_exact_row_count() {
             |_| {},
         )
         .unwrap();
-    assert_eq!(installed.kinds, [ContractDictionaryKind::Frequency]);
+    assert_eq!(installed.kinds, [DictionaryKind::Frequency]);
     assert_eq!(installed.meta_count, 585_389);
     assert_eq!(installed.entry_count, 0);
     assert_eq!(
@@ -54,7 +52,7 @@ fn pitch_only_zip_installs_with_exact_row_count() {
             |_| {},
         )
         .unwrap();
-    assert_eq!(installed.kinds, [ContractDictionaryKind::Pitch]);
+    assert_eq!(installed.kinds, [DictionaryKind::Pitch]);
     assert_eq!(installed.meta_count, 124_137);
     assert_eq!(installed.frequency_mode, None);
 }
@@ -72,7 +70,7 @@ fn kanji_only_zip_installs_without_term_rows_and_keeps_the_raw_bank() {
             |_| {},
         )
         .unwrap();
-    assert_eq!(installed.kinds, [ContractDictionaryKind::Kanji]);
+    assert_eq!(installed.kinds, [DictionaryKind::Kanji]);
     assert_eq!(installed.entry_count, 0);
     let session = Engine::open(dir.path()).unwrap().session().unwrap();
     let snapshot = installed.snapshot_id.parse().unwrap();
@@ -109,9 +107,9 @@ fn terms_and_meta_in_one_archive_report_both_kinds() {
     assert_eq!(
         installed.kinds,
         [
-            ContractDictionaryKind::Terms,
-            ContractDictionaryKind::Frequency,
-            ContractDictionaryKind::Pitch
+            DictionaryKind::Terms,
+            DictionaryKind::Frequency,
+            DictionaryKind::Pitch
         ]
     );
     assert_eq!((installed.entry_count, installed.meta_count), (3, 2));
@@ -213,7 +211,7 @@ fn cancel_during_meta_phase_leaves_no_trace() {
         });
         loop {
             let progress = job.progress();
-            if progress.phase == ContractImportPhase::Meta && progress.meta_rows > 1000 {
+            if progress.phase == ImportPhase::Meta && progress.meta_rows > 1000 {
                 job.cancel();
                 break;
             }

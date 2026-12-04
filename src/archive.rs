@@ -10,13 +10,13 @@ use std::{
 
 /// Eager in-memory ZIP reader without an installation. [`crate::Importer`] and [`crate::Engine`] keep a persistent one.
 #[derive(Debug)]
-pub struct Dictionary {
+pub struct YomitanArchive {
     metadata: Metadata,
     entries: Vec<Entry>,
     index: HashMap<String, Vec<usize>>,
 }
 
-impl Dictionary {
+impl YomitanArchive {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, Error> {
         Self::from_reader(File::open(path).map_err(Error::Io)?)
     }

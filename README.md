@@ -23,7 +23,7 @@ WebAssembly и CLI. Rust-клиенты могут использовать API 
 | Часть | Где находится |
 |---|---|
 | Движок и закреплённые сессии SQLite | [`engine.rs`](src/engine.rs) |
-| Чтение ZIP в память через `Dictionary` | [`dictionary.rs`](src/dictionary.rs) |
+| Чтение ZIP в память через `YomitanArchive` | [`archive.rs`](src/archive.rs) |
 | Разбор Yomitan и публикация установки | [`import/`](src/import/), [`importer.rs`](src/importer.rs) |
 | Каталог установок, SQLite и сжатие | [`storage.rs`](src/storage.rs), [`storage/`](src/storage/) |
 | Генерация словоформ и нормализация | [`language/`](src/language/); правила спряжения — [`deinflect/rules.rs`](src/language/deinflect/rules.rs) |
@@ -33,7 +33,7 @@ WebAssembly и CLI. Rust-клиенты могут использовать API 
 | Корпусная оценка | [`eval.rs`](src/eval.rs) |
 | CLI, примеры и тесты | [`src/bin/jpdict.rs`](src/bin/jpdict.rs), [`src/bin/jpdict/`](src/bin/jpdict/), [`examples/`](examples/), [`tests/`](tests/) |
 
-Публичные пути `jp_dictionary::Dictionary` и `jp_dictionary::contract::HostSession`
+Публичные пути `jp_dictionary::YomitanArchive` и `jp_dictionary::contract::HostSession`
 сохраняются при разбиении реализации на внутренние подмодули.
 
 ## Использование
@@ -45,8 +45,8 @@ WebAssembly и CLI. Rust-клиенты могут использовать API 
 use jp_dictionary::{Engine, Importer, ImportOptions};
 
 fn main() -> Result<(), jp_dictionary::Error> {
-    // Выполнить один раз. Без dictionary_id каждый импорт создаёт отдельный словарь.
-    let installed = Importer::new("data/dictionaries")?.import_yomitan(
+    // Выполнить один раз. Без `ImportOptions::replace` каждый импорт создаёт отдельный словарь.
+    let installed = Importer::open("data/dictionaries")?.import_file(
         "../jp-ru-kolobok-400k-v1.0.1-yomitan.zip",
         &ImportOptions::default(),
     )?;
@@ -189,7 +189,7 @@ JSON-отчёт фиксирует commit SDK, наличие локальных
 ### Карточки читалки и разбор анализатора
 
 `jpdict reader <store> <offset> <text>` печатает карточки так, как их получит приложение:
-`lookup_reader_cards_with` с профилем (`--profile automatic|extended|contextual|recall`), лимитом
+`lookup_reader_cards` с опциями запроса: профилем (`--profile automatic|extended|contextual|recall`), лимитом
 (`--limit`), добором хитов (`--word-hits`, `0` выключает), ruby книги (`--ruby START..END=READING`),
 частотным словарём (`--frequency`) и анализатором (`--context <system.dic>`; с ним у профилей,
 ранжирующих по контексту, в ответе есть `token`). Токены всего текста с чтениями печатает `jpdict analyze`.
@@ -268,7 +268,7 @@ reading означает написание. Строки идут в число
 Unicode-символ, включая возможное начало слова слева. Генератор
 [language::japanese](src/language/japanese.rs) не знает о SQLite; модуль
 [lookup](src/lookup.rs) передаёт исходные ключи в точный поиск и возвращает
-`TextLookupHit { hit, span }`. Тела статей по-прежнему загружаются отдельно.
+`LookupAtHit { hit, span }`. Тела статей по-прежнему загружаются отдельно.
 
 ```rust,no_run
 use jp_dictionary::{CancellationToken, Engine, LookupAtOptions, Utf8Offset};
@@ -545,7 +545,7 @@ use jp_dictionary::{
 use std::sync::Arc;
 
 fn main() -> Result<(), jp_dictionary::Error> {
-    let frequency = FrequencyDictionary::open_yomitan("frequency.zip", None)?
+    let frequency = FrequencyDictionary::open("frequency.zip", None)?
         .expect("the archive declares frequencyMode");
     let engine = Engine::open("data/dictionaries")?
         .with_frequency(FrequencySource::Archive(Arc::new(frequency)))
@@ -628,7 +628,7 @@ fn main() -> Result<(), jp_dictionary::Error> {
 Частотный профиль подключается явно, с сохранением ревизии, SHA-256 и исходного
 index. Поддерживаются числовые частоты Yomitan v3: меньший `rank-based` или
 больший `occurrence-based`, отдельно для написания и чтения. `frequencyMode` необязателен:
-`FrequencyDictionary::open_yomitan(path, mode)` принимает явное направление, которое заменяет объявленное, и
+`FrequencyDictionary::open(path, mode)` принимает явное направление, которое заменяет объявленное, и
 возвращает `Ok(None)`, если направления нет ни там, ни там. Такой ZIP проходит проверку, но приора не даёт. При явном `Rank`
 нулевые значения словаря `occurrence-based` отбрасываются, а не отклоняют архив.
 Отсутствующее значение не считается нулевой частотой. В режиме `FrequencyGuarded`
@@ -648,7 +648,7 @@ use jp_dictionary::{
 use std::sync::Arc;
 
 fn main() -> Result<(), jp_dictionary::Error> {
-    let frequency = FrequencyDictionary::open_yomitan("frequency.zip", None)?
+    let frequency = FrequencyDictionary::open("frequency.zip", None)?
         .expect("the archive declares frequencyMode");
     let engine = Engine::open("data/dictionaries")?
         .with_frequency(FrequencySource::Archive(Arc::new(frequency)));
@@ -720,8 +720,8 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 отсутствие ресурса – `None`. Ресурсы не извлекаются в пути из ZIP и не исполняются.
 Санитизация HTML/CSS перед показом остаётся обязанностью будущего рендерера.
 
-Для замены задайте `ImportOptions.dictionary_id = Some(id)`. Название не определяет
-идентичность. `import_yomitan_with_progress` вызывает callback в потоке импортёра;
+Для замены задайте `ImportOptions.replace = Some(id)`. Название не определяет
+идентичность. `Importer::import_reader` вызывает callback прогресса в потоке импортёра;
 `CancellationToken` можно клонировать и отменить из другого потока. Отмена проверяется
 между чтениями, строками и перед коммитом, но не прерывает отдельный SQL-вызов.
 `ImportLimits` ограничивает файлы, фактические распакованные байты, размер строки,
@@ -735,7 +735,7 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 Способ генерации биндингов и интерфейс приложения остаются в адаптере:
 
 - Все запросы и ответы содержат `request_id: u64` и используют типы фиксированной разрядности (`u32`, `u64`, `i64`) без заимствований, `usize`, `RawValue` или типов `rusqlite`.
-- Позиционные запросы (`TextPositionLookupRequest`, `JapanesePositionLookupRequest`) принимают `CoordinateUnit::Utf8Bytes` или `CoordinateUnit::Utf16CodeUnits`, возвращают разрешённую позицию `DualOffset { utf8, utf16 }` и для каждого совпадения — `DualSpan { utf8: ContractSpan, utf16: ContractSpan }`.
+- Позиционные запросы (`LookupAtRequest`, `JapaneseLookupAtRequest`) принимают `CoordinateUnit::Utf8Bytes` или `CoordinateUnit::Utf16CodeUnits`, возвращают разрешённую позицию `DualOffset { utf8, utf16 }` и для каждого совпадения — `DualSpan { utf8: Span, utf16: Span }`.
 - `HostSession::cancel(request_id)` и `HostEngine::cancel(request_id)` взводят токен отмены без ожидания мьютекса SQLite.
 - Ошибки возвращаются в виде `ContractError { code: ContractErrorCode, message, request_id }`.
 - `CONTRACT_SCHEMA_VERSION` задаёт версию сериализованного контракта. Идентификаторы правил,
@@ -745,17 +745,17 @@ FormOfDepth, FormOfLinks, FormOfTargets;
   `MAX_LOOKUP_RUBY_READING_BYTES` (1 МиБ в UTF-8). Превышение даёт `LimitExceeded`
   с `request_id` до построения карты координат и копирования текста. Ruby используют
   одну карту `TextCoordinateMap` на запрос; каждое преобразование занимает $O(\log N)$.
-- `ContractArticle::score` сохраняет точное число строкой, `score_f64` служит приближённым представлением.
-- `ContractArticle` не несёт строку записи целиком: содержимое статьи лежит в `glossary` один раз.
+- `Article::score` сохраняет точное число строкой, `score_f64` служит приближённым представлением.
+- `Article` не несёт строку записи целиком: содержимое статьи лежит в `glossary` один раз.
   Адаптеры должны сохранять точное значение `score`, если клиент использует исходные оценки.
-- Варианты `ContractGlossaryItem` и `ContractFormOfOutcome` сериализуются с полем `type` (`{"type": "Text", "text": "cat"}`),
-  `rules`, `term_tags` и `definition_tags` статьи — списками строк, источник частоты, тона и IPA — `ContractMetaSource`.
+- Варианты `GlossaryItem` и `FormOfOutcome` сериализуются с полем `type` (`{"type": "Text", "text": "cat"}`),
+  `rules`, `term_tags` и `definition_tags` статьи — списками строк, источник частоты, тона и IPA — `MetaSource`.
   У `term_meta`, `tags` и `articles` свои пары Request/Response, как у остальных вызовов.
 - Опции и конфиги (`JapaneseLookupOptions`, `ContextPolicies`, `MorphologyGroups`, `FormOfOptions`,
-  `LookupAtOptions`, `ReaderLookupConfig`, `HostEngineConfig`) помечены `#[non_exhaustive]`: Rust-хост берёт
+  `LookupAtOptions`, `ReaderLookupOptions`, `HostEngineOptions`) помечены `#[non_exhaustive]`: Rust-хост берёт
   `Default::default()` или профиль и меняет поля. В Kotlin и Swift у полей те же значения по умолчанию, что в JSON;
-  обязательны только поля-перечисления `ranking`, `transformation_ranking`, `ReaderLookupConfig.profile` и
-  `HostEngineConfig.frequency`.
+  обязательны только поля-перечисления `ranking`, `transformation_ranking`, `ReaderLookupOptions.profile` и
+  `HostEngineOptions.frequency`.
 - Перечисления ответа (правила, лимиты, коды ошибок) пополняются в версии 1, поэтому хост читает незнакомое значение
   без ошибки.
 - Подробное описание и сравнение с референсами — в [0006](../docs/decisions/0006-host-contract-and-utf16.md).
@@ -770,10 +770,10 @@ FormOfDepth, FormOfLinks, FormOfTargets;
 
 `JapaneseLookupOptions::contextual()` повторяет проверенный профиль. Ему нужны
 частотный словарь и анализатор Sudachi. Частоты хост ставит импортом, как любой словарь, и выбирает
-полем `HostEngineConfig.frequency` (ниже), а частотный ZIP конфигурация хоста не принимает
+полем `HostEngineOptions.frequency` (ниже), а частотный ZIP конфигурация хоста не принимает
 для исключения накладных расходов разбора на старте. Путь к Sudachi хост передаёт полем `sudachi_dictionary` в
 `HostEngine::open(root, &config)` или `HostEngine::open_store(store, &config)`.
-С `HostEngineConfig::default()` установка открывается без анализатора и частот, и тогда `context.rerank`
+С `HostEngineOptions::default()` установка открывается без анализатора и частот, и тогда `context.rerank`
 возвращает `InvalidLookupOptions`. Без установленного частотного словаря `FrequencyGuarded` возвращает
 `InvalidLookupOptions` по той же причине. Rust-код и CLI подключают ZIP явно:
 `Engine::open_frequency_archive(path, mode)` разбирает его, только если этого архива нет в установке.
@@ -784,25 +784,24 @@ release, 9 запусков, медиана) открытие занимает �
 `ContextAnalysis`. Сбой уже подключённого анализатора оставляет словарный ответ доступным,
 включая карточки профилей `Automatic` и `Contextual`; `token` при этом пусто.
 Флаг перестановки и правила отката приходят в поле `context` ответов
-`JapaneseQueryLookupResponse` и `JapanesePositionLookupResponse`, счётчики кандидатов — в поле `stats`
+`JapaneseLookupResponse` и `JapaneseLookupAtResponse`, счётчики кандидатов — в поле `stats`
 (`JapaneseLookupStats`). Rust-хост может собрать `Engine` сам и передать
-его в `HostEngine::from_engine`.
+его в `HostEngine::from(engine)`.
 
-`JapaneseLookupOptions::reader(context, frequency)` собирает опции тапа в
-читалке: `contextual()` при анализаторе Sudachi, `extended()` без него,
-`FrequencyGuarded` с перемешиванием диапазонов при частотном словаре, `Lexical` без
-него и `READER_LOOKUP_LIMIT` (16) хитов. `HostSession::reader_options()` выбирает их
-по тому, что подключено к сессии. `HostSession::lookup_reader_at(&ReaderLookupRequest)`
-ищет с этими опциями и собирает хиты одного заголовка и чтения в `ContractReaderWord`
+`HostSession::reader_options(&ReaderLookupOptions)` собирает опции тапа в читалке по тому,
+что подключено к сессии. Профиль по умолчанию `Automatic` даёт `contextual()` при анализаторе Sudachi,
+`extended()` без него, `FrequencyGuarded` с перемешиванием диапазонов при частотном словаре, `Lexical` без
+него и 16 хитов. `HostSession::lookup_reader(&ReaderLookupRequest)` ищет с опциями `request.options`
+(`None` берёт `ReaderLookupOptions::default()`) и собирает хиты одного заголовка и чтения в `ReaderWord`
 в порядке движка; `ReaderLookupResponse::highlight` — диапазон первого слова.
 Поле `ruby` запроса несёт ruby книги, которое текст поиска не содержит. Слова, чьё
 чтение ruby подтверждает, встают перед словами, которым оно противоречит, и
 захватывают окуригану после базы: 皆 с ruby みん перед な даёт 皆【みんな】 над 皆な
 ([0025](../docs/decisions/0025-ruby-readings-order-reader-cards.md)).
 `HostSession::lookup_reader_cards` делает тот же тап и сразу собирает карточки
-`ContractReaderCard`: слово, его частоты, pitch и IPA, теги терминов и статьи хитов по
+`ReaderCard`: слово, его частоты, pitch и IPA, теги терминов и статьи хитов по
 секциям словарей в порядке сессии, с тегами из `tag_bank` каждого словаря. Читалка
-показывает ответ как есть, а двухфазные `lookup_reader_at` и `articles` остались для хостов,
+показывает ответ как есть, а двухфазные `lookup_reader` и `articles` остались для хостов,
 которые грузят статьи по требованию.
 
 Теги карточки строятся как в Yomitan: имя берётся из статьи без изменений, а категорию,
@@ -812,7 +811,7 @@ release, 9 запусков, медиана) открытие занимает �
 `partOfSpeech`) задаёт хост.
 
 Теги определений статьи (`definition_tags`) карточка не разворачивает на каждую статью: статья несёт только имена,
-а секция словаря (`ContractReaderSection::tags`) один раз определяет каждое имя по `tag_bank` своего словаря, в порядке
+а секция словаря (`ReaderSection::tags`) один раз определяет каждое имя по `tag_bank` своего словаря, в порядке
 первого употребления. Имя, которого нет в банке, остаётся с пустыми полями. Хост ищет определение по имени среди тегов
 секции.
 
@@ -829,39 +828,38 @@ release, 9 запусков, медиана) открытие занимает �
 которую словарь уже заполнил на карточке (его часть речи `v5`), анализатор не трогает, а форму
 спряжения (`未然形`) на карточку не кладёт: её описывает цепочка `transformations` хитов.
 
-Слово анализатора под пальцем приходит и отдельно, в поле `token` ответа (`ContractTokenInfo`),
+Слово анализатора под пальцем приходит и отдельно, в поле `token` ответа (`TokenInfo`),
 найдено оно в словарях или нет: диапазон, лемма анализатора, те же теги целиком (с формой
 спряжения) и признак `oov`. Без анализатора `token` пусто, а карточки несут только теги
 словарей; ничего в ответе не требует `token`. Названия тегов остаются именами UniDic, подписи
 на своём языке подбирает хост.
 
 Токены всего текста (для фуриганы предложения и экспорта) тап не несёт: `HostSession::analyze_text`
-принимает `AnalyzeTextRequest { request_id, text }` и возвращает `AnalyzeTextResponse` со списком
-`ContractTokenInfo` в порядке текста, каждый с диапазоном UTF-8 и UTF-16 и чтением. Вызов использует тот же
+принимает `AnalyzeTextRequest::new(request_id, text)` и возвращает `AnalyzeTextResponse` со списком
+`TokenInfo` в порядке текста, каждый с диапазоном UTF-8 и UTF-16 и чтением. Вызов использует тот же
 разбор, что тап по этому тексту, поэтому тап и следом `analyze_text` анализируют текст один раз. Без анализатора
 список пуст, а сбой анализатора (в том числе текст длиннее предела Sudachi в 49 149 байт) даёт `ContextAnalysis`.
 Профили `Extended` и `Recall` анализатор при тапе не вызывают.
 
-Для другого клиентского сценария доступны `ReaderLookupConfig { profile, limit }`,
-`reader_options_with`, `lookup_reader_at_with` и `lookup_reader_cards_with`.
+Другой клиентский сценарий задаёт `ReaderLookupOptions` в поле `options` запроса
+(`ReaderLookupRequest::with_options`); те же опции принимает `HostSession::reader_options`.
 Профиль `Automatic` выбирает контекст по наличию анализатора, `Extended` отключает
 контекст, `Contextual` требует анализатор, `Recall` собирает морфологические кандидаты
 в порядке источника. `limit` ограничивает хиты до объединения в карточки. После выбора хитов
 профили читалки (кроме `Recall`) дополняют слова, уже попавшие в ответ, оставшимися хитами
-тех словарей, у которых нет хита этого слова, до `READER_WORD_HITS` (16) хитов на слово
+тех словарей, у которых нет хита этого слова, до 16 хитов на слово
 (`word_hits`) по рангу внутри словаря: сначала лучший хит каждого такого словаря, потом вторые и далее.
 Если у слова таких хитов больше, чем бюджет, лишние отбрасываются, а в `limits_reached` отмечается
 `WordHits`.
-`ReaderLookupConfig::word_hits` меняет этот предел (`None` следует профилю, `Some(0)` выключает добор). Порядок первых `limit`
-хитов от этого не меняется. Старые методы
-сохраняют `Automatic` и `READER_LOOKUP_LIMIT`, а структура `ReaderLookupRequest` не изменилась.
+`ReaderLookupOptions::word_hits` меняет этот предел (`None` следует профилю, `Some(0)` выключает добор). Порядок первых `limit`
+хитов от этого не меняется. Запрос без `options` берёт профиль `Automatic` и 16 хитов.
 `recall()` находит всё, до чего доходит морфология, в порядке источника и без
 контекста: по нему инструмент разметки собирает пулы кандидатов.
 
-В `ReaderLookupConfig` опция `filter_katakana_names` управляет тем же фильтром имён; `None` следует профилю.
+В `ReaderLookupOptions` опция `filter_katakana_names` управляет тем же фильтром имён; `None` следует профилю.
 Профиль `Recall` игнорирует этот флаг и сохраняет прежних кандидатов.
 
-Установленные частоты хост выбирает полем `HostEngineConfig.frequency`:
+Установленные частоты хост выбирает полем `HostEngineOptions.frequency`:
 `HostFrequency::Installed { preferred, mode }`, где `preferred` — строковый ID словаря или `None` для автоматического
 выбора, а `mode` читает предпочтённый словарь в заданном направлении. `HostFrequency::Off` (по умолчанию) оставляет
 движок без частот. Проверка
@@ -881,7 +879,7 @@ release, 9 запусков, медиана) открытие занимает �
 с кандзи-заголовком (`何時も`, `何でもない`), если токены анализатора по очереди пишут этот заголовок.
 С `context.particle_capture` нормализованный первый хит, который захватывает целый токен частицы у края (`は` + `いつ`
 как `ハイツ`, `ある` + `と` как `アルト`), не возвращает лексический порядок, и тап получает слово анализатора.
-В `ReaderLookupConfig` эти семь полей имеют тип `Option`: `None` следует профилю, `Some(false)` или `Some(PathLength)`
+В `ReaderLookupOptions` эти семь полей имеют тип `Option`: `None` следует профилю, `Some(false)` или `Some(PathLength)`
 выключает политику. Базовый профиль до переноса этих политик возвращает `eval::presets::reader_baseline`.
 `Recall` сохраняет прежние настройки. `search-at --weighted-costs` выбирает `WeightedTieBreak`,
 `--nested-context --context <system.dic>` — вложенные A/B/C-единицы. Для независимых ablation-вариантов evaluator принимает
@@ -930,8 +928,8 @@ Jitendex и словарей на его основе, как Колобок (`c
 WAL-файлов. Нельзя вручную удалять `-wal`/`-shm` у каталога.
 
 Читатель открывает `.snapshots.lock` только на чтение и берёт shared lock. Файл создаётся
-при `Importer::new` до публикации каталога; при копировании установки сохраняй его. Если
-у прежней установки файла нет, один раз открой её через `Importer::new` с правом записи
+при `Importer::open` до публикации каталога; при копировании установки сохраняй его. Если
+у прежней установки файла нет, один раз открой её через `Importer::open` с правом записи
 до ограничения прав записи. Без файла читатель возвращает I/O-ошибку. Для полностью
 read-only копии заранее закрой хосты и переведи `catalog.sqlite3` в `journal_mode=DELETE`:
 [SQLite рекомендует это перед переносом на носитель без записи](https://sqlite.org/wal.html#read_only_databases).
@@ -974,9 +972,9 @@ shared-замок на `.import.lock` в корне установки от со
 Браузер папок не имеет, поэтому установку там держит `FileStore` хоста: VFS из
 `sqlite-wasm-rs` (OPFS, IndexedDB, память) и четыре операции над её файлами — `path`, `exists`,
 `remove`, `list`. Хост оборачивает его в `HostStore::new` и открывает из клонов
-одного `HostStore` все входы: `Importer::with_store`, `Engine::open_store`,
+одного `HostStore` все входы: `Importer::open_store`, `Engine::open_store`,
 `HostInstaller::open_store`, `HostEngine::open_store`; ZIP приходит байтами через
-`Importer::import_yomitan_reader` или `HostInstaller::import(source, &ImportRequest, &ImportJob, observe)`. Источник —
+`Importer::import_reader` или `HostInstaller::import(source, &ImportRequest, &ImportJob, observe)`. Источник —
 любой `Read + Seek`, `ImportRequest::replace` с ID установленного словаря публикует его новую версию, а `observe`
 получает прогресс на потоке импорта. Снимок пишется сразу под своим
 UUID и становится видимым с коммитом каталога, каталог работает без WAL. `HostStore` считает
@@ -990,7 +988,7 @@ UUID и становится видимым с коммитом каталога
 требует `Send + Sync`.
 
 Контекстное ранжирование подключается опцией `context.rerank`, а анализатор Sudachi собирается только с feature `sudachi` ([решение 0010](../docs/decisions/0010-context-ranking-in-sdk.md)); деинфлексия от анализатора не зависит. Типы контракта несут derive UniFFI под feature `uniffi`, сами биндинги Kotlin/Swift генерирует адаптер хоста; безопасный контракт хоста и преобразование UTF-16 ↔ UTF-8 реализованы в [`contract`](src/contract.rs) и [`text`](src/text.rs).
-`Dictionary::open` оставлен как эталонный eager ZIP-reader, который каждый раз
+`YomitanArchive::open` оставлен как эталонный eager ZIP-reader, который каждый раз
 загружает данные в RAM; пример `--example lookup` использует именно старый путь.
 Условия данных остаются у источников; index.json Колобка указывает CC BY-SA 4.0
 и атрибуцию Jitendex/JMdict/Tatoeba.

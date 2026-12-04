@@ -42,9 +42,9 @@ fn install(root: &Path, terms: &[(&str, &str)]) -> jp_dictionary::DictionaryInfo
             .unwrap();
     }
     archive.finish().unwrap();
-    Importer::new(root)
+    Importer::open(root)
         .unwrap()
-        .import_yomitan(&path, &ImportOptions::default())
+        .import_file(&path, &ImportOptions::default())
         .unwrap()
 }
 
@@ -401,15 +401,13 @@ fn text_lookup_is_lazy_and_keeps_the_sessions_snapshot_after_replacement() {
 
     // Replace the source ZIP but publish under the existing dictionary ID.
     install(&temporary.path().join("other-store"), &[("猫", "")]);
-    let next = Importer::new(&root)
+    let next = Importer::open(&root)
         .unwrap()
-        .import_yomitan(
-            temporary.path().join("source.zip"),
-            &ImportOptions {
-                dictionary_id: Some(first.dictionary_id),
-                ..Default::default()
-            },
-        )
+        .import_file(temporary.path().join("source.zip"), &{
+            let mut options = ImportOptions::default();
+            options.replace = Some(first.dictionary_id);
+            options
+        })
         .unwrap();
     let old_result = lookup(&old, "日本", 3);
     assert_eq!(old_result.hits[0].hit.entry.snapshot(), &first.snapshot_id);

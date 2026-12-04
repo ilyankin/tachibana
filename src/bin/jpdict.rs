@@ -57,7 +57,7 @@ impl From<ContractError> for CliError {
 }
 impl From<Error> for CliError {
     fn from(error: Error) -> Self {
-        ContractError::from_engine(None, error).into()
+        ContractError::from(error).into()
     }
 }
 impl From<io::Error> for CliError {

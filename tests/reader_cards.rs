@@ -7,10 +7,9 @@ use jp_dictionary::{
     AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Engine, Error,
     Utf8Span,
     contract::{
-        AnalyzeTextRequest, ContractErrorCode, ContractReaderCard, ContractRuby, ContractSpan,
-        ContractTag, CoordinateUnit, HostEngine, HostInstaller, HostSession, ImportJob,
-        MAX_LOOKUP_TEXT_BYTES, ReaderCardsResponse, ReaderLookupConfig, ReaderLookupProfile,
-        ReaderLookupRequest,
+        AnalyzeTextRequest, ContractErrorCode, CoordinateUnit, HostEngine, HostInstaller,
+        HostSession, ImportJob, MAX_LOOKUP_TEXT_BYTES, ReaderCard, ReaderCardsResponse,
+        ReaderLookupOptions, ReaderLookupProfile, ReaderLookupRequest, Ruby, Span, Tag,
     },
 };
 use serde_json::{Value, json};
@@ -19,10 +18,7 @@ use std::{path::Path, sync::Arc};
 /// The readings of the tokens `analyze_text` returns for `text`, in order.
 fn readings(session: &HostSession, text: &str) -> Vec<String> {
     session
-        .analyze_text(&AnalyzeTextRequest {
-            request_id: 1,
-            text: text.to_owned(),
-        })
+        .analyze_text(&AnalyzeTextRequest::new(1, text.to_owned()))
         .unwrap()
         .tokens
         .into_iter()
@@ -55,13 +51,7 @@ fn install(root: &Path, dictionaries: &[(&str, Value, Value)]) {
 }
 
 fn tap(text: &str, position: u32) -> ReaderLookupRequest {
-    ReaderLookupRequest {
-        request_id: 1,
-        text: text.into(),
-        position,
-        unit: CoordinateUnit::Utf8Bytes,
-        ruby: Vec::new(),
-    }
+    ReaderLookupRequest::new(1, text, position, CoordinateUnit::Utf8Bytes)
 }
 
 /// Tokens as `(surface, lemma, normalized, reading, first level of the part of speech)`.
@@ -82,15 +72,11 @@ impl ContextAnalyzer for Tokens {
         let mut tokens = Vec::new();
         for &(surface, lemma, normalized, reading, pos) in &self.0 {
             tokens.push(
-                AnalyzedToken::new(
-                    surface,
-                    lemma,
-                    normalized,
-                    [pos, "*", "*", "*", "*", "*"].map(str::to_owned).to_vec(),
-                    Utf8Span::new(text, start..start + surface.len())?,
-                    false,
-                )
-                .with_reading(reading),
+                AnalyzedToken::new(surface, Utf8Span::new(text, start..start + surface.len())?)
+                    .with_lemma(lemma)
+                    .with_normalized(normalized)
+                    .with_pos([pos, "*", "*", "*", "*", "*"].map(str::to_owned).to_vec())
+                    .with_reading(reading),
             );
             start += surface.len();
         }
@@ -103,10 +89,10 @@ fn analyzed(root: &Path, tokens: Tokens) -> HostSession {
     let engine = Engine::open(root)
         .unwrap()
         .with_context_analyzer(Arc::new(tokens));
-    HostEngine::from_engine(engine).session().unwrap()
+    HostEngine::from(engine).session().unwrap()
 }
 
-fn tags(card: &ContractReaderCard) -> Vec<(&str, &str, i64, i64)> {
+fn tags(card: &ReaderCard) -> Vec<(&str, &str, i64, i64)> {
     card.term_tags
         .iter()
         .map(|tag| {
@@ -143,10 +129,13 @@ fn variation_selectors_stay_in_reader_highlights_in_both_coordinate_units() {
             json!([]),
         )],
     );
-    let session = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
-        .unwrap()
-        .session()
-        .unwrap();
+    let session = HostEngine::open(
+        &root,
+        &jp_dictionary::contract::HostEngineOptions::default(),
+    )
+    .unwrap()
+    .session()
+    .unwrap();
     for selector in ['\u{fe00}', '\u{fe0f}', '\u{e0100}', '\u{e01ef}'] {
         let surface = format!("食{selector}べる");
         let text = format!("🍡{surface}。");
@@ -159,23 +148,18 @@ fn variation_selectors_stay_in_reader_highlights_in_both_coordinate_units() {
                     text[..byte].encode_utf16().count(),
                 ),
             ] {
-                let request = ReaderLookupRequest {
-                    request_id: 11,
-                    text: text.clone(),
-                    position: position.try_into().unwrap(),
-                    unit,
-                    ruby: Vec::new(),
-                };
+                let request =
+                    ReaderLookupRequest::new(11, text.clone(), position.try_into().unwrap(), unit);
                 let response = session.lookup_reader_cards(&request).unwrap();
                 let word = &response.cards[0].word;
                 assert_eq!(word.term, "食べる", "{selector:?}, {unit:?}, {position}");
                 assert_eq!(
                     word.span.utf8,
-                    ContractSpan::new(4, (4 + surface.len()).try_into().unwrap())
+                    Span::new(4, (4 + surface.len()).try_into().unwrap())
                 );
                 assert_eq!(
                     word.span.utf16,
-                    ContractSpan::new(2, (2 + surface.encode_utf16().count()).try_into().unwrap())
+                    Span::new(2, (2 + surface.encode_utf16().count()).try_into().unwrap())
                 );
                 assert_eq!(response.highlight, Some(word.span));
             }
@@ -195,33 +179,31 @@ fn empty_ruby_bases_are_ignored_without_stalling_the_reader() {
             json!([]),
         )],
     );
-    let session = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
-        .unwrap()
-        .session()
-        .unwrap();
+    let session = HostEngine::open(
+        &root,
+        &jp_dictionary::contract::HostEngineOptions::default(),
+    )
+    .unwrap()
+    .session()
+    .unwrap();
     let (send, receive) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         for (unit, cat_start, cat_end, end) in [
             (CoordinateUnit::Utf8Bytes, 4, 7, 13),
             (CoordinateUnit::Utf16CodeUnits, 2, 3, 5),
         ] {
-            let mut request = ReaderLookupRequest {
-                request_id: 10,
-                text: "🍡猫です".into(),
-                position: cat_start,
-                unit,
-                ruby: vec![ContractRuby {
-                    base: ContractSpan::new(cat_start, cat_end),
+            let mut request =
+                ReaderLookupRequest::new(10, "🍡猫です", cat_start, unit).with_ruby(vec![Ruby {
+                    base: Span::new(cat_start, cat_end),
                     reading: "ねこ".into(),
-                }],
-            };
+                }]);
             let expected = session.lookup_reader_cards(&request).unwrap();
             // An empty base before a later nonempty base used to keep `at` fixed forever.
             for at in [0, cat_start, cat_end, end] {
                 request.ruby.insert(
                     0,
-                    ContractRuby {
-                        base: ContractSpan::new(at, at),
+                    Ruby {
+                        base: Span::new(at, at),
                         reading: "ignored".into(),
                     },
                 );
@@ -263,15 +245,18 @@ fn sentence_analysis_failure_preserves_dictionary_cards_in_every_profile() {
             json!([]),
         )],
     );
-    let plain = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
-        .unwrap()
-        .session()
-        .unwrap();
+    let plain = HostEngine::open(
+        &root,
+        &jp_dictionary::contract::HostEngineOptions::default(),
+    )
+    .unwrap()
+    .session()
+    .unwrap();
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let engine = Engine::open(&root)
         .unwrap()
         .with_context_analyzer(Arc::new(FailingAnalyzer(calls.clone())));
-    let failing = HostEngine::from_engine(engine).session().unwrap();
+    let failing = HostEngine::from(engine).session().unwrap();
     let request = tap("猫です", 0);
     for profile in [
         ReaderLookupProfile::Extended,
@@ -280,24 +265,26 @@ fn sentence_analysis_failure_preserves_dictionary_cards_in_every_profile() {
         ReaderLookupProfile::Contextual,
     ] {
         let config = {
-            let mut config = ReaderLookupConfig::default();
+            let mut config = ReaderLookupOptions::default();
             config.profile = profile;
             config
         };
         let expected = plain
-            .lookup_reader_cards_with(&request, &{
-                let mut config = ReaderLookupConfig::default();
+            .lookup_reader_cards(&request.clone().with_options({
+                let mut config = ReaderLookupOptions::default();
                 config.profile = if profile == ReaderLookupProfile::Contextual {
                     ReaderLookupProfile::Extended
                 } else {
                     profile
                 };
                 config
-            })
+            }))
             .unwrap();
         assert!(!expected.cards.is_empty());
         assert_eq!(
-            failing.lookup_reader_cards_with(&request, &config).unwrap(),
+            failing
+                .lookup_reader_cards(&request.clone().with_options(config.clone()))
+                .unwrap(),
             expected
         );
     }
@@ -313,16 +300,13 @@ struct CountingAnalyzer(Arc<std::sync::atomic::AtomicUsize>);
 impl ContextAnalyzer for CountingAnalyzer {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
         self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        Ok(vec![AnalyzedToken::new(
-            text,
-            text,
-            text,
-            ["名詞", "*", "*", "*", "*", "*"]
-                .map(str::to_owned)
-                .to_vec(),
-            Utf8Span::new(text, 0..text.len())?,
-            false,
-        )])
+        Ok(vec![
+            AnalyzedToken::new(text, Utf8Span::new(text, 0..text.len())?).with_pos(
+                ["名詞", "*", "*", "*", "*", "*"]
+                    .map(str::to_owned)
+                    .to_vec(),
+            ),
+        ])
     }
 }
 
@@ -338,17 +322,17 @@ fn analyze_text_is_empty_without_an_analyzer_and_an_error_when_the_analyzer_fail
             json!([]),
         )],
     );
-    let request = AnalyzeTextRequest {
-        request_id: 9,
-        text: "猫です".to_owned(),
-    };
-    let plain = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
-        .unwrap()
-        .session()
-        .unwrap();
+    let request = AnalyzeTextRequest::new(9, "猫です".to_owned());
+    let plain = HostEngine::open(
+        &root,
+        &jp_dictionary::contract::HostEngineOptions::default(),
+    )
+    .unwrap()
+    .session()
+    .unwrap();
     assert!(plain.analyze_text(&request).unwrap().tokens.is_empty());
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let failing = HostEngine::from_engine(
+    let failing = HostEngine::from(
         Engine::open(&root)
             .unwrap()
             .with_context_analyzer(Arc::new(FailingAnalyzer(calls))),
@@ -358,10 +342,7 @@ fn analyze_text_is_empty_without_an_analyzer_and_an_error_when_the_analyzer_fail
     let error = failing.analyze_text(&request).unwrap_err();
     assert_eq!(error.code, ContractErrorCode::ContextAnalysis);
     assert_eq!(error.request_id, Some(9));
-    let long = AnalyzeTextRequest {
-        request_id: 9,
-        text: "あ".repeat(MAX_LOOKUP_TEXT_BYTES as usize / 3 + 1),
-    };
+    let long = AnalyzeTextRequest::new(9, "あ".repeat(MAX_LOOKUP_TEXT_BYTES as usize / 3 + 1));
     assert_eq!(
         plain.analyze_text(&long).unwrap_err().code,
         ContractErrorCode::LimitExceeded
@@ -381,7 +362,7 @@ fn a_tap_and_the_tokens_of_the_same_text_analyze_it_once() {
         )],
     );
     let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let session = HostEngine::from_engine(
+    let session = HostEngine::from(
         Engine::open(&root)
             .unwrap()
             .with_context_analyzer(Arc::new(CountingAnalyzer(calls.clone()))),
@@ -389,19 +370,16 @@ fn a_tap_and_the_tokens_of_the_same_text_analyze_it_once() {
     .session()
     .unwrap();
     let contextual = {
-        let mut config = ReaderLookupConfig::default();
+        let mut config = ReaderLookupOptions::default();
         config.profile = ReaderLookupProfile::Contextual;
         config
     };
     let tapped = session
-        .lookup_reader_cards_with(&tap("猫", 0), &contextual)
+        .lookup_reader_cards(&tap("猫", 0).clone().with_options(contextual.clone()))
         .unwrap();
     assert!(tapped.token.is_some());
     let tokens = session
-        .analyze_text(&AnalyzeTextRequest {
-            request_id: 2,
-            text: "猫".to_owned(),
-        })
+        .analyze_text(&AnalyzeTextRequest::new(2, "猫".to_owned()))
         .unwrap()
         .tokens;
     assert_eq!(tokens.len(), 1);
@@ -433,11 +411,11 @@ fn analyze_text_gives_sentence_readings_whatever_the_profile_and_missing_reading
         ReaderLookupProfile::Contextual,
     ] {
         let response = session
-            .lookup_reader_cards_with(&tap("猫です", 0), &{
-                let mut config = ReaderLookupConfig::default();
+            .lookup_reader_cards(&tap("猫です", 0).clone().with_options({
+                let mut config = ReaderLookupOptions::default();
                 config.profile = profile;
                 config
-            })
+            }))
             .unwrap();
         assert_eq!(
             response.token.as_ref().map(|token| token.reading.as_str()),
@@ -471,12 +449,15 @@ fn tags_keep_their_names_and_take_everything_else_from_the_bank() {
             ),
         ],
     );
-    let response = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
-        .unwrap()
-        .session()
-        .unwrap()
-        .lookup_reader_cards(&tap("猫", 0))
-        .unwrap();
+    let response = HostEngine::open(
+        &root,
+        &jp_dictionary::contract::HostEngineOptions::default(),
+    )
+    .unwrap()
+    .session()
+    .unwrap()
+    .lookup_reader_cards(&tap("猫", 0))
+    .unwrap();
     // P is one tag with the lowest order and the highest score of the two banks; a name no bank has stays as it is.
     assert_eq!(
         tags(&response.cards[0]),
@@ -514,24 +495,26 @@ fn a_section_defines_each_definition_tag_of_its_articles_once_from_its_own_bank(
             ),
         ],
     );
-    let response = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
-        .unwrap()
-        .session()
-        .unwrap()
-        .lookup_reader_cards(&tap("猫", 0))
-        .unwrap();
+    let response = HostEngine::open(
+        &root,
+        &jp_dictionary::contract::HostEngineOptions::default(),
+    )
+    .unwrap()
+    .session()
+    .unwrap()
+    .lookup_reader_cards(&tap("猫", 0))
+    .unwrap();
     let sections = &response.cards[0].sections;
     assert_eq!(sections.len(), 2);
     // Each name once, in the order of first use; a name the bank lacks keeps empty fields; the bank of the section
     // gives the notes, not the bank of another dictionary.
-    let defined =
-        |section: &jp_dictionary::contract::ContractReaderSection| -> Vec<(String, String)> {
-            section
-                .tags
-                .iter()
-                .map(|tag| (tag.name.clone(), tag.notes.clone()))
-                .collect()
-        };
+    let defined = |section: &jp_dictionary::contract::ReaderSection| -> Vec<(String, String)> {
+        section
+            .tags
+            .iter()
+            .map(|tag| (tag.name.clone(), tag.notes.clone()))
+            .collect()
+    };
     assert_eq!(
         defined(&sections[0]),
         [
@@ -569,16 +552,19 @@ fn a_word_keeps_the_entries_of_every_dictionary_when_the_hit_limit_is_spent() {
         ],
     );
     let config = {
-        let mut config = ReaderLookupConfig::default();
+        let mut config = ReaderLookupOptions::default();
         config.limit = 2;
         config
     };
-    let response = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
-        .unwrap()
-        .session()
-        .unwrap()
-        .lookup_reader_cards_with(&tap("はし", 0), &config)
-        .unwrap();
+    let response = HostEngine::open(
+        &root,
+        &jp_dictionary::contract::HostEngineOptions::default(),
+    )
+    .unwrap()
+    .session()
+    .unwrap()
+    .lookup_reader_cards(&tap("はし", 0).clone().with_options(config.clone()))
+    .unwrap();
     // The limit chose the bridge and the chopsticks of A; the bridge of B joins the bridge it belongs to.
     assert_eq!(terms(&response), [("橋", "はし"), ("箸", "はし")]);
     // The bridge of B fits the budget of its word, so nothing was left out of it.
@@ -595,7 +581,7 @@ fn a_word_keeps_the_entries_of_every_dictionary_when_the_hit_limit_is_spent() {
     assert_eq!(titles, ["A", "B"]);
 }
 
-fn token_tags(tags: &[ContractTag]) -> Vec<(&str, &str, i64)> {
+fn token_tags(tags: &[Tag]) -> Vec<(&str, &str, i64)> {
     tags.iter()
         .map(|tag| (tag.name.as_str(), tag.category.as_str(), tag.order))
         .collect()
@@ -643,12 +629,15 @@ fn without_an_analyzer_the_response_has_no_token_and_the_cards_have_the_tags_of_
             json!([]),
         )],
     );
-    let response = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
-        .unwrap()
-        .session()
-        .unwrap()
-        .lookup_reader_cards(&tap("猫です", 0))
-        .unwrap();
+    let response = HostEngine::open(
+        &root,
+        &jp_dictionary::contract::HostEngineOptions::default(),
+    )
+    .unwrap()
+    .session()
+    .unwrap()
+    .lookup_reader_cards(&tap("猫です", 0))
+    .unwrap();
     assert_eq!(response.token, None);
     assert_eq!(terms(&response), [("猫", "ねこ")]);
     assert_eq!(tags(&response.cards[0]), [("P", "", 0, 0)]);
@@ -661,17 +650,15 @@ struct Negative;
 impl ContextAnalyzer for Negative {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
         Ok(vec![
-            AnalyzedToken::new(
-                "買わ",
-                "買う",
-                "買う",
-                ["動詞", "一般", "*", "*", "五段-ワア行", "未然形-一般"]
-                    .map(str::to_owned)
-                    .to_vec(),
-                Utf8Span::new(text, 0..6)?,
-                false,
-            )
-            .with_reading("カワ"),
+            AnalyzedToken::new("買わ", Utf8Span::new(text, 0..6)?)
+                .with_lemma("買う")
+                .with_normalized("買う")
+                .with_pos(
+                    ["動詞", "一般", "*", "*", "五段-ワア行", "未然形-一般"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                )
+                .with_reading("カワ"),
         ])
     }
 }
@@ -691,7 +678,7 @@ fn the_categories_the_dictionary_fills_stay_its_own_and_the_form_is_left_to_the_
     let engine = Engine::open(&root)
         .unwrap()
         .with_context_analyzer(Arc::new(Negative));
-    let response = HostEngine::from_engine(engine)
+    let response = HostEngine::from(engine)
         .session()
         .unwrap()
         .lookup_reader_cards(&tap("買わなかった", 0))
@@ -778,12 +765,12 @@ fn the_extended_and_recall_profiles_keep_the_cards_of_the_dictionaries_and_give_
     // The default profile drops 子, the first character of これ, and has the token (see the test above).
     for profile in [ReaderLookupProfile::Extended, ReaderLookupProfile::Recall] {
         let config = {
-            let mut config = ReaderLookupConfig::default();
+            let mut config = ReaderLookupOptions::default();
             config.profile = profile;
             config
         };
         let response = session
-            .lookup_reader_cards_with(&tap("これは", 0), &config)
+            .lookup_reader_cards(&tap("これは", 0).clone().with_options(config.clone()))
             .unwrap();
         assert_eq!(terms(&response), [("子", "こ")], "{profile:?}");
         assert_eq!(response.token, None, "{profile:?}");
@@ -829,17 +816,20 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
         ],
     );
     let config = {
-        let mut config = ReaderLookupConfig::default();
+        let mut config = ReaderLookupOptions::default();
         config.limit = 1;
         config
     };
-    let lookup = |config: &ReaderLookupConfig| {
-        HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
-            .unwrap()
-            .session()
-            .unwrap()
-            .lookup_reader_cards_with(&tap("一日", 0), config)
-            .unwrap()
+    let lookup = |config: &ReaderLookupOptions| {
+        HostEngine::open(
+            &root,
+            &jp_dictionary::contract::HostEngineOptions::default(),
+        )
+        .unwrap()
+        .session()
+        .unwrap()
+        .lookup_reader_cards(&tap("一日", 0).clone().with_options(config.clone()))
+        .unwrap()
     };
     // The limit chose the entry of A. The budget of the word (16 hits) leaves 15 for B and C, which have 23 between
     // them. The hits go by rank within their dictionary, so C keeps all its three entries and B the first twelve, in
@@ -861,9 +851,7 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
                     .articles
                     .iter()
                     .map(|article| match &article.glossary[0] {
-                        jp_dictionary::contract::ContractGlossaryItem::Text { text } => {
-                            text.clone()
-                        }
+                        jp_dictionary::contract::GlossaryItem::Text { text } => text.clone(),
                         other => panic!("{other:?}"),
                     })
                     .collect();
@@ -885,7 +873,7 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
     );
     // A host that wants only the hits of the limit turns the extra hits off.
     let config = {
-        let mut config = ReaderLookupConfig::default();
+        let mut config = ReaderLookupOptions::default();
         config.limit = 1;
         config.word_hits = Some(0);
         config
@@ -905,16 +893,16 @@ struct Stem;
 
 impl ContextAnalyzer for Stem {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
-        Ok(vec![AnalyzedToken::new(
-            "高",
-            "高い",
-            "高い",
-            ["形容詞", "一般", "*", "*", "形容詞", "語幹-一般"]
-                .map(str::to_owned)
-                .to_vec(),
-            Utf8Span::new(text, 0..3)?,
-            false,
-        )])
+        Ok(vec![
+            AnalyzedToken::new("高", Utf8Span::new(text, 0..3)?)
+                .with_lemma("高い")
+                .with_normalized("高い")
+                .with_pos(
+                    ["形容詞", "一般", "*", "*", "形容詞", "語幹-一般"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                ),
+        ])
     }
 }
 
@@ -933,7 +921,7 @@ fn any_inflected_form_of_the_analyzer_is_a_tag_of_the_token() {
     let engine = Engine::open(&root)
         .unwrap()
         .with_context_analyzer(Arc::new(Stem));
-    let response = HostEngine::from_engine(engine)
+    let response = HostEngine::from(engine)
         .session()
         .unwrap()
         .lookup_reader_cards(&tap("高さ", 0))
@@ -958,17 +946,20 @@ fn reading_ranking_without_context_ranking_is_refused() {
         )],
     );
     let config = {
-        let mut config = ReaderLookupConfig::default();
+        let mut config = ReaderLookupOptions::default();
         config.profile = ReaderLookupProfile::Extended;
         config.reading_ranking = Some(true);
         config
     };
-    let error = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
-        .unwrap()
-        .session()
-        .unwrap()
-        .lookup_reader_cards_with(&tap("猫", 0), &config)
-        .unwrap_err();
+    let error = HostEngine::open(
+        &root,
+        &jp_dictionary::contract::HostEngineOptions::default(),
+    )
+    .unwrap()
+    .session()
+    .unwrap()
+    .lookup_reader_cards(&tap("猫", 0).clone().with_options(config.clone()))
+    .unwrap_err();
     assert_eq!(error.code.as_str(), "InvalidLookupOptions");
 }
 
@@ -985,17 +976,20 @@ fn particle_pairs_without_context_ranking_is_refused() {
         )],
     );
     let config = {
-        let mut config = ReaderLookupConfig::default();
+        let mut config = ReaderLookupOptions::default();
         config.profile = ReaderLookupProfile::Extended;
         config.particle_pairs = Some(true);
         config
     };
-    let error = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
-        .unwrap()
-        .session()
-        .unwrap()
-        .lookup_reader_cards_with(&tap("猫", 0), &config)
-        .unwrap_err();
+    let error = HostEngine::open(
+        &root,
+        &jp_dictionary::contract::HostEngineOptions::default(),
+    )
+    .unwrap()
+    .session()
+    .unwrap()
+    .lookup_reader_cards(&tap("猫", 0).clone().with_options(config.clone()))
+    .unwrap_err();
     assert_eq!(error.code.as_str(), "InvalidLookupOptions");
 }
 
@@ -1006,17 +1000,13 @@ struct Attributive;
 impl ContextAnalyzer for Attributive {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
         Ok(vec![
-            AnalyzedToken::new(
-                "食べる",
-                "食べる",
-                "食べる",
-                ["動詞", "一般", "*", "*", "下一段-バ行", "連体形-一般"]
-                    .map(str::to_owned)
-                    .to_vec(),
-                Utf8Span::new(text, 0..9)?,
-                false,
-            )
-            .with_reading("タベル"),
+            AnalyzedToken::new("食べる", Utf8Span::new(text, 0..9)?)
+                .with_pos(
+                    ["動詞", "一般", "*", "*", "下一段-バ行", "連体形-一般"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                )
+                .with_reading("タベル"),
         ])
     }
 }
@@ -1036,7 +1026,7 @@ fn a_word_in_the_attributive_form_is_not_given_a_conjugation_form() {
     let engine = Engine::open(&root)
         .unwrap()
         .with_context_analyzer(Arc::new(Attributive));
-    let response = HostEngine::from_engine(engine)
+    let response = HostEngine::from(engine)
         .session()
         .unwrap()
         .lookup_reader_cards(&tap("食べる人", 0))
@@ -1144,12 +1134,9 @@ impl Compound {
     fn token(text: &str, surface: &str, start: usize, pos: &str) -> AnalyzedToken {
         AnalyzedToken::new(
             surface,
-            surface,
-            surface,
-            [pos, "*", "*", "*", "*", "*"].map(str::to_owned).to_vec(),
             Utf8Span::new(text, start..start + surface.len()).unwrap(),
-            false,
         )
+        .with_pos([pos, "*", "*", "*", "*", "*"].map(str::to_owned).to_vec())
     }
 }
 
@@ -1160,17 +1147,17 @@ impl ContextAnalyzer for Compound {
 
     fn analyze_with_units(&self, text: &str) -> Result<ContextAnalysis, Error> {
         let tokens = self.analyze(text)?;
-        Ok(ContextAnalysis {
-            units: vec![AnalyzedUnit {
-                parent: tokens[0].span,
-                mode: AnalysisMode::A,
-                tokens: vec![
+        {
+            let units = vec![AnalyzedUnit::new(
+                tokens[0].span,
+                AnalysisMode::A,
+                vec![
                     Self::token(text, "国際", 0, "名詞"),
                     Self::token(text, "連合", 6, "名詞"),
                 ],
-            }],
-            tokens,
-        })
+            )];
+            Ok(ContextAnalysis::new(tokens).with_units(units))
+        }
     }
 }
 
@@ -1192,7 +1179,7 @@ fn a_fragment_that_is_a_unit_of_the_token_stays_and_has_no_tags_of_the_token() {
     let engine = Engine::open(&root)
         .unwrap()
         .with_context_analyzer(Arc::new(Compound));
-    let session = HostEngine::from_engine(engine).session().unwrap();
+    let session = HostEngine::from(engine).session().unwrap();
     let response = session.lookup_reader_cards(&tap("国際連合", 0)).unwrap();
     // 国際 is a unit of 国際連合 and stays; 国 is only the first character of the token and goes.
     assert_eq!(terms(&response), [("国際", "こくさい")]);
@@ -1217,33 +1204,31 @@ fn many_ruby_bases_preserve_reader_results_in_both_coordinate_units() {
             json!([]),
         )],
     );
-    let session = HostEngine::open(&root, &jp_dictionary::contract::HostEngineConfig::default())
-        .unwrap()
-        .session()
-        .unwrap();
+    let session = HostEngine::open(
+        &root,
+        &jp_dictionary::contract::HostEngineOptions::default(),
+    )
+    .unwrap()
+    .session()
+    .unwrap();
     let text = format!("🍡{}", "猫".repeat(60_000));
     for (unit, offset, width) in [
         (CoordinateUnit::Utf8Bytes, 4, 3),
         (CoordinateUnit::Utf16CodeUnits, 2, 1),
     ] {
-        let mut request = ReaderLookupRequest {
-            request_id: 82,
-            text: text.clone(),
-            position: offset,
-            unit,
-            ruby: vec![ContractRuby {
-                base: ContractSpan::new(offset, offset + width),
+        let mut request =
+            ReaderLookupRequest::new(82, text.clone(), offset, unit).with_ruby(vec![Ruby {
+                base: Span::new(offset, offset + width),
                 reading: "ねこ".into(),
-            }],
-        };
-        let expected = session.lookup_reader_at(&request).unwrap();
+            }]);
+        let expected = session.lookup_reader(&request).unwrap();
         request.ruby = (0..16_000)
-            .map(|i| ContractRuby {
-                base: ContractSpan::new(offset + i * width, offset + (i + 1) * width),
+            .map(|i| Ruby {
+                base: Span::new(offset + i * width, offset + (i + 1) * width),
                 reading: "ねこ".into(),
             })
             .collect();
-        let actual = session.lookup_reader_at(&request).unwrap();
+        let actual = session.lookup_reader(&request).unwrap();
         assert_eq!(actual, expected);
         assert_eq!(actual.words[0].term, "猫");
     }

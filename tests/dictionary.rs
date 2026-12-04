@@ -1,7 +1,7 @@
 use std::assert_matches;
 use std::io::{Cursor, Write};
 
-use jp_dictionary::{Dictionary, Error};
+use jp_dictionary::{Error, YomitanArchive};
 use serde_json::{Value, json};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
@@ -33,7 +33,7 @@ fn row(term: &str, reading: &str, glossary: Value, sequence: i64) -> Value {
 
 #[test]
 fn finds_all_exact_spellings_and_readings_without_duplicate_rows() {
-    let dictionary = Dictionary::from_reader(archive(
+    let dictionary = YomitanArchive::from_reader(archive(
         metadata(),
         &[(
             "term_bank_1.json",
@@ -74,7 +74,7 @@ fn extracts_translations_and_explanations_without_examples_or_metadata() {
             {"tag": "div", "data": {"content": "attribution"}, "content": "ИСТОЧНИК"}
         ]
     }]);
-    let dictionary = Dictionary::from_reader(archive(
+    let dictionary = YomitanArchive::from_reader(archive(
         metadata(),
         &[(
             "term_bank_1.json",
@@ -103,7 +103,7 @@ fn projects_unmarked_structured_content_without_changing_semantic_meanings() {
         {"type": "future-definition", "content": "preserved, not interpreted"},
         ["猫", ["variant"]]
     ]);
-    let dictionary = Dictionary::from_reader(archive(
+    let dictionary = YomitanArchive::from_reader(archive(
         metadata(),
         &[(
             "term_bank_1.json",
@@ -125,7 +125,7 @@ fn projects_unmarked_structured_content_without_changing_semantic_meanings() {
 
 #[test]
 fn a_summary_keeps_unmarked_content_next_to_semantic_and_plain_definitions() {
-    let record: jp_dictionary::model::TermEntry = serde_json::from_value(row(
+    let record: jp_dictionary::TermEntry = serde_json::from_value(row(
         "猫",
         "ねこ",
         json!([
@@ -140,18 +140,15 @@ fn a_summary_keeps_unmarked_content_next_to_semantic_and_plain_definitions() {
     ))
     .unwrap();
     assert_eq!(
-        jp_dictionary::content::glossary_summary(&record).unwrap(),
+        record.glossary_summary().unwrap(),
         ["plain", "unmarked", "meaning"]
     );
-    assert_eq!(
-        jp_dictionary::content::marked_meanings(&record).unwrap(),
-        ["plain", "meaning"]
-    );
+    assert_eq!(record.meanings().unwrap(), ["plain", "meaning"]);
 }
 
 #[test]
 fn handles_a_single_gloss_item_and_explanation_only_entries() {
-    let dictionary = Dictionary::from_reader(archive(
+    let dictionary = YomitanArchive::from_reader(archive(
         metadata(),
         &[("term_bank_1.json", json!([
             row("一", "いち", json!([{
@@ -180,7 +177,7 @@ fn handles_a_single_gloss_item_and_explanation_only_entries() {
 
 #[test]
 fn exposes_dictionary_form_paths_instead_of_treating_them_as_translations() {
-    let dictionary = Dictionary::from_reader(archive(
+    let dictionary = YomitanArchive::from_reader(archive(
         metadata(),
         &[(
             "term_bank_1.json",
@@ -209,7 +206,7 @@ fn exposes_dictionary_form_paths_instead_of_treating_them_as_translations() {
 
 #[test]
 fn reads_all_banks_in_numeric_order_and_ignores_other_files() {
-    let dictionary = Dictionary::from_reader(archive(
+    let dictionary = YomitanArchive::from_reader(archive(
         metadata(),
         &[
             (
@@ -238,11 +235,11 @@ fn reports_unsupported_format_and_missing_term_banks() {
     let mut index = metadata();
     index["format"] = json!(2);
     assert_matches!(
-        Dictionary::from_reader(archive(index, &[])),
+        YomitanArchive::from_reader(archive(index, &[])),
         Err(Error::UnsupportedFormat(2))
     );
     assert_matches!(
-        Dictionary::from_reader(archive(metadata(), &[])),
+        YomitanArchive::from_reader(archive(metadata(), &[])),
         Err(Error::MissingTermBanks)
     );
 }
@@ -256,34 +253,34 @@ fn accepts_the_old_version_synonym_of_format_and_prefers_format() {
     let mut only_version = metadata();
     only_version.as_object_mut().unwrap().remove("format");
     only_version["version"] = json!(3);
-    let dictionary = Dictionary::from_reader(archive(only_version, &banks)).unwrap();
+    let dictionary = YomitanArchive::from_reader(archive(only_version, &banks)).unwrap();
     assert_eq!(dictionary.metadata().format(), 3);
     assert_eq!(dictionary.lookup("猫").count(), 1);
 
     let mut both = metadata();
     both["version"] = json!(2);
-    let dictionary = Dictionary::from_reader(archive(both, &banks)).unwrap();
+    let dictionary = YomitanArchive::from_reader(archive(both, &banks)).unwrap();
     assert_eq!(dictionary.metadata().format(), 3);
 
     let mut format_two = metadata();
     format_two["format"] = json!(2);
     format_two["version"] = json!(3);
     assert_matches!(
-        Dictionary::from_reader(archive(format_two, &banks)),
+        YomitanArchive::from_reader(archive(format_two, &banks)),
         Err(Error::UnsupportedFormat(2))
     );
 
     let mut neither = metadata();
     neither.as_object_mut().unwrap().remove("format");
     assert_matches!(
-        Dictionary::from_reader(archive(neither, &banks)),
+        YomitanArchive::from_reader(archive(neither, &banks)),
         Err(Error::Json { .. })
     );
 }
 
 #[test]
 fn rejects_malformed_rows_with_the_bank_name() {
-    let result = Dictionary::from_reader(archive(
+    let result = YomitanArchive::from_reader(archive(
         metadata(),
         &[("term_bank_2.json", json!([["incomplete row"]]))],
     ));
@@ -292,7 +289,7 @@ fn rejects_malformed_rows_with_the_bank_name() {
 
 #[test]
 fn rejects_unknown_glossary_shapes_with_row_context() {
-    let result = Dictionary::from_reader(archive(
+    let result = YomitanArchive::from_reader(archive(
         metadata(),
         &[("term_bank_1.json", json!([row("語", "ご", json!([42]), 1)]))],
     ));
@@ -302,23 +299,23 @@ fn rejects_unknown_glossary_shapes_with_row_context() {
 #[test]
 fn rejects_invalid_zip_and_missing_index() {
     assert_matches!(
-        Dictionary::from_reader(Cursor::new(b"not a ZIP")),
+        YomitanArchive::from_reader(Cursor::new(b"not a ZIP")),
         Err(Error::Zip(_))
     );
     let writer = ZipWriter::new(Cursor::new(Vec::new()));
     let mut data = writer.finish().unwrap();
     data.set_position(0);
-    assert_matches!(Dictionary::from_reader(data), Err(Error::Zip(_)));
+    assert_matches!(YomitanArchive::from_reader(data), Err(Error::Zip(_)));
 }
 
 #[test]
 fn preserves_complete_source_records_metadata_and_form_of_chains() {
-    use jp_dictionary::model::{GlossaryKind, SourceLocation, TermEntry};
+    use jp_dictionary::{GlossaryKind, SourceLocation, TermEntry};
 
     let index: Value =
         serde_json::from_str(include_str!("fixtures/yomitan-v3-index.json")).unwrap();
     let rows: Value = serde_json::from_str(include_str!("fixtures/yomitan-v3-terms.json")).unwrap();
-    let dictionary = Dictionary::from_reader(archive(
+    let dictionary = YomitanArchive::from_reader(archive(
         index.clone(),
         &[("term_bank_2.json", rows.clone())],
     ))
@@ -332,7 +329,7 @@ fn preserves_complete_source_records_metadata_and_form_of_chains() {
             entry.source(),
             SourceLocation {
                 bank: 2,
-                row: position + 1
+                row: position as u64 + 1
             }
         );
         let saved = serde_json::to_string(entry.record()).unwrap();
@@ -381,7 +378,7 @@ fn preserves_complete_source_records_metadata_and_form_of_chains() {
 
 #[test]
 fn preserves_original_glossary_json_spelling_and_unknown_attributes() {
-    use jp_dictionary::model::Glossary;
+    use jp_dictionary::Glossary;
 
     for input in [
         r#""\u732b""#,
@@ -421,7 +418,7 @@ fn rejects_malformed_known_glossaries_with_bank_and_row_context() {
         json!(["食べる", [], "extra field"]),
         json!(null),
     ] {
-        let result = Dictionary::from_reader(archive(
+        let result = YomitanArchive::from_reader(archive(
             metadata(),
             &[(
                 "term_bank_10.json",
@@ -440,7 +437,7 @@ fn rejects_malformed_known_glossaries_with_bank_and_row_context() {
 
 #[test]
 fn a_dictionary_without_the_jitendex_markers_has_no_marked_meanings_but_a_summary() {
-    let record: jp_dictionary::model::TermEntry = serde_json::from_value(row(
+    let record: jp_dictionary::TermEntry = serde_json::from_value(row(
         "猫",
         "ねこ",
         json!([{"type": "structured-content", "content": [
@@ -450,13 +447,6 @@ fn a_dictionary_without_the_jitendex_markers_has_no_marked_meanings_but_a_summar
         1,
     ))
     .unwrap();
-    assert!(
-        jp_dictionary::content::marked_meanings(&record)
-            .unwrap()
-            .is_empty()
-    );
-    assert_eq!(
-        jp_dictionary::content::glossary_summary(&record).unwrap(),
-        ["cat\ndomestic animal"]
-    );
+    assert!(record.meanings().unwrap().is_empty());
+    assert_eq!(record.glossary_summary().unwrap(), ["cat\ndomestic animal"]);
 }

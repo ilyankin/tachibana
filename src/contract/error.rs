@@ -69,6 +69,7 @@ impl ContractErrorCode {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[non_exhaustive]
 pub struct ContractError {
     pub code: ContractErrorCode,
     pub message: String,
@@ -77,14 +78,15 @@ pub struct ContractError {
     /// fields instead of parsing `message`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
-    pub conflict: Option<Box<ContractInstallConflict>>,
+    pub conflict: Option<Box<InstallConflict>>,
 }
 
 /// The installed dictionary an import collides with, and the version the archive holds.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-pub struct ContractInstallConflict {
+#[non_exhaustive]
+pub struct InstallConflict {
     /// Pass it as `ImportRequest::replace` to install the archive over this dictionary.
     pub dictionary_id: String,
     /// `title` of the installed version's `index.json`.
@@ -101,7 +103,7 @@ pub struct ContractInstallConflict {
     pub archive_revision: String,
 }
 
-impl From<AlreadyInstalled> for ContractInstallConflict {
+impl From<AlreadyInstalled> for InstallConflict {
     fn from(found: AlreadyInstalled) -> Self {
         Self {
             dictionary_id: found.dictionary_id.to_string(),
@@ -134,17 +136,7 @@ impl ContractError {
         self
     }
 
-    /// Classifies an import failure, where malformed JSON and term rows come from the input archive.
-    pub fn from_import(error: Error) -> Self {
-        let invalid_archive = matches!(error, Error::Json { .. } | Error::InvalidEntry { .. });
-        let mut error = Self::from_engine(None, error);
-        if invalid_archive {
-            error.code = ContractErrorCode::InvalidArchive;
-        }
-        error
-    }
-
-    pub fn from_engine(request_id: Option<u64>, error: Error) -> Self {
+    pub(crate) fn from_engine(request_id: Option<u64>, error: Error) -> Self {
         let message = error.to_string();
         let mut conflict = None;
         let code = match error {
@@ -182,16 +174,17 @@ impl ContractError {
             Error::Storage(_) => ContractErrorCode::Storage,
             Error::ContextAnalysis(_) => ContractErrorCode::ContextAnalysis,
             Error::Zip(_) => ContractErrorCode::InvalidArchive,
-            Error::MissingTermBanks | Error::InvalidMeta { .. } | Error::InvalidArchive(_) => {
-                ContractErrorCode::InvalidArchive
-            }
+            // Only archives give malformed JSON and term rows: stored JSON fails as `InvalidStore`.
+            Error::MissingTermBanks
+            | Error::InvalidMeta { .. }
+            | Error::InvalidArchive(_)
+            | Error::Json { .. }
+            | Error::InvalidEntry { .. } => ContractErrorCode::InvalidArchive,
             Error::UnsupportedFormat(_) => ContractErrorCode::UnsupportedFormat,
             Error::LimitExceeded { .. } => ContractErrorCode::LimitExceeded,
-            Error::Json { .. } | Error::InvalidEntry { .. } | Error::InvalidStore(_) => {
-                ContractErrorCode::CorruptData
-            }
+            Error::InvalidStore(_) => ContractErrorCode::CorruptData,
             Error::AlreadyInstalled(found) => {
-                conflict = Some(Box::new(ContractInstallConflict::from(*found)));
+                conflict = Some(Box::new(InstallConflict::from(*found)));
                 ContractErrorCode::AlreadyInstalled
             }
             Error::SchemaVersion { .. } => ContractErrorCode::SchemaVersion,
@@ -202,6 +195,13 @@ impl ContractError {
             request_id,
             conflict,
         }
+    }
+}
+
+/// An engine error outside any request, such as one the host met while opening an engine itself.
+impl From<Error> for ContractError {
+    fn from(error: Error) -> Self {
+        Self::from_engine(None, error)
     }
 }
 

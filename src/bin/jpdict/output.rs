@@ -3,7 +3,7 @@ use super::{
     args::Format,
     commands::{self, AnalysisResult, CommandOutput, ReaderResult},
 };
-use jp_dictionary::{JapaneseLookupLimit, content, contract::*, eval, model::TermEntry};
+use jp_dictionary::{JapaneseLookupLimit, TermEntry, contract::*, eval};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::io::{self, Write};
@@ -82,7 +82,7 @@ pub(crate) fn write(
                     )?;
                     article_text(output, article, "  ")?;
                     for gloss in &article.glossary {
-                        if let ContractGlossaryItem::FormOf { term, rules } = gloss {
+                        if let GlossaryItem::FormOf { term, rules } = gloss {
                             writeln!(output, "  → {term} ({})", rules.join(" → "))?;
                         }
                     }
@@ -386,16 +386,16 @@ fn japanese(
 /// What `japanese` prints of a query or a position result.
 struct JapaneseView<'a> {
     text: &'a str,
-    hits: &'a [ContractJapaneseLookupHit],
+    hits: &'a [JapaneseLookupHit],
     limits_reached: &'a [JapaneseLookupLimit],
-    articles: &'a [ContractArticle],
+    articles: &'a [Article],
 }
 
 fn hit(
     output: &mut impl Write,
     text: &str,
     span: DualSpan,
-    hit: &ContractLookupHit,
+    hit: &LookupHit,
     unit: CoordinateUnit,
 ) -> Result<(), CliError> {
     let utf8 = span.utf8;
@@ -412,10 +412,7 @@ fn hit(
     Ok(())
 }
 
-fn article<'a>(
-    articles: &'a [ContractArticle],
-    reference: &ContractEntryRef,
-) -> Result<&'a ContractArticle, CliError> {
+fn article<'a>(articles: &'a [Article], reference: &EntryRef) -> Result<&'a Article, CliError> {
     articles
         .iter()
         .find(|article| &article.entry == reference)
@@ -426,12 +423,8 @@ fn article<'a>(
         })
 }
 
-fn article_text(
-    output: &mut impl Write,
-    article: &ContractArticle,
-    indent: &str,
-) -> Result<(), CliError> {
-    let text = content::glossary_summary(&article_record(article)?)?;
+fn article_text(output: &mut impl Write, article: &Article, indent: &str) -> Result<(), CliError> {
+    let text = article_record(article)?.glossary_summary()?;
     for meaning in text {
         writeln!(output, "{indent}• {meaning}")?;
     }
@@ -439,16 +432,17 @@ fn article_text(
 }
 
 /// The term row of an article, rebuilt from its fields: the summary reads the glossary only.
-fn article_record(article: &ContractArticle) -> Result<TermEntry, CliError> {
+fn article_record(article: &Article) -> Result<TermEntry, CliError> {
     let glossary = article
         .glossary
         .iter()
         .map(|item| match item {
-            ContractGlossaryItem::Text { text } => Ok(Value::String(text.clone())),
-            ContractGlossaryItem::StructuredContent { raw_json }
-            | ContractGlossaryItem::Image { raw_json, .. }
-            | ContractGlossaryItem::Unknown { raw_json } => serde_json::from_str(raw_json),
-            ContractGlossaryItem::FormOf { term, rules } => Ok(json!([term, rules])),
+            GlossaryItem::Text { text } => Ok(Value::String(text.clone())),
+            GlossaryItem::StructuredContent { raw_json }
+            | GlossaryItem::Image { raw_json, .. }
+            | GlossaryItem::Unknown { raw_json } => serde_json::from_str(raw_json),
+            GlossaryItem::FormOf { term, rules } => Ok(json!([term, rules])),
+            _ => Ok(Value::Null),
         })
         .collect::<Result<Vec<Value>, _>>()?;
     let score: serde_json::Number = serde_json::from_str(&article.score)?;
@@ -467,8 +461,8 @@ fn article_record(article: &ContractArticle) -> Result<TermEntry, CliError> {
 fn paths(
     output: &mut impl Write,
     source_term: &str,
-    paths: &[ContractFormOfPath],
-    articles: &[ContractArticle],
+    paths: &[FormOfPath],
+    articles: &[Article],
 ) -> Result<(), CliError> {
     for path in paths {
         if !path.steps.is_empty() {
@@ -487,29 +481,30 @@ fn paths(
             }
         }
         match &path.outcome {
-            ContractFormOfOutcome::Terminal => {}
-            ContractFormOfOutcome::MissingTarget { link } => writeln!(
+            FormOfOutcome::Terminal => {}
+            FormOfOutcome::MissingTarget { link } => writeln!(
                 output,
                 "    Не найдена цель: {:?} ({})",
                 link.term,
                 link.rules.join(" → ")
             )?,
-            ContractFormOfOutcome::Cycle => writeln!(output, "    Цикл: переход остановлен")?,
-            ContractFormOfOutcome::DepthLimit { link } => writeln!(
+            FormOfOutcome::Cycle => writeln!(output, "    Цикл: переход остановлен")?,
+            FormOfOutcome::DepthLimit { link } => writeln!(
                 output,
                 "    Лимит глубины: не выполнен переход к {}",
                 link.term
             )?,
-            ContractFormOfOutcome::LinkLimit { source } => writeln!(
+            FormOfOutcome::LinkLimit { source } => writeln!(
                 output,
                 "    Лимит ссылок: не все связи статьи {} проверены",
                 source.entry_id
             )?,
-            ContractFormOfOutcome::TargetLimit { link } => writeln!(
+            FormOfOutcome::TargetLimit { link } => writeln!(
                 output,
                 "    Лимит целей: не все совпадения для {} проверены",
                 link.term
             )?,
+            _ => writeln!(output, "    Переход остановлен")?,
         }
     }
     Ok(())
@@ -641,7 +636,7 @@ fn write_eval_summary(output: &mut impl Write, report: &eval::EvalReport) -> io:
     Ok(())
 }
 
-fn display_span(span: DualSpan, unit: CoordinateUnit) -> ContractSpan {
+fn display_span(span: DualSpan, unit: CoordinateUnit) -> Span {
     match unit {
         CoordinateUnit::Utf8Bytes => span.utf8,
         CoordinateUnit::Utf16CodeUnits => span.utf16,

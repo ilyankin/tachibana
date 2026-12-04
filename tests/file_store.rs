@@ -5,7 +5,7 @@
 use crate::common;
 
 use jp_dictionary::contract::{
-    ContractErrorCode, HostEngine, HostEngineConfig, HostInstaller, ImportJob,
+    ContractErrorCode, HostEngine, HostEngineOptions, HostInstaller, ImportJob,
 };
 use jp_dictionary::{Engine, FileStore, HostStore, ImportOptions, Importer};
 use std::{
@@ -191,13 +191,14 @@ fn replaced_snapshots_leave_the_catalog_and_the_last_session_releases_their_file
     let old = engine.session().unwrap();
     let hit = old.lookup_exact("語1", 10).unwrap().hits.remove(0);
     let first = old.dictionaries().next().unwrap().snapshot_id.clone();
-    let second = Importer::with_store(host.clone())
+    let second = Importer::open_store(host.clone())
         .unwrap()
-        .import_yomitan_reader(
+        .import_reader(
             Cursor::new(zip_bytes(dir.path(), "a", 5)),
-            &ImportOptions {
-                dictionary_id: Some(id.parse().unwrap()),
-                ..Default::default()
+            &{
+                let mut options = ImportOptions::default();
+                options.replace = Some(id.parse().unwrap());
+                options
             },
             |_| {},
         )
@@ -241,9 +242,9 @@ fn garbage_collection_during_an_import_spares_the_snapshot_being_written() {
     let (store, host) = store(dir.path());
     let installer = HostInstaller::open_store(host.clone()).unwrap();
     let mut collected = false;
-    let info = Importer::with_store(host.clone())
+    let info = Importer::open_store(host.clone())
         .unwrap()
-        .import_yomitan_reader(
+        .import_reader(
             Cursor::new(zip_bytes(dir.path(), "a", 3)),
             &ImportOptions::default(),
             |progress| {
@@ -342,16 +343,15 @@ fn the_host_engine_taps_an_installation_in_the_store() {
     let (_, host) = store(dir.path());
     let installer = HostInstaller::open_store(host.clone()).unwrap();
     add(&installer, dir.path(), "a", 5);
-    let engine = HostEngine::open_store(host.clone(), &HostEngineConfig::default()).unwrap();
+    let engine = HostEngine::open_store(host.clone(), &HostEngineOptions::default()).unwrap();
     let session = engine.session().unwrap();
     let response = session
-        .lookup_reader_at(&jp_dictionary::contract::ReaderLookupRequest {
-            request_id: 1,
-            text: "語2です".into(),
-            position: 0,
-            unit: jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
-            ruby: Vec::new(),
-        })
+        .lookup_reader(&jp_dictionary::contract::ReaderLookupRequest::new(
+            1,
+            "語2です",
+            0,
+            jp_dictionary::contract::CoordinateUnit::Utf8Bytes,
+        ))
         .unwrap();
     assert_eq!(response.words[0].term, "語2");
 }
@@ -437,7 +437,7 @@ fn whole_missing_pages_of_a_store_snapshot_fail_when_a_session_opens() {
             .unwrap()
             .set_len(len - pages * 4096)
             .unwrap();
-        let engine = HostEngine::open_store(host.clone(), &HostEngineConfig::default()).unwrap();
+        let engine = HostEngine::open_store(host.clone(), &HostEngineOptions::default()).unwrap();
         let error = engine.session().unwrap_err();
         assert_eq!(
             error.code,
@@ -460,7 +460,7 @@ fn a_refused_import_leaves_no_snapshot_in_the_store() {
             &jp_dictionary::contract::ImportRequest::default(),
             &ImportJob::new(),
             |progress| {
-                if progress.phase == jp_dictionary::contract::ContractImportPhase::ReadyToPublish
+                if progress.phase == jp_dictionary::contract::ImportPhase::ReadyToPublish
                     && published.is_none()
                 {
                     published = Some(add(&installer, dir.path(), "same", 2));

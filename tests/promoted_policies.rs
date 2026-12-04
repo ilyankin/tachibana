@@ -6,7 +6,7 @@ use crate::common;
 use jp_dictionary::{
     AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer,
     JapaneseLookupOptions as Options, TransformationRanking, Utf8Span,
-    contract::{HostEngine, HostSession, ReaderLookupConfig, ReaderLookupProfile},
+    contract::{HostEngine, HostSession, ReaderLookupOptions, ReaderLookupProfile},
 };
 use serde_json::json;
 use std::sync::Arc;
@@ -16,14 +16,10 @@ struct OneToken;
 
 impl ContextAnalyzer for OneToken {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
-        Ok(vec![AnalyzedToken::new(
-            text.to_owned(),
-            text.to_owned(),
-            text.to_owned(),
-            vec!["名詞".to_owned()],
-            Utf8Span::new(text, 0..text.len())?,
-            false,
-        )])
+        Ok(vec![
+            AnalyzedToken::new(text.to_owned(), Utf8Span::new(text, 0..text.len())?)
+                .with_pos(vec!["名詞".to_owned()]),
+        ])
     }
 }
 
@@ -39,18 +35,15 @@ fn session(with_analyzer: bool) -> (tempfile::TempDir, HostSession) {
         )],
     );
     let root = directory.path().join("store");
-    Importer::new(&root)
+    Importer::open(&root)
         .unwrap()
-        .import_yomitan(archive, &ImportOptions::default())
+        .import_file(archive, &ImportOptions::default())
         .unwrap();
     let mut engine = Engine::open(&root).unwrap();
     if with_analyzer {
         engine = engine.with_context_analyzer(Arc::new(OneToken));
     }
-    (
-        directory,
-        HostEngine::from_engine(engine).session().unwrap(),
-    )
+    (directory, HostEngine::from(engine).session().unwrap())
 }
 
 #[test]
@@ -67,8 +60,16 @@ fn the_contextual_profile_carries_particle_pairs_and_the_others_do_not() {
     // without one, the baseline and recall keep it off.
     assert!(Options::contextual().context.particle_pairs);
     for frequency in [false, true] {
-        assert!(Options::reader(true, frequency).context.particle_pairs);
-        assert!(!Options::reader(false, frequency).context.particle_pairs);
+        assert!(
+            jp_dictionary::eval::presets::reader(true, frequency)
+                .context
+                .particle_pairs
+        );
+        assert!(
+            !jp_dictionary::eval::presets::reader(false, frequency)
+                .context
+                .particle_pairs
+        );
         assert!(
             !jp_dictionary::eval::presets::reader_baseline(true, frequency)
                 .context
@@ -89,8 +90,16 @@ fn the_contextual_profile_carries_kana_expressions_and_the_others_do_not() {
     // A tap on いつ of いつも asks for 何時も; measured on kana-expression-v1. The policy needs the analyzer.
     assert!(Options::contextual().context.kana_expressions);
     for frequency in [false, true] {
-        assert!(Options::reader(true, frequency).context.kana_expressions);
-        assert!(!Options::reader(false, frequency).context.kana_expressions);
+        assert!(
+            jp_dictionary::eval::presets::reader(true, frequency)
+                .context
+                .kana_expressions
+        );
+        assert!(
+            !jp_dictionary::eval::presets::reader(false, frequency)
+                .context
+                .kana_expressions
+        );
         assert!(
             !jp_dictionary::eval::presets::reader_baseline(true, frequency)
                 .context
@@ -106,8 +115,16 @@ fn the_contextual_profile_carries_particle_capture_and_the_others_do_not() {
     // A tap on いつ of 彼はいつ keeps いつ instead of ハイツ (は + いつ); measured on Tatoeba and UD Japanese GSD.
     assert!(Options::contextual().context.particle_capture);
     for frequency in [false, true] {
-        assert!(Options::reader(true, frequency).context.particle_capture);
-        assert!(!Options::reader(false, frequency).context.particle_capture);
+        assert!(
+            jp_dictionary::eval::presets::reader(true, frequency)
+                .context
+                .particle_capture
+        );
+        assert!(
+            !jp_dictionary::eval::presets::reader(false, frequency)
+                .context
+                .particle_capture
+        );
         assert!(
             !jp_dictionary::eval::presets::reader_baseline(true, frequency)
                 .context
@@ -123,7 +140,7 @@ fn the_reader_profiles_use_weighted_tie_break_and_the_building_blocks_do_not() {
     for context in [false, true] {
         for frequency in [false, true] {
             assert_eq!(
-                Options::reader(context, frequency).transformation_ranking,
+                jp_dictionary::eval::presets::reader(context, frequency).transformation_ranking,
                 TransformationRanking::WeightedTieBreak
             );
         }
@@ -161,7 +178,7 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
             baseline.transformation_ranking,
             TransformationRanking::PathLength
         );
-        let mut promoted = Options::reader(context, frequency);
+        let mut promoted = jp_dictionary::eval::presets::reader(context, frequency);
         promoted.context.filter_katakana_names = false;
         promoted.context.nested_units = false;
         promoted.context.reading_ranking = false;
@@ -176,7 +193,7 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
 #[test]
 fn the_default_config_follows_the_profile() {
     let (_dir, session) = session(true);
-    let options = session.reader_options();
+    let options = session.reader_options(&Default::default());
     assert!(
         options.context.filter_katakana_names
             && options.context.nested_units
@@ -188,7 +205,7 @@ fn the_default_config_follows_the_profile() {
         TransformationRanking::WeightedTieBreak
     );
     let (_dir, plain) = session_without_analyzer();
-    let options = plain.reader_options();
+    let options = plain.reader_options(&Default::default());
     assert!(
         !options.context.filter_katakana_names
             && !options.context.nested_units
@@ -209,7 +226,7 @@ fn session_without_analyzer() -> (tempfile::TempDir, HostSession) {
 fn a_client_can_turn_each_promoted_policy_off() {
     let (_dir, session) = session(true);
     let config = {
-        let mut config = ReaderLookupConfig::default();
+        let mut config = ReaderLookupOptions::default();
         config.filter_katakana_names = Some(false);
         config.nested_units = Some(false);
         config.reading_ranking = Some(false);
@@ -217,7 +234,7 @@ fn a_client_can_turn_each_promoted_policy_off() {
         config.transformation_ranking = Some(TransformationRanking::PathLength);
         config
     };
-    let options = session.reader_options_with(&config);
+    let options = session.reader_options(&config);
     assert!(
         !options.context.filter_katakana_names
             && !options.context.nested_units
@@ -234,7 +251,7 @@ fn a_client_can_turn_each_promoted_policy_off() {
 fn the_recall_profile_ignores_the_policy_settings() {
     let (_dir, session) = session(true);
     let config = {
-        let mut config = ReaderLookupConfig::default();
+        let mut config = ReaderLookupOptions::default();
         config.profile = ReaderLookupProfile::Recall;
         config.filter_katakana_names = Some(true);
         config.nested_units = Some(true);
@@ -243,7 +260,7 @@ fn the_recall_profile_ignores_the_policy_settings() {
         config.transformation_ranking = Some(TransformationRanking::WeightedTieBreak);
         config
     };
-    let options = session.reader_options_with(&config);
+    let options = session.reader_options(&config);
     assert!(
         !options.context.filter_katakana_names
             && !options.context.nested_units
@@ -260,8 +277,8 @@ fn the_recall_profile_ignores_the_policy_settings() {
 fn the_recall_profile_takes_the_word_hits_setting() {
     let (_dir, session) = session(true);
     let recall = |word_hits| {
-        session.reader_options_with(&{
-            let mut config = ReaderLookupConfig::default();
+        session.reader_options(&{
+            let mut config = ReaderLookupOptions::default();
             config.profile = ReaderLookupProfile::Recall;
             config.word_hits = word_hits;
             config
@@ -274,10 +291,10 @@ fn the_recall_profile_takes_the_word_hits_setting() {
 
 #[test]
 fn existing_json_configs_still_parse() {
-    let on: ReaderLookupConfig =
+    let on: ReaderLookupOptions =
         serde_json::from_value(json!({"filter_katakana_names": true})).unwrap();
     assert_eq!(on.filter_katakana_names, Some(true));
-    let empty: ReaderLookupConfig = serde_json::from_value(json!({})).unwrap();
+    let empty: ReaderLookupOptions = serde_json::from_value(json!({})).unwrap();
     assert_eq!(empty.filter_katakana_names, None);
     assert_eq!(empty.nested_units, None);
     assert_eq!(empty.reading_ranking, None);

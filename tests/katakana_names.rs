@@ -4,7 +4,7 @@ use jp_dictionary::{
     AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, JapaneseLookupOptions,
     JapaneseRanking, NormalizationOptions, Utf8Offset, Utf8Span,
     contract::{
-        CoordinateUnit, HostEngine, ReaderLookupConfig, ReaderLookupProfile, ReaderLookupRequest,
+        CoordinateUnit, HostEngine, ReaderLookupOptions, ReaderLookupProfile, ReaderLookupRequest,
     },
 };
 use serde_json::{Value, json};
@@ -43,14 +43,16 @@ impl ContextAnalyzer for Token {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         let start = text.find(self.surface).unwrap();
-        Ok(vec![AnalyzedToken::new(
-            self.surface,
-            self.lemma,
-            self.normalized,
-            vec!["名詞".into(), self.pos.into(), self.kind.into()],
-            Utf8Span::new(text, start..start + self.surface.len())?,
-            self.oov,
-        )])
+        Ok(vec![
+            AnalyzedToken::new(
+                self.surface,
+                Utf8Span::new(text, start..start + self.surface.len())?,
+            )
+            .with_lemma(self.lemma)
+            .with_normalized(self.normalized)
+            .with_pos(vec!["名詞".into(), self.pos.into(), self.kind.into()])
+            .with_oov(self.oov),
+        ])
     }
 }
 
@@ -63,9 +65,9 @@ fn setup(rows: Value) -> (tempfile::TempDir, Engine) {
         &[("term_bank_1.json", serde_json::to_vec(&rows).unwrap())],
     );
     let root = directory.path().join("store");
-    Importer::new(&root)
+    Importer::open(&root)
         .unwrap()
-        .import_yomitan(archive, &ImportOptions::default())
+        .import_file(archive, &ImportOptions::default())
         .unwrap();
     let engine = Engine::open(root).unwrap();
     (directory, engine)
@@ -238,24 +240,17 @@ fn a_place_name_interpretation_does_not_remove_a_stylistic_verb() {
 #[test]
 fn reader_config_follows_the_profile_can_turn_the_filter_off_and_recall_preserves_all_paths() {
     let (_directory, engine) = setup(json!([["富む", "とむ", null, "v5", 0, ["rich"], 1, ""]]));
-    let session =
-        HostEngine::from_engine(engine.with_context_analyzer(Arc::new(Token::name("トム"))))
-            .session()
-            .unwrap();
-    let request = ReaderLookupRequest {
-        request_id: 1,
-        text: "🙂トム".into(),
-        position: 2,
-        unit: CoordinateUnit::Utf16CodeUnits,
-        ruby: Vec::new(),
-    };
-    let old_config: ReaderLookupConfig =
+    let session = HostEngine::from(engine.with_context_analyzer(Arc::new(Token::name("トム"))))
+        .session()
+        .unwrap();
+    let request = ReaderLookupRequest::new(1, "🙂トム", 2, CoordinateUnit::Utf16CodeUnits);
+    let old_config: ReaderLookupOptions =
         serde_json::from_value(json!({"profile": "Contextual", "limit": 16})).unwrap();
     // The contextual profile enables the katakana-name filter by default, so an unset config still filters names.
     assert_eq!(old_config.filter_katakana_names, None);
     assert!(
         session
-            .lookup_reader_at_with(&request, &old_config)
+            .lookup_reader(&request.clone().with_options(old_config.clone()))
             .unwrap()
             .words
             .is_empty()
@@ -267,7 +262,7 @@ fn reader_config_follows_the_profile_can_turn_the_filter_off_and_recall_preserve
     };
     assert!(
         !session
-            .lookup_reader_at_with(&request, &off)
+            .lookup_reader(&request.clone().with_options(off.clone()))
             .unwrap()
             .words
             .is_empty()
@@ -279,7 +274,7 @@ fn reader_config_follows_the_profile_can_turn_the_filter_off_and_recall_preserve
     };
     assert!(
         session
-            .lookup_reader_at_with(&request, &config)
+            .lookup_reader(&request.clone().with_options(config.clone()))
             .unwrap()
             .words
             .is_empty()
@@ -291,13 +286,13 @@ fn reader_config_follows_the_profile_can_turn_the_filter_off_and_recall_preserve
     };
     assert!(
         !session
-            .reader_options_with(&recall)
+            .reader_options(&recall)
             .context
             .filter_katakana_names
     );
     assert!(
         !session
-            .lookup_reader_at_with(&request, &recall)
+            .lookup_reader(&request.clone().with_options(recall.clone()))
             .unwrap()
             .words
             .is_empty()
@@ -319,14 +314,10 @@ fn a_name_filter_requires_an_analyzer_and_rejects_foreign_spans() {
     struct ForeignSpan;
     impl ContextAnalyzer for ForeignSpan {
         fn analyze(&self, _: &str) -> Result<Vec<AnalyzedToken>, Error> {
-            Ok(vec![AnalyzedToken::new(
-                "トム",
-                "トム",
-                "トム",
-                vec!["名詞".into(), "固有名詞".into()],
-                Utf8Span::new("長いテキスト", 6..15)?,
-                false,
-            )])
+            Ok(vec![
+                AnalyzedToken::new("トム", Utf8Span::new("長いテキスト", 6..15)?)
+                    .with_pos(vec!["名詞".into(), "固有名詞".into()]),
+            ])
         }
     }
     let session = engine

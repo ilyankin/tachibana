@@ -21,14 +21,13 @@ struct NameAnalyzer;
 
 impl ContextAnalyzer for NameAnalyzer {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
-        Ok(vec![AnalyzedToken::new(
-            text,
-            text,
-            text,
-            vec!["名詞".into(), "固有名詞".into(), "人名".into()],
-            Utf8Span::new(text, 0..text.len())?,
-            false,
-        )])
+        Ok(vec![
+            AnalyzedToken::new(text, Utf8Span::new(text, 0..text.len())?).with_pos(vec![
+                "名詞".into(),
+                "固有名詞".into(),
+                "人名".into(),
+            ]),
+        ])
     }
 }
 
@@ -177,20 +176,18 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
 
 impl ContextAnalyzer for ReaderAnalyzer {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
-        Ok(vec![AnalyzedToken::new(
-            text.to_owned(),
-            "見る".to_owned(),
-            "見る".to_owned(),
-            vec!["動詞".to_owned(), "一般".to_owned()],
-            Utf8Span::new(text, 0..text.len())?,
-            false,
-        )])
+        Ok(vec![
+            AnalyzedToken::new(text.to_owned(), Utf8Span::new(text, 0..text.len())?)
+                .with_lemma("見る".to_owned())
+                .with_normalized("見る".to_owned())
+                .with_pos(vec!["動詞".to_owned(), "一般".to_owned()]),
+        ])
     }
 }
 
 #[test]
 fn reader_profiles_record_the_actual_policy_and_compare_context() {
-    use jp_dictionary::{JapaneseLookupOptions, eval::evaluate_reader_profiles};
+    use jp_dictionary::eval::evaluate_reader_profiles;
     use std::sync::Arc;
 
     let temporary = tempfile::tempdir().unwrap();
@@ -229,7 +226,7 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
     assert!(extended.metadata.target.contains(std::env::consts::ARCH));
     assert_eq!(
         extended.variants["reader_extended"].reader_options,
-        JapaneseLookupOptions::reader(false, false)
+        jp_dictionary::eval::presets::reader(false, false)
     );
 
     let engine = engine.with_context_analyzer(Arc::new(ReaderAnalyzer));
@@ -238,7 +235,7 @@ fn reader_profiles_record_the_actual_policy_and_compare_context() {
     assert!(report.metadata.has_context_analyzer);
     assert_eq!(
         report.variants["reader_contextual"].reader_options,
-        JapaneseLookupOptions::reader(true, false)
+        jp_dictionary::eval::presets::reader(true, false)
     );
     let outcome = &report.cases[0].outcomes["reader_contextual"];
     assert!(outcome.top_1);
@@ -336,9 +333,9 @@ fn reader_recall_distinguishes_the_bounded_response_from_the_diagnostic_probe() 
         crate::common::index("many"),
         &[("term_bank_1.json", serde_json::to_vec(&rows).unwrap())],
     );
-    let info = Importer::new(&store)
+    let info = Importer::open(&store)
         .unwrap()
-        .import_yomitan(&archive, &ImportOptions::default())
+        .import_file(&archive, &ImportOptions::default())
         .unwrap();
     let snapshot = DictionarySnapshotRef {
         title: info.title,
@@ -414,9 +411,9 @@ fn install_synthetic(root: &Path) -> DictionarySnapshotRef {
         zip.write_all(&serde_json::to_vec(&value).unwrap()).unwrap();
     }
     zip.finish().unwrap();
-    let info = Importer::new(root)
+    let info = Importer::open(root)
         .unwrap()
-        .import_yomitan(&source, &ImportOptions::default())
+        .import_file(&source, &ImportOptions::default())
         .unwrap();
     DictionarySnapshotRef {
         title: info.title,

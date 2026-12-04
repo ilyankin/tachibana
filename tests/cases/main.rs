@@ -73,9 +73,9 @@ impl Store {
             &[("term_bank_1.json", serde_json::to_vec(&terms).unwrap())],
         );
         let root = dir.path().join("store");
-        Importer::new(&root)
+        Importer::open(&root)
             .unwrap()
-            .import_yomitan(&source, &ImportOptions::default())
+            .import_file(&source, &ImportOptions::default())
             .unwrap();
         let ranks: Vec<Value> = dictionaries
             .iter()

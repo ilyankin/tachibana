@@ -141,11 +141,11 @@ impl Location {
             }
             Self::Store(_) => open_existing(self, name, false)
                 .and_then(|connection| {
-                    Ok(connection.query_row(
+                    connection.query_row(
                         "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()",
                         [],
                         |row| row.get::<_, i64>(0),
-                    )?)
+                    ).map_err(Error::storage)
                 })
                 .map_or(0, |bytes| bytes as u64),
         }
@@ -324,18 +324,27 @@ pub(crate) fn open_path(path: &Path, writable: bool) -> Result<Connection, Error
     } else {
         OpenFlags::SQLITE_OPEN_READ_ONLY
     };
-    let connection = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
-    connection.busy_timeout(Duration::from_secs(5))?;
-    connection.pragma_update(None, "foreign_keys", true)?;
+    let connection = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)
+        .map_err(Error::storage)?;
+    connection
+        .busy_timeout(Duration::from_secs(5))
+        .map_err(Error::storage)?;
+    connection
+        .pragma_update(None, "foreign_keys", true)
+        .map_err(Error::storage)?;
     Ok(connection)
 }
 
 pub(crate) fn validate(connection: &Connection, app: i64, kind: &'static str) -> Result<(), Error> {
-    let found: i64 = connection.pragma_query_value(None, "application_id", |row| row.get(0))?;
+    let found: i64 = connection
+        .pragma_query_value(None, "application_id", |row| row.get(0))
+        .map_err(Error::storage)?;
     if found != app {
         return Err(Error::InvalidStore(format!("not a {kind} database")));
     }
-    let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let version: i64 = connection
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(Error::storage)?;
     if version != SCHEMA_VERSION {
         return Err(Error::SchemaVersion {
             store: kind,
@@ -348,8 +357,16 @@ pub(crate) fn validate(connection: &Connection, app: i64, kind: &'static str) ->
 
 /// Explicit scan; opening a large immutable snapshot must not scan all of its pages.
 pub(crate) fn verify_integrity(connection: &Connection) -> Result<(), Error> {
-    let result: String = connection.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
-    if result != "ok" || connection.prepare("PRAGMA foreign_key_check")?.exists([])? {
+    let result: String = connection
+        .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+        .map_err(Error::storage)?;
+    if result != "ok"
+        || connection
+            .prepare("PRAGMA foreign_key_check")
+            .map_err(Error::storage)?
+            .exists([])
+            .map_err(Error::storage)?
+    {
         return Err(Error::InvalidStore(format!(
             "database integrity check failed: {result}"
         )));
@@ -359,11 +376,21 @@ pub(crate) fn verify_integrity(connection: &Connection) -> Result<(), Error> {
 
 #[cfg(feature = "import")]
 pub(crate) fn initialize(connection: &Connection, app: i64) -> Result<(), Error> {
-    connection.pragma_update(None, "journal_mode", "DELETE")?;
-    connection.pragma_update(None, "synchronous", "FULL")?;
-    connection.pragma_update(None, "foreign_keys", true)?;
-    connection.pragma_update(None, "application_id", app)?;
-    connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    connection
+        .pragma_update(None, "journal_mode", "DELETE")
+        .map_err(Error::storage)?;
+    connection
+        .pragma_update(None, "synchronous", "FULL")
+        .map_err(Error::storage)?;
+    connection
+        .pragma_update(None, "foreign_keys", true)
+        .map_err(Error::storage)?;
+    connection
+        .pragma_update(None, "application_id", app)
+        .map_err(Error::storage)?;
+    connection
+        .pragma_update(None, "user_version", SCHEMA_VERSION)
+        .map_err(Error::storage)?;
     Ok(())
 }
 
@@ -402,7 +429,8 @@ pub(crate) fn json_error(source: serde_json::Error) -> Error {
     Error::InvalidStore(format!("invalid stored JSON: {source}"))
 }
 
-#[cfg(all(test, feature = "import"))]
+// The browser has no file locks, so the lock guards there are empty values and this test has nothing to check.
+#[cfg(all(test, feature = "import", not(target_family = "wasm")))]
 mod tests {
     use super::*;
 

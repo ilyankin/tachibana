@@ -424,7 +424,7 @@ fn cli_json_commands_use_the_host_contract_and_preserve_exact_numbers() {
         serde_json::from_value(lookup[0]["response"].clone()).unwrap();
     let session = HostEngine::open(
         &store,
-        &jp_dictionary::contract::HostEngineConfig::default(),
+        &jp_dictionary::contract::HostEngineOptions::default(),
     )
     .unwrap()
     .session()
