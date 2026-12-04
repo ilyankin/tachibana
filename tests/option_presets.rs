@@ -42,7 +42,7 @@ fn presets_keep_their_frozen_values() {
 
 /// Independent spot checks of the promoted contextual and extended profiles outside the JSON fixture.
 #[test]
-fn contextual_turns_on_the_four_analyzer_policies_and_extended_none() {
+fn contextual_turns_on_the_analyzer_policies_and_extended_none() {
     let contextual = JapaneseLookupOptions::contextual();
     assert!(contextual.context.rerank);
     assert!(contextual.context.filter_katakana_names);
