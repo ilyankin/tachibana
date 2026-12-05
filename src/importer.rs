@@ -474,7 +474,8 @@ impl Importer {
         drop(archive);
         let info = writer.finish(&summary, &dictionary, &snapshot, source_hash)?;
         if let Staging::Directory { dir, .. } = &staging {
-            File::open(&path)?.sync_all()?;
+            // Windows requires a write handle to flush the file.
+            File::options().write(true).open(&path)?.sync_all()?;
             sync_directory(dir)?;
         }
         progress(ImportProgress {
