@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 (2026-12-04)
+## 1.0.0
 
 First Tachibana release. The project previously used the internal name `jp-dictionary`.
 Reimport dictionary ZIPs to use installations created under the old name.
@@ -15,7 +15,10 @@ Reimport dictionary ZIPs to use installations created under the old name.
 - **Reader integration.** Host contract v1 adds owned DTOs, cancellation by request ID,
   and ruby-aware reader cards. Use `uniffi` for Kotlin and Swift or `typescript`
   for type declarations. The optional [Sudachi adapter](crates/tachibana-sudachi/)
-  supplies context ranking.
+  supplies context ranking. Reader taps prefer exact `かな`, `よね`, `かよ`, and
+  `かね` cards when the analyzer identifies both tokens as final particles. Within
+  a clause, a tap on the case particle `で` can rank it ahead of `では`.
+  `Automatic` skips analyzer-only options when the session has no analyzer.
 - **Tools.** The [CLI](docs/cli.md) imports dictionaries, runs lookups, and scores
   evaluation datasets. The [browser example](examples/browser-worker/README.md)
   uses a dedicated worker and OPFS.
