@@ -55,7 +55,8 @@ pub struct ReaderLookupOptions {
     /// Entry with the analyzer token's reading first among the lemma's hits; `None` follows the profile.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub reading_ranking: Option<bool>,
-    /// Two-character expressions read as one word by UniDic lead their tap. `None` follows the profile (`contextual` enables it).
+    /// Two-character expressions read as one word by UniDic lead their tap. Case-particle `で` can lead its tap over
+    /// `では` within a clause. `None` follows the profile (`contextual` enables it).
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub particle_pairs: Option<bool>,
     /// A kana-written expression whose tokens spell its kanji headword leads its tap (`いつも` for 何時も). `None`

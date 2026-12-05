@@ -18,7 +18,7 @@ use super::{
 /// Derived from UD Japanese GSD training pairs with at least 10 adjacent occurrences next to a dictionary headword
 /// where at least half form a single long unit (`docs/evaluation/horizon-3/particle-pair-v1/protocol.json`), plus the
 /// colloquial `んだ`/`んで` counterparts of `のだ`/`ので` (100% joined in GSD train, below the news-corpus count cutoff).
-/// `には` and `では` appear mostly split there and are not promoted; their order follows the base ranking.
+/// `には` and `では` appear mostly split there. A separate check in `prefer_particle_pair` handles case-particle `で`.
 const PARTICLE_PAIRS: [&str; 6] = ["かも", "だが", "のだ", "ので", "んだ", "んで"];
 
 /// An exact dictionary key spanning complete analyzer tokens. The unchanged prefix and a lemma in the inflection chain
@@ -503,9 +503,11 @@ pub(super) fn prefer_particle_pair(
     candidates: &[Candidate],
     context: &Context,
     order: &mut [usize],
-    final_particle_pairs: bool,
-    split_pairs: bool,
+    policies: &crate::ContextPolicies,
 ) -> Option<ContextPromotion> {
+    if !(policies.particle_pairs || policies.final_particle_pairs || policies.split_pairs) {
+        return None;
+    }
     let index = context.target_index()?;
     let token = context.target()?;
     let next = context.tokens.get(index + 1)?;
@@ -531,14 +533,19 @@ pub(super) fn prefer_particle_pair(
     let joined = literal(pair)?;
     let word = literal(token.begin()..token.end());
     let surface = candidates[joined].surface;
-    let (lead, second, promotion) = if final_particle_pairs
+    let (lead, second, promotion) = if policies.final_particle_pairs
         && matches!(surface, "かな" | "よね")
         && [token, next]
             .into_iter()
             .all(|t| !t.oov && t.is_final_particle())
     {
         (joined, word, ContextPromotion::DictionaryExpressionAtStart)
-    } else if split_pairs && !PARTICLE_PAIRS.contains(&surface) {
+    } else if (policies.particle_pairs
+        && surface == "では"
+        && joined == first
+        && is_case_particle_de(context.tokens, index))
+        || (policies.split_pairs && !PARTICLE_PAIRS.contains(&surface))
+    {
         (
             word?,
             Some(joined),
@@ -560,6 +567,29 @@ pub(super) fn prefer_particle_pair(
         }
     });
     Some(promotion)
+}
+
+fn is_case_particle_de(tokens: &[AnalyzedToken], index: usize) -> bool {
+    let Some(previous) = index.checked_sub(1).and_then(|i| tokens.get(i)) else {
+        return false;
+    };
+    let de = &tokens[index];
+    let wa = &tokens[index + 1];
+    if previous.end() != de.begin()
+        || !matches!(previous.word(), Word::Noun | Word::Pronoun | Word::Suffix)
+        || previous.surface == "それ"
+        || de.particle() != Some(Particle::Case)
+        || wa.particle() != Some(Particle::Binding)
+        || de.oov
+        || wa.oov
+    {
+        return false;
+    }
+    // Sudachi also tags the copula as a case particle in forms such as 学生ではありません.
+    tokens[index + 2..]
+        .iter()
+        .find(|token| token.has_word() && token.begin() != token.end())
+        .is_some_and(|token| !token.has_negative_lemma() && !token.is_aru())
 }
 
 #[cfg(test)]

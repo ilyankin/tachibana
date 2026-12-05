@@ -105,8 +105,8 @@ pub struct ContextPolicies {
     /// Promote two-character particle-or-auxiliary expressions (`ので`, `のだ`, `だが`, `かも`) that UniDic reads as a
     /// single long unit when tapping their first token.
     ///
-    /// Pairs that usually occur split in corpus data (`には`, `では`) are not promoted. Nothing demotes them either, so
-    /// their place follows the base order. Enabled in the `contextual` reader profile.
+    /// Also prefer case-particle `で` over the conjunction entry `では` in clear contexts within a clause.
+    /// Enabled in the `contextual` reader profile.
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub particle_pairs: bool,
     /// Promote a kana-written expression of a kanji headword when tapping its first token, if every analyzer token

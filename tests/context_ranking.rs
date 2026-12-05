@@ -569,6 +569,56 @@ fn final_particle_pair_leads_only_on_its_first_particle() {
 }
 
 #[test]
+fn case_particle_de_leads_inside_a_clause() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = install_rows(
+        dir.path(),
+        json!([
+            ["で", "で", null, "", 0, ["case particle"], 1, ""],
+            ["は", "は", null, "", 0, ["topic particle"], 2, ""],
+            ["では", "では", null, "", 0, ["well then"], 3, ""],
+            ["ではない", "ではない", null, "", 0, ["is not"], 4, ""],
+        ]),
+    );
+    let de = ("で", "で", "助詞", "格助詞");
+    let wa = ("は", "は", "助詞", "係助詞");
+    let rain = ("雨", "雨", "名詞", "普通名詞");
+    let go = ("行く", "行く", "動詞", "一般");
+    let mut options = JapaneseLookupOptions::contextual();
+    options.ranking = tachibana::JapaneseRanking::Lexical;
+    let lookup = |text: &str, rows: &[(&str, &str, &str, &str)], tap| {
+        let session = Engine::open(&root)
+            .unwrap()
+            .with_context_analyzer(Arc::new(Tokens(expression_tokens(text, rows))))
+            .session()
+            .unwrap();
+        session
+            .lookup_japanese_at(
+                text,
+                Utf8Offset::new(text, tap).unwrap(),
+                &options,
+                &CancellationToken::default(),
+            )
+            .unwrap()
+            .hits
+            .into_iter()
+            .map(|hit| hit.hit.term)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        &lookup("雨では行く", &[rain, de, wa, go], 3)[..2],
+        ["で", "では"]
+    );
+    assert_eq!(lookup("雨では行く", &[rain, de, wa, go], 6)[0], "は");
+    assert_eq!(lookup("では行く", &[de, wa, go], 0)[0], "では");
+    let negative = ("ない", "ない", "形容詞", "非自立可能");
+    assert_eq!(
+        lookup("雨ではない", &[rain, de, wa, negative], 3)[0],
+        "ではない"
+    );
+}
+
+#[test]
 fn guards_keep_the_lexical_order() {
     for (tokens, fallback) in [
         (

@@ -364,14 +364,8 @@ pub(crate) fn rerank(
         policies.kana_expressions,
     ) {
         promotions.push(ContextPromotion::DictionaryExpressionAtStart);
-    } else if (policies.final_particle_pairs || policies.split_pairs)
-        && let Some(promotion) = prefer_particle_pair(
-            &candidates,
-            &context,
-            &mut order,
-            policies.final_particle_pairs,
-            policies.split_pairs,
-        )
+    } else if let Some(promotion) =
+        prefer_particle_pair(&candidates, &context, &mut order, policies)
     {
         promotions.push(promotion);
     }
