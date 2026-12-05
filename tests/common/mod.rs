@@ -2,7 +2,11 @@
 //! Helpers shared by integration tests: synthetic Yomitan archives.
 
 use serde_json::{Value, json};
-use std::{fs::File, io::Write, path::Path};
+use std::{
+    fs::File,
+    io::Write,
+    path::{Path, PathBuf},
+};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 /// Writes `index.json` plus the given files into a ZIP.
@@ -54,6 +58,29 @@ pub(crate) fn synthetic_zip(path: &Path, title: &str, rows: usize) {
             serde_json::to_vec(&term_rows(rows)).unwrap(),
         )],
     );
+}
+
+/// A metadata-only Yomitan archive with one term metadata bank.
+pub(crate) fn term_meta_zip(path: &Path, title: &str, rows: Value) {
+    write_zip(
+        path,
+        index(title),
+        &[("term_meta_bank_1.json", serde_json::to_vec(&rows).unwrap())],
+    );
+}
+
+/// The pinned full Kolobok release used by the opt-in corpus tests.
+pub(crate) fn kolobok_archive() -> PathBuf {
+    let path = std::env::var_os("TACHIBANA_TEST_KOLOBOK").map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("data/jp-ru-kolobok-400k-v1.0.1-yomitan.zip"),
+        PathBuf::from,
+    );
+    assert!(
+        path.is_file(),
+        "missing {} (see tests/README.md)",
+        path.display()
+    );
+    path
 }
 
 pub(crate) mod cases;

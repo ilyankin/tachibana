@@ -106,16 +106,18 @@ analyzer errors, guards, or gaps in token coverage.
 `Frequency` and `FrequencyGuarded`, the latter's inflection steps, and a hit
 that must still appear in `Тоже в списке`.
 
-## External dictionaries and corpus tests
+## Full Kolobok tests
 
-Tests marked `#[ignore]` list their data requirements at the test site. Depending
-on the test, supply current installations under `data/kolobok` or `data/nyars`,
-a Kolobok ZIP, pinned frequencies, reference dictionaries, or SudachiDict small.
-Run the selected ignored test separately and record its inputs with the result.
+The regular `it` suite creates its own Yomitan ZIPs for frequency, pitch, and
+kanji metadata. Run the three ignored tests when checking the full Kolobok
+archive, SQLite import, or compressed snapshot size.
 
-```sh
-cargo test --release --workspace --all-features --locked -- --ignored --nocapture
-```
+1. Save the full `jp-ru-kolobok-400k-v1.0.1-yomitan.zip` from the
+   [v1.0.1 release](https://github.com/ganqqwerty/jp-ru-kolobok-dictionary/releases/tag/v1.0.1)
+   under `data/`, or set `TACHIBANA_TEST_KOLOBOK` to the path of an existing copy.
+   The full ZIP has SHA-256 `f0e8a6d8823398401994d0c7738aee4dca83b225bf276f9b08282cafbbac68b7`.
+2. From the repository root, run `cargo test --release --locked --features eval --test it -- --ignored --test-threads=1`.
+   Expect three passing tests.
 
 For retrieval-quality comparisons, use the [evaluation guide](../docs/evaluation/README.md).
 The frozen replay `replays_frozen_context_boundaries_v2_pools` reports which

@@ -1,8 +1,8 @@
+use crate::common;
 use serde_json::{Value, value::RawValue};
 use std::{
     fs::File,
     io::{BufReader, Read},
-    path::Path,
 };
 use tachibana::CancellationToken;
 use tachibana::{
@@ -12,10 +12,9 @@ use tachibana::{
 use zip::ZipArchive;
 
 #[test]
-#[ignore = "imports the complete user-provided Kolobok ZIP into a temporary SQLite installation"]
+#[ignore = "imports the full Kolobok v1.0.1 ZIP into SQLite (see tests/README.md)"]
 fn installs_and_reopens_the_complete_kolobok_dictionary() {
-    let source =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../jp-ru-kolobok-400k-v1.0.1-yomitan.zip");
+    let source = common::kolobok_archive();
     let temporary = tempfile::tempdir().unwrap();
     let info = Importer::open(temporary.path())
         .unwrap()

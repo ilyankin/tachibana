@@ -1,39 +1,51 @@
 use crate::common;
 
 use serde_json::json;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use tachibana::contract::{ContractErrorCode, HostInstaller, ImportJob, ImportPhase};
 use tachibana::{DictionaryKind, Engine};
-
-fn collection(path: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(path)
-}
-
-fn dictionaries(name: &str) -> PathBuf {
-    collection("08-app-references/reader-stack-research-2026-10-23/dictionaries").join(name)
-}
 
 fn installer(dir: &Path) -> HostInstaller {
     HostInstaller::open(dir).unwrap()
 }
 
-#[test]
-#[ignore = "requires ../jiten_freq_global.zip in the collection root"]
-fn frequency_only_zip_installs_with_exact_row_count() {
-    let dir = tempfile::tempdir().unwrap();
-    let zip = collection("jiten_freq_global.zip");
-    assert!(zip.exists(), "missing {}", zip.display());
-    let installed = installer(dir.path())
+fn import_archive(root: &Path, zip: &Path) -> tachibana::contract::InstalledDictionary {
+    installer(root)
         .import(
-            std::fs::File::open(&zip).unwrap(),
+            std::fs::File::open(zip).unwrap(),
             &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
-        .unwrap();
+        .unwrap()
+}
+
+#[test]
+fn frequency_only_zip_installs_with_exact_row_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let zip = dir.path().join("frequency.zip");
+    let mut index = common::index("frequency");
+    index["frequencyMode"] = json!("rank-based");
+    common::write_zip(
+        &zip,
+        index,
+        &[
+            (
+                "term_meta_bank_1.json",
+                serde_json::to_vec(&json!([["空", "freq", 17], ["海", "freq", 20]])).unwrap(),
+            ),
+            (
+                "term_meta_bank_2.json",
+                serde_json::to_vec(&json!([
+                    ["空", "freq", {"reading": "そら", "frequency": 24}]
+                ]))
+                .unwrap(),
+            ),
+        ],
+    );
+    let installed = import_archive(dir.path(), &zip);
     assert_eq!(installed.kinds, [DictionaryKind::Frequency]);
-    assert_eq!(installed.meta_count, 585_389);
-    assert_eq!(installed.entry_count, 0);
+    assert_eq!((installed.entry_count, installed.meta_count), (0, 3));
     assert_eq!(
         installed.frequency_mode,
         Some(tachibana::FrequencyMode::Rank)
@@ -41,46 +53,43 @@ fn frequency_only_zip_installs_with_exact_row_count() {
 }
 
 #[test]
-#[ignore = "requires ../08-app-references/reader-stack-research-2026-10-23/dictionaries/kanjium_pitch_accents.zip"]
 fn pitch_only_zip_installs_with_exact_row_count() {
     let dir = tempfile::tempdir().unwrap();
-    let zip = dictionaries("kanjium_pitch_accents.zip");
-    assert!(zip.exists(), "missing {}", zip.display());
-    let installed = installer(dir.path())
-        .import(
-            std::fs::File::open(&zip).unwrap(),
-            &tachibana::contract::ImportRequest::default(),
-            &ImportJob::new(),
-            |_| {},
-        )
-        .unwrap();
+    let zip = dir.path().join("pitch.zip");
+    common::term_meta_zip(
+        &zip,
+        "pitch",
+        json!([
+            ["空", "pitch", {"reading": "そら", "pitches": [{"position": 0}, {"position": 1}]}],
+            ["海", "pitch", {"reading": "うみ", "pitches": [{"position": 1}]}]
+        ]),
+    );
+    let installed = import_archive(dir.path(), &zip);
     assert_eq!(installed.kinds, [DictionaryKind::Pitch]);
-    assert_eq!(installed.meta_count, 124_137);
+    assert_eq!((installed.entry_count, installed.meta_count), (0, 2));
     assert_eq!(installed.frequency_mode, None);
 }
 
 #[test]
-#[ignore = "requires ../08-app-references/reader-stack-research-2026-10-23/dictionaries/KANJIDIC_english.zip"]
 fn kanji_only_zip_installs_without_term_rows_and_keeps_the_raw_bank() {
     let dir = tempfile::tempdir().unwrap();
-    let zip = dictionaries("KANJIDIC_english.zip");
-    assert!(zip.exists(), "missing {}", zip.display());
-    let installed = installer(dir.path())
-        .import(
-            std::fs::File::open(&zip).unwrap(),
-            &tachibana::contract::ImportRequest::default(),
-            &ImportJob::new(),
-            |_| {},
-        )
-        .unwrap();
+    let zip = dir.path().join("kanji.zip");
+    let bank = "[\n  [\"空\", \"クウ\", \"そら\", \"\", [\"sky\"], {}]\n]\n".as_bytes();
+    common::write_zip(
+        &zip,
+        common::index("kanji"),
+        &[("kanji_bank_1.json", bank.to_vec())],
+    );
+    let installed = import_archive(dir.path(), &zip);
     assert_eq!(installed.kinds, [DictionaryKind::Kanji]);
     assert_eq!(installed.entry_count, 0);
     let session = Engine::open(dir.path()).unwrap().session().unwrap();
     let snapshot = installed.snapshot_id.parse().unwrap();
-    let bank = session
+    let stored = session
         .load_resource(&snapshot, "kanji_bank_1.json")
+        .unwrap()
         .unwrap();
-    assert!(bank.is_some_and(|bytes| !bytes.is_empty()));
+    assert_eq!(stored, bank);
 }
 
 #[test]
@@ -198,34 +207,26 @@ fn non_zip_file_is_rejected_with_corrupt_data() {
 }
 
 #[test]
-#[ignore = "requires ../jiten_freq_global.zip in the collection root"]
 fn cancel_during_meta_phase_leaves_no_trace() {
     let dir = tempfile::tempdir().unwrap();
-    let zip = collection("jiten_freq_global.zip");
+    let zip = dir.path().join("cancel.zip");
+    common::term_meta_zip(
+        &zip,
+        "cancel",
+        json!([["空", "freq", 17], ["海", "freq", 20], ["山", "freq", 42]]),
+    );
     let installer = installer(dir.path());
     let job = ImportJob::new();
-    let result = std::thread::scope(|scope| {
-        let worker = scope.spawn(|| {
-            installer.import(
-                std::fs::File::open(&zip).unwrap(),
-                &tachibana::contract::ImportRequest::default(),
-                &job,
-                |_| {},
-            )
-        });
-        loop {
-            let progress = job.progress();
-            if progress.phase == ImportPhase::Meta && progress.meta_rows > 1000 {
+    let result = installer.import(
+        std::fs::File::open(&zip).unwrap(),
+        &tachibana::contract::ImportRequest::default(),
+        &job,
+        |progress| {
+            if progress.phase == ImportPhase::Meta && progress.meta_rows == 1 {
                 job.cancel();
-                break;
             }
-            if worker.is_finished() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
-        worker.join().unwrap()
-    });
+        },
+    );
     assert_eq!(result.unwrap_err().code, ContractErrorCode::Cancelled);
     let reopened = HostInstaller::open(dir.path()).unwrap();
     assert!(reopened.list().unwrap().is_empty());

@@ -1,14 +1,14 @@
-use std::{fs::File, io::BufReader, path::Path};
+use crate::common;
+use std::{fs::File, io::BufReader};
 
 use serde_json::{Value, value::RawValue};
 use tachibana::YomitanArchive;
 use zip::ZipArchive;
 
 #[test]
-#[ignore = "requires the user-provided Kolobok ZIP in the collection root"]
+#[ignore = "requires the full Kolobok v1.0.1 ZIP (see tests/README.md)"]
 fn reads_the_complete_kolobok_archive() {
-    let path =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../jp-ru-kolobok-400k-v1.0.1-yomitan.zip");
+    let path = common::kolobok_archive();
     let dictionary = YomitanArchive::open(&path).unwrap();
 
     assert_eq!(dictionary.metadata().title(), "Колобок 400k");

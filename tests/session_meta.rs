@@ -48,10 +48,6 @@ impl Batches for HostSession {
 }
 use std::path::{Path, PathBuf};
 
-fn collection(path: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(path)
-}
-
 fn install(root: &Path, zip: &Path) -> String {
     HostInstaller::open(root)
         .unwrap()
@@ -91,45 +87,58 @@ fn synthetic(dir: &Path, name: &str, extra: &[(&str, Vec<u8>)]) -> PathBuf {
 }
 
 #[test]
-#[ignore = "requires ../jiten_freq_global.zip in the collection root"]
-fn frequency_lookup_returns_value_and_display_for_no() {
+fn frequency_lookup_returns_value_and_display() {
     let dir = tempfile::tempdir().unwrap();
-    install(dir.path(), &collection("jiten_freq_global.zip"));
+    let zip = dir.path().join("frequency.zip");
+    common::term_meta_zip(
+        &zip,
+        "frequency",
+        json!([["空", "freq", {"value": 42, "displayValue": "42 (test)"}]]),
+    );
+    install(dir.path(), &zip);
     let meta = session(dir.path())
-        .term_meta_batch(1, &[key("の", "")])
+        .term_meta_batch(1, &[key("空", "")])
         .unwrap();
     assert_eq!(meta.len(), 1);
     let frequency = &meta[0].frequencies[0];
     assert_eq!(
         (frequency.value, frequency.display.as_str()),
-        (Some(1), "1㋕")
+        (Some(42), "42 (test)")
     );
-    assert_eq!(frequency.source.title, "Jiten");
+    assert_eq!(frequency.source.title, "frequency");
     assert!(meta[0].pitches.is_empty());
 }
 
 #[test]
-#[ignore = "requires ../jiten_freq_global.zip in the collection root"]
 fn row_with_reading_only_matches_that_reading() {
-    // Jiten lists three rows for 乃: two with reading の (1㋕ and 26439) and one with いまし (75267).
     let dir = tempfile::tempdir().unwrap();
-    install(dir.path(), &collection("jiten_freq_global.zip"));
+    let zip = dir.path().join("frequency.zip");
+    common::term_meta_zip(
+        &zip,
+        "frequency",
+        json!([
+            ["生", "freq", {"reading": "せい", "frequency": 14}],
+            ["生", "freq", {"reading": "せい", "frequency": 28}],
+            ["生", "freq", {"reading": "なま", "frequency": 63}]
+        ]),
+    );
+    install(dir.path(), &zip);
     let meta = session(dir.path())
         .term_meta_batch(
             1,
             &[
-                key("乃", "の"),
-                key("乃", "いまし"),
-                key("乃", "ひ"),
-                key("乃", ""),
+                key("生", "せい"),
+                key("生", "なま"),
+                key("生", "しょう"),
+                key("生", ""),
             ],
         )
         .unwrap();
     let values = |index: usize| -> Vec<Option<i64>> {
         meta[index].frequencies.iter().map(|f| f.value).collect()
     };
-    assert_eq!(values(0), [Some(1), Some(26_439)]);
-    assert_eq!(values(1), [Some(75_267)]);
+    assert_eq!(values(0), [Some(14), Some(28)]);
+    assert_eq!(values(1), [Some(63)]);
     assert!(values(2).is_empty());
     assert!(values(3).is_empty());
 }
@@ -150,20 +159,20 @@ fn katakana_reading_matches_hiragana_key() {
 }
 
 #[test]
-#[ignore = "requires ../08-app-references/reader-stack-research-2026-10-23/dictionaries/kanjium_pitch_accents.zip"]
 fn pitch_lookup_returns_downstep_three() {
     let dir = tempfile::tempdir().unwrap();
-    install(
-        dir.path(),
-        &collection(
-            "08-app-references/reader-stack-research-2026-10-23/dictionaries/kanjium_pitch_accents.zip",
-        ),
+    let zip = dir.path().join("pitch.zip");
+    common::term_meta_zip(
+        &zip,
+        "pitch",
+        json!([["青空", "pitch", {"reading": "あおぞら", "pitches": [{"position": 3}]}]]),
     );
+    install(dir.path(), &zip);
     let meta = session(dir.path())
-        .term_meta_batch(1, &[key("α化", "アルファか")])
+        .term_meta_batch(1, &[key("青空", "あおぞら")])
         .unwrap();
     let pitch = &meta[0].pitches[0];
-    assert_eq!(pitch.reading, "アルファか");
+    assert_eq!(pitch.reading, "あおぞら");
     assert_eq!(pitch.accents[0].downstep, Some(3));
     assert_eq!(pitch.accents[0].pattern, None);
 }

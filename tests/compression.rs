@@ -12,10 +12,6 @@ use tachibana::SourceLocation;
 use tachibana::{Engine, Error, ImportOptions, Importer};
 use zip::ZipArchive;
 
-fn collection(path: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(path)
-}
-
 fn snapshot_file(root: &Path, snapshot: &tachibana::SnapshotId) -> PathBuf {
     root.join("snapshots")
         .join(snapshot.as_str())
@@ -132,9 +128,9 @@ fn corrupt_compressed_bodies_fail_as_invalid_store() {
 }
 
 #[test]
-#[ignore = "imports the complete user-provided Kolobok ZIP: about 60 s in a debug build, 8 s in release"]
+#[ignore = "imports and measures the full Kolobok v1.0.1 ZIP (see tests/README.md)"]
 fn kolobok_import_is_compact_and_preserves_source_articles() {
-    let zip = collection("jp-ru-kolobok-400k-v1.0.1-yomitan.zip");
+    let zip = common::kolobok_archive();
     let dir = tempfile::tempdir().unwrap();
     let info = Importer::open(dir.path())
         .unwrap()
