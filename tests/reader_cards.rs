@@ -1197,3 +1197,99 @@ fn many_ruby_bases_preserve_reader_results_in_both_coordinate_units() {
         assert_eq!(actual.words[0].term, "猫");
     }
 }
+
+#[test]
+fn extended_promotes_full_katakana_word_and_preserves_remaining_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "katakana",
+            json!([
+                ["蘭画", "らんが", "", "", 0, ["Dutch painting"], 1, ""],
+                ["ラン", "ラン", "", "", 0, ["run"], 2, ""],
+                ["蘭", "らん", "", "", 0, ["orchid"], 3, ""],
+                ["プラン", "プラン", "", "", 0, ["plan"], 4, ""],
+                ["ラ", "ラ", "", "", 0, ["la"], 5, ""]
+            ]),
+            json!([]),
+        )],
+    );
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
+
+    let mut extended = ReaderLookupOptions::default();
+    extended.profile = ReaderLookupProfile::Extended;
+    let request = tap("プランが", "プ".len() as u32).with_options(extended);
+
+    let reader = session.lookup_reader(&request).unwrap();
+    let cards = session.lookup_reader_cards(&request).unwrap();
+
+    let word_terms: Vec<_> = reader
+        .words
+        .iter()
+        .map(|word| (word.term.as_str(), word.reading.as_str()))
+        .collect();
+    assert_eq!(
+        word_terms,
+        [
+            ("プラン", "プラン"),
+            ("蘭画", "らんが"),
+            ("ラン", "ラン"),
+            ("蘭", "らん"),
+            ("ラ", "ラ"),
+        ]
+    );
+    assert_eq!(terms(&cards), word_terms);
+    assert_eq!(reader.highlight, Some(reader.words[0].span));
+    assert_eq!(cards.highlight, reader.highlight);
+    let highlight = reader.highlight.unwrap();
+    assert_eq!(
+        (highlight.utf8.start, highlight.utf8.end),
+        (0, "プラン".len() as u32)
+    );
+    assert_eq!((highlight.utf16.start, highlight.utf16.end), (0, 3));
+
+    let mut recall = ReaderLookupOptions::default();
+    recall.profile = ReaderLookupProfile::Recall;
+    let recall_response = session
+        .lookup_reader(&tap("プランが", "プ".len() as u32).with_options(recall))
+        .unwrap();
+    assert_eq!(recall_response.words[0].term, "プラン");
+}
+
+#[test]
+fn extended_leaves_hiragana_particle_capture_unchanged() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "hiragana",
+            json!([
+                ["アルト", "アルト", "", "", 0, ["alto"], 1, ""],
+                ["ある", "ある", "", "", 0, ["to exist"], 2, ""]
+            ]),
+            json!([]),
+        )],
+    );
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
+
+    let mut extended = ReaderLookupOptions::default();
+    extended.profile = ReaderLookupProfile::Extended;
+    let request = tap("あると", 0).with_options(extended);
+
+    let reader = session.lookup_reader(&request).unwrap();
+    let cards = session.lookup_reader_cards(&request).unwrap();
+
+    assert_eq!(reader.words[0].term, "アルト");
+    assert_eq!(terms(&cards), [("アルト", "アルト"), ("ある", "ある")]);
+    assert_eq!(reader.highlight, Some(reader.words[0].span));
+    assert_eq!(cards.highlight, reader.highlight);
+}

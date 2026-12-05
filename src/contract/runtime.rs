@@ -18,8 +18,8 @@ use super::{
 use crate as native;
 use crate::{
     AnalyzedToken, CancellationToken, ContextAnalyzer, Engine, Error, FrequencyMode,
-    FrequencySource, JapaneseLookupOptions, LookupSession, SnapshotId, TermKey, TextCoordinateMap,
-    TextPosition, Utf8Span,
+    FrequencySource, JapaneseLookupOptions, JapaneseRanking, LookupSession, SnapshotId, TermKey,
+    TextCoordinateMap, TextPosition, Utf8Span,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -425,7 +425,10 @@ impl HostSession {
             options,
             map,
         )?;
-        ReaderLookupResponse::from_lookup(response, &request.text, &ruby)
+        let promote_katakana = !options.context.rerank
+            && options.forward_span_chars > 0
+            && options.ranking != JapaneseRanking::SourceOrder;
+        ReaderLookupResponse::from_lookup(response, &request.text, &ruby, promote_katakana)
     }
 
     /// A tap in the reader with its cards built: [`Self::lookup_reader`], then the articles of every hit, the

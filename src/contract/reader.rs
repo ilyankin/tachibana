@@ -6,7 +6,7 @@ use super::{
 };
 use super::{coordinates::checked_u32_span, ruby};
 use crate::japanese_lookup::READER_LOOKUP_LIMIT;
-use crate::{ContextRanking, JapaneseLookupLimit, JapaneseLookupOptions};
+use crate::{ContextRanking, JapaneseLookupLimit, JapaneseLookupOptions, NormalizationRule};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -241,6 +241,7 @@ impl ReaderLookupResponse {
         response: JapaneseLookupAtResponse,
         text: &str,
         ruby: &[(DualSpan, &str)],
+        promote_katakana: bool,
     ) -> Result<Self, ContractError> {
         let mut words: Vec<ReaderWord> = Vec::new();
         for found in response.hits {
@@ -257,6 +258,9 @@ impl ReaderLookupResponse {
                 }),
             }
         }
+        if promote_katakana {
+            promote_full_katakana_word(text, response.resolved_position.utf8 as usize, &mut words);
+        }
         if !ruby.is_empty() {
             words = by_ruby(words, text, ruby, response.request_id)?;
         }
@@ -269,6 +273,92 @@ impl ReaderLookupResponse {
             context: response.context,
         })
     }
+}
+
+const KATAKANA_BOUNDARY_SUFFIXES: &str = "はがをにでともねよのて";
+
+fn word_utf8_span(word: &ReaderWord) -> (usize, usize) {
+    (word.span.utf8.start as usize, word.span.utf8.end as usize)
+}
+
+fn is_kana_folded(word: &ReaderWord) -> bool {
+    !word.hits.is_empty()
+        && word.hits.iter().all(|hit| {
+            hit.normalizations.iter().any(|step| {
+                matches!(
+                    step.rule,
+                    NormalizationRule::HiraganaToKatakana | NormalizationRule::KatakanaToHiragana
+                )
+            })
+        })
+}
+
+/// When a mid-word tap inside continuous katakana lets a kana-folded forward hit swallow a trailing particle
+/// (`ランが` → `蘭画`), promote the exact full katakana word already present in the result (`プラン`) without extra
+/// dictionary queries.
+fn promote_full_katakana_word(text: &str, tap: usize, words: &mut [ReaderWord]) {
+    let Some(first) = words.first() else {
+        return;
+    };
+    let (start, end) = word_utf8_span(first);
+    if start != tap || !is_kana_folded(first) {
+        return;
+    }
+    let Some(fragment) = text.get(start..end) else {
+        return;
+    };
+    let Some((edge, suffix)) = fragment.char_indices().next_back() else {
+        return;
+    };
+    if !KATAKANA_BOUNDARY_SUFFIXES.contains(suffix) || fragment[..edge].chars().count() < 2 {
+        return;
+    }
+    let literal = &fragment[..edge];
+    let short_end = start + edge;
+    let has_short_exact = words.iter().skip(1).any(|word| {
+        word_utf8_span(word) == (tap, short_end)
+            && word.hits.iter().any(|hit| {
+                hit.normalizations.is_empty()
+                    && hit.transformations.is_empty()
+                    && (hit.hit.term == literal || hit.hit.reading == literal)
+            })
+    });
+    if !has_short_exact {
+        return;
+    }
+    let Some(run_start) = text
+        .get(..short_end)
+        .and_then(|prefix| {
+            prefix
+                .char_indices()
+                .rev()
+                .take_while(
+                    |&(_, ch)| matches!(ch, '\u{30a1}'..='\u{30fa}' | '\u{30fc}'..='\u{30fe}'),
+                )
+                .last()
+        })
+        .map(|(index, _)| index)
+    else {
+        return;
+    };
+    if run_start >= tap {
+        return;
+    }
+    let Some(surface) = text.get(run_start..short_end) else {
+        return;
+    };
+    let Some(index) = words.iter().position(|word| {
+        word_utf8_span(word) == (run_start, short_end)
+            && word.term == surface
+            && word.hits.iter().any(|hit| {
+                hit.span == word.span
+                    && hit.normalizations.is_empty()
+                    && hit.transformations.is_empty()
+            })
+    }) else {
+        return;
+    };
+    words[..=index].rotate_right(1);
 }
 
 /// One card of a reader tap with what a popup shows: the word, the metadata of its headword and reading, and the
