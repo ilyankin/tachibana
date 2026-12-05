@@ -182,6 +182,7 @@ fn cli_frequency_without_a_mode_falls_back_and_respects_an_explicit_direction() 
 
 #[test]
 fn cli_help_covers_every_command_without_opening_a_store() {
+    let executable = format!("tachibana{}", std::env::consts::EXE_SUFFIX);
     for command in [
         "import",
         "lookup",
@@ -205,7 +206,7 @@ fn cli_help_covers_every_command_without_opening_a_store() {
             assert!(output.stderr.is_empty());
             let text = String::from_utf8(output.stdout).unwrap();
             assert!(
-                text.contains(&format!("Usage: tachibana {command}")),
+                text.contains(&format!("Usage: {executable} {command}")),
                 "{text}"
             );
             assert!(
