@@ -383,6 +383,9 @@ profile. The response marks `WordHits` when the budget excludes eligible hits.
 
 The contextual profile enables katakana person-name filtering, nested units,
 reading ranking, particle pairs, kana expressions, and particle capture.
+It also brings exact `かな` and `よね` matches to the front when tapping the
+first of two adjacent final particles. Articles in the card follow the normal
+dictionary order. See the [final-particle evaluation](evaluation/horizon-3/final-particle-pair-v1/README.md).
 The non-Recall reader profiles use `WeightedTieBreak`. The Rust default Japanese
 lookup leaves these policies off. Reader request overrides are optional and follow the
 profile when absent. See the [profile experiments](evaluation/horizon-3/promotion.md)

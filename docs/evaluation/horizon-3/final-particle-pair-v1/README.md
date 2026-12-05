@@ -1,6 +1,6 @@
 # Final-particle pairs on held-out dialogue
 
-`final_particle_pairs` is opt-in. It promotes the card for the complete construction and uses the reader's normal dictionary order within the card. The evaluation logged 25 additional first-ranked classical hits in NYARS and 48 improved first-particle taps in Kolobok. [Results](results.json)
+`Contextual` enables `final_particle_pairs` by default. It promotes the card for the complete construction and uses the reader's normal dictionary order within the card. When a dictionary only has the classical exclamation, that article can appear first in a modern context. The evaluation logged 25 additional first-ranked classical hits in NYARS and 48 improved first-particle taps in Kolobok. [Results](results.json)
 
 ## Cases and labels
 
@@ -24,6 +24,6 @@ In the isolated native benchmark on Kolobok with Jiten, the largest paired warm 
 
 ## Reproduce
 
-Build the release binary and benchmark runner using the command in the [protocol](protocol.json). Import the matching dictionary ZIP into an installation, then run `tachibana eval` with that installation and its JSONL file. Pass `--context` with the pinned Sudachi dictionary, `--final-particle-pairs`, and `--output` with a new report path. Run once with `--frequency` pointing to Jiten and once without it. Check the held-out comparison between `reader_contextual` and `reader_contextual_final_pairs`. The `new_archaic_rank_1` IDs in the [archived results](results.json) point to the individual NYARS regressions.
+Build the release binary and benchmark runner using the command in the [protocol](protocol.json). Import the matching dictionary ZIP into an installation, then run `tachibana eval` with that installation and its JSONL file. Pass `--context` with the pinned Sudachi dictionary, `--final-particle-pairs`, and `--output` with a new report path. Run once with `--frequency` pointing to Jiten and once without it. Check the held-out comparison between `reader_contextual_without_final_pairs` and `reader_contextual`. The `new_archaic_rank_1` IDs in the [archived results](results.json) point to the individual NYARS regressions.
 
 For native timing and memory, use [the performance runner](../../../../scripts/horizon3-perf.py) with the Kolobok installation, JSONL, Jiten and Sudachi. Pass `--only reader_contextual_final_pairs --rounds 8 --warmups 5 --repeats 21` and a new output directory. Confirm that successive rounds swap the order of the policy and the control.

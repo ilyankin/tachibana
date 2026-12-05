@@ -8,7 +8,7 @@
       "particle_pairs": true,
       "kana_expressions": true,
       "split_pairs": false,
-      "final_particle_pairs": false,
+      "final_particle_pairs": true,
       "particle_capture": true
     },
     "diversify_spans": true,
@@ -432,7 +432,7 @@
       "particle_pairs": true,
       "kana_expressions": true,
       "split_pairs": false,
-      "final_particle_pairs": false,
+      "final_particle_pairs": true,
       "particle_capture": true
     },
     "diversify_spans": true,
@@ -481,7 +481,7 @@
       "particle_pairs": true,
       "kana_expressions": true,
       "split_pairs": false,
-      "final_particle_pairs": false,
+      "final_particle_pairs": true,
       "particle_capture": true
     },
     "diversify_spans": true,

@@ -511,7 +511,6 @@ fn final_particle_pair_leads_only_on_its_first_particle() {
             .unwrap();
         let mut options = tachibana::eval::presets::reader(true, false);
         options.context.split_pairs = true;
-        options.context.final_particle_pairs = true;
         if let Some(enabled) = enabled {
             options.context.final_particle_pairs = enabled;
         }

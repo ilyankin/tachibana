@@ -177,7 +177,7 @@ pub enum EvalVariant {
     /// Baseline contextual profile plus `particle_pairs` alone.
     #[serde(rename = "reader_contextual_pairs")]
     ReaderContextualPairs,
-    /// Contextual profile with `final_particle_pairs` enabled.
+    /// Contextual profile with `final_particle_pairs` enabled in archived reports from before promotion.
     #[serde(rename = "reader_contextual_final_pairs")]
     ReaderContextualFinalPairs,
     /// Current contextual profile with `final_particle_pairs` disabled.
@@ -665,7 +665,7 @@ pub fn evaluate_reader_experiments(
         variants.push(EvalVariant::ReaderContextual);
     }
     if experiments.final_particle_pairs {
-        variants.push(EvalVariant::ReaderContextualFinalPairs);
+        variants.push(EvalVariant::ReaderContextualWithoutFinalPairs);
     }
     let experimental = experiments.name_filter
         || experiments.transformation_costs
@@ -800,8 +800,8 @@ fn evaluate_engine(
             EvalVariant::ReaderContextualPairs,
         ),
         (
+            EvalVariant::ReaderContextualWithoutFinalPairs,
             EvalVariant::ReaderContextual,
-            EvalVariant::ReaderContextualFinalPairs,
         ),
         (
             EvalVariant::ReaderContextualBaseline,

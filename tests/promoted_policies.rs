@@ -172,6 +172,7 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
         assert!(!baseline.context.filter_katakana_names && !baseline.context.nested_units);
         assert!(!baseline.context.reading_ranking);
         assert!(!baseline.context.particle_pairs);
+        assert!(!baseline.context.final_particle_pairs);
         assert!(!baseline.context.kana_expressions);
         assert!(!baseline.context.particle_capture);
         assert_eq!(
@@ -183,6 +184,7 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
         promoted.context.nested_units = false;
         promoted.context.reading_ranking = false;
         promoted.context.particle_pairs = false;
+        promoted.context.final_particle_pairs = false;
         promoted.context.kana_expressions = false;
         promoted.context.particle_capture = false;
         promoted.transformation_ranking = TransformationRanking::PathLength;

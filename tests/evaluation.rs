@@ -110,15 +110,15 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
     assert_eq!(experiments.variants.len(), 15);
     for (name, variant) in &experiments.variants {
         let options = &variant.reader_options;
-        if name == "reader_contextual_final_pairs" {
+        if name == "reader_contextual_without_final_pairs" {
             let mut expected = tachibana::eval::presets::reader(true, false);
-            expected.context.final_particle_pairs = true;
+            expected.context.final_particle_pairs = false;
             assert_eq!(options, &expected);
             continue;
         }
         let contextual = name.starts_with("reader_contextual");
         let current = name == "reader_contextual";
-        assert!(!options.context.final_particle_pairs, "{name}");
+        assert_eq!(options.context.final_particle_pairs, current, "{name}");
         let profile = name == "reader_extended" || current;
         // A profile carries the promoted policies; every other variant is the baseline plus one policy.
         assert_eq!(

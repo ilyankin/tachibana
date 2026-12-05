@@ -123,7 +123,7 @@ pub struct ContextPolicies {
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub split_pairs: bool,
     /// Promote exact `かな` and `よね` matches when tapping the first of two adjacent final particles.
-    /// Experimental. No reader profile enables it.
+    /// Enabled in the contextual reader profile.
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub final_particle_pairs: bool,
     /// Keep the analyzer's proposal when the lexical first hit is a normalized spelling that takes in a whole particle
@@ -242,7 +242,7 @@ impl JapaneseLookupOptions {
                 particle_pairs: true,
                 kana_expressions: true,
                 split_pairs: false,
-                final_particle_pairs: false,
+                final_particle_pairs: true,
                 particle_capture: true,
             },
             ..Self::extended()

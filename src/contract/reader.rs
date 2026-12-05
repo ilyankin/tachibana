@@ -66,7 +66,8 @@ pub struct ReaderLookupOptions {
     /// profile (no profile enables it).
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub split_pairs: Option<bool>,
-    /// Exact `かな` and `よね` matches lead taps on their first final particle. No profile enables it.
+    /// Exact `かな` and `よね` matches lead taps on their first final particle. `None` follows the profile
+    /// (`contextual` enables it).
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub final_particle_pairs: Option<bool>,
     /// A normalized first hit that takes in a whole particle token (`ハイツ` over `は` + `いつ`) does not override the
