@@ -1262,7 +1262,7 @@ fn extended_promotes_full_katakana_word_and_preserves_remaining_order() {
 }
 
 #[test]
-fn extended_leaves_hiragana_particle_capture_unchanged() {
+fn extended_promotes_literal_word_over_particle_capturing_folded_hit() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     install(
@@ -1288,8 +1288,104 @@ fn extended_leaves_hiragana_particle_capture_unchanged() {
     let reader = session.lookup_reader(&request).unwrap();
     let cards = session.lookup_reader_cards(&request).unwrap();
 
-    assert_eq!(reader.words[0].term, "アルト");
-    assert_eq!(terms(&cards), [("アルト", "アルト"), ("ある", "ある")]);
+    assert_eq!(reader.words[0].term, "ある");
+    assert_eq!(terms(&cards), [("ある", "ある"), ("アルト", "アルト")]);
     assert_eq!(reader.highlight, Some(reader.words[0].span));
     assert_eq!(cards.highlight, reader.highlight);
+    let highlight = reader.highlight.unwrap();
+    assert_eq!(
+        (highlight.utf8.start, highlight.utf8.end),
+        (0, "ある".len() as u32)
+    );
+    assert_eq!((highlight.utf16.start, highlight.utf16.end), (0, 2));
+
+    let mut recall = ReaderLookupOptions::default();
+    recall.profile = ReaderLookupProfile::Recall;
+    let recall_response = session
+        .lookup_reader(&tap("あると", 0).with_options(recall))
+        .unwrap();
+    assert_eq!(recall_response.words[0].term, "アルト");
+}
+
+#[test]
+fn extended_promotes_nested_compound_verb_and_skips_ordinary_inflections() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "compound",
+            json!([
+                ["出る", "でる", "v1", "v1", 100, ["to leave"], 1, ""],
+                [
+                    "出て来る",
+                    "でてくる",
+                    "vk",
+                    "vk",
+                    10,
+                    ["to come out"],
+                    2,
+                    ""
+                ],
+                ["来る", "くる", "vk", "vk", 100, ["to come"], 3, ""],
+                [
+                    "気安い",
+                    "きやすい",
+                    "adj-i",
+                    "adj-i",
+                    10,
+                    ["friendly"],
+                    4,
+                    ""
+                ],
+                ["笑う", "わらう", "v5", "v5", 100, ["to laugh"], 5, ""],
+                [
+                    "笑わせる",
+                    "わらわせる",
+                    "v1",
+                    "v1",
+                    10,
+                    ["to make laugh"],
+                    6,
+                    ""
+                ]
+            ]),
+            json!([]),
+        )],
+    );
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
+
+    let mut extended = ReaderLookupOptions::default();
+    extended.profile = ReaderLookupProfile::Extended;
+
+    // Nested DirectionalToward compound expression wins over the deeper base-verb chain.
+    let compound_req = tap("出て来ていた", 0).with_options(extended.clone());
+    let reader = session.lookup_reader(&compound_req).unwrap();
+    let cards = session.lookup_reader_cards(&compound_req).unwrap();
+    assert_eq!(reader.words[0].term, "出て来る");
+    assert_eq!(reader.words[1].term, "出る");
+    assert_eq!(cards.cards[0].word.term, "出て来る");
+    assert_eq!(reader.highlight, Some(reader.words[0].span));
+    assert_eq!(cards.highlight, reader.highlight);
+
+    // Literal kanji homophone must not override a deinflected verb on a kana-only surface.
+    let homophone_req = tap("きやすい", 0).with_options(extended.clone());
+    let homophone = session.lookup_reader(&homophone_req).unwrap();
+    assert_eq!(homophone.words[0].term, "来る");
+
+    // Ordinary Causative inflection keeps the base verb first.
+    let causative_req = tap("笑わせよう", 0).with_options(extended);
+    let causative = session.lookup_reader(&causative_req).unwrap();
+    assert_eq!(causative.words[0].term, "笑う");
+
+    // Recall uses source order (shorter deinflection path first) without extended promotion.
+    let mut recall = ReaderLookupOptions::default();
+    recall.profile = ReaderLookupProfile::Recall;
+    let recall_response = session
+        .lookup_reader(&tap("出て来ていた", 0).with_options(recall))
+        .unwrap();
+    assert_eq!(recall_response.words[0].term, "出て来る");
 }

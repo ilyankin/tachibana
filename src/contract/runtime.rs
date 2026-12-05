@@ -425,10 +425,10 @@ impl HostSession {
             options,
             map,
         )?;
-        let promote_katakana = !options.context.rerank
+        let promote_extended = !options.context.rerank
             && options.forward_span_chars > 0
             && options.ranking != JapaneseRanking::SourceOrder;
-        ReaderLookupResponse::from_lookup(response, &request.text, &ruby, promote_katakana)
+        ReaderLookupResponse::from_lookup(response, &request.text, &ruby, promote_extended)
     }
 
     /// A tap in the reader with its cards built: [`Self::lookup_reader`], then the articles of every hit, the
