@@ -6,10 +6,7 @@ use super::{
 };
 use super::{coordinates::checked_u32_span, ruby};
 use crate::japanese_lookup::READER_LOOKUP_LIMIT;
-use crate::{
-    ContextRanking, DeinflectionStep, Inflection, JapaneseLookupLimit, JapaneseLookupOptions,
-    NormalizationRule,
-};
+use crate::{ContextRanking, JapaneseLookupLimit, JapaneseLookupOptions};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -244,7 +241,6 @@ impl ReaderLookupResponse {
         response: JapaneseLookupAtResponse,
         text: &str,
         ruby: &[(DualSpan, &str)],
-        promote_extended: bool,
     ) -> Result<Self, ContractError> {
         let mut words: Vec<ReaderWord> = Vec::new();
         for found in response.hits {
@@ -261,11 +257,6 @@ impl ReaderLookupResponse {
                 }),
             }
         }
-        if promote_extended {
-            let tap = response.resolved_position.utf8 as usize;
-            promote_over_particle_capture(text, tap, &mut words);
-            promote_nested_compound_word(&mut words);
-        }
         if !ruby.is_empty() {
             words = by_ruby(words, text, ruby, response.request_id)?;
         }
@@ -277,174 +268,6 @@ impl ReaderLookupResponse {
             limits_reached: response.limits_reached,
             context: response.context,
         })
-    }
-}
-
-const PARTICLE_CAPTURE_SUFFIXES: &str = "はがをにでともねよのて";
-
-fn word_utf8_span(word: &ReaderWord) -> (usize, usize) {
-    (word.span.utf8.start as usize, word.span.utf8.end as usize)
-}
-
-fn is_kana_folded(word: &ReaderWord) -> bool {
-    !word.hits.is_empty()
-        && word.hits.iter().all(|hit| {
-            hit.normalizations.iter().any(|step| {
-                matches!(
-                    step.rule,
-                    NormalizationRule::HiraganaToKatakana | NormalizationRule::KatakanaToHiragana
-                )
-            })
-        })
-}
-
-/// When a kana-folded forward hit swallows a trailing particle (`ランが` → `蘭画`, `あると` → `アルト`), promote the
-/// exact full katakana word when the tap sits inside continuous katakana (`プラン`), or otherwise the literal word
-/// before the particle (`有る`), without extra dictionary queries.
-fn promote_over_particle_capture(text: &str, tap: usize, words: &mut [ReaderWord]) {
-    let Some(first) = words.first() else {
-        return;
-    };
-    let (start, end) = word_utf8_span(first);
-    if start != tap || !is_kana_folded(first) {
-        return;
-    }
-    let Some(fragment) = text.get(start..end) else {
-        return;
-    };
-    let Some((edge, suffix)) = fragment.char_indices().next_back() else {
-        return;
-    };
-    if !PARTICLE_CAPTURE_SUFFIXES.contains(suffix) || fragment[..edge].chars().count() < 2 {
-        return;
-    }
-    let literal = &fragment[..edge];
-    let short_end = start + edge;
-    let Some(short_index) = words.iter().enumerate().skip(1).find_map(|(index, word)| {
-        let is_exact = word_utf8_span(word) == (tap, short_end)
-            && word.hits.iter().any(|hit| {
-                hit.normalizations.is_empty()
-                    && hit.transformations.is_empty()
-                    && (hit.hit.term == literal || hit.hit.reading == literal)
-            });
-        is_exact.then_some(index)
-    }) else {
-        return;
-    };
-    let full_katakana = text
-        .get(..short_end)
-        .and_then(|prefix| {
-            prefix
-                .char_indices()
-                .rev()
-                .take_while(
-                    |&(_, ch)| matches!(ch, '\u{30a1}'..='\u{30fa}' | '\u{30fc}'..='\u{30fe}'),
-                )
-                .last()
-        })
-        .map(|(index, _)| index)
-        .filter(|&run_start| run_start < tap)
-        .and_then(|run_start| {
-            let surface = text.get(run_start..short_end)?;
-            words.iter().position(|word| {
-                word_utf8_span(word) == (run_start, short_end)
-                    && word.term == surface
-                    && word.hits.iter().any(|hit| {
-                        hit.span == word.span
-                            && hit.normalizations.is_empty()
-                            && hit.transformations.is_empty()
-                    })
-            })
-        });
-    let target = full_katakana.unwrap_or(short_index);
-    words[..=target].rotate_right(1);
-}
-
-fn is_compound_auxiliary(inflection: Inflection) -> bool {
-    matches!(
-        inflection,
-        Inflection::Excessive
-            | Inflection::Attempt
-            | Inflection::DirectionalAway
-            | Inflection::DirectionalToward
-            | Inflection::Benefactive
-            | Inflection::FavorReceived
-            | Inflection::FavorAsked
-            | Inflection::Resultative
-            | Inflection::Easy
-            | Inflection::Hard
-            | Inflection::Tendency
-            | Inflection::LeftAsIs
-            | Inflection::Completion
-            | Inflection::Preparation
-    )
-}
-
-fn deinflection_steps_match(left: &[DeinflectionStep], right: &[DeinflectionStep]) -> bool {
-    left.len() == right.len()
-        && left.iter().zip(right.iter()).all(|(a, b)| {
-            a.from == b.from
-                && a.to == b.to
-                && a.inflection == b.inflection
-                && a.required_class == b.required_class
-        })
-}
-
-/// When the leading deinflected card passes through a lexicalized compound expression of the exact same span via
-/// compound/auxiliary steps (`出て来ていた`: `出て来る` before `出る`), promote that expression while preserving the
-/// relative order of all other cards.
-fn promote_nested_compound_word(words: &mut [ReaderWord]) {
-    let Some(first) = words.first() else {
-        return;
-    };
-    let Some(lead) = first.hits.first() else {
-        return;
-    };
-    if lead.transformations.is_empty() {
-        return;
-    }
-    let span = word_utf8_span(first);
-    let mut best: Option<(usize, usize)> = None;
-    for (index, word) in words.iter().enumerate().skip(1) {
-        if word_utf8_span(word) != span {
-            continue;
-        }
-        for hit in &word.hits {
-            let prefix_len = hit.transformations.len();
-            if prefix_len >= lead.transformations.len() {
-                continue;
-            }
-            if hit.normalizations != lead.normalizations && !hit.normalizations.is_empty() {
-                continue;
-            }
-            if !deinflection_steps_match(&lead.transformations[..prefix_len], &hit.transformations)
-            {
-                continue;
-            }
-            let extra = &lead.transformations[prefix_len..];
-            if !extra
-                .iter()
-                .all(|step| is_compound_auxiliary(step.inflection))
-            {
-                continue;
-            }
-            let pivot = &extra[0].from;
-            let matches_pivot = if prefix_len == 0 {
-                // Literal surface matches require exact headword spelling to avoid kanji homophones (e.g. 気安い).
-                hit.hit.term == *pivot
-            } else {
-                hit.hit.term == *pivot || hit.hit.reading == *pivot
-            };
-            if !matches_pivot {
-                continue;
-            }
-            if best.is_none_or(|(_, best_len)| prefix_len < best_len) {
-                best = Some((index, prefix_len));
-            }
-        }
-    }
-    if let Some((index, _)) = best {
-        words[..=index].rotate_right(1);
     }
 }
 

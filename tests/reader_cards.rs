@@ -7,11 +7,12 @@ use serde_json::{Value, json};
 use std::{path::Path, sync::Arc};
 use tachibana::{
     AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Engine, Error,
-    Utf8Span,
+    JapaneseLookupOptions, Utf8Span,
     contract::{
         AnalyzeTextRequest, ContractErrorCode, CoordinateUnit, HostEngine, HostInstaller,
-        HostSession, ImportJob, MAX_LOOKUP_TEXT_BYTES, ReaderCard, ReaderCardsResponse,
-        ReaderLookupOptions, ReaderLookupProfile, ReaderLookupRequest, Ruby, Span, Tag,
+        HostSession, ImportJob, JapaneseLookupAtRequest, MAX_LOOKUP_TEXT_BYTES, ReaderCard,
+        ReaderCardsResponse, ReaderLookupOptions, ReaderLookupProfile, ReaderLookupRequest, Ruby,
+        Span, Tag,
     },
 };
 
@@ -1305,6 +1306,51 @@ fn extended_promotes_literal_word_over_particle_capturing_folded_hit() {
         .lookup_reader(&tap("あると", 0).with_options(recall))
         .unwrap();
     assert_eq!(recall_response.words[0].term, "アルト");
+
+    // Direct lookup_japanese_at with Extended options applies the same promotion.
+    let mut at_request =
+        JapaneseLookupAtRequest::new(2, "あると".to_owned(), 0, CoordinateUnit::Utf8Bytes);
+    at_request.options = JapaneseLookupOptions::extended();
+    let at_response = session.lookup_japanese_at(&at_request).unwrap();
+    assert_eq!(at_response.hits[0].hit.term, "ある");
+}
+
+#[test]
+fn extended_promotes_full_katakana_word_without_short_fragment_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "katakana",
+            json!([
+                ["プラン", "プラン", "", "", 0, ["plan"], 1, ""],
+                ["蘭画", "らんが", "", "", 0, ["Dutch painting"], 2, ""]
+            ]),
+            json!([]),
+        )],
+    );
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
+
+    let mut extended = ReaderLookupOptions::default();
+    extended.profile = ReaderLookupProfile::Extended;
+    let request = tap("プランが", "プ".len() as u32).with_options(extended);
+    let reader = session.lookup_reader(&request).unwrap();
+    assert_eq!(reader.words[0].term, "プラン");
+    assert_eq!(reader.words[1].term, "蘭画");
+
+    let mut at_request = JapaneseLookupAtRequest::new(
+        2,
+        "プランが".to_owned(),
+        "プ".len() as u32,
+        CoordinateUnit::Utf8Bytes,
+    );
+    at_request.options = JapaneseLookupOptions::extended();
+    let at_response = session.lookup_japanese_at(&at_request).unwrap();
+    assert_eq!(at_response.hits[0].hit.term, "プラン");
 }
 
 #[test]
@@ -1388,4 +1434,11 @@ fn extended_promotes_nested_compound_verb_and_skips_ordinary_inflections() {
         .lookup_reader(&tap("出て来ていた", 0).with_options(recall))
         .unwrap();
     assert_eq!(recall_response.words[0].term, "出て来る");
+
+    // Direct lookup_japanese_at with Extended options applies the same nested compound promotion.
+    let mut at_request =
+        JapaneseLookupAtRequest::new(2, "出て来ていた".to_owned(), 0, CoordinateUnit::Utf8Bytes);
+    at_request.options = JapaneseLookupOptions::extended();
+    let at_response = session.lookup_japanese_at(&at_request).unwrap();
+    assert_eq!(at_response.hits[0].hit.term, "出て来る");
 }
