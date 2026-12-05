@@ -8,7 +8,10 @@ use std::sync::Arc;
 use tachibana::{
     AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer,
     JapaneseLookupOptions as Options, TransformationRanking, Utf8Span,
-    contract::{HostEngine, HostSession, ReaderLookupOptions, ReaderLookupProfile},
+    contract::{
+        ContractErrorCode, CoordinateUnit, HostEngine, HostSession, ReaderLookupOptions,
+        ReaderLookupProfile, ReaderLookupRequest,
+    },
 };
 
 #[derive(Debug)]
@@ -195,6 +198,7 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
 #[test]
 fn the_default_config_follows_the_profile() {
     let (_dir, session) = session(true);
+    assert!(session.has_context_analyzer());
     let options = session.reader_options(&Default::default());
     assert!(
         options.context.filter_katakana_names
@@ -207,6 +211,7 @@ fn the_default_config_follows_the_profile() {
         TransformationRanking::WeightedTieBreak
     );
     let (_dir, plain) = session_without_analyzer();
+    assert!(!plain.has_context_analyzer());
     let options = plain.reader_options(&Default::default());
     assert!(
         !options.context.filter_katakana_names
@@ -222,6 +227,38 @@ fn the_default_config_follows_the_profile() {
 
 fn session_without_analyzer() -> (tempfile::TempDir, HostSession) {
     session(false)
+}
+
+#[test]
+fn automatic_reader_cards_ignore_analyzer_policies_without_an_analyzer() {
+    let (_dir, plain) = session_without_analyzer();
+    let mut options = ReaderLookupOptions::default();
+    options.filter_katakana_names = Some(true);
+    options.nested_units = Some(true);
+    options.reading_ranking = Some(true);
+    options.particle_pairs = Some(true);
+    options.kana_expressions = Some(true);
+    options.split_pairs = Some(true);
+    options.final_particle_pairs = Some(true);
+    options.particle_capture = Some(true);
+    options.transformation_ranking = Some(TransformationRanking::PathLength);
+    let request = ReaderLookupRequest::new(1, "猫", 0, CoordinateUnit::Utf16CodeUnits);
+
+    let cards = plain
+        .lookup_reader_cards(&request.clone().with_options(options.clone()))
+        .unwrap();
+    assert_eq!(cards.cards[0].word.term, "猫");
+    assert!(cards.token.is_none());
+    assert_eq!(
+        plain.reader_options(&options).transformation_ranking,
+        TransformationRanking::PathLength
+    );
+
+    options.profile = ReaderLookupProfile::Contextual;
+    let error = plain
+        .lookup_reader_cards(&request.with_options(options))
+        .unwrap_err();
+    assert_eq!(error.code, ContractErrorCode::InvalidLookupOptions);
 }
 
 #[test]

@@ -194,6 +194,11 @@ impl HostSession {
         self.lock_session().frequency_dictionary().is_some()
     }
 
+    /// Whether a context analyzer is attached to this pinned session.
+    pub fn has_context_analyzer(&self) -> bool {
+        self.lock_session().context_analyzer().is_some()
+    }
+
     /// The options of a reader tap in this session: `options` resolved against the attached context analyzer and
     /// frequency dictionary.
     pub fn reader_options(&self, options: &ReaderLookupOptions) -> JapaneseLookupOptions {

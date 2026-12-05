@@ -300,6 +300,28 @@ fn reader_config_follows_the_profile_can_turn_the_filter_off_and_recall_preserve
 }
 
 #[test]
+fn extended_reader_cards_can_filter_katakana_names_with_an_analyzer() {
+    let (_directory, engine) = setup(json!([["富む", "とむ", null, "v5", 0, ["rich"], 1, ""]]));
+    let session = HostEngine::from(engine.with_context_analyzer(Arc::new(Token::name("トム"))))
+        .session()
+        .unwrap();
+    let request = ReaderLookupRequest::new(1, "トム", 0, CoordinateUnit::Utf16CodeUnits);
+    let mut options = ReaderLookupOptions::default();
+    options.profile = ReaderLookupProfile::Extended;
+    let unfiltered = session
+        .lookup_reader_cards(&request.clone().with_options(options.clone()))
+        .unwrap();
+    assert_eq!(unfiltered.cards[0].word.term, "富む");
+
+    options.filter_katakana_names = Some(true);
+    let filtered = session
+        .lookup_reader_cards(&request.with_options(options))
+        .unwrap();
+    assert!(filtered.cards.is_empty());
+    assert!(filtered.token.is_none());
+}
+
+#[test]
 fn a_name_filter_requires_an_analyzer_and_rejects_foreign_spans() {
     let (_directory, engine) = setup(json!([["富む", "とむ", null, "v5", 0, ["rich"], 1, ""]]));
     assert_matches!(

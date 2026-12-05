@@ -18,6 +18,7 @@ use std::collections::HashMap;
 #[non_exhaustive]
 pub enum ReaderLookupProfile {
     /// Select context ranking when an analyzer is attached, extended morphology otherwise.
+    /// Without an analyzer, ignore overrides that require one.
     #[default]
     Automatic,
     Extended,
@@ -105,12 +106,16 @@ impl ReaderLookupOptions {
             ReaderLookupProfile::Recall => JapaneseLookupOptions::recall(),
         };
         options.limit = self.limit;
-        if self.profile != ReaderLookupProfile::Recall {
+        if self.profile != ReaderLookupProfile::Recall
+            && let Some(ranking) = self.transformation_ranking
+        {
+            options.transformation_ranking = ranking;
+        }
+        if self.profile != ReaderLookupProfile::Recall
+            && (self.profile != ReaderLookupProfile::Automatic || context)
+        {
             if let Some(filter) = self.filter_katakana_names {
                 options.context.filter_katakana_names = filter;
-            }
-            if let Some(ranking) = self.transformation_ranking {
-                options.transformation_ranking = ranking;
             }
             if let Some(nested) = self.nested_units {
                 options.context.nested_units = nested;
