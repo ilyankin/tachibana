@@ -1,6 +1,10 @@
 # Match rustfmt's Unix newline style on every checkout.
 *.rs text eol=lf
 
+# Keep byte-for-byte hashes of the committed test data stable on checkout.
+tests/fixtures/eval/*.jsonl text eol=lf
+third_party/j-unimorph/paradigms.tsv text eol=lf
+
 # Preserve upstream license bytes, including line endings and EOF spacing.
 third_party/j-unimorph/LICENSE.txt -text -whitespace
 docs/evaluation/horizon-3/review-v1/LICENSE.txt -text -whitespace

@@ -327,6 +327,10 @@ fn delete_keeps_an_open_session_working_and_hides_the_dictionary_from_new_ones()
     assert!(!old_session.lookup_exact("語0", 10).unwrap().hits.is_empty());
     assert_eq!(titles(dir.path()), ["b"]);
     assert_eq!(installer.list().unwrap().len(), 1);
+    #[cfg(unix)]
+    assert!(!snapshot_dir.exists());
+    drop(old_session);
+    installer.collect_garbage().unwrap();
     assert!(!snapshot_dir.exists());
 }
 

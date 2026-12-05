@@ -277,7 +277,7 @@ fn replacement_preserves_existing_sessions_and_never_reuses_their_entry_refs() {
 }
 
 #[test]
-fn garbage_collection_removes_replaced_snapshots_while_existing_sessions_keep_reading() {
+fn garbage_collection_preserves_existing_sessions_and_reclaims_replaced_snapshots() {
     let temporary = tempfile::tempdir().unwrap();
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
@@ -303,7 +303,9 @@ fn garbage_collection_removes_replaced_snapshots_while_existing_sessions_keep_re
         .unwrap();
     let installer = tachibana::contract::HostInstaller::open(&root).unwrap();
     installer.collect_garbage().unwrap();
-    assert!(!snapshot_file(&root, &first.snapshot_id).exists());
+    let replaced = snapshot_file(&root, &first.snapshot_id);
+    #[cfg(unix)]
+    assert!(!replaced.exists());
     assert!(snapshot_file(&root, &second.snapshot_id).is_file());
     let catalog = Connection::open(root.join("catalog.sqlite3")).unwrap();
     assert_eq!(
@@ -329,6 +331,9 @@ fn garbage_collection_removes_replaced_snapshots_while_existing_sessions_keep_re
             .snapshot_id,
         second.snapshot_id
     );
+    drop(old);
+    installer.collect_garbage().unwrap();
+    assert!(!replaced.exists());
 }
 
 #[test]

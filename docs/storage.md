@@ -50,7 +50,9 @@ the active set. `HostInstaller::open` also runs cleanup. Cleanup takes an exclus
 `.import.lock` and skips its pass while an import holds the lock, including imports
 in other processes. Readers hold a shared `.snapshots.lock` while opening files.
 Removal and cleanup take it exclusively. On Unix, open sessions can still read
-files after unlink. Power-loss recovery and network filesystem locking are untested.
+files after unlink. Windows can keep the files of an open snapshot on disk until
+the session closes and cleanup runs again. Power-loss recovery and network
+filesystem locking are untested.
 
 See the [snapshot decision](decisions/0002-sqlite-snapshots.md).
 
