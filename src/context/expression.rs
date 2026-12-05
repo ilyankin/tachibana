@@ -1,8 +1,10 @@
 //! A tap on the first token of a dictionary expression asks for the whole expression. Two recognizers confirm one: an
 //! inflected expression that ends on a predicate, and an exact key made of whole analyzer tokens.
 
+use std::ops::Range;
+
 use super::{
-    AnalyzedToken,
+    AnalyzedToken, ContextPromotion,
     boundaries::Context,
     boundaries::tail_token,
     candidate::Candidate,
@@ -16,7 +18,7 @@ use super::{
 /// Derived from UD Japanese GSD training pairs with at least 10 adjacent occurrences next to a dictionary headword
 /// where at least half form a single long unit (`docs/evaluation/horizon-3/particle-pair-v1/protocol.json`), plus the
 /// colloquial `んだ`/`んで` counterparts of `のだ`/`ので` (100% joined in GSD train, below the news-corpus count cutoff).
-/// `には` and `では` appear mostly split there and keep particle priority on tap.
+/// `には` and `では` appear mostly split there and are not promoted; their order follows the base ranking.
 const PARTICLE_PAIRS: [&str; 6] = ["かも", "だが", "のだ", "ので", "んだ", "んで"];
 
 /// An exact dictionary key spanning complete analyzer tokens. The unchanged prefix and a lemma in the inflection chain
@@ -88,28 +90,15 @@ impl<'a> Expression<'a> {
             return None;
         }
         // A phrase of three characters or more may start on a particle or an auxiliary (とはいえ, ざるを得ない,
-        // じゃないか): a tap there asks for the grammar. Two characters (には, では) stay out, because a tap on the
-        // particle itself is the usual request. ない at the start (ないと, ないといけない) works as an auxiliary.
+        // じゃないか): a tap there asks for the grammar. Two characters (には, では) are not promoted, because a tap on
+        // the particle itself is the usual request. ない at the start (ないと, ないといけない) works as an auxiliary.
         // Colloquial んだ/んで only match the nominalizer particle ん (の), not the negative auxiliary ん (ぬ/ず) in 行かんで.
         let particle_pair = particle_pairs
             && PARTICLE_PAIRS.contains(&candidate.surface)
             && !(matches!(candidate.surface, "んだ" | "んで") && first.word() != Word::Particle);
         let long = candidate.surface.chars().count() >= 3 || particle_pair;
         let grammatical = first.is_grammatical() || first.is_negative_adjective();
-        let clause_start = {
-            let mut before = tokens
-                .iter()
-                .rev()
-                .filter(|t| t.end() <= first.begin() && t.begin() < t.end());
-            match before.next() {
-                None => true,
-                Some(prev) if prev.is_closing_bracket() => {
-                    // `「行く。」すると` starts a new sentence; `「結婚」すると` and `「封じ込める」ため` do not.
-                    before.next().is_none_or(AnalyzedToken::is_clause_separator)
-                }
-                Some(prev) => prev.is_clause_separator(),
-            }
-        };
+        let clause_start = clause_start(tokens, first);
         let formal_noun = first.is_general_common_noun() && group.len() >= 3;
         // A kana spelling of a kanji headword (との事, かも知れない, ことが出来る) counts when the headword keeps the kana
         // of the text, a phrase that starts on a particle keeps that particle in kana (賀する for がする starts on a
@@ -307,6 +296,22 @@ impl<'a> Expression<'a> {
     }
 }
 
+/// No non-empty word token precedes `first`: the start of text, or after punctuation or whitespace.
+fn clause_start(tokens: &[AnalyzedToken], first: &AnalyzedToken) -> bool {
+    let mut before = tokens
+        .iter()
+        .rev()
+        .filter(|t| t.end() <= first.begin() && t.begin() < t.end());
+    match before.next() {
+        None => true,
+        Some(prev) if prev.is_closing_bracket() => {
+            // `「行く。」すると` starts a new sentence; `「結婚」すると` and `「封じ込める」ため` do not.
+            before.next().is_none_or(AnalyzedToken::is_clause_separator)
+        }
+        Some(prev) => prev.is_clause_separator(),
+    }
+}
+
 fn dictionary_expression(
     text: &str,
     candidate: &Candidate,
@@ -490,6 +495,71 @@ pub(super) fn prefer_expression_at_start(
         }
     });
     true
+}
+
+/// Order literal hits on the first of two adjacent grammatical tokens. Keep longer hits in front and skip clause
+/// starts, where Sudachi also splits the conjunction では. A confirmed final-particle construction leads its tap.
+pub(super) fn prefer_particle_pair(
+    candidates: &[Candidate],
+    context: &Context,
+    order: &mut [usize],
+    final_particle_pairs: bool,
+    split_pairs: bool,
+) -> Option<ContextPromotion> {
+    let index = context.target_index()?;
+    let token = context.target()?;
+    let next = context.tokens.get(index + 1)?;
+    let &first = order.first()?;
+    let pair = token.begin()..next.end();
+    let lead = &candidates[first].span;
+    if !token.is_grammatical()
+        || !next.is_grammatical()
+        || next.begin() != token.end()
+        || next.begin() == next.end()
+        || lead.start != pair.start
+        || lead.end > pair.end
+        || clause_start(context.tokens, token)
+    {
+        return None;
+    }
+    let literal = |span: Range<usize>| {
+        order
+            .iter()
+            .copied()
+            .find(|&i| candidates[i].span == span && candidates[i].literal())
+    };
+    let joined = literal(pair)?;
+    let word = literal(token.begin()..token.end());
+    let surface = candidates[joined].surface;
+    let (lead, second, promotion) = if final_particle_pairs
+        && matches!(surface, "かな" | "よね")
+        && [token, next]
+            .into_iter()
+            .all(|t| !t.oov && t.is_final_particle())
+    {
+        (joined, word, ContextPromotion::DictionaryExpressionAtStart)
+    } else if split_pairs && !PARTICLE_PAIRS.contains(&surface) {
+        (
+            word?,
+            Some(joined),
+            ContextPromotion::ParticleBeforeSplitPair,
+        )
+    } else {
+        return None;
+    };
+    if first == lead && second.is_none_or(|index| order.get(1) == Some(&index)) {
+        return None;
+    }
+    order.sort_by_key(|&i| {
+        if i == lead {
+            0
+        } else if Some(i) == second {
+            1
+        } else {
+            2
+        }
+    });
+    Some(promotion)
 }
 
 #[cfg(test)]

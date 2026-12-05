@@ -7,6 +7,8 @@
       "reading_ranking": true,
       "particle_pairs": true,
       "kana_expressions": true,
+      "split_pairs": false,
+      "final_particle_pairs": false,
       "particle_capture": true
     },
     "diversify_spans": true,
@@ -54,6 +56,8 @@
       "reading_ranking": false,
       "particle_pairs": false,
       "kana_expressions": false,
+      "split_pairs": false,
+      "final_particle_pairs": false,
       "particle_capture": false
     },
     "diversify_spans": false,
@@ -84,6 +88,8 @@
       "reading_ranking": false,
       "particle_pairs": false,
       "kana_expressions": false,
+      "split_pairs": false,
+      "final_particle_pairs": false,
       "particle_capture": false
     },
     "diversify_spans": false,
@@ -131,6 +137,8 @@
       "reading_ranking": false,
       "particle_pairs": false,
       "kana_expressions": false,
+      "split_pairs": false,
+      "final_particle_pairs": false,
       "particle_capture": false
     },
     "diversify_spans": false,
@@ -178,6 +186,8 @@
       "reading_ranking": false,
       "particle_pairs": false,
       "kana_expressions": false,
+      "split_pairs": false,
+      "final_particle_pairs": false,
       "particle_capture": false
     },
     "diversify_spans": true,
@@ -225,6 +235,8 @@
       "reading_ranking": false,
       "particle_pairs": false,
       "kana_expressions": false,
+      "split_pairs": false,
+      "final_particle_pairs": false,
       "particle_capture": false
     },
     "diversify_spans": true,
@@ -272,6 +284,8 @@
       "reading_ranking": false,
       "particle_pairs": false,
       "kana_expressions": false,
+      "split_pairs": false,
+      "final_particle_pairs": false,
       "particle_capture": false
     },
     "diversify_spans": true,
@@ -319,6 +333,8 @@
       "reading_ranking": false,
       "particle_pairs": false,
       "kana_expressions": false,
+      "split_pairs": false,
+      "final_particle_pairs": false,
       "particle_capture": false
     },
     "diversify_spans": false,
@@ -366,6 +382,8 @@
       "reading_ranking": false,
       "particle_pairs": false,
       "kana_expressions": false,
+      "split_pairs": false,
+      "final_particle_pairs": false,
       "particle_capture": false
     },
     "diversify_spans": true,
@@ -413,6 +431,8 @@
       "reading_ranking": true,
       "particle_pairs": true,
       "kana_expressions": true,
+      "split_pairs": false,
+      "final_particle_pairs": false,
       "particle_capture": true
     },
     "diversify_spans": true,
@@ -460,6 +480,8 @@
       "reading_ranking": true,
       "particle_pairs": true,
       "kana_expressions": true,
+      "split_pairs": false,
+      "final_particle_pairs": false,
       "particle_capture": true
     },
     "diversify_spans": true,
@@ -507,6 +529,8 @@
       "reading_ranking": false,
       "particle_pairs": false,
       "kana_expressions": false,
+      "split_pairs": false,
+      "final_particle_pairs": false,
       "particle_capture": false
     },
     "diversify_spans": false,

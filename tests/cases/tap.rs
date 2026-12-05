@@ -155,7 +155,7 @@ fn forward(store: &Store, row: &cases::Row) -> Result<(), String> {
 }
 
 /// «Текст | Разбор | Карточки | Карточки с политикой …»: every card in order, with the same analyzer, without and
-/// with one policy (`particle_pairs` for 0043, `kana_expressions`). The policy only moves hits, so the set of hits
+/// with one policy (`particle_pairs` for 0043, `kana_expressions`, `split_pairs` on top of 0043). The policy only moves hits, so the set of hits
 /// has to stay the same. The base is what the reader profile `contextual` sets besides `context_ranking` when no
 /// frequency dictionary is attached: the order by span length is left to the analyzer (`forward_span_chars = 0`).
 fn with_policy(
@@ -206,12 +206,16 @@ fn with_policy(
 type Enable = fn(&mut JapaneseLookupOptions);
 
 /// Policy columns of the tables and the option each one turns on.
-const POLICIES: [(&str, Enable); 2] = [
+const POLICIES: [(&str, Enable); 3] = [
     ("Карточки с политикой 0043", |o| {
         o.context.particle_pairs = true
     }),
     ("Карточки с kana_expressions", |o| {
         o.context.kana_expressions = true
+    }),
+    ("Карточки с 0043 и split_pairs", |o| {
+        o.context.particle_pairs = true;
+        o.context.split_pairs = true;
     }),
 ];
 

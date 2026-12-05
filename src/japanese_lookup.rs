@@ -105,8 +105,8 @@ pub struct ContextPolicies {
     /// Promote two-character particle-or-auxiliary expressions (`ので`, `のだ`, `だが`, `かも`) that UniDic reads as a
     /// single long unit when tapping their first token.
     ///
-    /// Pairs that usually occur split in corpus data (`には`, `では`) stay out so tapping `に` or `で` still surfaces
-    /// the particle first. Enabled in the `contextual` reader profile.
+    /// Pairs that usually occur split in corpus data (`には`, `では`) are not promoted. Nothing demotes them either, so
+    /// their place follows the base order. Enabled in the `contextual` reader profile.
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub particle_pairs: bool,
     /// Promote a kana-written expression of a kanji headword when tapping its first token, if every analyzer token
@@ -116,6 +116,16 @@ pub struct ContextPolicies {
     /// (`いつ` for `いつも`). A noun with a lone case particle (`ところ` + `が`, `なに` + `を`) stays split.
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub kana_expressions: bool,
+    /// Put the tapped particle first and the literal pair second when UniDic keeps the pair apart (`か` + `な` for
+    /// `かな`, `に` + `は` for `には`), ahead of homophones such as `課`.
+    ///
+    /// Pairs of `particle_pairs` and pairs at the start of a clause (`では、`) keep the base order. Experimental.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
+    pub split_pairs: bool,
+    /// Promote exact `かな` and `よね` matches when tapping the first of two adjacent final particles.
+    /// Experimental. No reader profile enables it.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
+    pub final_particle_pairs: bool,
     /// Keep the analyzer's proposal when the lexical first hit is a normalized spelling that takes in a whole particle
     /// token at its start or end (`は` + `いつ` read as `ハイツ`, `ある` + `と` read as `アルト`).
     ///
@@ -231,6 +241,8 @@ impl JapaneseLookupOptions {
                 reading_ranking: true,
                 particle_pairs: true,
                 kana_expressions: true,
+                split_pairs: false,
+                final_particle_pairs: false,
                 particle_capture: true,
             },
             ..Self::extended()
@@ -461,6 +473,14 @@ pub(crate) fn lookup(
         (
             options.context.kana_expressions,
             "kana expressions require context ranking",
+        ),
+        (
+            options.context.split_pairs,
+            "split pairs require context ranking",
+        ),
+        (
+            options.context.final_particle_pairs,
+            "final particle pairs require context ranking",
         ),
         (
             options.context.particle_capture,

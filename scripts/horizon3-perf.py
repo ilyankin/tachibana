@@ -31,6 +31,8 @@ CONTEXTUAL = [
     "reader_contextual_name_filtered",
     "reader_contextual_weighted_tie",
     "reader_contextual_nested",
+    "reader_contextual_final_pairs",
+    "reader_contextual_without_final_pairs",
 ]
 CONTROL = {"reader_extended_baseline": "reader_extended_baseline",
            "reader_contextual_baseline": "reader_contextual_baseline"}
@@ -51,6 +53,10 @@ def command(*args):
 
 
 def control_of(variant):
+    if variant == "reader_contextual_final_pairs":
+        return "reader_contextual_without_final_pairs"
+    if variant == "reader_contextual_without_final_pairs":
+        return variant
     return "reader_extended_baseline" if variant in EXTENDED else "reader_contextual_baseline"
 
 
@@ -58,6 +64,8 @@ def order(variants, round_index):
     """Rotate by round and reverse on odd rounds so that no variant is always first or last."""
     shift = round_index % len(variants)
     rotated = variants[shift:] + variants[:shift]
+    if len(variants) == 2:
+        return rotated
     return rotated[::-1] if round_index % 2 else rotated
 
 
@@ -170,7 +178,7 @@ def main():
         entry["warm_p95_round_spread"] = spread([run["warm_p95_ms"] for run in runs[variant]])
         entry["warm_p50_round_spread"] = spread([run["warm_p50_ms"] for run in runs[variant]])
         entry["rss_round_spread"] = spread([run["peak_rss_bytes"] for run in runs[variant]])
-        if variant != control:
+        if variant != control and control in runs:
             # Paired by round: the control of the same round shares the machine state of that moment.
             p95 = [a["warm_p95_ms"] / b["warm_p95_ms"] for a, b in zip(runs[variant], runs[control])]
             p50 = [a["warm_p50_ms"] / b["warm_p50_ms"] for a, b in zip(runs[variant], runs[control])]

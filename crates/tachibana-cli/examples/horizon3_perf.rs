@@ -15,8 +15,8 @@ use tachibana::{
 };
 
 /// `reader_extended` and `reader_contextual` are the current reader profiles. The `_baseline` variants hold the
-/// pre-promotion profiles, and every other variant is that baseline plus a single policy.
-const VARIANTS: [&str; 8] = [
+/// pre-promotion profiles. The final-particle experiment uses the contextual profile with just that rule disabled.
+const VARIANTS: [&str; 10] = [
     "reader_extended",
     "reader_contextual",
     "reader_extended_baseline",
@@ -25,6 +25,8 @@ const VARIANTS: [&str; 8] = [
     "reader_extended_weighted_tie",
     "reader_contextual_weighted_tie",
     "reader_contextual_nested",
+    "reader_contextual_final_pairs",
+    "reader_contextual_without_final_pairs",
 ];
 
 fn options(variant: &str, frequency: bool) -> Result<JapaneseLookupOptions, String> {
@@ -32,6 +34,14 @@ fn options(variant: &str, frequency: bool) -> Result<JapaneseLookupOptions, Stri
     let context = variant.starts_with("reader_contextual");
     if matches!(variant, "reader_extended" | "reader_contextual") {
         return Ok(tachibana::eval::presets::reader(context, frequency));
+    }
+    if matches!(
+        variant,
+        "reader_contextual_final_pairs" | "reader_contextual_without_final_pairs"
+    ) {
+        let mut options = tachibana::eval::presets::reader(context, frequency);
+        options.context.final_particle_pairs = variant == "reader_contextual_final_pairs";
+        return Ok(options);
     }
     let mut options = tachibana::eval::presets::reader_baseline(context, frequency);
     match variant {

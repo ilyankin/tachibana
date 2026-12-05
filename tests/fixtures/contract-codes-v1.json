@@ -122,7 +122,8 @@
   ],
   "ContextPromotion": [
     "DictionaryExpressionAtStart",
-    "NestedUnitsAtTap"
+    "NestedUnitsAtTap",
+    "ParticleBeforeSplitPair"
   ],
   "ContractErrorCode": [
     "InvalidPosition",

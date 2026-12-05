@@ -338,6 +338,7 @@ pub(crate) fn execute(
                 config.nested_units = options.nested_context;
                 config.reading_ranking = options.reading_ranking;
                 config.particle_pairs = options.particle_pairs;
+                config.final_particle_pairs = options.final_particle_pairs;
                 config.kana_expressions = options.kana_expressions;
                 config.particle_capture = options.particle_capture;
                 config
@@ -402,6 +403,7 @@ pub(crate) fn execute(
             nested_context,
             reading_ranking,
             particle_pairs,
+            final_particle_pairs,
             kana_expressions,
             particle_capture,
             context,
@@ -434,6 +436,7 @@ pub(crate) fn execute(
                         nested_context,
                         reading_ranking,
                         particle_pairs,
+                        final_particle_pairs,
                         kana_expressions,
                         particle_capture,
                         hiragana_min,

@@ -26,7 +26,8 @@ pub mod presets {
     }
 
     /// Pre-promotion reader policy: [`reader`] without the name filter, nested units,
-    /// reading tier, particle pairs, kana expressions, particle capture and `WeightedTieBreak`. Evaluation reports compare
+    /// reading tier, particle pairs, final-particle pairs, kana expressions, particle capture and `WeightedTieBreak`.
+    /// Evaluation reports compare
     /// current profiles against this baseline.
     pub fn reader_baseline(context: bool, frequency: bool) -> JapaneseLookupOptions {
         let mut options = JapaneseLookupOptions {
@@ -37,6 +38,7 @@ pub mod presets {
         options.context.nested_units = false;
         options.context.reading_ranking = false;
         options.context.particle_pairs = false;
+        options.context.final_particle_pairs = false;
         options.context.kana_expressions = false;
         options.context.particle_capture = false;
         options
@@ -175,6 +177,12 @@ pub enum EvalVariant {
     /// Baseline contextual profile plus `particle_pairs` alone.
     #[serde(rename = "reader_contextual_pairs")]
     ReaderContextualPairs,
+    /// Contextual profile with `final_particle_pairs` enabled.
+    #[serde(rename = "reader_contextual_final_pairs")]
+    ReaderContextualFinalPairs,
+    /// Current contextual profile with `final_particle_pairs` disabled.
+    #[serde(rename = "reader_contextual_without_final_pairs")]
+    ReaderContextualWithoutFinalPairs,
     /// Baseline contextual profile plus `kana_expressions` alone.
     #[serde(rename = "reader_contextual_kana")]
     ReaderContextualKana,
@@ -201,6 +209,8 @@ impl EvalVariant {
             Self::ReaderContextualNested => "reader_contextual_nested",
             Self::ReaderContextualReading => "reader_contextual_reading",
             Self::ReaderContextualPairs => "reader_contextual_pairs",
+            Self::ReaderContextualFinalPairs => "reader_contextual_final_pairs",
+            Self::ReaderContextualWithoutFinalPairs => "reader_contextual_without_final_pairs",
             Self::ReaderContextualKana => "reader_contextual_kana",
             Self::ReaderContextualParticleCapture => "reader_contextual_particle_capture",
             Self::ReaderExtendedHiraMin => "reader_extended_hira_min",
@@ -616,6 +626,8 @@ pub struct ReaderExperiments {
     pub reading_ranking: bool,
     /// Add `reader_contextual_pairs`: the baseline contextual profile plus `particle_pairs`.
     pub particle_pairs: bool,
+    /// Compare the current contextual profile with and without `final_particle_pairs`.
+    pub final_particle_pairs: bool,
     /// Add `reader_contextual_kana`: the baseline contextual profile plus `kana_expressions`.
     pub kana_expressions: bool,
     /// Add `reader_contextual_particle_capture`: the baseline contextual profile plus `particle_capture`.
@@ -638,6 +650,7 @@ pub fn evaluate_reader_experiments(
         || experiments.nested_context
         || experiments.reading_ranking
         || experiments.particle_pairs
+        || experiments.final_particle_pairs
         || experiments.kana_expressions
         || experiments.particle_capture)
         && session.context_analyzer().is_none()
@@ -650,6 +663,9 @@ pub fn evaluate_reader_experiments(
     let mut variants = vec![EvalVariant::ReaderExtended];
     if contextual {
         variants.push(EvalVariant::ReaderContextual);
+    }
+    if experiments.final_particle_pairs {
+        variants.push(EvalVariant::ReaderContextualFinalPairs);
     }
     let experimental = experiments.name_filter
         || experiments.transformation_costs
@@ -782,6 +798,10 @@ fn evaluate_engine(
         (
             EvalVariant::ReaderContextualBaseline,
             EvalVariant::ReaderContextualPairs,
+        ),
+        (
+            EvalVariant::ReaderContextual,
+            EvalVariant::ReaderContextualFinalPairs,
         ),
         (
             EvalVariant::ReaderContextualBaseline,
@@ -976,11 +996,15 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> JapaneseLookupOption
             | ReaderContextualReading
             | ReaderContextualHiraMin
     );
-    // The two reader variants use the current reader profile. Every ablation starts from the pre-promotion baseline
-    // and enables only the single policy it measures.
+    // The final-particle experiment measures one change to the current contextual profile. The older ablations
+    // still compare against the pre-promotion baseline.
     let mut options = match variant {
-        ReaderExtended | ReaderContextual => {
-            return JapaneseLookupOptions::reader(contextual, frequency);
+        ReaderExtended => return presets::reader(false, frequency),
+        ReaderContextual => return presets::reader(true, frequency),
+        ReaderContextualFinalPairs | ReaderContextualWithoutFinalPairs => {
+            let mut options = presets::reader(true, frequency);
+            options.context.final_particle_pairs = variant == ReaderContextualFinalPairs;
+            return options;
         }
         ReaderExtendedBaseline
         | ReaderContextualBaseline

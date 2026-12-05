@@ -126,8 +126,7 @@ impl AnalyzedToken {
         }
     }
 
-    /// The kind of a particle; `None` for other tokens and for the particles the rules do not name (の as 準体助詞,
-    /// sentence-final か).
+    /// The kind of a particle; `None` for other tokens and for particles the rules do not name, such as の as 準体助詞.
     pub(super) fn particle(&self) -> Option<Particle> {
         if self.word() != Word::Particle {
             return None;
@@ -139,6 +138,10 @@ impl AnalyzedToken {
             "接続助詞" => Some(Particle::Conjunctive),
             _ => None,
         }
+    }
+
+    pub(super) fn is_final_particle(&self) -> bool {
+        self.word() == Word::Particle && self.level(1) == "終助詞"
     }
 
     /// 名詞,普通名詞,副詞可能 (とき, ため, うち): a noun that a clause before it usually modifies.

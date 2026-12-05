@@ -294,6 +294,9 @@ pub(crate) enum Command {
         /// Пары には, では остаются частицей. Требует --context.
         #[arg(long, requires = "context", help_heading = "Ablation variants")]
         particle_pairs: bool,
+        /// Сравнить Contextual с тем же профилем, в котором かな и よね ведут свой тап. Требует --context.
+        #[arg(long, requires = "context", help_heading = "Ablation variants")]
+        final_particle_pairs: bool,
         /// Добавить вариант, где кановое выражение кандзи-заголовка ведёт свой тап.
         ///
         /// Добавляет reader_contextual_kana: базовый профиль плюс политика, по которой тап на первый токен
@@ -390,6 +393,9 @@ pub(crate) struct ReaderOptions {
     /// Пары ので, のだ, だが, かも ведут свой тап. Без флага следует профилю.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub particle_pairs: Option<bool>,
+    /// При тапе на первую конечную частицу ставит かな или よね первой карточкой. По умолчанию выключено.
+    #[arg(long, value_name = "BOOL", requires = "context")]
+    pub final_particle_pairs: Option<bool>,
     /// Выражение каной с кандзи-заголовком (いつも, なんでもない) ведёт свой тап. Без флага следует профилю.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub kana_expressions: Option<bool>,

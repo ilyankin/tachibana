@@ -52,7 +52,7 @@ fn serialized_codes_are_explicit_and_match_the_v1_contract() {
         }};
     }
     variants!(CoordinateUnit: Utf8Bytes, Utf16CodeUnits);
-    variants!(ContextPromotion: DictionaryExpressionAtStart, NestedUnitsAtTap);
+    variants!(ContextPromotion: DictionaryExpressionAtStart, NestedUnitsAtTap, ParticleBeforeSplitPair);
     variants!(ReaderLookupProfile: Automatic, Extended, Contextual, Recall);
     variants!(JapaneseRanking: SourceOrder, Lexical, Frequency, FrequencyGuarded);
     variants!(TransformationRanking: PathLength, WeightedTieBreak);
@@ -103,6 +103,7 @@ fn contract_inputs() -> Value {
         options.context.reading_ranking = true;
         options.context.particle_pairs = true;
         options.context.kana_expressions = true;
+        options.context.final_particle_pairs = true;
         options.context.particle_capture = true;
         options.word_hits = 8;
         options
@@ -118,6 +119,7 @@ fn contract_inputs() -> Value {
         config.reading_ranking = Some(true);
         config.particle_pairs = Some(true);
         config.kana_expressions = Some(true);
+        config.final_particle_pairs = Some(true);
         config.particle_capture = Some(true);
         config
     };

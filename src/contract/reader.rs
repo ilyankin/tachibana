@@ -62,6 +62,13 @@ pub struct ReaderLookupOptions {
     /// follows the profile.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub kana_expressions: Option<bool>,
+    /// The tapped particle leads and the pair UniDic keeps apart (`かな` after `か`) comes second. `None` follows the
+    /// profile (no profile enables it).
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub split_pairs: Option<bool>,
+    /// Exact `かな` and `よね` matches lead taps on their first final particle. No profile enables it.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub final_particle_pairs: Option<bool>,
     /// A normalized first hit that takes in a whole particle token (`ハイツ` over `は` + `いつ`) does not override the
     /// analyzer's word. `None` follows the profile (`contextual` enables it).
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
@@ -80,6 +87,8 @@ impl Default for ReaderLookupOptions {
             reading_ranking: None,
             particle_pairs: None,
             kana_expressions: None,
+            split_pairs: None,
+            final_particle_pairs: None,
             particle_capture: None,
         }
     }
@@ -112,6 +121,12 @@ impl ReaderLookupOptions {
             }
             if let Some(kana) = self.kana_expressions {
                 options.context.kana_expressions = kana;
+            }
+            if let Some(split) = self.split_pairs {
+                options.context.split_pairs = split;
+            }
+            if let Some(pairs) = self.final_particle_pairs {
+                options.context.final_particle_pairs = pairs;
             }
             if let Some(capture) = self.particle_capture {
                 options.context.particle_capture = capture;

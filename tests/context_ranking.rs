@@ -410,6 +410,166 @@ fn the_confirmed_phrase_leads_the_cards_of_its_span_over_an_inflected_homophone(
 }
 
 #[test]
+fn a_split_pair_follows_its_tapped_particle_ahead_of_frequent_homophones() {
+    // これでいいかな: Sudachi splits かな into か + な. Without the policy the guard for a particle inside a literal word
+    // keeps the lexical order, which starts with the pair span. With `split_pairs` the particle か comes first and the
+    // literal かな second; 仮名 and 課 keep their relative order.
+    let text = "これでいいかな";
+    let tokens = expression_tokens(
+        text,
+        &[
+            ("これ", "此れ", "代名詞", "*"),
+            ("で", "で", "助詞", "格助詞"),
+            ("いい", "良い", "形容詞", "非自立可能"),
+            ("か", "か", "助詞", "終助詞"),
+            ("な", "な", "助詞", "終助詞"),
+        ],
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let frequency = crate::common::open_frequency(frequency_archive(
+        dir.path(),
+        json!([
+            ["か", "freq", 1],
+            ["課", "freq", 50],
+            ["仮名", "freq", 100],
+            ["かな", "freq", 90000]
+        ]),
+    ))
+    .unwrap();
+    let root = install_rows(
+        dir.path(),
+        json!([
+            ["か", "か", null, "", 0, ["question particle"], 1, ""],
+            ["課", "か", null, "", 0, ["section"], 2, ""],
+            ["仮名", "かな", null, "", 0, ["kana"], 3, ""],
+            ["かな", "かな", null, "", 0, ["I wonder"], 4, ""],
+        ]),
+    );
+    let session = Engine::open(root)
+        .unwrap()
+        .with_frequency(tachibana::FrequencySource::Archive(Arc::new(frequency)))
+        .with_context_analyzer(Arc::new(Tokens(tokens)))
+        .session()
+        .unwrap();
+    let tap = Utf8Offset::new(text, text.find("か").unwrap()).unwrap();
+    let terms = |options: &JapaneseLookupOptions| {
+        let found = session
+            .lookup_japanese_at(text, tap, options, &CancellationToken::default())
+            .unwrap();
+        let split = found
+            .context
+            .unwrap()
+            .promotions
+            .contains(&ContextPromotion::ParticleBeforeSplitPair);
+        let terms: Vec<_> = found.hits.into_iter().map(|h| h.hit.term).collect();
+        (terms, split)
+    };
+    let mut options = crate::common::presets::contextual_core();
+    let (before, split) = terms(&options);
+    assert!(!split);
+    assert_ne!(before[..2], ["か", "かな"], "the base order: {before:?}");
+    options.context.split_pairs = true;
+    let (after, split) = terms(&options);
+    assert!(split);
+    assert_eq!(after, ["か", "かな", "仮名", "課"]);
+    let rest = |terms: &[String]| -> Vec<String> {
+        terms
+            .iter()
+            .filter(|t| !matches!(t.as_str(), "か" | "かな"))
+            .cloned()
+            .collect()
+    };
+    assert_eq!(
+        rest(&after),
+        rest(&before),
+        "the other cards keep their order"
+    );
+}
+
+#[test]
+fn final_particle_pair_leads_only_on_its_first_particle() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = install_rows(
+        dir.path(),
+        json!([
+            ["か", "か", null, "", 0, ["question particle"], 1, ""],
+            ["課", "か", null, "", 0, ["section"], 2, ""],
+            ["な", "な", null, "", 0, ["final particle"], 3, ""],
+            ["仮名", "かな", null, "", 0, ["kana"], 4, ""],
+            ["かな", "かな", null, "", 0, ["I wonder"], 5, ""],
+            ["よ", "よ", null, "", 0, ["final particle"], 6, ""],
+            ["よね", "よね", null, "", 0, ["right?"], 7, ""],
+        ]),
+    );
+    let kana = ("か", "か", "助詞", "終助詞");
+    let na = ("な", "な", "助詞", "終助詞");
+    let lookup = |text: &str, rows: &[(&str, &str, &str, &str)], tap, enabled| {
+        let session = Engine::open(&root)
+            .unwrap()
+            .with_context_analyzer(Arc::new(Tokens(expression_tokens(text, rows))))
+            .session()
+            .unwrap();
+        let mut options = tachibana::eval::presets::reader(true, false);
+        options.context.split_pairs = true;
+        options.context.final_particle_pairs = true;
+        if let Some(enabled) = enabled {
+            options.context.final_particle_pairs = enabled;
+        }
+        let found = session
+            .lookup_japanese_at(
+                text,
+                Utf8Offset::new(text, tap).unwrap(),
+                &options,
+                &CancellationToken::default(),
+            )
+            .unwrap();
+        found
+            .hits
+            .into_iter()
+            .map(|h| h.hit.term)
+            .collect::<Vec<_>>()
+    };
+
+    let good = ("いい", "良い", "形容詞", "非自立可能");
+    let terminal = [good, kana, na];
+    assert_eq!(
+        &lookup("いいかな", &terminal, 6, Some(false))[..2],
+        ["か", "かな"]
+    );
+    assert_eq!(&lookup("いいかな", &terminal, 6, None)[..2], ["かな", "か"]);
+    assert_eq!(lookup("いいかな", &terminal, 9, None)[0], "な");
+
+    let quoted = [
+        good,
+        kana,
+        na,
+        ("と", "と", "助詞", "格助詞"),
+        ("思う", "思う", "動詞", "一般"),
+    ];
+    assert_eq!(
+        &lookup("いいかなと思う", &quoted, 6, None)[..2],
+        ["かな", "か"]
+    );
+    let confirm = [
+        good,
+        ("よ", "よ", "助詞", "終助詞"),
+        ("ね", "ね", "助詞", "終助詞"),
+    ];
+    assert_eq!(&lookup("いいよね", &confirm, 6, None)[..2], ["よね", "よ"]);
+
+    let unrelated = [
+        ("バス", "バス", "名詞", "普通名詞"),
+        ("か", "か", "助詞", "副助詞"),
+        ("なん", "なん", "代名詞", "*"),
+        ("か", "か", "助詞", "副助詞"),
+    ];
+    assert_eq!(
+        lookup("バスかなんか", &unrelated, 6, None),
+        lookup("バスかなんか", &unrelated, 6, Some(false))
+    );
+}
+
+#[test]
 fn guards_keep_the_lexical_order() {
     for (tokens, fallback) in [
         (
@@ -542,10 +702,12 @@ fn context_ranking_is_opt_in_and_validated() {
     );
 
     // Each policy that adjusts the context order needs context ranking.
-    let policies: [fn(&mut ContextPolicies); 4] = [
+    let policies: [fn(&mut ContextPolicies); 6] = [
         |context| context.reading_ranking = true,
         |context| context.particle_pairs = true,
         |context| context.kana_expressions = true,
+        |context| context.split_pairs = true,
+        |context| context.final_particle_pairs = true,
         |context| context.particle_capture = true,
     ];
     for enable in policies {

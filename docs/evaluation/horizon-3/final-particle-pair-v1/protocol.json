@@ -1,0 +1,43 @@
+{
+  "status": "Cases, labels, dictionary row IDs and comparison criteria frozen before the first lookup on this set.",
+  "selection": "Targeted challenge set, not a frequency sample. Candidate utterances selected by their surface in the pinned ASDC and Tatoeba exports, then reviewed in context. Excludes normalized duplicates of existing collection evaluation JSONL, tap fixtures and the conversation examples used to design the rule.",
+  "clusters": {
+    "asdc": "whole dialogue",
+    "tatoeba": "contributor, because source documents are not available",
+    "splits": "held_out only; turning these cases into tuning requires a fresh test set"
+  },
+  "sources": {
+    "ASDC": {
+      "commit": "f37d6575c73602adcb8ae3687520726793baa672",
+      "url": "https://github.com/megagonlabs/asdc",
+      "archive_sha256": "57b3bfb80046eba007209787cc035314c6c3bcbd2d50243bd569faa70d89c038",
+      "license": "CC BY 4.0"
+    },
+    "Tatoeba": {
+      "export_sha256": "d0b6dc2384b04bf160811209e1a58c30a0fa57bc1872aa87e380566d008f83fe",
+      "url": "https://tatoeba.org/en/downloads",
+      "license": "CC BY 2.0 FR; authors and original sentence URLs recorded per case"
+    }
+  },
+  "labels": "First tap accepts the modern expression and its exact span. Second taps accept their local particle. Controls forbid the exact pair in the indicated span; the evaluator counts presence anywhere, with a separate check for regressions at rank 1. A historical かな entry is never accepted for modern doubt.",
+  "decision_criteria": {
+    "quality": "Improve Top-1 for covered first taps, preserve bounded recall and do not introduce worse Top-1 results for second taps or increase forbidden controls.",
+    "unsupported_sense": "For a modern かな case in the NYARS-only snapshot, compare the count of historical かな or 哉 headwords at rank 1 on the target span. No increase is allowed.",
+    "performance": "Existing native benchmark budgets: candidate/control warm p95 ratio <= 1.20 and peak RSS ratio <= 1.10; report cold latency separately."
+  },
+  "variants": [
+    "reader_contextual",
+    "reader_contextual_final_pairs"
+  ],
+  "build_command": "cargo build --release --locked -p tachibana-cli --features sudachi --bin tachibana --example horizon3_perf",
+  "assets": {
+    "jp-ru-kolobok-400k-v1.0.1-yomitan.zip": "f0e8a6d8823398401994d0c7738aee4dca83b225bf276f9b08282cafbbac68b7",
+    "nyars_yomitan_20261021.zip": "38e10dbe9d3d74462f9ed9157b3076575702af3207f7f259037c39c21fd8df89",
+    "jiten_freq_global.zip": "579e07a99d71eb20a7350515b9187b3687ce7b3014fcc72f13427cc7b80ea226",
+    "system.dic": "c5e2bb9988cc88b05c37734d985eac59c9c4b35353187f068c605f3d3908716a"
+  },
+  "fixtures": {
+    "kolobok.jsonl": "1e3d9e346478f333f0e9edc87db1531fbd32e34de9a73bedfa7a3ecce4dd50de",
+    "nyars.jsonl": "5b9ab19996429bb7fda55237ef69203a327a377f0ef755b2f602114456b81441"
+  }
+}

@@ -22,7 +22,7 @@ pub(crate) use katakana::name_spans as katakana_name_spans;
 use crate::{Error, JapaneseLookupHit, Utf8Offset, Utf8Span};
 use boundaries::{Context, extend_explained_tail, extend_negative, extend_polite_prefix};
 use candidate::Candidate;
-use expression::prefer_expression_at_start;
+use expression::{prefer_expression_at_start, prefer_particle_pair};
 use guards::{confidence_guarded, particle_inside_literal_word, whole_entry_protection};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -280,6 +280,9 @@ pub enum ContextPromotion {
     DictionaryExpressionAtStart,
     /// Separately represented C/A/B noun units were restored after the flat C proposal.
     NestedUnitsAtTap,
+    /// The tap is on the first of two particles that the analyzer keeps apart (`か` + `な`), so the tapped particle
+    /// comes first and the pair (`かな`) second, ahead of homophones.
+    ParticleBeforeSplitPair,
 }
 
 impl ContextPromotion {
@@ -288,6 +291,7 @@ impl ContextPromotion {
         match self {
             Self::DictionaryExpressionAtStart => "DictionaryExpressionAtStart",
             Self::NestedUnitsAtTap => "NestedUnitsAtTap",
+            Self::ParticleBeforeSplitPair => "ParticleBeforeSplitPair",
         }
     }
 }
@@ -360,6 +364,16 @@ pub(crate) fn rerank(
         policies.kana_expressions,
     ) {
         promotions.push(ContextPromotion::DictionaryExpressionAtStart);
+    } else if (policies.final_particle_pairs || policies.split_pairs)
+        && let Some(promotion) = prefer_particle_pair(
+            &candidates,
+            &context,
+            &mut order,
+            policies.final_particle_pairs,
+            policies.split_pairs,
+        )
+    {
+        promotions.push(promotion);
     }
     let reordered = order.iter().enumerate().any(|(slot, &index)| slot != index);
     if reordered {
