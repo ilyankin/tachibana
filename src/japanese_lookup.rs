@@ -122,7 +122,7 @@ pub struct ContextPolicies {
     /// Pairs of `particle_pairs` and pairs at the start of a clause (`では、`) keep the base order. Experimental.
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub split_pairs: bool,
-    /// Promote exact `かな` and `よね` matches when tapping the first of two adjacent final particles.
+    /// Promote exact `かな`, `よね`, `かよ`, and `かね` matches when tapping the first of two adjacent final particles.
     /// Enabled in the contextual reader profile.
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub final_particle_pairs: bool,

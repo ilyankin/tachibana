@@ -534,7 +534,7 @@ pub(super) fn prefer_particle_pair(
     let word = literal(token.begin()..token.end());
     let surface = candidates[joined].surface;
     let (lead, second, promotion) = if policies.final_particle_pairs
-        && matches!(surface, "かな" | "よね")
+        && matches!(surface, "かな" | "よね" | "かよ" | "かね")
         && [token, next]
             .into_iter()
             .all(|t| !t.oov && t.is_final_particle())

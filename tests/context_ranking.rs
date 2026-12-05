@@ -499,6 +499,9 @@ fn final_particle_pair_leads_only_on_its_first_particle() {
             ["かな", "かな", null, "", 0, ["I wonder"], 5, ""],
             ["よ", "よ", null, "", 0, ["final particle"], 6, ""],
             ["よね", "よね", null, "", 0, ["right?"], 7, ""],
+            ["かよ", "かよ", null, "", 0, ["really?"], 8, ""],
+            ["かね", "かね", null, "", 0, ["I wonder"], 9, ""],
+            ["ね", "ね", null, "", 0, ["final particle"], 10, ""],
         ]),
     );
     let kana = ("か", "か", "助詞", "終助詞");
@@ -555,6 +558,24 @@ fn final_particle_pair_leads_only_on_its_first_particle() {
         ("ね", "ね", "助詞", "終助詞"),
     ];
     assert_eq!(&lookup("いいよね", &confirm, 6, None)[..2], ["よね", "よ"]);
+
+    let yo = ("よ", "よ", "助詞", "終助詞");
+    let ne = ("ね", "ね", "助詞", "終助詞");
+    let kayo = [good, kana, yo];
+    assert_eq!(&lookup("いいかよ", &kayo, 6, None)[..2], ["かよ", "か"]);
+    assert_eq!(lookup("いいかよ", &kayo, 9, None)[0], "よ");
+    let kane = [good, kana, ne];
+    assert_eq!(&lookup("いいかね", &kane, 6, None)[..2], ["かね", "か"]);
+    assert_eq!(lookup("いいかね", &kane, 9, None)[0], "ね");
+    let adverbial = [
+        ("そう", "そう", "副詞", "*"),
+        ("か", "か", "助詞", "副助詞"),
+        ne,
+    ];
+    assert_eq!(
+        lookup("そうかね", &adverbial, 6, None),
+        lookup("そうかね", &adverbial, 6, Some(false))
+    );
 
     let unrelated = [
         ("バス", "バス", "名詞", "普通名詞"),

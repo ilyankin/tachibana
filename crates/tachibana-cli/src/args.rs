@@ -294,7 +294,7 @@ pub(crate) enum Command {
         /// В падежном で + は внутри фразы первой может идти частица で. Требует --context.
         #[arg(long, requires = "context", help_heading = "Ablation variants")]
         particle_pairs: bool,
-        /// Сравнить Contextual с тем же профилем без подъёма карточек かな и よね. Требует --context.
+        /// Сравнить Contextual с тем же профилем без подъёма карточек かな, よね, かよ и かね. Требует --context.
         #[arg(long, requires = "context", help_heading = "Ablation variants")]
         final_particle_pairs: bool,
         /// Добавить вариант, где кановое выражение кандзи-заголовка ведёт свой тап.
@@ -393,7 +393,7 @@ pub(crate) struct ReaderOptions {
     /// Ранжирует пары вроде ので и падежное で + は. Без флага следует профилю.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub particle_pairs: Option<bool>,
-    /// При тапе на первую конечную частицу ставит かな или よね первой карточкой. Без флага следует профилю.
+    /// При тапе на первую конечную частицу поднимает かな, よね, かよ или かね. Без флага следует профилю.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub final_particle_pairs: Option<bool>,
     /// Выражение каной с кандзи-заголовком (いつも, なんでもない) ведёт свой тап. Без флага следует профилю.
