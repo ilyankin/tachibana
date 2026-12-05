@@ -1411,6 +1411,14 @@ fn is_compound_auxiliary(inflection: Inflection) -> bool {
     )
 }
 
+fn is_suppletive_dekiru(step: &DeinflectionStep) -> bool {
+    step.inflection == Inflection::Potential && step.from == "できる" && step.to == "する"
+}
+
+fn is_nested_compound_step(step: &DeinflectionStep) -> bool {
+    is_compound_auxiliary(step.inflection) || is_suppletive_dekiru(step)
+}
+
 fn deinflection_steps_match(left: &[DeinflectionStep], right: &[DeinflectionStep]) -> bool {
     left.len() == right.len()
         && left.iter().zip(right.iter()).all(|(a, b)| {
@@ -1451,14 +1459,11 @@ fn promote_nested_compound_word(hits: &mut [JapaneseLookupHit]) {
             continue;
         }
         let extra = &lead.transformations[prefix_len..];
-        if !extra
-            .iter()
-            .all(|step| is_compound_auxiliary(step.inflection))
-        {
+        if !extra.iter().all(is_nested_compound_step) {
             continue;
         }
         let pivot = &extra[0].from;
-        let matches_pivot = if prefix_len == 0 {
+        let matches_pivot = if prefix_len == 0 && !is_suppletive_dekiru(&extra[0]) {
             // Literal surface matches require exact headword spelling to avoid kanji homophones (e.g. 気安い).
             hit.hit.term == *pivot
         } else {

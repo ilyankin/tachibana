@@ -1394,6 +1394,19 @@ fn extended_promotes_nested_compound_verb_and_skips_ordinary_inflections() {
                     ["to make laugh"],
                     6,
                     ""
+                ],
+                ["する", "する", "vs", "vs", 100, ["to do"], 7, ""],
+                ["出来る", "できる", "v1", "v1", 10, ["to be able to"], 8, ""],
+                ["話す", "はなす", "v5", "v5", 100, ["to speak"], 9, ""],
+                [
+                    "話せる",
+                    "はなせる",
+                    "v1",
+                    "v1",
+                    10,
+                    ["to be able to speak"],
+                    10,
+                    ""
                 ]
             ]),
             json!([]),
@@ -1423,9 +1436,27 @@ fn extended_promotes_nested_compound_verb_and_skips_ordinary_inflections() {
     assert_eq!(homophone.words[0].term, "来る");
 
     // Ordinary Causative inflection keeps the base verb first.
-    let causative_req = tap("笑わせよう", 0).with_options(extended);
+    let causative_req = tap("笑わせよう", 0).with_options(extended.clone());
     let causative = session.lookup_reader(&causative_req).unwrap();
     assert_eq!(causative.words[0].term, "笑う");
+
+    // Suppletive potential できる -> する promotes 出来る (both inflected and literal), while regular
+    // potential forms (話せる -> 話す) keep the base verb first.
+    let dekiru_inflected = session
+        .lookup_reader(&tap("できなかった", 0).with_options(extended.clone()))
+        .unwrap();
+    assert_eq!(dekiru_inflected.words[0].term, "出来る");
+    assert_eq!(dekiru_inflected.words[1].term, "する");
+
+    let dekiru_literal = session
+        .lookup_reader(&tap("できる", 0).with_options(extended.clone()))
+        .unwrap();
+    assert_eq!(dekiru_literal.words[0].term, "出来る");
+
+    let regular_potential = session
+        .lookup_reader(&tap("話せない", 0).with_options(extended))
+        .unwrap();
+    assert_eq!(regular_potential.words[0].term, "話す");
 
     // Recall uses source order (shorter deinflection path first) without extended promotion.
     let mut recall = ReaderLookupOptions::default();
