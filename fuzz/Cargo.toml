@@ -1,0 +1,38 @@
+[package]
+name = "tachibana-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+arbitrary = { version = "1", features = ["derive"] }
+libfuzzer-sys = "0.4"
+tachibana = { path = "..", default-features = false, features = ["import"] }
+tempfile = "3"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[[bin]]
+name = "yomitan_archive"
+path = "fuzz_targets/yomitan_archive.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "text_coordinates"
+path = "fuzz_targets/text_coordinates.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "japanese_lookup"
+path = "fuzz_targets/japanese_lookup.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

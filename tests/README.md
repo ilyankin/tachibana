@@ -152,3 +152,16 @@ cargo test --no-default-features --features eval --locked
 The first two commands check a reader-only build. The third checks UniFFI derives.
 The last tests pure-Rust imports and compression. Both `it` and `cases` require
 `eval`.
+
+## Fuzzing
+
+[`fuzz/`](../fuzz/) is a standalone `cargo-fuzz` package excluded from the workspace.
+Targets cover untrusted Yomitan ZIP archives (`yomitan_archive`), UTF-8/UTF-16
+coordinate round-trips (`text_coordinates`), and normalization/deinflection lookup
+(`japanese_lookup`). Run with nightly Rust and `cargo-fuzz`:
+
+```sh
+cargo +nightly fuzz run yomitan_archive -- -max_total_time=60
+cargo +nightly fuzz run text_coordinates -- -max_total_time=60
+cargo +nightly fuzz run japanese_lookup -- -max_total_time=60
+```
