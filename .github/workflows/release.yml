@@ -22,18 +22,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Ubuntu 22.04 targets glibc 2.35 (compatible with Ubuntu 22.04+, Debian 12+, Fedora 36+);
-          # migrate to a container or ubuntu-24.04 before Ubuntu 22.04 runner retirement in April 2027.
+          # Linux releases target glibc 2.28 via cargo-zigbuild (Ubuntu 20.04+, Debian 10+, RHEL 8+, Fedora 29+).
           - target: x86_64-unknown-linux-gnu
-            os: ubuntu-22.04
+            os: ubuntu-24.04
             archive: tar.gz
             bin: tachibana
             cross: false
+            glibc: '2.28'
           - target: aarch64-unknown-linux-gnu
-            os: ubuntu-22.04-arm
+            os: ubuntu-24.04-arm
             archive: tar.gz
             bin: tachibana
             cross: false
+            glibc: '2.28'
           - target: aarch64-apple-darwin
             os: macos-15
             archive: tar.gz
@@ -64,9 +65,20 @@ jobs:
         shell: bash
         run: rustup target add "${{ matrix.target }}"
 
+      - name: Install zig and cargo-zigbuild
+        if: matrix.glibc != ''
+        uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        with:
+          tool: zig, cargo-zigbuild
+
       - name: Build CLI with Sudachi
         shell: bash
-        run: cargo build --release --locked -p tachibana-cli --features sudachi --target "${{ matrix.target }}"
+        run: |
+          if [[ -n "${{ matrix.glibc }}" ]]; then
+            cargo zigbuild --release --locked -p tachibana-cli --features sudachi --target "${{ matrix.target }}.${{ matrix.glibc }}"
+          else
+            cargo build --release --locked -p tachibana-cli --features sudachi --target "${{ matrix.target }}"
+          fi
 
       - name: Smoke test binary
         shell: bash
@@ -77,6 +89,14 @@ jobs:
           else
             "$BIN" --version
             "$BIN" analyze --help > /dev/null
+          fi
+          if [[ -n "${{ matrix.glibc }}" ]]; then
+            max_glibc=$(objdump -T "$BIN" | grep -oE 'GLIBC_[0-9]+\.[0-9]+(\.[0-9]+)?' | sed 's/GLIBC_//' | sort -uV | tail -n 1 || true)
+            echo "Max required glibc: ${max_glibc:-none}"
+            if [[ -n "$max_glibc" ]] && [[ "$(printf '%s\n%s\n' "$max_glibc" "${{ matrix.glibc }}" | sort -V | tail -n 1)" != "${{ matrix.glibc }}" ]]; then
+              echo "Binary requires glibc $max_glibc, above target ${{ matrix.glibc }}" >&2
+              exit 1
+            fi
           fi
 
       - name: Package archive with licenses
