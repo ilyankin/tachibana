@@ -565,12 +565,8 @@ impl LookupSession {
         limit: usize,
         frequency: bool,
     ) -> Result<Vec<RankedHit>, Error> {
-        Ok(self
-            .reader(snapshot)?
-            .lookup_ranked_batch(&[(term, None)], limit, frequency)?
-            .into_iter()
-            .next()
-            .unwrap_or_default())
+        self.reader(snapshot)?
+            .form_of_target_ranks(term, limit, frequency)
     }
 
     /// Exact source fragments containing the scalar at `position`, including starts

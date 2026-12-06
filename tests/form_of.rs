@@ -622,3 +622,85 @@ fn contested_form_of_hit_inherits_target_score_over_homophone_in_ranked_lookup()
         .unwrap();
     assert_eq!(unlinked.hits[0].hit.source.row, 3);
 }
+
+#[test]
+fn contested_form_of_ranking_respects_link_and_target_budgets() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(
+        &root,
+        json!([
+            [
+                "喰べる",
+                "たべる",
+                "",
+                "v1",
+                0,
+                [["食べる", ["form"]], ["食す", ["form"]]],
+                1,
+                ""
+            ],
+            ["食べる", "たべる", "", "v1", 0, ["first target"], 2, ""],
+            ["食べる", "たべる", "", "v1", 500, ["second target"], 3, ""],
+            ["食す", "しょくす", "", "v5", 600, ["later link"], 4, ""],
+            ["喰べる", "たべる", "", "v1", 50, ["homograph"], 5, ""],
+            ["喰べる", "たべる", "", "v1", 0, [["食す", ["form"]]], 6, ""]
+        ]),
+        None,
+    );
+    let session = Engine::open(&root).unwrap().session().unwrap();
+    let cancel = CancellationToken::default();
+    let mut options = tachibana::JapaneseLookupOptions::extended();
+    let mut budget = FormOfOptions::default();
+    budget.max_links = 1;
+    budget.max_targets = 1;
+    options.form_of = Some(budget);
+
+    let bounded = session
+        .lookup_japanese("喰べる", &options, &cancel)
+        .unwrap();
+    assert_eq!(bounded.hits[0].hit.source.row, 5);
+    let stub = &bounded.hits[1];
+    assert_eq!(stub.form_of.iter().flat_map(|p| &p.steps).count(), 1);
+    let other_stub = &bounded.hits[2];
+    assert_eq!(other_stub.hit.source.row, 6);
+    assert_matches!(&other_stub.form_of[0].outcome, FormOfOutcome::LinkLimit(_));
+    assert_eq!(
+        (
+            bounded.stats.form_of_links_read,
+            bounded.stats.form_of_targets_followed
+        ),
+        (1, 1)
+    );
+    assert!(
+        bounded
+            .limits_reached
+            .contains(&tachibana::JapaneseLookupLimit::FormOfLinks)
+    );
+    assert!(
+        bounded
+            .limits_reached
+            .contains(&tachibana::JapaneseLookupLimit::FormOfTargets)
+    );
+
+    options.form_of.as_mut().unwrap().max_targets = 2;
+    let expanded = session
+        .lookup_japanese("喰べる", &options, &cancel)
+        .unwrap();
+    assert_eq!(expanded.hits[0].hit.source.row, 1);
+    assert_eq!(
+        expanded.hits[0]
+            .form_of
+            .iter()
+            .flat_map(|p| &p.steps)
+            .count(),
+        2
+    );
+    assert_eq!(
+        (
+            expanded.stats.form_of_links_read,
+            expanded.stats.form_of_targets_followed
+        ),
+        (1, 2)
+    );
+}

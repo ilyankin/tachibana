@@ -795,6 +795,59 @@ impl Reader {
         Ok(results)
     }
 
+    /// Keep the same source order as unranked FormOf resolution when a budget cuts off the targets.
+    pub(crate) fn form_of_target_ranks(
+        &self,
+        query: &str,
+        limit: usize,
+        frequency: bool,
+    ) -> Result<Vec<RankedHit>, Error> {
+        if !self.filter.contains(query) {
+            return Ok(Vec::new());
+        }
+        let limit = i64::try_from(limit).map_err(|_| Error::InvalidLimit)?;
+        let mut statement = self
+            .connection
+            .prepare_cached(
+                "SELECT id, bank, row, term, reading, rules_mask, score_int, score_frac,
+                    CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END
+                 FROM entries WHERE term = ?1 OR (reading != '' AND reading = ?1)
+                 ORDER BY id LIMIT +?2",
+            )
+            .map_err(Error::storage)?;
+        let rows = statement
+            .query_map(params![query, limit, frequency], |row| {
+                Ok((
+                    (
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        (row.get::<_, i64>(5)? & HAS_FORM_OF_BIT) != 0,
+                    ),
+                    row.get(6)?,
+                    row.get::<_, Option<String>>(7)?,
+                    row.get(8)?,
+                ))
+            })
+            .map_err(Error::storage)?;
+        rows.map(|row| {
+            let (header, score_int, score_text, frequency) = row.map_err(Error::storage)?;
+            let score = match score_text {
+                None => Score::Int(score_int),
+                Some(raw) => Score::parse(&raw)?,
+            };
+            Ok(RankedHit {
+                hit: self.build_hit(query, header)?,
+                score,
+                dictionary_order: 0,
+                frequency,
+            })
+        })
+        .collect()
+    }
+
     fn build_hit(
         &self,
         query: &str,

@@ -1,6 +1,9 @@
 //! Bounded traversal of dictionary-provided links, without loading article bodies.
 
-use crate::{CancellationToken, EntryRef, Error, LookupHit, LookupSession, model::FormOf};
+use crate::{
+    CancellationToken, EntryId, EntryRef, Error, LookupHit, LookupSession, SnapshotId,
+    model::FormOf, ranking::Score, storage::filter::FxHashMap,
+};
 use serde::{Deserialize, Serialize};
 
 /// Budgets of `FormOf` traversal. The same type is the serialized contract option; a missing field takes its default.
@@ -114,6 +117,113 @@ pub(crate) struct FormOfBudget {
     pub links_read: u32,
     pub targets_followed: u32,
     pub limits_reached: Vec<FormOfLimit>,
+    prefetched: FxHashMap<(SnapshotId, EntryId), PrefetchedRoot>,
+}
+
+type TargetRank = (Option<Score>, Option<i64>);
+
+struct PrefetchedRoot {
+    links: Limited<(FormOfLink, Option<Limited<LookupHit>>)>,
+    rank: TargetRank,
+}
+
+struct Limited<T> {
+    items: Vec<T>,
+    truncated: bool,
+}
+
+impl<T> Limited<T> {
+    fn read(
+        used: &mut u32,
+        max: u32,
+        fetch: impl FnOnce(usize) -> Result<Vec<T>, Error>,
+    ) -> Result<Self, Error> {
+        let remaining = (max - *used) as usize;
+        let mut items = fetch(remaining + 1)?;
+        let truncated = items.len() > remaining;
+        items.truncate(remaining);
+        *used += items.len() as u32;
+        Ok(Self { items, truncated })
+    }
+}
+
+impl FormOfBudget {
+    /// Reserve one-hop rows for a root marked as having FormOf links. The first traversal from this root
+    /// reuses them without charging twice. Subsequent traversals still count each path's links and targets.
+    pub(crate) fn rank_one_hop(
+        &mut self,
+        session: &LookupSession,
+        source: &EntryRef,
+        options: &FormOfOptions,
+        frequency: bool,
+        cancellation: &CancellationToken,
+    ) -> Result<TargetRank, Error> {
+        let key = (source.snapshot().clone(), source.id());
+        if let Some(root) = self.prefetched.get(&key) {
+            return Ok(root.rank.clone());
+        }
+        if self.links_read == options.max_links {
+            mark_limit(self, FormOfLimit::Links);
+            return Ok((None, None));
+        }
+        let links = Limited::read(&mut self.links_read, options.max_links, |limit| {
+            session.form_of_links(source, limit)
+        })?;
+        if links.truncated {
+            mark_limit(self, FormOfLimit::Links);
+        }
+        let mut prefetched = Vec::with_capacity(links.items.len());
+        let mut rank: TargetRank = (None, None);
+        for link in links.items {
+            cancellation.check()?;
+            let targets =
+                Limited::read(&mut self.targets_followed, options.max_targets, |limit| {
+                    if link.form.term.is_empty() {
+                        Ok(Vec::new())
+                    } else {
+                        session.form_of_target_ranks(
+                            source.snapshot(),
+                            &link.form.term,
+                            limit,
+                            frequency,
+                        )
+                    }
+                })?;
+            if targets.truncated {
+                mark_limit(self, FormOfLimit::Targets);
+            }
+            let mut hits = Vec::with_capacity(targets.items.len());
+            for target in targets.items {
+                if rank.0.as_ref().is_none_or(|score| target.score > *score) {
+                    rank.0 = Some(target.score);
+                }
+                if let Some(frequency) = target.frequency
+                    && rank.1.is_none_or(|best| frequency < best)
+                {
+                    rank.1 = Some(frequency);
+                }
+                hits.push(target.hit);
+            }
+            prefetched.push((
+                link,
+                Some(Limited {
+                    items: hits,
+                    truncated: targets.truncated,
+                }),
+            ));
+        }
+        self.prefetched.insert(
+            key,
+            PrefetchedRoot {
+                links: Limited {
+                    items: prefetched,
+                    truncated: links.truncated,
+                },
+                rank: rank.clone(),
+            },
+        );
+        Ok(rank)
+    }
 }
 
 enum Work {
@@ -124,6 +234,7 @@ enum Work {
     Follow {
         link: FormOfLink,
         path: Vec<FormOfStep>,
+        targets: Option<Limited<LookupHit>>,
     },
     Finish(FormOfPath),
 }
@@ -190,33 +301,50 @@ pub(crate) fn resolve_with_budget(
                 paths.push(path);
             }
             Work::Visit { entry, path } => {
-                let remaining = options.max_links - budget.links_read;
-                let remaining = remaining as usize;
-                let mut links = session.form_of_links(&entry, remaining + 1)?;
-                if links.len() > remaining {
-                    links.truncate(remaining);
+                let prefetched = if path.is_empty() {
+                    budget
+                        .prefetched
+                        .remove(&(entry.snapshot().clone(), entry.id()))
+                } else {
+                    None
+                };
+                let links = if let Some(root) = prefetched {
+                    root.links
+                } else {
+                    // Reserve this batch before descending so siblings share the budget.
+                    let links =
+                        Limited::read(&mut budget.links_read, options.max_links, |limit| {
+                            session.form_of_links(&entry, limit)
+                        })?;
+                    Limited {
+                        items: links.items.into_iter().map(|link| (link, None)).collect(),
+                        truncated: links.truncated,
+                    }
+                };
+                if links.truncated {
                     work.push(Work::Finish(FormOfPath {
                         steps: path.clone(),
                         outcome: FormOfOutcome::LinkLimit(entry),
                     }));
-                } else if links.is_empty() {
+                } else if links.items.is_empty() {
                     work.push(Work::Finish(FormOfPath {
                         steps: path.clone(),
                         outcome: FormOfOutcome::Terminal,
                     }));
                 }
-                // Reserve this batch before descending; pending siblings share
-                // the same request-wide budget, rather than each getting a new one.
-                // The batch fits the remaining u32 budget, so the conversion never saturates.
-                budget.links_read += u32::try_from(links.len()).unwrap_or(u32::MAX);
-                for link in links.into_iter().rev() {
+                for (link, targets) in links.items.into_iter().rev() {
                     work.push(Work::Follow {
                         link,
                         path: path.clone(),
+                        targets,
                     });
                 }
             }
-            Work::Follow { link, path } => {
+            Work::Follow {
+                link,
+                path,
+                targets,
+            } => {
                 if path.len() == options.max_depth as usize {
                     work.push(Work::Finish(FormOfPath {
                         steps: path,
@@ -224,28 +352,29 @@ pub(crate) fn resolve_with_budget(
                     }));
                     continue;
                 }
-                let remaining = options.max_targets - budget.targets_followed;
-                let remaining = remaining as usize;
-                let mut targets = if link.form.term.is_empty() {
-                    Vec::new()
+                let targets = if let Some(targets) = targets {
+                    targets
                 } else {
-                    session.form_of_targets(source.snapshot(), &link.form.term, remaining + 1)?
+                    Limited::read(&mut budget.targets_followed, options.max_targets, |limit| {
+                        if link.form.term.is_empty() {
+                            Ok(Vec::new())
+                        } else {
+                            session.form_of_targets(source.snapshot(), &link.form.term, limit)
+                        }
+                    })?
                 };
-                if targets.len() > remaining {
-                    targets.truncate(remaining);
+                if targets.truncated {
                     work.push(Work::Finish(FormOfPath {
                         steps: path.clone(),
                         outcome: FormOfOutcome::TargetLimit(link.clone()),
                     }));
-                } else if targets.is_empty() {
+                } else if targets.items.is_empty() {
                     work.push(Work::Finish(FormOfPath {
                         steps: path.clone(),
                         outcome: FormOfOutcome::MissingTarget(link.clone()),
                     }));
                 }
-                // The batch fits the remaining u32 budget, so the conversion never saturates.
-                budget.targets_followed += u32::try_from(targets.len()).unwrap_or(u32::MAX);
-                for target in targets.into_iter().rev() {
+                for target in targets.items.into_iter().rev() {
                     let cycle = &target.entry == source
                         || path.iter().any(|step| step.target.entry == target.entry);
                     let mut next = path.clone();
