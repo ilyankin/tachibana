@@ -14,7 +14,7 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
 }
 
 fn main() {
-    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo::rerun-if-changed=build.rs");
     // Only the evaluation report records the build; an application that depends on the library runs no git here.
     if env::var_os("CARGO_FEATURE_EVAL").is_none() {
         return;
@@ -35,30 +35,31 @@ fn main() {
         ".github",
     ] {
         if Path::new(path).exists() {
-            println!("cargo:rerun-if-changed={path}");
+            println!("cargo::rerun-if-changed={path}");
         }
     }
     for path in ["HEAD", "index", "packed-refs"] {
         if let Some(path) = output("git", &["rev-parse", "--git-path", path])
             && Path::new(&path).exists()
         {
-            println!("cargo:rerun-if-changed={path}");
+            println!("cargo::rerun-if-changed={path}");
         }
     }
     if let Some(reference) = output("git", &["symbolic-ref", "-q", "HEAD"])
         && let Some(path) = output("git", &["rev-parse", "--git-path", &reference])
+        && Path::new(&path).exists()
     {
-        println!("cargo:rerun-if-changed={path}");
+        println!("cargo::rerun-if-changed={path}");
     }
     // These identify the sources and compiler that produced the library, rather than the checkout running eval.
     if let Some(commit) = output("git", &["rev-parse", "HEAD"]) {
-        println!("cargo:rustc-env=TACHIBANA_BUILD_COMMIT={commit}");
+        println!("cargo::rustc-env=TACHIBANA_BUILD_COMMIT={commit}");
         if let Some(status) = output(
             "git",
             &["status", "--porcelain", "--untracked-files=normal"],
         ) {
             println!(
-                "cargo:rustc-env=TACHIBANA_BUILD_DIRTY={}",
+                "cargo::rustc-env=TACHIBANA_BUILD_DIRTY={}",
                 !status.is_empty()
             );
         }
@@ -66,11 +67,11 @@ fn main() {
     if let Ok(rustc) = env::var("RUSTC")
         && let Some(version) = output(&rustc, &["--version", "--verbose"])
     {
-        println!("cargo:rustc-env=TACHIBANA_BUILD_RUSTC={version}");
+        println!("cargo::rustc-env=TACHIBANA_BUILD_RUSTC={version}");
     }
     for variable in ["PROFILE", "TARGET", "OPT_LEVEL", "DEBUG"] {
         if let Ok(value) = env::var(variable) {
-            println!("cargo:rustc-env=TACHIBANA_BUILD_{variable}={value}");
+            println!("cargo::rustc-env=TACHIBANA_BUILD_{variable}={value}");
         }
     }
 }

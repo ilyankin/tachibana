@@ -1,7 +1,7 @@
-# Kotlin bindings of the contract types (feature `uniffi`). Library mode reads the uniffi.toml of each crate it
-# generates, so a host crate's own file does not reach these records. The keys stand at the top level: the
-# Kotlin Multiplatform generator of the hotaru engine (Ubique 1.3.2) reads the whole file as its config and
-# ignores the `[bindings.kotlin]` table of upstream UniFFI.
+# Kotlin Multiplatform bindings of the contract types (feature `uniffi`). Library mode reads each crate's own
+# uniffi.toml, so a host crate's file does not reach these records. Top-level keys target
+# uniffi-bindgen-kotlin-multiplatform 1.3.2, which reads the whole file as its config and ignores upstream
+# `[bindings.kotlin]`. Hosts using upstream `uniffi-bindgen` should supply `[bindings.kotlin]` via `--config`.
 package_name = "uniffi.tachibana"
 # Hosts keep the records in UI state; `var` fields would make them mutable and unstable for Compose.
 generate_immutable_records = true

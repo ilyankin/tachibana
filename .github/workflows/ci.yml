@@ -44,6 +44,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - name: Add WebAssembly target and llvm-tools
+        run: |
+          rustup component add llvm-tools
+          rustup target add wasm32-unknown-unknown
       - name: Install the matching WASM test runner
         run: |
           version=$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)

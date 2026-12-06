@@ -1,10 +1,10 @@
 name: Set up the pinned toolchain
-description: Select the Rust toolchain of rust-toolchain.toml with the components and targets the jobs use.
+description: Install and activate the Rust toolchain declared in rust-toolchain.toml.
 runs:
   using: composite
   steps:
     - name: Select Rust
       shell: bash
       run: |
-        rustup toolchain install 1.100.0 --profile minimal --component clippy,rustfmt,llvm-tools --target wasm32-unknown-unknown
-        echo 'RUSTUP_TOOLCHAIN=1.100.0' >> "$GITHUB_ENV"
+        unset RUSTUP_TOOLCHAIN
+        rustup show active-toolchain

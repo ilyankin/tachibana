@@ -11,6 +11,10 @@ set -eu
 crate=$(cd "$(dirname "$0")/.." && pwd)
 sysroot=$(rustc --print sysroot)
 host=$(rustc -vV | sed -n 's/^host: //p')
+if [ ! -d "$sysroot/lib/rustlib/wasm32-unknown-unknown" ]; then
+    echo "wasm32-unknown-unknown target is missing; run: rustup target add wasm32-unknown-unknown" >&2
+    exit 1
+fi
 ar=${AR_wasm32_unknown_unknown:-$sysroot/lib/rustlib/$host/bin/llvm-ar}
 if [ ! -x "$ar" ]; then
     echo "no llvm-ar at $ar; run: rustup component add llvm-tools" >&2

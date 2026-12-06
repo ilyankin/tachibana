@@ -9,7 +9,7 @@
   relevant [decision](docs/decisions/README.md).
 - For DTO changes, maintain matching serde and UniFFI defaults and update the contract fixtures as needed.
   Run `cargo test --locked --features eval,uniffi --test it contract_compatibility::`.
-- Use the toolchain from `rust-toolchain.toml`. If `RUSTUP_TOOLCHAIN` overrides it, run through `mise exec --`.
+- Use the toolchain from `rust-toolchain.toml`. Unset `RUSTUP_TOOLCHAIN` if the shell environment overrides it.
   Follow `rustfmt.toml` and wrap comments at 120 columns.
 - Start with `cargo check --workspace --all-targets --locked` and a focused test.
   Example: `cargo test --locked --features eval --test it context_ranking::`.
