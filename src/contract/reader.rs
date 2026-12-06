@@ -21,7 +21,9 @@ pub enum ReaderLookupProfile {
     /// Without an analyzer, ignore overrides that require one.
     #[default]
     Automatic,
+    /// Extended Japanese morphology and frequency ranking without context analysis.
     Extended,
+    /// Extended Japanese morphology ranked with the attached context analyzer.
     Contextual,
     /// All supported morphology, source order, without context ranking.
     Recall,
@@ -34,6 +36,7 @@ pub enum ReaderLookupProfile {
 #[serde(default)]
 #[non_exhaustive]
 pub struct ReaderLookupOptions {
+    /// Base lookup profile; defaults to [`ReaderLookupProfile::Automatic`].
     pub profile: ReaderLookupProfile,
     /// Maximum hits before grouping into cards, rather than the number of cards. Unless `word_hits` is 0, every
     /// profile but `Recall` then adds the hits of the dictionaries that have none of a chosen word, so a response can
@@ -155,9 +158,13 @@ impl ReaderLookupOptions {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct ReaderLookupRequest {
+    /// Caller-assigned identifier echoed in responses and used for cancellation.
     pub request_id: u64,
+    /// Source text surrounding the tap position.
     pub text: String,
+    /// Tap offset in `text`, measured in `unit`.
     pub position: u32,
+    /// Coordinate system for `position` and `ruby` base spans.
     pub unit: CoordinateUnit,
     /// The ruby of the book inside `text`, which the text itself leaves out.
     #[serde(default)]
@@ -171,6 +178,7 @@ pub struct ReaderLookupRequest {
 }
 
 impl ReaderLookupRequest {
+    /// Creates a reader lookup request with default options and no ruby annotations.
     pub fn new(
         request_id: u64,
         text: impl Into<String>,
@@ -187,11 +195,13 @@ impl ReaderLookupRequest {
         }
     }
 
+    /// Attaches book ruby annotations used to prefer agreeing readings.
     pub fn with_ruby(mut self, ruby: Vec<Ruby>) -> Self {
         self.ruby = ruby;
         self
     }
 
+    /// Overrides the lookup profile and ranking options.
     pub fn with_options(mut self, options: ReaderLookupOptions) -> Self {
         self.options = Some(options);
         self
@@ -204,7 +214,9 @@ impl ReaderLookupRequest {
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Ruby {
+    /// Span of the annotated base text in the request's coordinate unit.
     pub base: Span,
+    /// Ruby text (`rt`) giving the reading of `base`.
     pub reading: String,
 }
 
@@ -216,9 +228,13 @@ pub struct Ruby {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct ReaderWord {
+    /// Grouped headword.
     pub term: String,
+    /// Grouped reading.
     pub reading: String,
+    /// Matched text span taken from the highest-ranked hit.
     pub span: DualSpan,
+    /// Ranked hits sharing `term` and `reading`.
     pub hits: Vec<JapaneseLookupHit>,
 }
 
@@ -229,11 +245,15 @@ pub struct ReaderWord {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct ReaderLookupResponse {
+    /// Request identifier echoed from [`ReaderLookupRequest::request_id`].
     pub request_id: u64,
+    /// Validated tap offset in both UTF-8 and UTF-16 coordinates.
     pub resolved_position: DualOffset,
     /// The span of the first word; `None` when nothing was found.
     pub highlight: Option<DualSpan>,
+    /// Ranked word cards grouped by headword and reading.
     pub words: Vec<ReaderWord>,
+    /// Search budgets hit during lookup, if any.
     pub limits_reached: Vec<JapaneseLookupLimit>,
     /// Present when the session has a context analyzer.
     pub context: Option<ContextRanking>,
@@ -282,6 +302,7 @@ impl ReaderLookupResponse {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct ReaderCard {
+    /// Grouped headword, reading, span, and Phase-1 hits.
     pub word: ReaderWord,
     /// Frequencies (one per dictionary, value and display), pitch accents and IPA of `word.term` and `word.reading`.
     pub meta: TermMeta,
@@ -298,13 +319,17 @@ pub struct ReaderCard {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct ReaderSection {
+    /// Snapshot identifier of this dictionary section.
     pub snapshot_id: String,
+    /// Stable dictionary identifier of this section.
     pub dictionary_id: String,
+    /// Effective display title of the dictionary.
     pub title: String,
     /// Unique definitions from this dictionary's tag bank for names in `definition_tags` below, ordered by first use.
     ///
     /// Scoped per section because tag meanings differ across dictionaries. Names missing from the bank carry empty fields.
     pub tags: Vec<Tag>,
+    /// Loaded articles from this dictionary, in hit order.
     pub articles: Vec<Article>,
 }
 
@@ -315,12 +340,17 @@ pub struct ReaderSection {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct ReaderCardsResponse {
+    /// Request identifier echoed from [`ReaderLookupRequest::request_id`].
     pub request_id: u64,
+    /// Validated tap offset in both UTF-8 and UTF-16 coordinates.
     pub resolved_position: DualOffset,
     /// The span of the first card; with an analyzer and no card, the span of its word; `None` when nothing was found.
     pub highlight: Option<DualSpan>,
+    /// Fully hydrated reader cards in ranked order.
     pub cards: Vec<ReaderCard>,
+    /// Search budgets hit during lookup, if any.
     pub limits_reached: Vec<JapaneseLookupLimit>,
+    /// Context-ranking details when contextual ranking ran.
     pub context: Option<ContextRanking>,
     /// The analyzer's word under the tap, whether or not a dictionary has it; `None` without an analyzer, on a symbol
     /// and outside every token.
@@ -340,11 +370,14 @@ pub struct ReaderCardsResponse {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct AnalyzeTextRequest {
+    /// Caller-assigned identifier echoed in responses and used for cancellation.
     pub request_id: u64,
+    /// Input text to segment with the attached context analyzer.
     pub text: String,
 }
 
 impl AnalyzeTextRequest {
+    /// Creates a text analysis request for `text`.
     pub fn new(request_id: u64, text: impl Into<String>) -> Self {
         Self {
             request_id,
@@ -360,7 +393,9 @@ impl AnalyzeTextRequest {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct AnalyzeTextResponse {
+    /// Request identifier echoed from [`AnalyzeTextRequest::request_id`].
     pub request_id: u64,
+    /// Analyzer tokens covering the input text in source order.
     pub tokens: Vec<TokenInfo>,
 }
 

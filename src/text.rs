@@ -17,6 +17,7 @@ impl Utf8Offset {
         }
     }
 
+    /// Raw UTF-8 byte offset.
     pub fn get(self) -> usize {
         self.0
     }
@@ -41,6 +42,8 @@ pub struct Utf8Span {
 }
 
 impl Utf8Span {
+    /// Validates that `range` is non-reversed and both endpoints lie on UTF-8 char boundaries in `text`.
+    /// Returns [`Error::InvalidSpan`] otherwise.
     pub fn new(text: &str, range: Range<usize>) -> Result<Self, Error> {
         if range.start > range.end
             || !text.is_char_boundary(range.start)
@@ -57,14 +60,17 @@ impl Utf8Span {
         })
     }
 
+    /// Inclusive start UTF-8 byte offset.
     pub fn start(self) -> Utf8Offset {
         self.start
     }
 
+    /// Exclusive end UTF-8 byte offset.
     pub fn end(self) -> Utf8Offset {
         self.end
     }
 
+    /// Half-open `start..end` byte range suitable for slicing `&str`.
     pub fn range(self) -> Range<usize> {
         self.start.0..self.end.0
     }
@@ -107,6 +113,7 @@ impl Utf16Offset {
         Ok(Self(code_unit))
     }
 
+    /// Raw UTF-16 code-unit offset.
     pub fn get(self) -> usize {
         self.0
     }
@@ -126,7 +133,9 @@ impl Utf16Offset {
 /// so a position inside a surrogate pair is an error, and so is one at the end of the text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TextPosition {
+    /// Position given as a UTF-8 byte offset.
     Utf8(Utf8Offset),
+    /// Position given as a UTF-16 code-unit offset.
     Utf16(Utf16Offset),
 }
 
@@ -169,6 +178,8 @@ pub struct Utf16Span {
 }
 
 impl Utf16Span {
+    /// Validates that `range` is non-reversed and both endpoints align to Unicode scalar boundaries in `text`.
+    /// Returns [`Error::InvalidUtf16Span`] otherwise.
     pub fn new(text: &str, range: Range<usize>) -> Result<Self, Error> {
         if range.start > range.end
             || utf16_unit_to_utf8_byte(text, range.start).is_err()
@@ -185,14 +196,17 @@ impl Utf16Span {
         })
     }
 
+    /// Inclusive start UTF-16 code-unit offset.
     pub fn start(self) -> Utf16Offset {
         self.start
     }
 
+    /// Exclusive end UTF-16 code-unit offset.
     pub fn end(self) -> Utf16Offset {
         self.end
     }
 
+    /// Half-open `start..end` UTF-16 code-unit range.
     pub fn range(self) -> Range<usize> {
         self.start.0..self.end.0
     }
@@ -239,6 +253,7 @@ pub struct TextCoordinateMap {
 }
 
 impl TextCoordinateMap {
+    /// Builds a scalar-boundary coordinate table for `text` in O(N) time.
     pub fn new(text: &str) -> Self {
         let mut boundaries = Vec::with_capacity(text.chars().count() + 1);
         let mut utf8_pos = 0usize;
@@ -252,18 +267,23 @@ impl TextCoordinateMap {
         Self { boundaries }
     }
 
+    /// Total length of the indexed text in UTF-8 bytes.
     pub fn utf8_len(&self) -> usize {
         self.boundaries.last().map_or(0, |&(utf8, _)| utf8)
     }
 
+    /// Total length of the indexed text in UTF-16 code units.
     pub fn utf16_len(&self) -> usize {
         self.boundaries.last().map_or(0, |&(_, utf16)| utf16)
     }
 
+    /// Number of Unicode scalar values in the indexed text.
     pub fn scalar_count(&self) -> usize {
         self.boundaries.len().saturating_sub(1)
     }
 
+    /// Checks that `byte` lies on a UTF-8 scalar boundary in the indexed text.
+    /// Returns [`Error::InvalidPosition`] otherwise.
     pub fn validate_utf8(&self, byte: usize) -> Result<Utf8Offset, Error> {
         self.boundaries
             .binary_search_by_key(&byte, |&(utf8, _)| utf8)
@@ -271,6 +291,8 @@ impl TextCoordinateMap {
             .map_err(|_| Error::InvalidPosition { offset: byte })
     }
 
+    /// Checks that `code_unit` lies on a UTF-16 scalar boundary in the indexed text.
+    /// Returns [`Error::InvalidUtf16Position`] otherwise.
     pub fn validate_utf16(&self, code_unit: usize) -> Result<Utf16Offset, Error> {
         self.boundaries
             .binary_search_by_key(&code_unit, |&(_, utf16)| utf16)
@@ -278,6 +300,8 @@ impl TextCoordinateMap {
             .map_err(|_| Error::InvalidUtf16Position { offset: code_unit })
     }
 
+    /// Converts a UTF-8 byte boundary to its UTF-16 code-unit offset.
+    /// Returns [`Error::InvalidPosition`] if `byte` is out of bounds or not a scalar boundary.
     pub fn utf8_to_utf16(&self, byte: usize) -> Result<Utf16Offset, Error> {
         self.boundaries
             .binary_search_by_key(&byte, |&(utf8, _)| utf8)
@@ -285,6 +309,8 @@ impl TextCoordinateMap {
             .map_err(|_| Error::InvalidPosition { offset: byte })
     }
 
+    /// Converts a UTF-16 code-unit boundary to its UTF-8 byte offset.
+    /// Returns [`Error::InvalidUtf16Position`] if `code_unit` is out of bounds or splits a surrogate pair.
     pub fn utf16_to_utf8(&self, code_unit: usize) -> Result<Utf8Offset, Error> {
         self.boundaries
             .binary_search_by_key(&code_unit, |&(_, utf16)| utf16)
@@ -292,6 +318,8 @@ impl TextCoordinateMap {
             .map_err(|_| Error::InvalidUtf16Position { offset: code_unit })
     }
 
+    /// Converts a UTF-8 byte span to a UTF-16 code-unit span.
+    /// Returns [`Error::InvalidSpan`] if `span` is reversed, out of bounds, or unaligned.
     pub fn span_utf8_to_utf16(&self, span: Utf8Span) -> Result<Utf16Span, Error> {
         let start = span.start().get();
         let end = span.end().get();
@@ -310,6 +338,8 @@ impl TextCoordinateMap {
         })
     }
 
+    /// Converts a UTF-16 code-unit span to a UTF-8 byte span.
+    /// Returns [`Error::InvalidUtf16Span`] if `span` is reversed, out of bounds, or splits a surrogate pair.
     pub fn span_utf16_to_utf8(&self, span: Utf16Span) -> Result<Utf8Span, Error> {
         let start = span.start().get();
         let end = span.end().get();

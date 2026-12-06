@@ -12,11 +12,14 @@ use serde_json::{Value, value::RawValue};
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct TermKey {
+    /// Headword term to match.
     pub term: String,
+    /// Reading to match (hiragana and katakana compare equal); empty matches only reading-less rows.
     pub reading: String,
 }
 
 impl TermKey {
+    /// Creates a metadata lookup key for `term` and `reading`.
     pub fn new(term: impl Into<String>, reading: impl Into<String>) -> Self {
         Self {
             term: term.into(),
@@ -29,11 +32,15 @@ impl TermKey {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct FrequencyValue {
+    /// Parsed integer frequency value for numeric sorting, or `None` for non-numeric display strings.
     pub value: Option<i64>,
+    /// Human-readable frequency label from `displayValue` or the raw string/number token.
     pub display: String,
+    /// Optional reading restriction for this frequency value.
     pub reading: Option<String>,
 }
 
+/// Pitch accent specification for a reading.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PitchPosition {
     /// Mora after which the pitch falls; 0 means heiban.
@@ -42,19 +49,27 @@ pub enum PitchPosition {
     Pattern(String),
 }
 
+/// Single pitch accent variant from a `pitch` metadata row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct PitchAccent {
+    /// Accent downstep mora index or explicit `H`/`L` pattern.
     pub position: PitchPosition,
+    /// 1-based mora positions with nasalized consonants.
     pub nasal: Vec<u32>,
+    /// 1-based mora positions with devoiced vowels.
     pub devoice: Vec<u32>,
+    /// Optional tag labels attached to this accent variant.
     pub tags: Vec<String>,
 }
 
+/// Pitch accent data for one reading from a `pitch` metadata row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Pitch {
+    /// Kana reading the accent variants apply to; empty when unspecified.
     pub reading: String,
+    /// Accent variants recorded for this reading.
     pub accents: Vec<PitchAccent>,
 }
 
@@ -62,30 +77,43 @@ pub struct Pitch {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct MetaSource {
+    /// Stable identifier of the source dictionary.
     pub dictionary_id: DictionaryId,
+    /// Active snapshot identifier the metadata row was read from.
     pub snapshot_id: SnapshotId,
+    /// Title of the source dictionary.
     pub title: String,
 }
 
+/// Frequency value paired with its originating dictionary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct SourcedFrequency {
+    /// Dictionary and snapshot that provided this row.
     pub source: MetaSource,
+    /// Parsed frequency value.
     pub value: FrequencyValue,
 }
 
+/// Pitch accent record paired with its originating dictionary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct SourcedPitch {
+    /// Dictionary and snapshot that provided this row.
     pub source: MetaSource,
+    /// Parsed pitch accent data.
     pub pitch: Pitch,
 }
 
+/// IPA transcription record paired with its originating dictionary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct SourcedIpa {
+    /// Dictionary and snapshot that provided this row.
     pub source: MetaSource,
+    /// Kana reading the transcriptions apply to; empty when unspecified.
     pub reading: String,
+    /// Phonetic transcription strings in source order.
     pub transcriptions: Vec<String>,
 }
 
@@ -93,8 +121,11 @@ pub struct SourcedIpa {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct TermMeta {
+    /// Matching frequency entries across installed dictionaries.
     pub frequencies: Vec<SourcedFrequency>,
+    /// Matching pitch accent entries across installed dictionaries.
     pub pitches: Vec<SourcedPitch>,
+    /// Matching IPA transcription entries across installed dictionaries.
     pub ipa: Vec<SourcedIpa>,
 }
 
@@ -102,10 +133,15 @@ pub struct TermMeta {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Tag {
+    /// Short tag identifier referenced by dictionary entries.
     pub name: String,
+    /// Grouping category (such as `partOfSpeech`, `frequent`, or `archaism`).
     pub category: String,
+    /// Sorting order within the dictionary's tag list.
     pub order: i64,
+    /// Human-readable description of the tag.
     pub notes: String,
+    /// Ranking score weight associated with the tag.
     pub score: i64,
 }
 

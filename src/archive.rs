@@ -17,6 +17,7 @@ pub struct YomitanArchive {
 }
 
 impl YomitanArchive {
+    /// Opens the Yomitan ZIP archive at `path` and loads all entries into memory.
     pub fn open(path: impl AsRef<Path>) -> Result<Self, Error> {
         Self::from_reader(File::open(path).map_err(Error::Io)?)
     }
@@ -42,10 +43,12 @@ impl YomitanArchive {
         })
     }
 
+    /// Parsed `index.json` metadata of the archive.
     pub fn metadata(&self) -> &Metadata {
         &self.metadata
     }
 
+    /// All term entries in numeric bank and row order.
     pub fn entries(&self) -> &[Entry] {
         &self.entries
     }

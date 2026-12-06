@@ -10,24 +10,41 @@ use std::fmt;
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum ContractErrorCode {
+    /// Text cursor or tap offset is out of bounds or not on a character boundary.
     InvalidPosition,
+    /// Text span bounds are inverted, out of bounds, or not on character boundaries.
     InvalidSpan,
+    /// Lookup limit is invalid (for example, zero when at least one hit is required).
     InvalidLimit,
+    /// Lookup option combination is invalid or requires an unavailable capability.
     InvalidLookupOptions,
+    /// Caller passed an invalid request argument.
     InvalidArgument,
+    /// Dictionary or snapshot identifier failed parsing.
     InvalidId,
+    /// Requested snapshot is not pinned in the current session.
     SnapshotUnavailable,
+    /// Referenced dictionary entry does not exist in its snapshot.
     EntryNotFound,
+    /// Dictionary identifier does not match any installed dictionary.
     UnknownDictionary,
+    /// Operation was cancelled via cooperative cancellation.
     Cancelled,
+    /// Stored catalog or snapshot data is corrupt or malformed.
     CorruptData,
+    /// Underlying SQLite storage error.
     Storage,
+    /// Filesystem or stream I/O error.
     Io,
+    /// Attached context analyzer failed while analyzing text.
     ContextAnalysis,
     /// The file is not a usable Yomitan archive (not a ZIP, no banks, a broken metadata row).
     InvalidArchive,
+    /// Archive declares an unsupported Yomitan format version.
     UnsupportedFormat,
+    /// Input or archive exceeded a configured size or count limit.
     LimitExceeded,
+    /// Storage device ran out of free space.
     DiskFull,
     /// An import without `replace` found its dictionary installed already; [`ContractError::conflict`] names it.
     AlreadyInstalled,
@@ -72,8 +89,11 @@ impl ContractErrorCode {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct ContractError {
+    /// Machine-readable error category.
     pub code: ContractErrorCode,
+    /// Human-readable error details.
     pub message: String,
+    /// Request identifier associated with this error, if any.
     pub request_id: Option<u64>,
     /// Set with [`ContractErrorCode::AlreadyInstalled`] and only then, so that a host offers the replacement from typed
     /// fields instead of parsing `message`.
@@ -118,6 +138,7 @@ impl From<AlreadyInstalled> for InstallConflict {
 }
 
 impl ContractError {
+    /// Creates a contract error with `code`, `message`, and optional `request_id`.
     pub fn new(
         code: ContractErrorCode,
         message: impl Into<String>,

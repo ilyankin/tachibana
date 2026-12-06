@@ -4,13 +4,17 @@ use crate::{Utf8Span, language::kanji_variants::KANJI_VARIANTS, storage::filter:
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
+/// Per-rule toggles controlling bounded character-level normalization before dictionary lookup.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct NormalizationOptions {
+    /// Convert half-width katakana (including voiced marks) to full-width katakana. Defaults to true.
     pub halfwidth_katakana: bool,
+    /// Compose kana with following combining or standalone dakuten/handakuten marks. Defaults to true.
     pub combining_voicing: bool,
+    /// Convert katakana (preserving small ヵ/ヶ) to hiragana. Defaults to true.
     pub katakana_to_hiragana: bool,
     /// Search kana-only input against dictionaries whose readings use katakana.
     #[serde(default)]
@@ -24,6 +28,7 @@ pub struct NormalizationOptions {
     #[serde(default)]
     #[cfg_attr(feature = "uniffi", uniffi(default = 0))]
     pub hiragana_to_katakana_min_chars: u32,
+    /// Expand kana and kanji iteration marks (`ゝ`, `ゞ`, `ヽ`, `ヾ`, `々`). Defaults to true.
     pub iteration_marks: bool,
     /// Remove emphatic ー after hiragana or restore its vowel, including え/い and う/お alternatives.
     pub prolonged_sound: bool,
@@ -69,19 +74,29 @@ impl Default for NormalizationOptions {
     }
 }
 
+/// Single character-level normalization rule applied to a source span.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum NormalizationRule {
+    /// Half-width katakana converted to full-width katakana.
     HalfwidthKatakana,
+    /// Kana combined with a following dakuten or handakuten mark.
     CombiningVoicing,
+    /// Katakana converted to hiragana.
     KatakanaToHiragana,
+    /// Hiragana converted to katakana.
     HiraganaToKatakana,
+    /// Iteration marks (`ゝ`, `ゞ`, `ヽ`, `ヾ`, `々`) expanded from the preceding character.
     IterationMarks,
+    /// Prolonged sound mark `ー` removed after hiragana or expanded to its vowel.
     ProlongedSound,
+    /// Repeated emphatic `っ`/`ッ`/`ー`, tildes, or stretched vowels reduced.
     EmphaticSequence,
+    /// Unicode NFKC normalization outside half-width katakana and voicing marks.
     Nfkc,
+    /// Variant kanji (異体字) mapped to their standard form (親字).
     KanjiVariant,
     /// Ignore the glyph variation of a source character while retaining its full source span.
     VariationSelector,
@@ -117,13 +132,17 @@ impl NormalizationRule {
     }
 }
 
+/// Record of one normalization rule application in a candidate's transformation trace.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct NormalizationStep {
+    /// Text before this normalization rule ran.
     pub from: String,
+    /// Resulting text after this normalization rule ran.
     pub to: String,
+    /// Normalization rule that produced `to` from `from`.
     pub rule: NormalizationRule,
 }
 

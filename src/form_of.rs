@@ -34,31 +34,40 @@ impl Default for FormOfOptions {
     }
 }
 
+/// Single outgoing `FormOf` reference stored on a dictionary entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct FormOfLink {
+    /// Entry that declares this `FormOf` link.
     pub source: EntryRef,
     /// Zero-based ordinal among FormOf items, not among all glossary items.
     pub position: u32,
+    /// Target term and inflection metadata stored in the link.
     pub form: FormOf,
 }
 
+/// One traversed edge from a `FormOf` link to a matching target entry.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct FormOfStep {
+    /// Outgoing link followed in this step.
     pub link: FormOfLink,
+    /// Matching dictionary entry header within the same snapshot.
     pub target: LookupHit,
 }
 
+/// Terminal state of a single [`FormOfPath`].
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum FormOfOutcome {
     /// The final entry has no outgoing FormOf links. Its article may still be empty.
     /// An empty path denotes the original entry, which itself has no links.
     Terminal,
+    /// No entry in the snapshot matched the link's target term.
     MissingTarget(FormOfLink),
     /// The last step returns to an ancestor entry in this path.
     Cycle,
+    /// Following this link would exceed [`FormOfOptions::max_depth`].
     DepthLimit(FormOfLink),
     /// This entry has additional outgoing links not included in the global budget.
     LinkLimit(EntryRef),
@@ -66,20 +75,27 @@ pub enum FormOfOutcome {
     TargetLimit(FormOfLink),
 }
 
+/// Sequence of followed `FormOf` steps ending in a [`FormOfOutcome`].
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct FormOfPath {
+    /// Traversed `FormOf` edges in order from the source entry.
     pub steps: Vec<FormOfStep>,
+    /// Reason traversal ended on this path.
     pub outcome: FormOfOutcome,
 }
 
+/// Budget reached while resolving `FormOf` links.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum FormOfLimit {
+    /// Maximum path depth ([`FormOfOptions::max_depth`]) was reached.
     Depth,
+    /// Global outgoing-link budget ([`FormOfOptions::max_links`]) was exhausted.
     Links,
+    /// Global followed-target budget ([`FormOfOptions::max_targets`]) was exhausted.
     Targets,
 }
 
@@ -94,19 +110,24 @@ impl FormOfLimit {
     }
 }
 
+/// Result of resolving `FormOf` links starting from a single dictionary entry.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct FormOfResolution {
     /// Always retained, including when every outgoing link is unresolved.
     pub source: EntryRef,
+    /// All paths explored from [`Self::source`].
     pub paths: Vec<FormOfPath>,
+    /// Distinct budgets hit during resolution.
     pub limits_reached: Vec<FormOfLimit>,
     /// Probe rows used to detect an exceeded budget are not included.
     pub links_read: u32,
+    /// Total matching target entries followed across all paths, excluding overflow probe rows.
     pub targets_followed: u32,
 }
 
 impl FormOfResolution {
+    /// Returns true if any limit in [`Self::limits_reached`] was reached.
     pub fn truncated(&self) -> bool {
         !self.limits_reached.is_empty()
     }

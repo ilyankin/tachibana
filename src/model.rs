@@ -37,12 +37,15 @@ struct MetadataHeader {
 }
 
 impl Metadata {
+    /// Dictionary title from `index.json`.
     pub fn title(&self) -> &str {
         &self.header.title
     }
+    /// Dictionary revision string from `index.json`.
     pub fn revision(&self) -> &str {
         &self.header.revision
     }
+    /// Schema format version (`format`, falling back to legacy `version`).
     pub fn format(&self) -> u32 {
         // `Deserialize` rejects an index.json with neither field, so one of them is set.
         self.header
@@ -50,9 +53,11 @@ impl Metadata {
             .or(self.header.version)
             .unwrap_or_default()
     }
+    /// Attribution text from `index.json`, or empty when omitted.
     pub fn attribution(&self) -> &str {
         &self.header.attribution
     }
+    /// Description text from `index.json`, or empty when omitted.
     pub fn description(&self) -> &str {
         &self.header.description
     }
@@ -68,9 +73,11 @@ impl Metadata {
     pub fn download_url(&self) -> Option<&str> {
         non_empty(self.header.download_url.as_ref())
     }
+    /// Trimmed `author` from `index.json`, or `None` when absent, blank, or non-string.
     pub fn author(&self) -> Option<&str> {
         non_empty(self.header.author.as_ref())
     }
+    /// Original unparsed JSON text of `index.json`.
     pub fn raw_json(&self) -> &RawValue {
         &self.raw
     }
@@ -104,11 +111,14 @@ impl Serialize for Metadata {
 /// One-based bank and row numbers in the archive; not a durable entry ID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SourceLocation {
+    /// One-based `term_bank_<N>.json` archive number.
     pub bank: u64,
+    /// One-based row number within the term bank array.
     pub row: u64,
 }
 
 impl SourceLocation {
+    /// Archive filename in `term_bank_<bank>.json` format.
     pub fn bank_name(self) -> String {
         format!("term_bank_{}.json", self.bank)
     }
@@ -118,7 +128,9 @@ impl SourceLocation {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct FormOf {
+    /// Target dictionary-form headword.
     pub term: String,
+    /// Inflection rule labels describing the link from surface form to `term`.
     pub rules: Vec<String>,
 }
 
@@ -126,11 +138,16 @@ pub struct FormOf {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum GlossaryKind {
+    /// Plain text definition string.
     Text(String),
+    /// Yomitan `structured-content` object; inspect via [`Glossary::raw_json`] or [`Glossary::json`].
     StructuredContent,
+    /// Yomitan `image` object referencing an embedded archive resource.
     Image {
+        /// Archive-relative path to the image resource.
         path: String,
     },
+    /// Yomitan `[term, rules]` link pointing to a base form entry.
     FormOf(FormOf),
     /// An unrecognized object, retained without interpreting its contents.
     Unknown,
@@ -144,9 +161,11 @@ pub struct Glossary {
 }
 
 impl Glossary {
+    /// Shallow classification of this glossary item.
     pub fn kind(&self) -> &GlossaryKind {
         &self.kind
     }
+    /// Original unparsed JSON slice for this glossary item.
     pub fn raw_json(&self) -> &RawValue {
         &self.raw
     }
@@ -251,19 +270,27 @@ impl Serialize for Glossary {
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct TermEntry {
+    /// Headword expression as stored in the term bank.
     pub term: String,
+    /// Reading string from the term bank; empty when `term` itself is the reading.
     pub reading: String,
+    /// Optional space-separated definition tag names.
     pub definition_tags: Option<String>,
+    /// Space-separated inflection rule tags (such as `v1`, `v5`, `adj-i`).
     pub rules: String,
     /// The score as the term bank writes it: a JSON number, kept as text because dictionaries write scores beyond the
     /// range of `f64`. `score.get()` gives the text.
     pub score: Box<RawValue>,
+    /// Glossary items defining or linking this entry.
     pub glossary: Vec<Glossary>,
+    /// Dictionary sequence number grouping related entries.
     pub sequence: i64,
+    /// Space-separated term tag names.
     pub term_tags: String,
 }
 
 impl TermEntry {
+    /// Returns `reading` when non-empty, otherwise `term`.
     pub fn effective_reading(&self) -> &str {
         if self.reading.is_empty() {
             &self.term
@@ -290,6 +317,7 @@ impl TermEntry {
         crate::content::glossary_summary(self)
     }
 
+    /// Iterates over all [`FormOf`] links in `glossary` in order.
     pub fn form_of(&self) -> impl Iterator<Item = &FormOf> {
         self.glossary.iter().filter_map(|gloss| match gloss.kind() {
             GlossaryKind::FormOf(form) => Some(form),
@@ -356,12 +384,15 @@ impl Entry {
     pub(crate) fn new(source: SourceLocation, record: TermEntry) -> Self {
         Self { source, record }
     }
+    /// Archive bank and row provenance of this entry.
     pub fn source(&self) -> SourceLocation {
         self.source
     }
+    /// Underlying deserialized Yomitan term-bank record.
     pub fn record(&self) -> &TermEntry {
         &self.record
     }
+    /// Headword expression of this entry.
     pub fn term(&self) -> &str {
         &self.record.term
     }
@@ -369,6 +400,7 @@ impl Entry {
     pub fn reading(&self) -> &str {
         &self.record.reading
     }
+    /// Dictionary sequence number grouping related entries.
     pub fn sequence(&self) -> i64 {
         self.record.sequence
     }
@@ -387,6 +419,7 @@ impl Entry {
     pub fn glossary_summary(&self) -> serde_json::Result<Vec<String>> {
         self.record.glossary_summary()
     }
+    /// Iterates over all [`FormOf`] links in this entry's glossary.
     pub fn form_of(&self) -> impl Iterator<Item = &FormOf> {
         self.record.form_of()
     }

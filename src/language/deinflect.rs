@@ -12,16 +12,23 @@ mod rules;
 
 use rules::cached_rules;
 
+/// Japanese word inflection class used to validate deinflection chains against dictionary rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum InflectionClass {
+    /// Ichidan (一段, `v1`) verb.
     Ichidan,
+    /// Godan (五段, `v5`) verb.
     Godan,
+    /// Suru (する, `vs`) irregular verb.
     Suru,
+    /// Kuru (来る, `vk`) irregular verb.
     Kuru,
+    /// I-adjective (形容詞, `adj-i`).
     IAdjective,
+    /// Zuru (ずる, `vz`) verb.
     Zuru,
 }
 
@@ -82,32 +89,51 @@ impl InflectionClass {
     }
 }
 
+/// Inflection or auxiliary construction stripped by one deinflection rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum Inflection {
+    /// Polite non-past -ます / -くあります: 食べます, 書きます.
     Polite,
+    /// Polite past -ました / -くありました / -ございました: 食べました.
     PolitePast,
+    /// Polite negative -ません / -くありません / -ございません: 食べません.
     PoliteNegative,
+    /// Polite negative past -ませんでした / -ませんかった: 食べませんでした.
     PoliteNegativePast,
     /// Polite volitional -ましょう: 食べましょう.
     PoliteVolitional,
     /// Polite te-form -まして: 食べまして.
     PoliteTe,
+    /// Plain past -た / -だ / -かった: 食べた, 読んだ, 高かった.
     Past,
+    /// Conjunctive te-form -て / -で / -くて: 食べて, 読んで, 高くて.
     Te,
+    /// Plain negative -ない / -ん / -くない: 食べない, 書かない, 高くない.
     Negative,
+    /// Polite adjective copula -です / -ございます: 高いです, 高かったです.
     AdjectivePolite,
+    /// Potential form -られる / -れる / -える / -できる: 食べられる, 書ける.
     Potential,
+    /// Passive form -られる / -あれる: 食べられる, 書かれる.
     Passive,
+    /// Causative form -させる / -あせる: 食べさせる, 書かせる.
     Causative,
+    /// Causative-passive form -させられる / -あせられる / -あされる: 食べさせられる, 書かされる.
     CausativePassive,
+    /// Desiderative -たい / -ないでほしい: 食べたい, 書きたい.
     Desiderative,
+    /// Volitional or hortative -よう / -おう / -ん: 食べよう, 書こう.
     Volitional,
+    /// Plain imperative -ろ / -よ / -え / -くれ: 食べろ, 書け.
     Imperative,
+    /// Progressive or stative -ている / -てる / -ておる: 食べている, 読んでる.
     Progressive,
+    /// Completive -てしまう / -ちゃう / -ちまう: 食べてしまう, 飲んじゃう.
     Completion,
+    /// Preparatory -ておく / -とく: 食べておく, 読んどく.
     Preparation,
     /// Plain predicate + だろう / でしょう.
     Conjectural,
@@ -463,14 +489,19 @@ impl Inflections {
 // One bit per form: the last variant must fit into the set.
 const _: () = assert!((Inflection::Humble as u8) < 128);
 
+/// Single reverse-conjugation step from an inflected form toward its dictionary form.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct DeinflectionStep {
+    /// Surface or intermediate form before applying this rule.
     pub from: String,
+    /// Resulting stem or dictionary form after stripping the inflection.
     pub to: String,
+    /// Inflection stripped by this step.
     pub inflection: Inflection,
+    /// Inflection class required of `to` for this step to be valid.
     pub required_class: InflectionClass,
 }
 

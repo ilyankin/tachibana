@@ -14,7 +14,9 @@ use std::str::FromStr;
 #[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct EntryRef {
+    /// Identifier of the dictionary snapshot owning the entry.
     pub snapshot_id: String,
+    /// Row identifier of the entry within its snapshot.
     pub entry_id: i64,
 }
 
@@ -48,7 +50,9 @@ impl EntryRef {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct SourceLocation {
+    /// One-based `term_bank_<bank>.json` archive file index.
     pub bank: u64,
+    /// One-based row number within the bank file.
     pub row: u64,
 }
 
@@ -68,16 +72,25 @@ impl From<native::SourceLocation> for SourceLocation {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct DictionaryInfo {
+    /// Stable identifier of the installed dictionary.
     pub dictionary_id: String,
+    /// Identifier of the pinned snapshot.
     pub snapshot_id: String,
     /// Effective display title for the session (`custom_title` when renamed, otherwise the archive title).
     pub title: String,
+    /// Revision string from `index.json`.
     pub revision: String,
+    /// Number of term entries in the snapshot.
     pub entry_count: u64,
+    /// Number of `FormOf` links indexed in the snapshot.
     pub form_of_count: u64,
+    /// Number of stored resource files in the snapshot.
     pub resource_count: u64,
+    /// Lowercase hex SHA-256 digest of the imported source archive.
     pub source_sha256: String,
+    /// Archive bank filenames stored verbatim without interpretation.
     pub uninterpreted_banks: Vec<String>,
+    /// Content kinds present in the snapshot.
     pub kinds: Vec<DictionaryKind>,
     /// The direction the frequency dictionary declared at import. `index.json` may carry any string; anything but the
     /// two Yomitan values (`rank-based`, `occurrence-based`) is `None`, as it is for ranking.
@@ -108,8 +121,11 @@ impl From<&native::DictionaryInfo> for DictionaryInfo {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct MetaSource {
+    /// Stable identifier of the source dictionary.
     pub dictionary_id: String,
+    /// Snapshot identifier of the source dictionary.
     pub snapshot_id: String,
+    /// Effective display title of the source dictionary.
     pub title: String,
 }
 
@@ -123,17 +139,22 @@ impl From<crate::meta::MetaSource> for MetaSource {
     }
 }
 
+/// Frequency rank or occurrence entry from a metadata dictionary.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct Frequency {
+    /// Dictionary snapshot that provided this frequency entry.
     pub source: MetaSource,
+    /// Numeric frequency value when parseable; `None` for display-only labels.
     pub value: Option<i64>,
+    /// Formatted frequency label for display.
     pub display: String,
 }
 
+/// Single pitch-accent pattern for a reading.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
@@ -143,54 +164,77 @@ pub struct PitchAccent {
     pub downstep: Option<u32>,
     /// `H`/`L` per mora when the dictionary gave a pattern.
     pub pattern: Option<String>,
+    /// One-based mora indices with nasal pronunciation.
     pub nasal: Vec<u32>,
+    /// One-based mora indices with devoiced vowels.
     pub devoice: Vec<u32>,
+    /// Tag names attached to this pitch accent.
     pub tags: Vec<String>,
 }
 
+/// Pitch-accent entries for a reading from one metadata dictionary.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct Pitch {
+    /// Dictionary snapshot that provided these accents.
     pub source: MetaSource,
+    /// Kana reading the accents apply to.
     pub reading: String,
+    /// Accent patterns recorded for `reading`.
     pub accents: Vec<PitchAccent>,
 }
 
+/// IPA phonetic transcriptions for a reading from one metadata dictionary.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct Ipa {
+    /// Dictionary snapshot that provided these transcriptions.
     pub source: MetaSource,
+    /// Kana reading the transcriptions apply to.
     pub reading: String,
+    /// IPA transcription strings.
     pub transcriptions: Vec<String>,
 }
 
+/// Aggregated frequency, pitch accent, and IPA metadata for a term and reading.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct TermMeta {
+    /// Looked-up headword.
     pub term: String,
+    /// Looked-up reading.
     pub reading: String,
+    /// Frequency entries across pinned metadata dictionaries.
     pub frequencies: Vec<Frequency>,
+    /// Pitch-accent entries across pinned metadata dictionaries.
     pub pitches: Vec<Pitch>,
+    /// IPA transcription entries across pinned metadata dictionaries.
     pub ipa: Vec<Ipa>,
 }
 
+/// Tag definition from a dictionary's `tag_bank`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct Tag {
+    /// Short tag identifier used in entry tag lists.
     pub name: String,
+    /// Visual or semantic category (such as `partOfSpeech`, `name`, or `archaism`).
     pub category: String,
+    /// Sort priority; lower values appear first.
     pub order: i64,
+    /// Human-readable description of the tag.
     pub notes: String,
+    /// Score contribution associated with the tag.
     pub score: i64,
 }
 
@@ -266,12 +310,19 @@ impl From<crate::meta::Tag> for Tag {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct Metadata {
+    /// Identifier of the snapshot these metadata belong to.
     pub snapshot_id: String,
+    /// Dictionary title from `index.json`.
     pub title: String,
+    /// Dictionary revision string from `index.json`.
     pub revision: String,
+    /// Yomitan format version from `index.json`.
     pub format: u32,
+    /// Attribution text from `index.json`.
     pub attribution: String,
+    /// Description text from `index.json`.
     pub description: String,
+    /// Verbatim `index.json` payload.
     pub raw_json: String,
 }
 
@@ -296,10 +347,15 @@ impl Metadata {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct LookupHit {
+    /// Reference used to load the full article body.
     pub entry: EntryRef,
+    /// Entry headword.
     pub term: String,
+    /// Entry reading; may be empty for kana-only headwords.
     pub reading: String,
+    /// Archive bank and row provenance.
     pub source: SourceLocation,
+    /// Whether the query matched the term, reading, or both.
     pub matched_as: MatchKind,
 }
 
@@ -322,7 +378,9 @@ impl From<&native::LookupHit> for LookupHit {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct LookupAtHit {
+    /// Matched dictionary entry header.
     pub hit: LookupHit,
+    /// Matched substring range in the input text.
     pub span: DualSpan,
 }
 
@@ -333,9 +391,13 @@ pub struct LookupAtHit {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct FormOfLink {
+    /// Entry containing this outgoing `FormOf` link.
     pub source: EntryRef,
+    /// Zero-based ordinal among the source entry's `FormOf` items.
     pub position: u32,
+    /// Target headword referenced by the link.
     pub term: String,
+    /// Inflection or relation labels attached to the link.
     pub rules: Vec<String>,
 }
 
@@ -357,7 +419,9 @@ impl FormOfLink {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct FormOfStep {
+    /// Outgoing link followed at this step.
     pub link: FormOfLink,
+    /// Matched target entry header.
     pub target: LookupHit,
 }
 
@@ -378,12 +442,30 @@ impl FormOfStep {
 #[serde(tag = "type")]
 #[non_exhaustive]
 pub enum FormOfOutcome {
+    /// Final entry has no outgoing `FormOf` links.
     Terminal,
-    MissingTarget { link: FormOfLink },
+    /// Outgoing link matched no entry in the pinned snapshots.
+    MissingTarget {
+        /// Unresolved outgoing link.
+        link: FormOfLink,
+    },
+    /// Last step returned to an ancestor entry already on this path.
     Cycle,
-    DepthLimit { link: FormOfLink },
-    LinkLimit { source: EntryRef },
-    TargetLimit { link: FormOfLink },
+    /// Traversal stopped because `max_depth` was reached.
+    DepthLimit {
+        /// Link that would have exceeded the depth limit.
+        link: FormOfLink,
+    },
+    /// Traversal stopped because the global `max_links` budget was exhausted.
+    LinkLimit {
+        /// Entry with unread outgoing links remaining.
+        source: EntryRef,
+    },
+    /// Traversal stopped because the global `max_targets` budget was exhausted.
+    TargetLimit {
+        /// Link with additional unfollowed target entries.
+        link: FormOfLink,
+    },
 }
 
 impl FormOfOutcome {
@@ -414,7 +496,9 @@ impl FormOfOutcome {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct FormOfPath {
+    /// Ordered `FormOf` edges traversed along this path.
     pub steps: Vec<FormOfStep>,
+    /// Reason traversal ended on this path.
     pub outcome: FormOfOutcome,
 }
 
@@ -435,10 +519,15 @@ impl FormOfPath {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct JapaneseLookupHit {
+    /// Matched dictionary entry header.
     pub hit: LookupHit,
+    /// Matched surface range in the input text.
     pub span: DualSpan,
+    /// Orthographic normalization steps applied to the surface text.
     pub normalizations: Vec<NormalizationStep>,
+    /// Morphological deinflection steps from surface form to headword.
     pub transformations: Vec<DeinflectionStep>,
+    /// Resolved `FormOf` paths when `FormOf` expansion was enabled.
     pub form_of: Vec<FormOfPath>,
 }
 
@@ -449,11 +538,35 @@ pub struct JapaneseLookupHit {
 #[serde(tag = "type")]
 #[non_exhaustive]
 pub enum GlossaryItem {
-    Text { text: String },
-    StructuredContent { raw_json: String },
-    Image { path: String, raw_json: String },
-    FormOf { term: String, rules: Vec<String> },
-    Unknown { raw_json: String },
+    /// Plain text glossary string.
+    Text {
+        /// Definition text.
+        text: String,
+    },
+    /// Yomitan structured-content node encoded as JSON.
+    StructuredContent {
+        /// Raw JSON object for the structured-content item.
+        raw_json: String,
+    },
+    /// Reference to an image resource stored in the snapshot.
+    Image {
+        /// Resource path within the dictionary snapshot.
+        path: String,
+        /// Raw JSON object for the image item.
+        raw_json: String,
+    },
+    /// Inflection or redirect link to another headword.
+    FormOf {
+        /// Target headword.
+        term: String,
+        /// Inflection or relation labels.
+        rules: Vec<String>,
+    },
+    /// Unrecognized glossary item preserved verbatim.
+    Unknown {
+        /// Raw JSON value for the unrecognized item.
+        raw_json: String,
+    },
 }
 
 /// Phase-2 full dictionary article DTO loaded by [`EntryRef`].
@@ -465,18 +578,27 @@ pub enum GlossaryItem {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct Article {
+    /// Identifier of this entry.
     pub entry: EntryRef,
+    /// Archive bank and row provenance.
     pub source: SourceLocation,
+    /// Entry headword.
     pub term: String,
+    /// Explicit reading field from the archive row; may be empty.
     pub reading: String,
+    /// `reading` when non-empty, otherwise `term`.
     pub effective_reading: String,
     /// Tag names of the definition, split on whitespace; empty when the row has none.
     pub definition_tags: Vec<String>,
     /// Deinflection rule names of the entry, split on whitespace.
     pub rules: Vec<String>,
+    /// Exact numeric score string from the archive row.
     pub score: String,
+    /// Parsed finite `f64` value of `score`, if representable.
     pub score_f64: Option<f64>,
+    /// Owned glossary items defining the entry.
     pub glossary: Vec<GlossaryItem>,
+    /// Dictionary sequence number grouping related entries.
     pub sequence: i64,
     /// Tag names of the term, split on whitespace.
     pub term_tags: Vec<String>,

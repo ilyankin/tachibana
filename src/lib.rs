@@ -22,6 +22,7 @@
 //! ```
 
 #![forbid(unsafe_code)]
+#![warn(missing_docs)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 // Records and enums of the contract derive their UniFFI types; host crates reference them as external types.
@@ -39,6 +40,7 @@ mod error;
 // is not covered by semver.
 #[cfg(feature = "eval")]
 #[doc(hidden)]
+#[allow(missing_docs)]
 pub mod eval;
 mod form_of;
 mod frequency;

@@ -45,6 +45,7 @@ pub enum FrequencySource {
     /// and values are pinned with the other snapshots when a session opens. Dictionaries without a known
     /// `frequencyMode` are skipped unless `mode` names the direction of `preferred`.
     Installed {
+        /// Preferred frequency dictionary to try first when enabled; `None` uses installation order.
         preferred: Option<DictionaryId>,
         /// Overrides the declared direction of `preferred` only; fallbacks keep their declared direction.
         mode: Option<FrequencyMode>,
@@ -52,6 +53,7 @@ pub enum FrequencySource {
 }
 
 impl Engine {
+    /// Opens an existing installation at directory `root` and verifies that its catalog is readable.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, Error> {
         Self::open_location(Location::directory(root.as_ref())?)
     }
@@ -289,6 +291,7 @@ impl std::fmt::Debug for LookupSession {
 }
 
 impl LookupSession {
+    /// Frequency prior pinned for this session, if configured and available.
     pub fn frequency_dictionary(&self) -> Option<&FrequencyDictionary> {
         self.frequency.as_deref()
     }
@@ -301,6 +304,7 @@ impl LookupSession {
         )
     }
 
+    /// Context analyzer attached to this session, if configured.
     pub fn context_analyzer(&self) -> Option<&dyn ContextAnalyzer> {
         self.context.as_deref()
     }
@@ -339,10 +343,12 @@ impl LookupSession {
         *self.analysis_cache.borrow_mut() = Some((text.to_owned(), nested, tokens.clone()));
         Ok(Some(tokens))
     }
+    /// Enabled dictionaries pinned in this session, in installation order.
     pub fn dictionaries(&self) -> impl ExactSizeIterator<Item = &DictionaryInfo> {
         self.readers.iter().map(|reader| &reader.info)
     }
 
+    /// Parsed `index.json` metadata for a pinned `snapshot`, or [`Error::SnapshotUnavailable`] if not in this session.
     pub fn metadata(&self, snapshot: &SnapshotId) -> Result<&Metadata, Error> {
         Ok(&self.reader(snapshot)?.metadata)
     }
@@ -504,6 +510,9 @@ impl LookupSession {
         crate::japanese_lookup::lookup(self, text, Some(position), options, cancellation)
     }
 
+    /// Loads and decompresses the full article for `reference` from its pinned snapshot.
+    /// Returns [`Error::SnapshotUnavailable`] if the snapshot is not in this session, or [`Error::EntryNotFound`]
+    /// if the entry does not exist.
     pub fn load_article(&self, reference: &EntryRef) -> Result<Entry, Error> {
         self.reader(reference.snapshot())?.article(reference)
     }

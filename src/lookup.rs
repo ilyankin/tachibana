@@ -16,11 +16,13 @@ const SQL_BATCH_CANDIDATES: usize = 64;
 #[serde(default)]
 #[non_exhaustive]
 pub struct LookupAtOptions {
+    /// Maximum number of hits to return; must be positive and less than `u32::MAX` (default `20`).
     #[cfg_attr(feature = "uniffi", uniffi(default = 20))]
     pub limit: u32,
     /// Maximum candidate length; supported range is 1..=256.
     #[cfg_attr(feature = "uniffi", uniffi(default = 32))]
     pub max_word_chars: u32,
+    /// Maximum number of candidate spans to explore; must be positive (default `1024`).
     #[cfg_attr(feature = "uniffi", uniffi(default = 1024))]
     pub max_candidates: u32,
 }
@@ -35,6 +37,7 @@ impl Default for LookupAtOptions {
     }
 }
 
+/// Budget cap hit during a direct source-text lookup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
@@ -42,7 +45,9 @@ impl Default for LookupAtOptions {
 pub enum LookupAtLimit {
     /// The contiguous word-character run permits candidates longer than allowed.
     WordLength,
+    /// Candidate span generation stopped at `max_candidates`.
     Candidates,
+    /// Result collection stopped at `limit` with additional hits available.
     Results,
 }
 
@@ -57,23 +62,30 @@ impl LookupAtLimit {
     }
 }
 
+/// Direct lookup hit paired with its matched span in the input text.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct LookupAtHit {
+    /// Matched dictionary entry header.
     pub hit: LookupHit,
+    /// Half-open UTF-8 byte span in the source text that matched `hit`.
     pub span: Utf8Span,
 }
 
+/// Results and budget telemetry from [`LookupSession::lookup_at`].
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct LookupAtResults {
+    /// Matched entries in longest-span-first, earliest-start, installation/row order.
     pub hits: Vec<LookupAtHit>,
     /// A bounded miss does not prove absence outside the explored candidates.
     pub limits_reached: Vec<LookupAtLimit>,
+    /// Number of candidate spans checked against the dictionaries.
     pub candidates_searched: u32,
 }
 
 impl LookupAtResults {
+    /// Returns `true` when any search budget in `limits_reached` was hit.
     pub fn truncated(&self) -> bool {
         !self.limits_reached.is_empty()
     }

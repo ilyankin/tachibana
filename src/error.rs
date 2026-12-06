@@ -33,57 +33,95 @@ cfg_select! {
     }
 }
 
+/// Errors returned by dictionary import, storage, lookup, and coordinate operations.
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum Error {
+    /// Underlying filesystem or reader I/O failure.
     Io(io::Error),
     /// A ZIP archive that cannot be read. Without the `import` feature no archive is read and this cannot occur.
     Zip(ZipError),
+    /// JSON parsing failed for an archive metadata or bank file.
     Json {
+        /// Archive filename where parsing failed.
         file: String,
+        /// Underlying `serde_json` parse error.
         source: serde_json::Error,
     },
+    /// A `term_bank` row failed to deserialize into a [`crate::TermEntry`].
     InvalidEntry {
+        /// One-based bank and row location of the invalid entry.
         location: SourceLocation,
+        /// Underlying `serde_json` error.
         source: serde_json::Error,
     },
+    /// Archive `index.json` declared a Yomitan format version other than `3`.
     UnsupportedFormat(u32),
+    /// Archive contained no `term_bank`, `term_meta_bank`, or `kanji_bank` files.
     MissingTermBanks,
     /// A `term_meta_bank` or `tag_bank` row that cannot be used; `row` is one-based.
     InvalidMeta {
+        /// Bank filename containing the invalid row.
         file: String,
+        /// One-based row number within `file`.
         row: usize,
+        /// Description of the validation failure.
         message: String,
     },
+    /// Underlying SQLite or host file-store failure.
     Storage(Box<dyn std::error::Error + Send + Sync>),
+    /// Catalog or snapshot data is corrupt or violates expected invariants.
     InvalidStore(String),
+    /// Referenced dictionary ID does not exist in the catalog.
     UnknownDictionary(DictionaryId),
+    /// Requested snapshot is not pinned in the current lookup session.
     SnapshotUnavailable(SnapshotId),
+    /// Referenced entry ID was not found in its snapshot.
     EntryNotFound(EntryRef),
+    /// Identifier string or dictionary ordering list failed validation.
     InvalidId(String),
+    /// Lookup result limit was zero or too large to add a probe row.
     InvalidLimit,
+    /// UTF-8 byte offset is out of bounds or not on a Unicode scalar boundary.
     InvalidPosition {
+        /// Invalid UTF-8 byte offset.
         offset: usize,
     },
+    /// UTF-8 byte range is reversed, out of bounds, or not aligned to scalar boundaries.
     InvalidSpan {
+        /// Span start byte offset.
         start: usize,
+        /// Span end byte offset.
         end: usize,
     },
+    /// UTF-16 code-unit offset is out of bounds, at end-of-text for a lookup, or splits a surrogate pair.
     InvalidUtf16Position {
+        /// Invalid UTF-16 code-unit offset.
         offset: usize,
     },
+    /// UTF-16 code-unit range is reversed, out of bounds, or splits a surrogate pair.
     InvalidUtf16Span {
+        /// Span start code-unit offset.
         start: usize,
+        /// Span end code-unit offset.
         end: usize,
     },
+    /// One or more lookup option fields are out of their supported range.
     InvalidLookupOptions(&'static str),
+    /// Caller-supplied argument failed validation.
     InvalidArgument(&'static str),
+    /// Archive structure, entry paths, or frequency data violated format rules.
     InvalidArchive(String),
+    /// An import or frequency-loading safety budget was exceeded.
     LimitExceeded {
+        /// Name of the bounded resource (for example `"source ZIP bytes"` or `"metadata rows"`).
         what: &'static str,
+        /// Configured maximum value that was exceeded.
         limit: u64,
     },
+    /// Operation was stopped via a [`crate::CancellationToken`].
     Cancelled,
+    /// External morphological context analyzer returned an error.
     ContextAnalysis(Box<dyn std::error::Error + Send + Sync>),
     /// An import without a dictionary to replace found the archive's dictionary installed already.
     AlreadyInstalled(Box<AlreadyInstalled>),
@@ -91,7 +129,9 @@ pub enum Error {
     SchemaVersion {
         /// `catalog` or `snapshot`.
         store: &'static str,
+        /// Schema version stored on disk.
         found: i64,
+        /// Schema version supported by this library.
         expected: i64,
     },
 }
@@ -101,6 +141,7 @@ pub enum Error {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct AlreadyInstalled {
+    /// Identifier of the already-installed dictionary that collided with the archive.
     pub dictionary_id: DictionaryId,
     /// `title` of the installed version's `index.json`.
     pub title: String,

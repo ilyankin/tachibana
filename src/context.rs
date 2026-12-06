@@ -30,9 +30,11 @@ use std::fmt;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct AnalyzedToken {
+    /// Exact slice of the input text covered by this token (empty for analyzer-inserted tokens).
     pub surface: String,
     /// Dictionary form.
     pub lemma: String,
+    /// Orthographically normalized form produced by the analyzer.
     pub normalized: String,
     /// Syllabary reading (katakana/hiragana) from the analyzer.
     pub reading: String,
@@ -40,6 +42,7 @@ pub struct AnalyzedToken {
     pub pos: Vec<String>,
     /// Original UTF-8 byte span; analyzer-inserted tokens may be empty.
     pub span: Utf8Span,
+    /// True when the token was not found in the analyzer's dictionary.
     pub oov: bool,
 }
 
@@ -59,16 +62,19 @@ impl AnalyzedToken {
         }
     }
 
+    /// Sets the dictionary form ([`Self::lemma`]).
     pub fn with_lemma(mut self, lemma: impl Into<String>) -> Self {
         self.lemma = lemma.into();
         self
     }
 
+    /// Sets the orthographically normalized form ([`Self::normalized`]).
     pub fn with_normalized(mut self, normalized: impl Into<String>) -> Self {
         self.normalized = normalized.into();
         self
     }
 
+    /// Sets the UniDic part-of-speech tag sequence ([`Self::pos`]).
     pub fn with_pos(mut self, pos: Vec<String>) -> Self {
         self.pos = pos;
         self
@@ -91,12 +97,16 @@ impl AnalyzedToken {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct AnalyzedUnit {
+    /// UTF-8 byte span of the primary C-mode token partitioned by this split.
     pub parent: Utf8Span,
+    /// Granularity mode of the nested split.
     pub mode: AnalysisMode,
+    /// Contiguous sub-tokens that partition `parent` in source order.
     pub tokens: Vec<AnalyzedToken>,
 }
 
 impl AnalyzedUnit {
+    /// Creates a nested split over `parent` in `mode` with its constituent `tokens`.
     pub fn new(parent: Utf8Span, mode: AnalysisMode, tokens: Vec<AnalyzedToken>) -> Self {
         Self {
             parent,
@@ -106,21 +116,28 @@ impl AnalyzedUnit {
     }
 }
 
+/// Sub-token split granularity below primary C-mode tokens (matching Sudachi split modes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AnalysisMode {
+    /// Shortest unit split (Sudachi mode A).
     A,
+    /// Intermediate unit split (Sudachi mode B).
     B,
 }
 
+/// Primary token stream and optional nested sub-token splits for a lookup text.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ContextAnalysis {
+    /// Non-overlapping primary tokens in source order.
     pub tokens: Vec<AnalyzedToken>,
+    /// Nested A/B splits partitioning selected primary tokens.
     pub units: Vec<AnalyzedUnit>,
 }
 
 impl ContextAnalysis {
+    /// Creates an analysis containing only primary `tokens` and no nested units.
     pub fn new(tokens: Vec<AnalyzedToken>) -> Self {
         Self {
             tokens,
@@ -128,6 +145,7 @@ impl ContextAnalysis {
         }
     }
 
+    /// Attaches nested A/B `units` to this analysis.
     pub fn with_units(mut self, units: Vec<AnalyzedUnit>) -> Self {
         self.units = units;
         self
@@ -139,6 +157,7 @@ impl ContextAnalysis {
 /// UniDic part-of-speech scheme; an analyzer with another scheme maps it to UniDic's names before it returns tokens.
 /// Lookup falls back to dictionary order on [`Error::ContextAnalysis`]; other errors and invalid spans still fail.
 pub trait ContextAnalyzer: fmt::Debug + Send + Sync {
+    /// Analyzes `text` into primary tokens in source order.
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error>;
 
     /// Existing analyzers have no nested units. Implementations must keep the primary
@@ -294,6 +313,7 @@ impl ContextPromotion {
     }
 }
 
+/// Diagnostic summary returned when contextual reranking ran on a lookup.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]

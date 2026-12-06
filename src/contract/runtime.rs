@@ -251,6 +251,7 @@ impl HostSession {
         f(&session, call)
     }
 
+    /// Reads the `index.json` metadata of a pinned snapshot.
     pub fn metadata(&self, request: &MetadataRequest) -> Result<MetadataResponse, ContractError> {
         let call = self.call(request.request_id)?;
         let snapshot =
@@ -266,6 +267,7 @@ impl HostSession {
         })
     }
 
+    /// Looks up entries matching `request.query` exactly by term or reading.
     pub fn lookup_exact(
         &self,
         request: &ExactLookupRequest,
@@ -282,6 +284,7 @@ impl HostSession {
         })
     }
 
+    /// Scans direct prefix matches in `request.text` starting at `request.position`.
     pub fn lookup_at(&self, request: &LookupAtRequest) -> Result<LookupAtResponse, ContractError> {
         limits::text(&request.text, request.request_id)?;
         let call = self.call(request.request_id)?;
@@ -315,6 +318,7 @@ impl HostSession {
         })
     }
 
+    /// Runs Japanese normalization and deinflection lookup over the whole `request.query`.
     pub fn lookup_japanese(
         &self,
         request: &JapaneseLookupRequest,
@@ -340,6 +344,7 @@ impl HostSession {
         })
     }
 
+    /// Runs Japanese normalization and deinflection lookup at `request.position` in `request.text`.
     pub fn lookup_japanese_at(
         &self,
         request: &JapaneseLookupAtRequest,
@@ -683,6 +688,7 @@ impl HostSession {
             .collect())
     }
 
+    /// Traverses outgoing `FormOf` links from `request.entry` within configured budgets.
     pub fn resolve_form_of(
         &self,
         request: &FormOfRequest,
@@ -706,6 +712,7 @@ impl HostSession {
         })
     }
 
+    /// Loads the Phase-2 article body for a single [`EntryRef`].
     pub fn load_article(&self, request: &ArticleRequest) -> Result<ArticleResponse, ContractError> {
         let call = self.call(request.request_id)?;
         let entry_ref = request.entry.to_engine(Some(request.request_id))?;
@@ -716,6 +723,7 @@ impl HostSession {
         })
     }
 
+    /// Loads raw bytes for a resource file stored in a pinned snapshot.
     pub fn load_resource(
         &self,
         request: &ResourceRequest,

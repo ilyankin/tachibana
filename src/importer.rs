@@ -19,21 +19,31 @@ use std::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct InstalledDictionary {
+    /// Stable identifier of the installed dictionary across updates.
     pub dictionary_id: DictionaryId,
+    /// Active immutable snapshot identifier currently serving lookups.
     pub snapshot_id: SnapshotId,
     /// Original title from the imported archive (`index.json`), preserved across renames.
     pub title: String,
     /// User-supplied display title when renamed; `None` when using the original archive title.
     pub custom_title: Option<String>,
+    /// Revision string from the active version's `index.json`.
     pub revision: String,
+    /// Content kinds present in the active snapshot.
     pub kinds: Vec<DictionaryKind>,
+    /// Number of indexed term entries in the active snapshot.
     pub entry_count: u64,
+    /// Number of indexed `term_meta` rows in the active snapshot.
     pub meta_count: u64,
+    /// Whether the dictionary participates in new lookup sessions.
     pub enabled: bool,
     /// The direction the frequency dictionary declared at import; anything but the two Yomitan values is `None`.
     pub frequency_mode: Option<FrequencyMode>,
+    /// Attribution text from the active version's `index.json`.
     pub attribution: String,
+    /// Total on-disk or store size in bytes of the active snapshot.
     pub size_bytes: u64,
+    /// Lowercase hex SHA-256 digest of the imported source ZIP archive.
     pub source_sha256: String,
     /// `isUpdatable` of the active version's `index.json`.
     pub is_updatable: bool,
@@ -189,6 +199,8 @@ impl Importer {
         Ok(())
     }
 
+    /// Enables or disables `id` for future lookup sessions without removing its data.
+    /// Returns [`Error::UnknownDictionary`] if `id` is not installed.
     pub fn set_enabled(&self, id: &DictionaryId, enabled: bool) -> Result<(), Error> {
         let connection = catalog::open(&self.location, true)?;
         let changed = connection
@@ -203,6 +215,9 @@ impl Importer {
         Ok(())
     }
 
+    /// Sets or clears (`None`) the custom display title for `id`. Trims surrounding whitespace;
+    /// returns [`Error::InvalidArgument`] if a provided title is blank, or [`Error::UnknownDictionary`]
+    /// if `id` is not installed.
     pub fn rename(&self, id: &DictionaryId, title: Option<&str>) -> Result<(), Error> {
         let next = match title {
             Some(value) => {

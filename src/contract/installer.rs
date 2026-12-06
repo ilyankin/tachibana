@@ -17,13 +17,16 @@ use std::{
     sync::atomic::{AtomicU8, AtomicU64, Ordering},
 };
 
+/// Summary of an installed dictionary in the catalog.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct InstalledDictionary {
+    /// Stable identifier of the installed dictionary.
     pub dictionary_id: String,
+    /// Active snapshot identifier currently serving this dictionary.
     pub snapshot_id: String,
     /// Original title from the imported archive (`index.json`), preserved across renames for catalog matching.
     pub title: String,
@@ -31,15 +34,23 @@ pub struct InstalledDictionary {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub custom_title: Option<String>,
+    /// Revision string from the active snapshot's `index.json`.
     pub revision: String,
+    /// Content kinds present in the active snapshot (terms, frequency, pitch, IPA, kanji).
     pub kinds: Vec<DictionaryKind>,
+    /// Number of term entries in the active snapshot.
     pub entry_count: u64,
+    /// Number of term metadata rows in the active snapshot.
     pub meta_count: u64,
+    /// Whether this dictionary is enabled for new lookup sessions.
     pub enabled: bool,
     /// The direction the frequency dictionary declared at import; `None` for anything but the two Yomitan values.
     pub frequency_mode: Option<FrequencyMode>,
+    /// Attribution notice from `index.json`.
     pub attribution: String,
+    /// On-disk size of the active snapshot in bytes.
     pub size_bytes: u64,
+    /// Lowercase hex SHA-256 digest of the imported source archive.
     pub source_sha256: String,
     /// `isUpdatable` of the active version's `index.json`: the author promises a newer `index.json` at
     /// [`Self::index_url`]. Read from the snapshot, so dictionaries installed before the field existed have it too.
@@ -62,17 +73,25 @@ pub struct InstalledDictionary {
     pub author: Option<String>,
 }
 
+/// Stage of an in-flight dictionary import.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum ImportPhase {
+    /// Import has not started processing archive banks yet.
     Idle,
+    /// Reading and writing `term_bank` rows.
     Terms,
+    /// Reading and writing `term_meta_bank` and `tag_bank` rows.
     Meta,
+    /// Copying archive assets such as CSS and images.
     Resources,
+    /// Snapshot data is staged and ready to be committed to the catalog.
     ReadyToPublish,
+    /// Registering the staged snapshot in the catalog.
     Publishing,
+    /// Import completed and the snapshot is published.
     Done,
 }
 
@@ -90,14 +109,18 @@ impl ImportPhase {
     }
 }
 
+/// Snapshot of progress counters for an in-flight import.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct ImportProgress {
+    /// Current import stage.
     pub phase: ImportPhase,
+    /// Number of term entries written so far.
     pub entries: u64,
+    /// Number of metadata rows written so far.
     pub meta_rows: u64,
     /// Uncompressed bytes of the archive's files read so far; `processed_bytes / total_bytes` is the progress of the
     /// import, whatever mix of terms, meta rows and resources the archive holds.
@@ -169,10 +192,12 @@ pub struct ImportJob {
 }
 
 impl ImportJob {
+    /// Creates an idle import job handle.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Reads the latest progress counters using relaxed atomics.
     pub fn progress(&self) -> ImportProgress {
         ImportProgress {
             phase: ImportPhase::from_u8(self.phase.load(Ordering::Relaxed)),
@@ -234,6 +259,7 @@ impl HostInstaller {
         Ok(Self { importer })
     }
 
+    /// Lists all installed dictionaries in display/priority order.
     pub fn list(&self) -> Result<Vec<InstalledDictionary>, ContractError> {
         Ok(self
             .importer
@@ -301,11 +327,13 @@ impl HostInstaller {
         self.importer.set_order(&ids).map_err(wrap)
     }
 
+    /// Enables or disables the dictionary `id` for subsequent sessions.
     pub fn set_enabled(&self, id: &str, enabled: bool) -> Result<(), ContractError> {
         let id = id.parse().map_err(wrap)?;
         self.importer.set_enabled(&id, enabled).map_err(wrap)
     }
 
+    /// Sets or clears the user-defined display title for dictionary `id`.
     pub fn rename(&self, id: &str, title: Option<&str>) -> Result<(), ContractError> {
         let id = id.parse().map_err(wrap)?;
         self.importer.rename(&id, title).map_err(wrap)

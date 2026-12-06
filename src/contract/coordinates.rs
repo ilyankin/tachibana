@@ -20,7 +20,9 @@ pub enum CoordinateUnit {
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct DualOffset {
+    /// Byte offset in UTF-8 encoding.
     pub utf8: u32,
+    /// Code-unit offset in UTF-16 encoding.
     pub utf16: u32,
 }
 
@@ -29,19 +31,24 @@ pub struct DualOffset {
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Span {
+    /// Inclusive start offset.
     pub start: u32,
+    /// Exclusive end offset.
     pub end: u32,
 }
 
 impl Span {
+    /// Creates a half-open span `[start, end)`.
     pub const fn new(start: u32, end: u32) -> Self {
         Self { start, end }
     }
 
+    /// Length of the span, saturating at `0` when `start >= end`.
     pub const fn len(self) -> u32 {
         self.end.saturating_sub(self.start)
     }
 
+    /// Returns `true` when `start >= end`.
     pub const fn is_empty(self) -> bool {
         self.start >= self.end
     }
@@ -52,7 +59,9 @@ impl Span {
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct DualSpan {
+    /// Half-open byte span in UTF-8 encoding.
     pub utf8: Span,
+    /// Half-open code-unit span in UTF-16 encoding.
     pub utf16: Span,
 }
 

@@ -12,6 +12,7 @@ use std::{cmp::Reverse, collections::VecDeque};
 
 const SQL_BATCH_CANDIDATES: usize = 64;
 
+/// Strategy used to order dictionary hits produced by Japanese lookup.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
@@ -144,10 +145,13 @@ pub struct ContextPolicies {
 #[serde(default)]
 #[non_exhaustive]
 pub struct JapaneseLookupOptions {
+    /// Maximum number of primary hits returned. Must be positive; defaults to 20.
     #[cfg_attr(feature = "uniffi", uniffi(default = 20))]
     pub limit: u32,
+    /// Maximum source span length in Unicode scalar values (`1..=256`). Defaults to 32.
     #[cfg_attr(feature = "uniffi", uniffi(default = 32))]
     pub max_word_chars: u32,
+    /// Maximum number of source text spans generated around the lookup position (`1..=65536`). Defaults to 1024.
     #[cfg_attr(feature = "uniffi", uniffi(default = 1024))]
     pub max_source_candidates: u32,
     /// Bounds generated language candidates and, independently, lexical ranking headers/hits.
@@ -162,6 +166,7 @@ pub struct JapaneseLookupOptions {
     /// Optional request-wide FormOf traversal across matched entries.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub form_of: Option<FormOfOptions>,
+    /// Hit ordering strategy. Defaults to [`JapaneseRanking::Lexical`].
     pub ranking: JapaneseRanking,
     /// Experimental additive path costs. SourceOrder requires PathLength.
     pub transformation_ranking: TransformationRanking,
@@ -318,20 +323,29 @@ impl Default for JapaneseLookupOptions {
     }
 }
 
+/// Budget or bound reached during a Japanese lookup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum JapaneseLookupLimit {
+    /// Source text or candidate span exceeded `max_word_chars`.
     WordLength,
+    /// Source span enumeration reached `max_source_candidates`.
     SourceCandidates,
+    /// Generated normalized and deinflected candidates reached `max_candidates`.
     Candidates,
+    /// Deinflection chain expansion reached `max_depth`.
     Depth,
+    /// Matching entries exceeded `limit` and remaining hits were omitted.
     Results,
     /// The bounded pool of lexical ranking headers or paths was exhausted.
     RankingCandidates,
+    /// `FormOf` traversal reached `FormOfOptions::max_depth`.
     FormOfDepth,
+    /// `FormOf` traversal exhausted `FormOfOptions::max_links`.
     FormOfLinks,
+    /// `FormOf` traversal exhausted `FormOfOptions::max_targets`.
     FormOfTargets,
     /// The hits that `word_hits` adds were more than its budget of a word, and some were left out.
     WordHits,
@@ -355,13 +369,19 @@ impl JapaneseLookupLimit {
     }
 }
 
+/// Dictionary hit paired with its source span, normalization/deinflection trace, and resolved `FormOf` paths.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct JapaneseLookupHit {
+    /// Underlying dictionary entry header.
     pub hit: LookupHit,
+    /// UTF-8 byte span in the input text that produced this hit.
     pub span: Utf8Span,
+    /// Character-level normalization steps applied to the source span.
     pub normalizations: Vec<NormalizationStep>,
+    /// Reverse-conjugation steps applied after normalization to reach the matched headword.
     pub transformations: Vec<DeinflectionStep>,
+    /// Resolved `FormOf` link paths when `JapaneseLookupOptions::form_of` is enabled; empty otherwise.
     pub form_of: Vec<FormOfPath>,
 }
 
@@ -378,9 +398,13 @@ impl JapaneseLookupHit {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct JapaneseLookupStats {
+    /// Number of source text spans selected for candidate generation.
     pub source_candidates: u32,
+    /// Total candidates produced by normalization and deinflection before filtering.
     pub candidates_generated: u32,
+    /// Candidates dropped by `ContextPolicies::filter_katakana_names`.
     pub katakana_name_candidates_filtered: u32,
+    /// Candidates queried against installed dictionaries.
     pub candidates_searched: u32,
     /// Links read for path resolution or one-hop ranking.
     pub form_of_links_read: u32,
@@ -388,16 +412,21 @@ pub struct JapaneseLookupStats {
     pub form_of_targets_followed: u32,
 }
 
+/// Output of a Japanese morphological lookup: ranked hits, reached limits, stats, and optional context metadata.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct JapaneseLookupResults {
+    /// Ranked dictionary hits.
     pub hits: Vec<JapaneseLookupHit>,
+    /// Budgets or bounds reached during the lookup.
     pub limits_reached: Vec<JapaneseLookupLimit>,
+    /// Candidate and `FormOf` counters recorded for this lookup.
     pub stats: JapaneseLookupStats,
     /// Present when `context.rerank` was requested.
     pub context: Option<ContextRanking>,
 }
 impl JapaneseLookupResults {
+    /// Returns true if any lookup limit in [`Self::limits_reached`] was hit.
     pub fn truncated(&self) -> bool {
         !self.limits_reached.is_empty()
     }

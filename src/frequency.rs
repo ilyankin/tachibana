@@ -19,24 +19,34 @@ use std::{
 #[cfg(feature = "import")]
 use zip::ZipArchive;
 
+/// Direction used to interpret numeric values in a Yomitan frequency dictionary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum FrequencyMode {
+    /// Smaller positive numbers indicate more common terms (`"rank-based"`).
     #[serde(rename = "rank-based")]
     Rank,
+    /// Larger nonnegative counts indicate more common terms (`"occurrence-based"`).
     #[serde(rename = "occurrence-based")]
     Occurrence,
 }
 
+/// Metadata and summary counts for a loaded [`FrequencyDictionary`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct FrequencyInfo {
+    /// Dictionary title from `index.json`.
     pub title: String,
+    /// Dictionary revision string from `index.json`.
     pub revision: String,
+    /// Lowercase hex SHA-256 digest of the source ZIP archive.
     pub source_sha256: String,
+    /// Effective ordering direction used to build ranking keys.
     pub mode: FrequencyMode,
+    /// Number of deduplicated `(term, reading)` entries in the index.
     pub entries: usize,
+    /// Total metadata rows scanned from the source banks or installed dictionary.
     pub rows: u64,
     /// Preserves attribution and all other source index fields.
     pub index: Value,
@@ -179,6 +189,7 @@ impl FrequencyBuilder {
     }
 }
 
+/// Immutable in-memory term and reading frequency index used to rank lookup hits.
 #[derive(Debug)]
 pub struct FrequencyDictionary {
     info: FrequencyInfo,
@@ -498,6 +509,7 @@ impl FrequencyDictionary {
         }))
     }
 
+    /// Metadata and counts for this frequency dictionary.
     pub fn info(&self) -> &FrequencyInfo {
         &self.info
     }

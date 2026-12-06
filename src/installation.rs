@@ -15,6 +15,7 @@ use crate::{Error, FrequencyMode, model::SourceLocation};
 
 macro_rules! uuid_id {
     ($name:ident) => {
+        /// Canonical hyphenated UUID identifier for an installed dictionary or snapshot.
         #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
         pub struct $name(String);
         impl $name {
@@ -22,6 +23,7 @@ macro_rules! uuid_id {
             pub(crate) fn new() -> Self {
                 Self(uuid::Uuid::new_v4().to_string())
             }
+            /// Returns the canonical hyphenated UUID string.
             pub fn as_str(&self) -> &str {
                 &self.0
             }
@@ -45,15 +47,18 @@ macro_rules! uuid_id {
 uuid_id!(DictionaryId);
 uuid_id!(SnapshotId);
 
+/// Snapshot-scoped integer identifier of a dictionary entry row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct EntryId(pub(crate) i64);
 
 impl EntryId {
+    /// Returns the raw integer entry identifier.
     pub fn get(self) -> i64 {
         self.0
     }
 }
 
+/// Reference to a single dictionary entry within a specific snapshot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EntryRef {
     pub(crate) snapshot: SnapshotId,
@@ -61,55 +66,80 @@ pub struct EntryRef {
 }
 
 impl EntryRef {
+    /// Returns the snapshot containing this entry.
     pub fn snapshot(&self) -> &SnapshotId {
         &self.snapshot
     }
+    /// Returns the entry identifier within its snapshot.
     pub fn id(&self) -> EntryId {
         self.entry
     }
 }
 
+/// Indexed field of a dictionary entry that matched a lookup query.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum MatchKind {
+    /// Matched the entry's headword term.
     Term,
+    /// Matched the entry's reading.
     Reading,
+    /// Matched both the headword term and the reading.
     Both,
 }
 
+/// Entry header returned by a dictionary lookup without loading its article body.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct LookupHit {
+    /// Snapshot-qualified reference used to load the full article.
     pub entry: EntryRef,
+    /// Headword term stored in the dictionary.
     pub term: String,
+    /// Reading stored in the dictionary; empty when the entry has no separate reading.
     pub reading: String,
+    /// Term bank number and row number within the source archive.
     pub source: SourceLocation,
+    /// Whether the query matched `term`, `reading`, or both.
     pub matched_as: MatchKind,
     pub(crate) has_form_of: bool,
 }
 
+/// Result of an exact or conditioned lookup across installed dictionaries.
 #[derive(Debug)]
 #[non_exhaustive]
 pub struct LookupResults {
+    /// Matching entry headers.
     pub hits: Vec<LookupHit>,
+    /// True when more matches existed beyond the requested result limit.
     pub truncated: bool,
 }
 
+/// Metadata and content counts for an active installed dictionary.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct DictionaryInfo {
+    /// Stable identifier of the dictionary across snapshot replacements.
     pub dictionary_id: DictionaryId,
+    /// Identifier of the currently active snapshot.
     pub snapshot_id: SnapshotId,
+    /// Dictionary title from `index.json`.
     pub title: String,
+    /// Dictionary revision string from `index.json`.
     pub revision: String,
+    /// Number of term entries stored in the snapshot.
     pub entry_count: u64,
+    /// Number of indexed `FormOf` links across all entries in the snapshot.
     pub form_of_count: u64,
+    /// Number of auxiliary archive resources (media, stylesheets, or uninterpreted banks) stored.
     pub resource_count: u64,
+    /// Lowercase hex SHA-256 digest of the imported source archive bytes.
     pub source_sha256: String,
     /// Preserved as raw resources, not interpreted as semantic banks.
     pub uninterpreted_banks: Vec<String>,
+    /// Content categories present in the dictionary, in canonical order.
     pub kinds: Vec<DictionaryKind>,
     /// Rows of the interpreted `term_meta` banks (frequency, pitch, IPA).
     pub meta_count: u64,
@@ -123,10 +153,15 @@ pub struct DictionaryInfo {
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[non_exhaustive]
 pub enum DictionaryKind {
+    /// Term dictionary (`term_bank_*.json`).
     Terms,
+    /// Term frequency metadata (`term_meta_bank_*.json` with mode `freq`).
     Frequency,
+    /// Pitch accent metadata (`term_meta_bank_*.json` with mode `pitch`).
     Pitch,
+    /// IPA transcription metadata (`term_meta_bank_*.json` with mode `ipa`).
     Ipa,
+    /// Kanji dictionary (`kanji_bank_*.json`).
     Kanji,
 }
 
@@ -139,6 +174,7 @@ pub enum DictionaryKind {
 pub trait FileStore: fmt::Debug + file_store_threading::Bounds {
     /// The filename SQLite opens for `name`.
     fn path(&self, name: &str) -> String;
+    /// Returns whether the named file exists in the store.
     fn exists(&self, name: &str) -> std::io::Result<bool>;
     /// Removes the file; a missing file is not an error.
     fn remove(&self, name: &str) -> std::io::Result<()>;
@@ -189,6 +225,7 @@ impl fmt::Debug for HostStore {
 }
 
 impl HostStore {
+    /// Wraps a [`FileStore`] in a shared handle that tracks open snapshots.
     pub fn new(files: Arc<dyn FileStore>) -> Self {
         Self {
             files,
@@ -277,14 +314,17 @@ impl Drop for SnapshotPin {
     }
 }
 
+/// Cooperative cancellation flag shared across clones of an operation.
 #[derive(Debug, Clone, Default)]
 pub struct CancellationToken(Arc<AtomicBool>);
 
 impl CancellationToken {
+    /// Signals cancellation to all clones of this token.
     pub fn cancel(&self) {
         self.0.store(true, Ordering::Relaxed);
     }
 
+    /// Returns true if [`Self::cancel`] has been called.
     pub fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::Relaxed)
     }
@@ -297,13 +337,19 @@ impl CancellationToken {
     }
 }
 
+/// Resource and size bounds enforced while reading and importing a dictionary archive.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct ImportLimits {
+    /// Maximum number of files allowed in the archive. Defaults to 4096.
     pub max_files: usize,
+    /// Maximum uncompressed byte size of a single file in the archive. Defaults to 32 MiB.
     pub max_file_bytes: u64,
+    /// Maximum cumulative uncompressed bytes read across the archive. Defaults to 2 GiB.
     pub max_total_bytes: u64,
+    /// Maximum UTF-8 byte length of a single JSON bank row. Defaults to 16 MiB.
     pub max_row_bytes: usize,
+    /// Maximum number of term entries imported from an archive. Defaults to 2,000,000.
     pub max_entries: u64,
     /// Rows of all `term_meta_bank_*` files together, whatever their mode.
     pub max_meta_rows: u64,
@@ -323,34 +369,47 @@ impl Default for ImportLimits {
     }
 }
 
+/// Configuration for a single dictionary import operation.
 #[derive(Debug, Clone, Default)]
 #[non_exhaustive]
 pub struct ImportOptions {
     /// The installed dictionary to publish a new version of; `None` installs a new dictionary.
     pub replace: Option<DictionaryId>,
+    /// Archive size and row count bounds enforced during import.
     pub limits: ImportLimits,
+    /// Token polled periodically to abort the import with [`Error::Cancelled`].
     pub cancellation: CancellationToken,
     /// With `replace` `None`, refuse with [`crate::Error::AlreadyInstalled`] an archive of a dictionary the catalog
-    /// has: the same `index.json` title, a build date in brackets at its end aside. [`crate::contract::HostInstaller`]
+    /// has: the same `index.json` title, a build date in brackets at its end aside. `contract::HostInstaller`
     /// always sets it; the default lets tools and tests install copies of one dictionary.
     pub refuse_installed_title: bool,
 }
 
+/// Stage reached by an in-progress dictionary import.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ImportPhase {
+    /// Reading and indexing term bank entries.
     Terms,
+    /// Reading and indexing term metadata banks (frequency, pitch, IPA).
     Meta,
+    /// Copying archive resources into the snapshot.
     Resources,
+    /// Snapshot database is written and synced, awaiting catalog publication.
     ReadyToPublish,
+    /// Snapshot has been registered in the catalog transaction before final commit.
     Publishing,
 }
 
+/// Progress snapshot reported to an import callback.
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]
 pub struct ImportProgress {
+    /// Current stage of the import.
     pub phase: ImportPhase,
+    /// Term entries written so far.
     pub entries: u64,
+    /// Term metadata rows written so far.
     pub meta_rows: u64,
     /// Uncompressed bytes of the archive's files read so far. Grows monotonically and equals `total_bytes` once every
     /// file has been read.
