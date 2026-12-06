@@ -8,6 +8,11 @@
 #   scripts/cargo-wasm.sh build --release --lib
 set -eu
 
+if [ "$#" -lt 1 ]; then
+    echo "usage: $0 <cargo-subcommand> [args...]" >&2
+    exit 2
+fi
+
 crate=$(cd "$(dirname "$0")/.." && pwd)
 sysroot=$(rustc --print sysroot)
 host=$(rustc -vV | sed -n 's/^host: //p')

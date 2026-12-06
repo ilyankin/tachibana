@@ -1,5 +1,10 @@
 # Tachibana
 
+[![crates.io](https://img.shields.io/crates/v/tachibana.svg)](https://crates.io/crates/tachibana)
+[![docs.rs](https://docs.rs/tachibana/badge.svg)](https://docs.rs/tachibana)
+[![CI](https://github.com/ilyankin/tachibana/actions/workflows/ci.yml/badge.svg)](https://github.com/ilyankin/tachibana/actions/workflows/ci.yml)
+[![License](https://img.shields.io/crates/l/tachibana.svg)](#license)
+
 Tachibana is an offline Rust engine for Japanese dictionary lookup. It imports Yomitan v3
 dictionaries into SQLite and finds the dictionary form, reading, and source span of a word
 at a position in Japanese text.
@@ -86,5 +91,5 @@ for JSON output and [context ranking](https://github.com/ilyankin/tachibana/blob
 
 ## License
 
-Tachibana is available under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
-See the [third-party notices](THIRD_PARTY_NOTICES.md) and [Jitendex dictionary terms](https://jitendex.org/pages/legal.html).
+Tachibana is available under [MIT](https://github.com/ilyankin/tachibana/blob/v1.0.1/LICENSE-MIT) or [Apache-2.0](https://github.com/ilyankin/tachibana/blob/v1.0.1/LICENSE-APACHE).
+See the [third-party notices](https://github.com/ilyankin/tachibana/blob/v1.0.1/THIRD_PARTY_NOTICES.md) and [Jitendex dictionary terms](https://jitendex.org/pages/legal.html).

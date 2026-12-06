@@ -35,7 +35,8 @@ include = [
     "/LICENSE-APACHE",
     "/LICENSE-MIT",
     "/THIRD_PARTY_NOTICES.md",
-    "/third_party/kanji-variants/**",
+    "/third_party/kanji-variants/kanji-processor-LICENSE",
+    "/third_party/kanji-variants/unicode-license.txt",
     "/examples/lookup.rs",
 ]
 
@@ -60,7 +61,7 @@ structured-zstd = "0.4.4"
 zstd = { version = "0.14", default-features = false, features = ["zdict_builder"], optional = true }
 # Derives TypeScript declarations from serde attributes when `typescript` is enabled, naming wasm_bindgen in its macro.
 tsify = { version = "0.5.8", default-features = false, features = ["js"], optional = true }
-wasm-bindgen = { version = "0.2.129", optional = true }
+wasm-bindgen = { version = "0.2.130", optional = true }
 # UniFFI types of the contract DTOs for host binding crates. UniFFI requires the same version in every crate of a
 # binding and in the host's bindgen, so the version is exact and changes only with a major release of this crate.
 uniffi = { version = "=0.32.0", optional = true }
@@ -146,6 +147,9 @@ unused_dependencies = "warn"
 # An item that no path from the crate root reaches is not public API: `pub(crate)` says so.
 unreachable_pub = "warn"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(docsrs)'] }
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
 
 [workspace.lints.clippy]
 # A skipped test says why and what it needs; a should_panic test names the panic it expects.

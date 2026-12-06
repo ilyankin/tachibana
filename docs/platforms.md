@@ -4,7 +4,7 @@ For `wasm32-unknown-unknown`, use Tachibana with default features disabled. Add
 `import` if the application installs dictionary ZIPs.
 
 ```toml
-[target.'cfg(target_family = "wasm")'.dependencies]
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
 tachibana = { version = "1.0", default-features = false, features = ["import"] }
 sqlite-wasm-rs = { version = "0.6", features = ["wasm-bindgen"] }
 sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
