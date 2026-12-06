@@ -766,6 +766,7 @@ pub(crate) fn lookup(
     {
         promote_over_particle_capture(text, position.get(), &mut result.hits);
         promote_nested_compound_word(&mut result.hits);
+        promote_final_particle_tail(text, position.get(), &mut result.hits);
     }
     cancellation.check()?;
     Ok(result)
@@ -1479,6 +1480,53 @@ fn promote_nested_compound_word(hits: &mut [JapaneseLookupHit]) {
     if let Some((index, _)) = best {
         let term = hits[index].hit.term.clone();
         let reading = hits[index].hit.reading.clone();
+        promote_word_hits(hits, &term, &reading, span);
+    }
+}
+
+/// When a tap lands on the second particle of a sentence-final or quoted particle pair (`かな？`, `よね。`, `だよね。`,
+/// `かなと思っ`), promote the literal local particle (`な`, `ね`, `よ`) over the enclosing pair.
+fn promote_final_particle_tail(text: &str, tap: usize, hits: &mut [JapaneseLookupHit]) {
+    let Some(first) = hits.first() else {
+        return;
+    };
+    let start = first.span.start().get();
+    let end = first.span.end().get();
+    if start >= tap || end <= tap {
+        return;
+    }
+    let Some(tail) = text.get(tap..end) else {
+        return;
+    };
+    if tail.chars().count() != 1 {
+        return;
+    }
+    let Some(fragment) = text.get(start..end) else {
+        return;
+    };
+    if !matches!(fragment, "かな" | "よね" | "かよ" | "かね" | "だよね") {
+        return;
+    }
+    let after = text.get(end..).unwrap_or("");
+    let at_clause_end = after.is_empty()
+        || after.starts_with('と')
+        || after.starts_with("って")
+        || after
+            .chars()
+            .next()
+            .is_some_and(|ch| "。！？…「」』）\n、".contains(ch));
+    if !at_clause_end {
+        return;
+    }
+    let target = hits.iter().skip(1).find_map(|hit| {
+        let is_exact = hit.span.start().get() == tap
+            && hit.span.end().get() == end
+            && hit.normalizations.is_empty()
+            && hit.transformations.is_empty()
+            && (hit.hit.term == tail || hit.hit.reading == tail);
+        is_exact.then(|| (hit.hit.term.clone(), hit.hit.reading.clone(), hit.span))
+    });
+    if let Some((term, reading, span)) = target {
         promote_word_hits(hits, &term, &reading, span);
     }
 }

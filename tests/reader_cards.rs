@@ -1473,3 +1473,67 @@ fn extended_promotes_nested_compound_verb_and_skips_ordinary_inflections() {
     let at_response = session.lookup_japanese_at(&at_request).unwrap();
     assert_eq!(at_response.hits[0].hit.term, "出て来る");
 }
+
+#[test]
+fn extended_promotes_local_particle_on_second_tap_of_final_particle_pair() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "particles",
+            json!([
+                ["かな", "かな", "", "", 0, ["I wonder"], 1, ""],
+                ["な", "な", "", "", 0, ["sentence-ending particle"], 2, ""],
+                ["だよね", "だよね", "", "", 0, ["right?"], 3, ""],
+                ["ね", "ね", "", "", 0, ["isn't it"], 4, ""],
+                ["さかな", "さかな", "", "", 0, ["fish"], 5, ""]
+            ]),
+            json!([]),
+        )],
+    );
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
+
+    let mut extended = ReaderLookupOptions::default();
+    extended.profile = ReaderLookupProfile::Extended;
+
+    // Second tap on な in かな？ promotes local な; first tap on か keeps かな.
+    let second_kana = session
+        .lookup_reader(&tap("かな？", "か".len() as u32).with_options(extended.clone()))
+        .unwrap();
+    assert_eq!(second_kana.words[0].term, "な");
+    assert_eq!(second_kana.words[1].term, "かな");
+
+    let first_kana = session
+        .lookup_reader(&tap("かな？", 0).with_options(extended.clone()))
+        .unwrap();
+    assert_eq!(first_kana.words[0].term, "かな");
+
+    // Quoted かなと思っ and だよね。 also promote the local particle on the final char.
+    let quoted_kana = session
+        .lookup_reader(&tap("かなと思う", "か".len() as u32).with_options(extended.clone()))
+        .unwrap();
+    assert_eq!(quoted_kana.words[0].term, "な");
+
+    let dayone = session
+        .lookup_reader(&tap("だよね。", "だよ".len() as u32).with_options(extended.clone()))
+        .unwrap();
+    assert_eq!(dayone.words[0].term, "ね");
+
+    // A lexical word ending in かな (さかな。) keeps the full word.
+    let fish = session
+        .lookup_reader(&tap("さかな。", "さか".len() as u32).with_options(extended))
+        .unwrap();
+    assert_eq!(fish.words[0].term, "さかな");
+
+    // Recall keeps the enclosing pair without extended promotion.
+    let mut recall = ReaderLookupOptions::default();
+    recall.profile = ReaderLookupProfile::Recall;
+    let recall_response = session
+        .lookup_reader(&tap("かな？", "か".len() as u32).with_options(recall))
+        .unwrap();
+    assert_eq!(recall_response.words[0].term, "かな");
+}
