@@ -70,9 +70,9 @@ fn cli_shows_dictionary_form_translation_missing_target_and_cycle() {
         "食べました → 食べる",
         "polite → past",
         "• есть",
-        "Не найдена цель: \"missing\"",
-        "Цикл: переход остановлен",
-        "Ничего не найдено",
+        "Target not found: \"missing\"",
+        "Link traversal stopped at a cycle",
+        "No matches found",
     ] {
         assert!(stdout.contains(expected), "missing {expected:?}: {stdout}");
     }

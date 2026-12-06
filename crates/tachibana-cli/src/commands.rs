@@ -468,7 +468,7 @@ fn require_dictionaries(session: &HostSession) -> Result<(), CliError> {
     if session.dictionaries().is_empty() {
         return Err(CliError {
             code: "EmptyInstallation",
-            message: "В установке нет включённых словарей. Импортируйте словарь или включите установленный.".into(),
+            message: "The installation has no enabled dictionaries. Import a dictionary or enable an installed one.".into(),
             request_id: None,
         });
     }

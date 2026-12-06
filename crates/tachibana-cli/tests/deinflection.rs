@@ -113,6 +113,6 @@ fn cli_search_and_search_at_show_transformation_paths_without_changing_lookup() 
     assert!(!run(&["search-at", "1", "🍡食べました。"]).status.success());
     assert!(
         String::from_utf8_lossy(&run(&["lookup", "食べました"]).stdout)
-            .contains("Ничего не найдено")
+            .contains("No matches found")
     );
 }

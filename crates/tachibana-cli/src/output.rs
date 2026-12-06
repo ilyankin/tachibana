@@ -35,12 +35,10 @@ pub(crate) fn write(
     let mut escaped = super::terminal::Writer::new(output);
     let output = &mut escaped;
     if unit == CoordinateUnit::Utf16CodeUnits {
-        writeln!(output, "Единицы диапазонов: UTF-16")?;
+        writeln!(output, "Range units: UTF-16")?;
     }
     match result {
-        CommandOutput::Verify { snapshots } => {
-            writeln!(output, "Целостность проверена: {snapshots} снимков")?
-        }
+        CommandOutput::Verify { snapshots } => writeln!(output, "Snapshots verified: {snapshots}")?,
         CommandOutput::Import(info) => {
             writeln!(output, "{}", info.title)?;
             writeln!(output, "dictionary_id: {}", info.dictionary_id)?;
@@ -72,7 +70,7 @@ pub(crate) fn write(
             for result in results {
                 writeln!(output, "\n{}", result.query)?;
                 if result.response.hits.is_empty() {
-                    writeln!(output, "  Ничего не найдено")?;
+                    writeln!(output, "  No matches found")?;
                 }
                 for article in &result.articles {
                     writeln!(
@@ -88,7 +86,7 @@ pub(crate) fn write(
                     }
                 }
                 if result.response.truncated {
-                    writeln!(output, "  Выдача ограничена 20 совпадениями")?;
+                    writeln!(output, "  Results limited to 20 matches")?;
                 }
             }
         }
@@ -118,7 +116,7 @@ pub(crate) fn write(
         )?,
         CommandOutput::At(result) => {
             if result.response.hits.is_empty() {
-                writeln!(output, "Ничего не найдено")?;
+                writeln!(output, "No matches found")?;
             }
             for found in &result.response.hits {
                 hit(output, &result.text, found.span, &found.hit, unit)?;
@@ -127,7 +125,7 @@ pub(crate) fn write(
             if !result.response.limits_reached.is_empty() {
                 writeln!(
                     output,
-                    "Поиск ограничен: {}",
+                    "Search limits reached: {}",
                     codes(
                         result
                             .response
@@ -142,7 +140,7 @@ pub(crate) fn write(
             for result in results {
                 writeln!(output, "\n{}", result.query)?;
                 if result.response.hits.is_empty() {
-                    writeln!(output, "  Ничего не найдено")?;
+                    writeln!(output, "  No matches found")?;
                 }
                 for (hit, resolution) in result.response.hits.iter().zip(&result.resolutions) {
                     writeln!(output, "{} [{}]", hit.term, hit.reading)?;
@@ -151,13 +149,13 @@ pub(crate) fn write(
                     if !resolution.limits_reached.is_empty() {
                         writeln!(
                             output,
-                            "  Разрешение FormOf ограничено: {}",
+                            "  FormOf resolution limits reached: {}",
                             codes(resolution.limits_reached.iter().map(|code| code.as_str()))
                         )?;
                     }
                 }
                 if result.response.truncated {
-                    writeln!(output, "  Исходная выдача ограничена 20 совпадениями")?;
+                    writeln!(output, "  Initial results limited to 20 matches")?;
                 }
             }
         }
@@ -185,8 +183,8 @@ fn reader(
         )
     };
     match response.highlight {
-        Some(span) => writeln!(output, "подсветка: {}", shown(span))?,
-        None => writeln!(output, "  Ничего не найдено")?,
+        Some(span) => writeln!(output, "highlight: {}", shown(span))?,
+        None => writeln!(output, "  No matches found")?,
     }
     for (index, card) in response.cards.iter().enumerate() {
         let tags: Vec<String> = card
@@ -210,7 +208,7 @@ fn reader(
             if tags.is_empty() {
                 String::new()
             } else {
-                format!("  теги: {}", tags.join(" "))
+                format!("  tags: {}", tags.join(" "))
             }
         )?;
         if let Some(first) = card.word.hits.first() {
@@ -241,12 +239,12 @@ fn reader(
                 .iter()
                 .map(|frequency| format!("{}: {}", frequency.source.title, frequency.display))
                 .collect();
-            writeln!(output, "    частота: {}", frequencies.join("; "))?;
+            writeln!(output, "    frequency: {}", frequencies.join("; "))?;
         }
         for section in &card.sections {
             writeln!(
                 output,
-                "  {} ({} ст.)",
+                "  {} (articles: {})",
                 section.title,
                 section.articles.len()
             )?;
@@ -263,7 +261,7 @@ fn reader(
             .collect();
         writeln!(
             output,
-            "\nслово анализатора: {} | лемма {} | теги: {}{}",
+            "\nanalyzer token: {} | lemma {} | tags: {}{}",
             shown(token.span),
             token.lemma,
             tags.join(" "),
@@ -273,7 +271,7 @@ fn reader(
     if let Some(context) = &response.context {
         writeln!(
             output,
-            "контекст: переставлено={}; откаты: {}; продвижения: {}",
+            "context: reordered={}; fallbacks: {}; promotions: {}",
             context.reordered,
             codes(context.fallbacks.iter().map(|code| code.as_str())),
             codes(context.promotions.iter().map(|code| code.as_str()))
@@ -282,7 +280,7 @@ fn reader(
     if !response.limits_reached.is_empty() {
         writeln!(
             output,
-            "Поиск ограничен: {}",
+            "Search limits reached: {}",
             codes(response.limits_reached.iter().map(|code| code.as_str()))
         )?;
     }
@@ -292,7 +290,7 @@ fn reader(
 fn analysis(output: &mut impl Write, result: &AnalysisResult) -> Result<(), CliError> {
     writeln!(output, "{}", result.text)?;
     if result.tokens.is_empty() {
-        writeln!(output, "  Токенов нет")?;
+        writeln!(output, "  No tokens found")?;
     }
     for token in &result.tokens {
         token_line(output, "  ", token)?;
@@ -315,11 +313,11 @@ fn token_line(
         notes.push("oov");
     }
     if token.inflected {
-        notes.push("спряжённая форма");
+        notes.push("inflected form");
     }
     writeln!(
         output,
-        "{indent}{}..{} {} | лемма {} | норм. {} | чтение {} | {}{}",
+        "{indent}{}..{} {} | lemma {} | normalized {} | reading {} | {}{}",
         token.span.utf8.start,
         token.span.utf8.end,
         token.surface,
@@ -347,7 +345,7 @@ fn japanese(
 ) -> Result<(), CliError> {
     writeln!(output, "\n{}", result.text)?;
     if result.hits.is_empty() {
-        writeln!(output, "  Ничего не найдено")?;
+        writeln!(output, "  No matches found")?;
     }
     for found in result.hits {
         hit(output, result.text, found.span, &found.hit, unit)?;
@@ -376,7 +374,7 @@ fn japanese(
     if !result.limits_reached.is_empty() {
         writeln!(
             output,
-            "  Поиск ограничен: {}",
+            "  Search limits reached: {}",
             codes(result.limits_reached.iter().map(|code| code.as_str()))
         )?;
     }
@@ -484,27 +482,27 @@ fn paths(
             FormOfOutcome::Terminal => {}
             FormOfOutcome::MissingTarget { link } => writeln!(
                 output,
-                "    Не найдена цель: {:?} ({})",
+                "    Target not found: {:?} ({})",
                 link.term,
                 link.rules.join(" → ")
             )?,
-            FormOfOutcome::Cycle => writeln!(output, "    Цикл: переход остановлен")?,
+            FormOfOutcome::Cycle => writeln!(output, "    Link traversal stopped at a cycle")?,
             FormOfOutcome::DepthLimit { link } => writeln!(
                 output,
-                "    Лимит глубины: не выполнен переход к {}",
+                "    Depth limit reached before following the link to {}",
                 link.term
             )?,
             FormOfOutcome::LinkLimit { source } => writeln!(
                 output,
-                "    Лимит ссылок: не все связи статьи {} проверены",
+                "    Link limit reached while checking links from article {}",
                 source.entry_id
             )?,
             FormOfOutcome::TargetLimit { link } => writeln!(
                 output,
-                "    Лимит целей: не все совпадения для {} проверены",
+                "    Target limit reached while checking matches for {}",
                 link.term
             )?,
-            _ => writeln!(output, "    Переход остановлен")?,
+            _ => writeln!(output, "    Link traversal stopped")?,
         }
     }
     Ok(())

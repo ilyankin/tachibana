@@ -244,7 +244,7 @@ fn cli_help_groups_policy_flags_and_explains_their_dependencies() {
             text.contains("--context") && text.contains("WeightedTieBreak"),
             "{text}"
         );
-        assert!(text.contains("Примеры:"), "{text}");
+        assert!(text.contains("Examples:"), "{text}");
     }
 }
 
@@ -598,7 +598,7 @@ fn cli_reader_prints_the_cards_of_the_contract_for_a_tap() {
     let text = run(&["-q", "reader", &store, "0", "猫です"]);
     assert!(text.status.success());
     let text = String::from_utf8(text.stdout).unwrap();
-    assert!(text.contains("подсветка: 0..3 «猫»"), "{text}");
+    assert!(text.contains("highlight: 0..3 «猫»"), "{text}");
     assert!(text.contains("#1 猫 [ねこ]"), "{text}");
     assert!(text.contains("cat"), "{text}");
 
@@ -677,7 +677,7 @@ fn cli_analyze_prints_the_tokens_and_the_units() {
     let text = run(&["-q", "analyze", dictionary, "これは猫です"]);
     assert!(text.status.success());
     let text = String::from_utf8(text.stdout).unwrap();
-    assert!(text.contains("0..6 これ | лемма これ"), "{text}");
+    assert!(text.contains("0..6 これ | lemma これ"), "{text}");
     assert!(text.contains("代名詞"), "{text}");
 }
 
@@ -725,14 +725,14 @@ fn utf16_text_ranges_follow_the_requested_coordinate_unit() {
         let output = run(&[command, &store, "--utf16", "2", "🍡猫", "-q"]);
         assert!(output.status.success());
         let text = String::from_utf8(output.stdout).unwrap();
-        assert!(text.contains("Единицы диапазонов: UTF-16"), "{text}");
+        assert!(text.contains("Range units: UTF-16"), "{text}");
         assert!(text.contains("2..3"), "{text}");
         assert!(!text.contains("4..7"), "{text}");
         let help = run(&[command, "--help"]);
         assert!(
             String::from_utf8(help.stdout)
                 .unwrap()
-                .contains("текстовые диапазоны")
+                .contains("text ranges")
         );
     }
 }

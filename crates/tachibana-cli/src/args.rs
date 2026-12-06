@@ -2,12 +2,12 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use std::ffi::OsString;
 use tachibana::contract::CoordinateUnit;
 
-/// Импорт Yomitan и японский поиск в SQLite.
+/// Import Yomitan dictionaries and look up Japanese words in SQLite.
 #[derive(Parser)]
 #[command(
     name = "tachibana", version, propagate_version = true, color = clap::ColorChoice::Never,
     max_term_width = 100,
-    after_help = "Подробная справка: tachibana <command> --help или tachibana help <command>.\nФлаги отдельных политик search-at собраны в Policy options, варианты абляции eval — в Ablation variants.\nРазделитель -- позволяет искать буквальные строки: tachibana lookup data/kolobok -- --help.",
+    after_help = "For command help, run tachibana <command> --help or tachibana help <command>.\nSee Policy options for search-at ranking flags and Ablation variants for eval variants.\nUse -- before a literal query that looks like an option, as in tachibana lookup data/kolobok -- --help.",
 )]
 pub(crate) struct Cli {
     #[command(flatten)]
@@ -40,283 +40,279 @@ impl From<FrequencyDirection> for tachibana::FrequencyMode {
 
 #[derive(Args, Clone, Copy, Default)]
 pub(crate) struct OutputOptions {
-    /// Формат stdout: текст или JSON.
+    /// Write text or JSON to stdout.
     ///
-    /// JSON содержит schema_version, command и result. Ошибки идут в stderr
-    /// как JSON с полем error. Справка и версия в JSON используют ту же оболочку.
-    /// Допускается --format=json. Опция глобальная: до или после команды.
-    /// Для служебной команды help глобальные опции ставятся перед help:
-    /// tachibana --format json help search-at.
+    /// JSON output contains schema_version, command, and result. Errors go to stderr as JSON with an error
+    /// field. JSON help and version output use the same envelope. Use --format json or --format=json before or
+    /// after a command. For the help subcommand, place global options first, as in tachibana --format json help
+    /// search-at.
     #[arg(long, global = true, value_enum, default_value = "text")]
     pub format: Format,
-    /// Скрыть замеры времени и диагностику в stderr.
+    /// Hide timings and diagnostics on stderr.
     ///
-    /// По умолчанию выключено. Ошибки по-прежнему выводятся; stdout не меняется.
+    /// Off by default. Errors still go to stderr and stdout keeps its normal output.
     #[arg(short = 'q', long, global = true, overrides_with = "quiet")]
     pub quiet: bool,
 }
 
 #[derive(Subcommand)]
 pub(crate) enum Command {
-    /// Проверить SQLite, фильтры и тела статей всех активных снимков, включая выключенные словари.
+    /// Verify SQLite, filters, and article bodies for all active snapshots, including disabled dictionaries.
     ///
-    /// Полное сканирование может занять длительное время. При повреждении возвращает ошибку.
+    /// A full scan may take some time. Returns an error if it finds corruption.
     Verify {
-        /// Каталог SQLite-установки.
+        /// SQLite installation directory.
         store: String,
     },
-    /// Импортировать Yomitan ZIP в SQLite-установку.
+    /// Import a Yomitan ZIP archive into a SQLite installation.
     ///
-    /// Исходный ZIP не меняется. Новая версия становится активной после успешного
-    /// импорта; старые snapshot автоматически не удаляются.
+    /// The import reads the source ZIP and activates the new snapshot on success. The installation retains
+    /// older snapshots.
     #[command(
-        after_long_help = "Примеры:\n  tachibana import dictionary.zip data/kolobok\n  tachibana import updated.zip data/kolobok --replace <dictionary-id>"
+        after_long_help = "Examples:\n  tachibana import dictionary.zip data/kolobok\n  tachibana import updated.zip data/kolobok --replace <dictionary-id>"
     )]
     Import {
-        /// Путь к исходному Yomitan ZIP.
+        /// Path to the source Yomitan ZIP archive.
         #[arg(value_name = "DICTIONARY.ZIP")]
         archive: String,
-        /// Каталог установки; создаётся при необходимости.
+        /// Installation directory. The command creates it as needed.
         store: String,
-        /// Опубликовать новую версию словаря с указанным ID.
+        /// Publish a new snapshot of the dictionary with this ID.
         ///
-        /// ID существующего словаря можно получить командой list. Это ID словаря,
-        /// а не snapshot. Без флага выполняется обычный импорт.
+        /// Use the dictionary ID from list. By default, import installs a new dictionary.
         #[arg(long, value_name = "DICTIONARY-ID")]
         replace: Option<String>,
     },
-    /// Точно найти заголовок или чтение без морфологии.
+    /// Look up an exact headword or reading.
     ///
-    /// Каждый запрос ищется целиком, до 20 совпадений в порядке установки
-    /// и исходных строк. Для нормализации и деинфлексии используйте search.
+    /// Searches each query in full and returns up to 20 matches in dictionary installation and source row
+    /// order. Use search for normalization and deinflection.
     #[command(
-        after_long_help = "Примеры:\n  tachibana lookup data/kolobok 猫 食べる\n  tachibana --format json -q lookup data/kolobok 猫\n  tachibana lookup data/kolobok -- --help\n\nРазделитель -- позволяет искать буквальные строки, похожие на флаги."
+        after_long_help = "Examples:\n  tachibana lookup data/kolobok 猫 食べる\n  tachibana --format json -q lookup data/kolobok 猫\n  tachibana lookup data/kolobok -- --help\n\nUse -- before a literal query that looks like an option."
     )]
     Lookup {
-        /// Каталог SQLite-установки.
+        /// SQLite installation directory.
         store: String,
-        /// Один или несколько точных запросов.
+        /// One or more exact queries.
         #[arg(required = true, num_args = 1.., value_name = "WORD")]
         words: Vec<String>,
     },
-    /// Найти целый запрос с нормализацией, деинфлексией и FormOf.
+    /// Look up a whole query with normalization, deinflection, and FormOf resolution.
     ///
-    /// До 20 хитов на запрос. Без частотного словаря используется Lexical.
-    /// Для поиска по месту тапа с отдельными политиками используйте search-at.
+    /// Returns up to 20 hits per query. Lexical ranking is the default when no frequency dictionary is loaded.
+    /// Use search-at for lookup at a tap with configurable policies.
     #[command(
-        after_long_help = "Примеры:\n  tachibana search data/kolobok 食べなかった\n  tachibana search data/kolobok --frequency frequency.zip 食べた 読んだ"
+        after_long_help = "Examples:\n  tachibana search data/kolobok 食べなかった\n  tachibana search data/kolobok --frequency frequency.zip 食べた 読んだ"
     )]
     Search {
-        /// Каталог SQLite-установки.
+        /// SQLite installation directory.
         store: String,
-        /// Один или несколько запросов; каждый ищется целиком.
+        /// One or more queries. Each query is searched in full.
         #[arg(required = true, num_args = 1.., value_name = "WORD")]
         words: Vec<String>,
-        /// Подключить частотный Yomitan ZIP и FrequencyGuarded.
+        /// Load a Yomitan frequency ZIP archive and use FrequencyGuarded ranking.
         ///
-        /// Без флага частотного приора нет и применяется Lexical: словарь,
-        /// написание, score и путь. ZIP подключается к сессии без установки в store.
+        /// By default, Lexical ranking uses dictionary, spelling, score, and path with no frequency prior. The
+        /// archive is loaded for this session only.
         #[arg(long, value_name = "FREQUENCY.ZIP")]
         frequency: Option<String>,
-        /// Направление частоты: ранг или число употреблений; переопределяет frequencyMode.
+        /// Interpret frequency as rank or occurrence count. Overrides frequencyMode.
         #[arg(long, value_enum, value_name = "MODE", requires = "frequency")]
         frequency_mode: Option<FrequencyDirection>,
     },
-    /// Найти слово под тапом с морфологией и настройками ранжирования.
+    /// Look up the word at a tap with morphological analysis and configurable ranking.
     ///
-    /// До 20 хитов. По умолчанию смещение задано в байтах UTF-8.
-    /// Флаги политик включаются вместе; в eval каждая политика сравнивается отдельно.
+    /// Returns up to 20 hits. The default offset unit is UTF-8 bytes. Selected policies apply together in
+    /// search-at. The eval command measures each separately.
     #[command(
-        after_long_help = "Примеры:\n  tachibana search-at data/kolobok 0 '食べなかった。'\n  tachibana search-at data/kolobok --utf16 2 '🍡猫'\n  tachibana search-at data/kolobok --weighted-costs 3 'はやめて'\n  tachibana search-at data/kolobok --context system.dic --filter-katakana-names 0 'トム'\n  tachibana search-at data/kolobok --context system.dic --nested-context 6 '国家公務員'\n\nФлаги политик включают их в search-at без профиля; читательские профили с этими политиками даёт tachibana reader.\nСборка с анализатором: cargo build -p tachibana-cli --features sudachi."
+        after_long_help = "Examples:\n  tachibana search-at data/kolobok 0 '食べなかった。'\n  tachibana search-at data/kolobok --utf16 2 '🍡猫'\n  tachibana search-at data/kolobok --weighted-costs 3 'はやめて'\n  tachibana search-at data/kolobok --context system.dic --filter-katakana-names 0 'トム'\n  tachibana search-at data/kolobok --context system.dic --nested-context 6 '国家公務員'\n\nUse the policy flags to enable individual policies in search-at. Use tachibana reader for reader profiles that include these policies.\nBuild with the analyzer using cargo build -p tachibana-cli --features sudachi."
     )]
     SearchAt {
-        /// Каталог SQLite-установки.
+        /// SQLite installation directory.
         store: String,
-        /// Смещение тапа с нуля: байты UTF-8 либо UTF-16 с --utf16.
+        /// Zero-based tap offset in UTF-8 bytes. Use --utf16 for UTF-16 code units.
         #[arg(value_name = "OFFSET")]
         position: u32,
-        /// Исходный текст; строку с пробелами заключайте в кавычки.
+        /// Source text. Quote text that contains spaces.
         text: String,
         #[command(flatten)]
         options: PositionOptions,
     },
-    /// Найти статьи и пройти их ссылки FormOf к целям.
+    /// Look up articles and follow their FormOf links.
     ///
-    /// До 20 исходных совпадений на запрос. Исходный поиск точный, без
-    /// деинфлексии; обход ссылок ограничен бюджетами SDK.
+    /// Starts with up to 20 exact matches per query and follows links within SDK budgets.
     #[command(
-        after_long_help = "Примеры:\n  tachibana resolve data/kolobok 喰べる\n  tachibana --format json resolve data/kolobok 喰べる"
+        after_long_help = "Examples:\n  tachibana resolve data/kolobok 喰べる\n  tachibana --format json resolve data/kolobok 喰べる"
     )]
     Resolve {
-        /// Каталог SQLite-установки.
+        /// SQLite installation directory.
         store: String,
-        /// Один или несколько точных заголовков или чтений.
+        /// One or more exact headwords or readings.
         #[arg(required = true, num_args = 1.., value_name = "WORD")]
         words: Vec<String>,
     },
-    /// Найти исходные подстроки вокруг тапа без морфологии.
+    /// Look up exact substrings around a tap.
     ///
-    /// До 20 хитов. Для деинфлексии, нормализации и контекста используйте search-at.
+    /// Returns up to 20 hits. Use search-at for deinflection, normalization, and contextual ranking.
     #[command(
-        after_long_help = "Примеры:\n  tachibana at data/kolobok 0 '猫です'\n  tachibana at data/kolobok --utf16 2 '🍡猫'"
+        after_long_help = "Examples:\n  tachibana at data/kolobok 0 '猫です'\n  tachibana at data/kolobok --utf16 2 '🍡猫'"
     )]
     At {
-        /// Каталог SQLite-установки.
+        /// SQLite installation directory.
         store: String,
-        /// Смещение тапа с нуля: байты UTF-8 либо UTF-16 с --utf16.
+        /// Zero-based tap offset in UTF-8 bytes. Use --utf16 for UTF-16 code units.
         #[arg(value_name = "OFFSET")]
         position: u32,
-        /// Исходный текст; строку с пробелами заключайте в кавычки.
+        /// Source text. Quote text that contains spaces.
         text: String,
-        /// Считать OFFSET и печатать текстовые диапазоны в кодовых единицах UTF-16 вместо байтов UTF-8. JSON содержит обе единицы.
+        /// Read OFFSET and display text ranges in UTF-16 code units. JSON includes both UTF-8 and UTF-16
+        /// ranges.
         ///
-        /// По умолчанию выключено. OFFSET должен указывать на начало символа;
-        /// попадание внутрь суррогатной пары или UTF-8-последовательности — ошибка.
+        /// The default unit is UTF-8 bytes. OFFSET must point to the start of a character. Offsets inside a
+        /// surrogate pair or a UTF-8 sequence are rejected.
         #[arg(long)]
         utf16: bool,
     },
-    /// Показать карточки читалки для тапа так, как их получит приложение.
+    /// Show reader cards for a tap as the host application receives them.
     ///
-    /// Профиль, лимит и добор хитов (`word_hits`) выбираются как в `ReaderLookupOptions`; без флагов
-    /// действует профиль автоматического выбора. С --context в ответе есть слово анализатора (`token`).
-    /// В JSON ответ контракта, как его получает хост, лежит в `result.response`; рядом `result.text`.
+    /// Profile, limit, and extra hits (`word_hits`) follow `ReaderLookupOptions`. The default profile is
+    /// Automatic. With --context, the response includes the analyzer token (`token`). JSON contains the host
+    /// response in `result.response` and the source text in `result.text`.
     #[command(
-        after_long_help = "Примеры:\n  tachibana reader data/kolobok 0 '猫です'\n  tachibana reader data/kolobok --context system.dic --frequency frequency.zip 0 'これは猫です'\n  tachibana reader data/kolobok --profile recall --word-hits 0 3 '食べなかった'\n  tachibana reader data/kolobok --ruby '0..3=みん' 0 '皆なの前'\n  tachibana --format json reader data/kolobok 0 '猫'"
+        after_long_help = "Examples:\n  tachibana reader data/kolobok 0 '猫です'\n  tachibana reader data/kolobok --context system.dic --frequency frequency.zip 0 'これは猫です'\n  tachibana reader data/kolobok --profile recall --word-hits 0 3 '食べなかった'\n  tachibana reader data/kolobok --ruby '0..3=みん' 0 '皆なの前'\n  tachibana --format json reader data/kolobok 0 '猫'"
     )]
     Reader {
-        /// Каталог SQLite-установки.
+        /// SQLite installation directory.
         store: String,
-        /// Смещение тапа с нуля: байты UTF-8 либо UTF-16 с --utf16.
+        /// Zero-based tap offset in UTF-8 bytes. Use --utf16 for UTF-16 code units.
         #[arg(value_name = "OFFSET")]
         position: u32,
-        /// Исходный текст; строку с пробелами заключайте в кавычки.
+        /// Source text. Quote text that contains spaces.
         text: String,
         #[command(flatten)]
         options: ReaderOptions,
     },
-    /// Показать разбор текста анализатором Sudachi.
+    /// Show how Sudachi analyzes the text.
     ///
-    /// Печатает токены первичного разбора (Mode C): диапазон, поверхность, лемму, нормализованную
-    /// форму, чтение, части речи UniDic и признаки `oov` и «спряжённая форма». Словарь SDK не
-    /// нужен. Требует сборку с --features sudachi.
+    /// Each primary token (Mode C) includes its span, surface form, lemma, normalized form, reading, UniDic
+    /// part-of-speech tags, and whether it is out of vocabulary or inflected. Requires a build with --features
+    /// sudachi and runs without a Tachibana dictionary.
     #[command(
-        after_long_help = "Примеры:\n  tachibana analyze system.dic 'これは猫です'\n  tachibana analyze system.dic --units '国際連合'\n  tachibana --format json analyze system.dic 'なれ'"
+        after_long_help = "Examples:\n  tachibana analyze system.dic 'これは猫です'\n  tachibana analyze system.dic --units '国際連合'\n  tachibana --format json analyze system.dic 'なれ'"
     )]
     Analyze {
-        /// Системный словарь Sudachi (system_*.dic); edition определяется им.
+        /// Sudachi system dictionary (system_*.dic). The file determines the edition.
         #[arg(value_name = "SYSTEM.DIC")]
         dictionary: String,
-        /// Исходный текст; строку с пробелами заключайте в кавычки.
+        /// Source text. Quote text that contains spaces.
         text: String,
-        /// Показать вложенные A/B-единицы под токенами, которые они делят.
+        /// Show nested mode A/B units beneath their parent tokens.
         ///
-        /// По умолчанию выключено. Те же единицы использует --nested-context.
+        /// Off by default. The --nested-context flag uses the same units.
         #[arg(long)]
         units: bool,
     },
-    /// Показать установленные словари и активные snapshot.
+    /// List installed dictionaries and active snapshots.
     ///
-    /// Текст: ID словаря, ID snapshot, название и число статей.
-    /// JSON содержит полную информацию словарей из контракта SDK.
+    /// Text output shows the dictionary ID, snapshot ID, title, and article count. JSON includes the full
+    /// dictionary metadata from the SDK contract.
     List {
-        /// Каталог SQLite-установки.
+        /// SQLite installation directory.
         store: String,
     },
-    /// Оценить поиск на размеченном JSONL и сравнить варианты.
+    /// Evaluate lookup on labeled JSONL data and compare variants.
     ///
-    /// Сравнивает читательские Extended и, с --context, Contextual: лимит 16 хитов, затем добор до 16 хитов на слово
-    /// у словарей, где слова ещё нет (word_hits). Snapshot должен совпадать с датасетом.
+    /// Runs the Extended reader profile and, with --context, Contextual. Each profile uses a 16-hit limit, then
+    /// adds up to 16 hits per word from dictionaries that lack it in the results (word_hits). The snapshot must
+    /// match the dataset.
     #[command(
-        after_long_help = "Примеры:\n  tachibana eval data/kolobok dataset.jsonl --output report.json\n  tachibana eval data/kolobok dataset.jsonl --transformation-costs\n  tachibana eval data/kolobok dataset.jsonl --context system.dic --frequency frequency.zip --filter-katakana-names --transformation-costs --nested-context --output report.json\n\nФлаги вариантов добавляют по одному варианту: базовый профиль плюс одна политика,\nа не складывают политики. Без флагов варианты не запускаются.\nОтчёт различает recall основного списка и отдельного диагностического поиска.\nРезультат на известном v1 — регрессионная проверка, не независимая приёмка качества."
+        after_long_help = "Examples:\n  tachibana eval data/kolobok dataset.jsonl --output report.json\n  tachibana eval data/kolobok dataset.jsonl --transformation-costs\n  tachibana eval data/kolobok dataset.jsonl --context system.dic --frequency frequency.zip --filter-katakana-names --transformation-costs --nested-context --output report.json\n\nEach variant flag adds a separate run with one policy applied to the baseline profile.\nBy default, evaluation runs the reader profiles without additional variants.\nThe report gives separate recall metrics for the main results and the diagnostic lookup.\nUse results on the known v1 dataset to check for regressions."
     )]
     Eval {
-        /// Каталог SQLite-установки.
+        /// SQLite installation directory.
         store: String,
-        /// Размеченные случаи в формате EvalDataset; offsets заданы в UTF-8.
+        /// Labeled cases in EvalDataset format with offsets in UTF-8 bytes.
         #[arg(value_name = "DATASET.JSONL")]
         dataset: String,
-        /// Сохранить JSON-отчёт без CLI-оболочки в файл.
+        /// Write the JSON report to a file without the CLI envelope.
         ///
-        /// Существующий файл перезаписывается. В stdout остаётся текстовая сводка
-        /// или JSON (--format json). Без флага файл не создаётся.
+        /// Overwrites the specified file. Stdout still contains a text summary or JSON (--format json).
         #[arg(long, value_name = "REPORT.JSON")]
         output: Option<String>,
-        /// Подключить частотный Yomitan ZIP к совместимым вариантам.
+        /// Load a Yomitan frequency ZIP archive for compatible variants.
         ///
-        /// Без флага частотного приора нет; ZIP не устанавливается в store.
+        /// By default, runs without a frequency prior. The archive is loaded for this session only.
         #[arg(long, value_name = "FREQUENCY.ZIP")]
         frequency: Option<String>,
-        /// Направление частоты: ранг или число употреблений; переопределяет frequencyMode.
+        /// Interpret frequency as rank or occurrence count. Overrides frequencyMode.
         #[arg(long, value_enum, value_name = "MODE", requires = "frequency")]
         frequency_mode: Option<FrequencyDirection>,
-        /// Добавить вариант с фильтром личных имён.
+        /// Add a variant with a personal name filter.
         ///
-        /// Добавляет reader_contextual_name_filtered: базовый профиль плюс фильтрация путей
-        /// KatakanaToHiragana для личных имён. Требует --context.
+        /// Adds reader_contextual_name_filtered, which filters KatakanaToHiragana paths for personal names in
+        /// the baseline profile. Requires --context.
         #[arg(long, requires = "context", help_heading = "Ablation variants")]
         filter_katakana_names: bool,
-        /// Добавить вариант со взвешенной стоимостью пути.
+        /// Add variants with weighted path costs.
         ///
-        /// WeightedTieBreak сравнивает стоимость после score/частоты. Добавляются
-        /// варианты для базовых Extended и, с --context, Contextual.
+        /// WeightedTieBreak compares costs after score or frequency. Adds variants for the Extended baseline
+        /// and, with --context, the Contextual baseline.
         #[arg(long, help_heading = "Ablation variants")]
         transformation_costs: bool,
-        /// Добавить варианты reader_extended_baseline и reader_contextual_baseline.
+        /// Add reader_extended_baseline and reader_contextual_baseline.
         ///
-        /// Базовые читательские профили без перенесённых политик контекста и WeightedTieBreak.
-        /// Любой флаг варианта добавляет их сам.
+        /// The baselines disable the ablated contextual policies and WeightedTieBreak. Every variant flag also
+        /// adds the baselines.
         #[arg(long)]
         baseline: bool,
-        /// Добавить варианты без катаканного перевода для коротких хирагана-фрагментов.
+        /// Add variants that skip hiragana-to-katakana conversion on short spans.
         ///
-        /// Добавляет reader_extended_hira_min и, при наличии --context, reader_contextual_hira_min:
-        /// HiraganaToKatakana не применяется к фрагментам короче 4 знаков.
+        /// Adds reader_extended_hira_min and, with --context, reader_contextual_hira_min. HiraganaToKatakana
+        /// applies only to spans of at least four characters.
         #[arg(long, help_heading = "Ablation variants")]
         hiragana_min: bool,
-        /// Добавить вариант с вложенными A/B/C-единицами.
+        /// Add a variant with nested A/B/C units.
         ///
-        /// Добавляет reader_contextual_nested: базовый профиль плюс отбор компонентов до лимита хитов.
-        /// Требует --context. Эффект зависит от edition и доступных разбиений.
+        /// Adds reader_contextual_nested, which selects component hits within the baseline profile's hit limit.
+        /// Requires --context. Results depend on the dictionary edition and available splits.
         #[arg(long, requires = "context", help_heading = "Ablation variants")]
         nested_context: bool,
-        /// Добавить вариант с тиром чтения.
+        /// Add a variant with reading-based ranking.
         ///
-        /// Добавляет reader_contextual_reading: базовый профиль плюс тир, который ставит первой запись
-        /// с чтением токена анализатора среди хитов его леммы. Тир уже входит в
-        /// Contextual, а вариант нужен для отдельного замера. Требует --context.
+        /// Adds reader_contextual_reading, which puts the hit matching the analyzer token's reading first among
+        /// hits for its lemma. Contextual already uses this policy. The variant measures it separately against
+        /// the baseline. Requires --context.
         #[arg(long, requires = "context", help_heading = "Ablation variants")]
         reading_ranking: bool,
-        /// Добавить вариант, где пары ので, のだ, だが, かも ведут свой тап.
+        /// Add a variant that prioritizes ので, のだ, だが, and かも on a tap.
         ///
-        /// Добавляет reader_contextual_pairs: базовый профиль плюс политика, по которой тап на первый токен
-        /// двухсимвольного выражения из списка, которое UniDic читает одним словом, просит выражение целиком.
-        /// Политика уже входит в Contextual, вариант нужен для отдельного замера.
-        /// В падежном で + は внутри фразы первой может идти частица で. Требует --context.
+        /// Adds reader_contextual_pairs. A tap on the first token of a listed two-character expression looks up
+        /// the full expression when UniDic treats it as one word. Contextual already uses this policy. The
+        /// variant measures it separately against the baseline. In a phrase with case particle で followed by は,
+        /// で may rank first. Requires --context.
         #[arg(long, requires = "context", help_heading = "Ablation variants")]
         particle_pairs: bool,
-        /// Сравнить Contextual с тем же профилем без подъёма карточек かな, よね, かよ и かね. Требует --context.
+        /// Measure the effect of promoting かな, よね, かよ, and かね in Contextual. Requires --context.
         #[arg(long, requires = "context", help_heading = "Ablation variants")]
         final_particle_pairs: bool,
-        /// Добавить вариант, где кановое выражение кандзи-заголовка ведёт свой тап.
+        /// Add a variant that prioritizes kana expressions with kanji headwords.
         ///
-        /// Добавляет reader_contextual_kana: базовый профиль плюс политика, по которой тап на первый токен
-        /// выражения каной (いつも, なんでもない, そのまま) просит выражение целиком, если токены по очереди
-        /// пишут заголовок (いつ→何時 + も). Существительное с одним падежным показателем (ところ+が) остаётся
-        /// словом. Требует --context.
+        /// Adds reader_contextual_kana. A tap on the first token of a kana expression (いつも, なんでもない, そのまま) looks
+        /// up the full expression if the tokens together form a headword (いつ→何時 + も). For a noun followed by a
+        /// single case particle (ところ+が), lookup still prioritizes the noun. Requires --context.
         #[arg(long, requires = "context", help_heading = "Ablation variants")]
         kana_expressions: bool,
-        /// Добавить вариант, где нормализованный хит с захваченной частицей не возвращает лексический порядок.
+        /// Add a variant that keeps the analyzer's suggestion when a normalized hit includes a particle.
         ///
-        /// Добавляет reader_contextual_particle_capture: базовый профиль плюс политика, по которой первый хит с
-        /// нормализацией, взявший целый токен частицы в начале или в конце (は + いつ как ハイツ), не отменяет
-        /// предложение анализатора. Политика уже входит в Contextual, вариант нужен для отдельного замера.
-        /// Требует --context.
+        /// Adds reader_contextual_particle_capture. When the top normalized hit spans a whole particle at
+        /// either edge (は + いつ as ハイツ), the analyzer's suggestion retains priority. Contextual already uses
+        /// this policy. The variant measures it separately against the baseline. Requires --context.
         #[arg(long, requires = "context", help_heading = "Ablation variants")]
         particle_capture: bool,
-        /// Подключить Sudachi и добавить читательский Contextual.
+        /// Load Sudachi and add the Contextual reader profile.
         ///
-        /// Требует сборку с --features sudachi.
-        /// Edition определяется переданным system.dic. Без флага контекстных вариантов нет.
+        /// Requires a build with --features sudachi. The supplied system.dic determines the edition. By
+        /// default, evaluation skips contextual variants.
         #[arg(long, value_name = "SYSTEM.DIC")]
         context: Option<String>,
     },
@@ -325,14 +321,14 @@ pub(crate) enum Command {
 /// Reader profile of the `reader` command.
 #[derive(Clone, Copy, Default, ValueEnum)]
 pub enum ReaderProfile {
-    /// Контекстный профиль с анализатором, расширенный без него.
+    /// Use Contextual when an analyzer is loaded and Extended otherwise.
     #[default]
     Automatic,
-    /// Без контекста, даже если подключён анализатор.
+    /// Use the Extended profile regardless of whether an analyzer is loaded.
     Extended,
-    /// Требует --context.
+    /// Requires --context.
     Contextual,
-    /// Все морфологические кандидаты в порядке источника.
+    /// Return all morphological candidates in source order.
     Recall,
 }
 
@@ -349,58 +345,59 @@ impl From<ReaderProfile> for tachibana::contract::ReaderLookupProfile {
 
 #[derive(Args, Default)]
 pub(crate) struct ReaderOptions {
-    /// Считать OFFSET и печатать текстовые диапазоны в кодовых единицах UTF-16 вместо байтов UTF-8. JSON содержит обе единицы.
+    /// Read OFFSET and display text ranges in UTF-16 code units. JSON includes both UTF-8 and UTF-16 ranges.
     ///
-    /// По умолчанию выключено. OFFSET и диапазоны --ruby задаются в тех же единицах.
+    /// The default unit is UTF-8 bytes. OFFSET and --ruby ranges use the same unit.
     #[arg(long)]
     pub utf16: bool,
-    /// Профиль читалки.
+    /// Reader profile.
     #[arg(long, value_enum, default_value = "automatic")]
     pub profile: ReaderProfile,
-    /// Хитов до объединения в карточки; по умолчанию 16.
+    /// Hit limit before hits are grouped into cards. Defaults to 16.
     #[arg(long, value_name = "N")]
     pub limit: Option<u32>,
-    /// Хитов одного слова при добавлении хитов других словарей; по умолчанию следует профилю.
+    /// Per-word hit limit when adding hits from other dictionaries. Defaults to the profile setting.
     ///
-    /// 0 выключает добор: в ответе остаются только хиты лимита.
+    /// Use 0 to return only the hits from the initial lookup.
     #[arg(long, value_name = "N")]
     pub word_hits: Option<u32>,
-    /// Подключить частотный Yomitan ZIP и FrequencyGuarded.
+    /// Load a Yomitan frequency ZIP archive and use FrequencyGuarded ranking.
     #[arg(long, value_name = "FREQUENCY.ZIP")]
     pub frequency: Option<String>,
-    /// Направление частоты: ранг или число употреблений; переопределяет frequencyMode.
+    /// Interpret frequency as rank or occurrence count. Overrides frequencyMode.
     #[arg(long, value_enum, value_name = "MODE", requires = "frequency")]
     pub frequency_mode: Option<FrequencyDirection>,
-    /// Подключить Sudachi: контекстное ранжирование, теги слова и поле token.
+    /// Load Sudachi for contextual ranking, word tags, and the token field.
     ///
-    /// Требует сборку с --features sudachi; edition определяется переданным system.dic.
+    /// Requires a build with --features sudachi. The supplied system.dic determines the edition.
     #[arg(long, value_name = "SYSTEM.DIC")]
     pub context: Option<String>,
-    /// Ruby книги внутри текста: `START..END=READING` в единицах OFFSET; флаг можно повторять.
+    /// Supply ruby from the source text as `START..END=READING` in OFFSET units. May be repeated.
     ///
-    /// Ruby подтверждает карточки с таким чтением и ставит их перед противоречащими.
+    /// Cards with a reading that matches the ruby rank ahead of conflicting cards.
     #[arg(long = "ruby", value_name = "START..END=READING")]
     pub ruby: Vec<String>,
-    /// Фильтр личных имён катаканой. Без флага следует профилю.
+    /// Filter katakana personal names. Defaults to the profile setting.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub filter_katakana_names: Option<bool>,
-    /// Вложенные A/B-единицы. Без флага следует профилю.
+    /// Use nested mode A/B units. Defaults to the profile setting.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub nested_context: Option<bool>,
-    /// Тир чтения для неизменённых токенов. Без флага следует профилю.
+    /// Rank unchanged tokens by reading. Defaults to the profile setting.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub reading_ranking: Option<bool>,
-    /// Ранжирует пары вроде ので и падежное で + は. Без флага следует профилю.
+    /// Apply ranking rules for pairs such as ので and case particle で followed by は. Defaults to the profile
+    /// setting.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub particle_pairs: Option<bool>,
-    /// При тапе на первую конечную частицу поднимает かな, よね, かよ или かね. Без флага следует профилю.
+    /// Promote かな, よね, かよ, or かね on a tap at the first final particle. Defaults to the profile setting.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub final_particle_pairs: Option<bool>,
-    /// Выражение каной с кандзи-заголовком (いつも, なんでもない) ведёт свой тап. Без флага следует профилю.
+    /// Prioritize kana expressions with kanji headwords (いつも, なんでもない). Defaults to the profile setting.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub kana_expressions: Option<bool>,
-    /// Нормализованный хит, захвативший частицу (は + いつ как ハイツ), не отменяет слово анализатора. Без флага
-    /// следует профилю.
+    /// Keep the analyzer token when a normalized hit spans a particle (は + いつ as ハイツ). Defaults to the profile
+    /// setting.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub particle_capture: Option<bool>,
 }
@@ -417,53 +414,52 @@ impl ReaderOptions {
 
 #[derive(Args, Default)]
 pub(crate) struct PositionOptions {
-    /// Считать OFFSET и печатать текстовые диапазоны в кодовых единицах UTF-16 вместо байтов UTF-8. JSON содержит обе единицы.
+    /// Read OFFSET and display text ranges in UTF-16 code units. JSON includes both UTF-8 and UTF-16 ranges.
     ///
-    /// По умолчанию выключено. OFFSET начинается с нуля и должен указывать на начало
-    /// символа; попадание внутрь суррогатной пары или UTF-8-последовательности — ошибка.
+    /// The default unit is UTF-8 bytes. OFFSET is zero-based and must point to the start of a character.
+    /// Offsets inside a surrogate pair or a UTF-8 sequence are rejected.
     #[arg(long)]
     pub utf16: bool,
-    /// Резервировать места для разных исходных диапазонов по кругу.
+    /// Assign slots in turn to hits from different source spans.
     ///
-    /// Сохраняет первый ранжированный хит. Распределяет лимит между диапазонами,
-    /// не увеличивая число результатов. По умолчанию выключено.
+    /// Keeps the first ranked hit and distributes the remaining slots across spans within the hit limit. Off by
+    /// default.
     #[arg(long = "diverse-spans")]
     pub diversify_spans: bool,
-    /// Подключить частотный Yomitan ZIP и FrequencyGuarded.
+    /// Load a Yomitan frequency ZIP archive and use FrequencyGuarded ranking.
     ///
-    /// Без флага используется Lexical: словарь, написание, score и путь.
-    /// ZIP подключается к сессии без установки в store.
+    /// By default, Lexical ranking uses dictionary, spelling, score, and path. The archive is loaded for this
+    /// session only.
     #[arg(long, value_name = "FREQUENCY.ZIP")]
     pub frequency: Option<String>,
-    /// Направление частоты: ранг или число употреблений; переопределяет frequencyMode.
+    /// Interpret frequency as rank or occurrence count. Overrides frequencyMode.
     #[arg(long, value_enum, value_name = "MODE", requires = "frequency")]
     pub frequency_mode: Option<FrequencyDirection>,
-    /// Подключить Sudachi и контекстное ранжирование по разбору текста.
+    /// Load Sudachi and rank hits using its analysis of the text.
     ///
-    /// Требует сборку с --features sudachi; по умолчанию анализатора нет.
-    /// Первичный разбор — Mode C; edition определяется переданным system.dic.
+    /// Requires a build with --features sudachi. The analyzer is off by default. The primary analysis uses Mode
+    /// C. The supplied system.dic determines the edition.
     #[arg(long, value_name = "SYSTEM.DIC")]
     pub context: Option<String>,
-    /// Фильтровать ложные чтения личных имён катаканой.
+    /// Filter spurious readings of katakana personal names.
     ///
-    /// Удаляет KatakanaToHiragana-пути целого токена, который Sudachi считает
-    /// личным именем без канонического написания кандзи. Прямые совпадения сохраняются.
-    /// Требует --context. Входит в профиль Contextual.
+    /// Removes whole-token KatakanaToHiragana paths when Sudachi identifies a personal name without a canonical
+    /// kanji spelling. Exact matches remain. Requires --context. The Contextual profile includes this policy.
     #[arg(long, requires = "context", help_heading = "Policy options")]
     pub filter_katakana_names: bool,
-    /// Ранжировать по взвешенной стоимости преобразований.
+    /// Rank using weighted transformation costs.
     ///
-    /// Выбирает WeightedTieBreak: стоимость внутри диапазона сравнивается после
-    /// score/частоты; бюджеты не увеличиваются. Без флага — PathLength; оба профиля reader берут WeightedTieBreak.
-    /// Технические нормализации и обычные флексии стоят 1; знаки повтора/варианты
-    /// кандзи — 5; эмфаза, растяжения и SoundChange/NContraction — 15; смена каны — 25.
+    /// WeightedTieBreak compares costs within a span after score or frequency, using the same budgets.
+    /// search-at defaults to PathLength. The Extended and Contextual reader profiles use WeightedTieBreak.
+    /// Technical normalization and ordinary inflection cost 1. Iteration marks and kanji variants cost 5.
+    /// Emphasis, elongation, SoundChange, and NContraction cost 15. Kana conversion costs 25.
     #[arg(long, help_heading = "Policy options")]
     pub weighted_costs: bool,
-    /// Учитывать вложенные A/B-единицы внутри именной C.
+    /// Use nested mode A/B units within a mode C noun token.
     ///
-    /// Резервирует хиты компонентов до лимита: в начале — целое, внутри — компонент.
-    /// Требует --context и доступного разбиения в словаре. OOV и отсутствие разбиения
-    /// сохраняют прежнюю политику. Входит в профиль Contextual.
+    /// Reserves component hits within the hit limit. A tap at the start favors the whole token. A tap inside
+    /// favors the component. Requires --context and a dictionary split for the token. Out-of-vocabulary tokens
+    /// and tokens without a split use ordinary ranking. The Contextual profile includes this policy.
     #[arg(long, requires = "context", help_heading = "Policy options")]
     pub nested_context: bool,
 }

@@ -41,7 +41,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             }
         }
         if !found {
-            println!("  Ничего не найдено");
+            println!("  No matches");
         }
     }
     Ok(())
