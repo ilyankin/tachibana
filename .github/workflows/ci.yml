@@ -124,7 +124,8 @@ jobs:
       - uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
         with:
           tool: cargo-hack
-      - run: cargo hack check -p tachibana --lib --feature-powerset --exclude-features eval --no-dev-deps --locked
+      # `--no-dev-deps` temporarily strips dev-dependencies from Cargo.toml, which is incompatible with `--locked`.
+      - run: cargo hack check -p tachibana --lib --feature-powerset --exclude-features eval --no-dev-deps
 
   semver:
     name: semver checks
@@ -133,7 +134,10 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      # Allow fetching a freshly published baseline of tachibana despite global-min-publish-age in .cargo/config.toml.
       - uses: obi1kenobi/cargo-semver-checks-action@ca1782ea2c032f531b2c3fc696c447fa4962536d # v2.10
+        env:
+          CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE: allow
         with:
           package: tachibana
           feature-group: only-explicit-features
