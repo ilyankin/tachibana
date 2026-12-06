@@ -1578,3 +1578,44 @@ fn extended_promotions_keep_added_word_hits_after_the_selected_hits() {
     }
     assert_eq!(supplemented.hits[2].hit.term, "ある");
 }
+
+#[test]
+fn extended_does_not_treat_particle_homophones_as_particles() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "homophones",
+            json!([
+                ["仮名", "かな", "", "", 0, ["kana"], 1, ""],
+                ["名", "な", "", "", 0, ["name"], 2, ""],
+                ["よね", "よね", "", "", 0, ["right?"], 3, ""],
+                ["根", "ね", "", "", 0, ["root"], 4, ""],
+                ["かな", "かな", "", "", 0, ["I wonder"], 5, ""],
+                ["な", "な", "", "", 0, ["particle"], 6, ""],
+                ["佳代", "かよ", "", "", 0, ["given name"], 7, ""],
+                ["よ", "よ", "", "", 0, ["particle"], 8, ""]
+            ]),
+            json!([]),
+        )],
+    );
+    let session = HostEngine::from(Engine::open(&root).unwrap())
+        .session()
+        .unwrap();
+    for (text, tap, term) in [
+        ("かなと漢字", "か", "かな"),
+        ("よね。", "よ", "よね"),
+        ("かよ。", "か", "佳代"),
+    ] {
+        let mut request = JapaneseLookupAtRequest::new(
+            1,
+            text.to_owned(),
+            tap.len() as u32,
+            CoordinateUnit::Utf8Bytes,
+        );
+        request.options = JapaneseLookupOptions::extended();
+        let result = session.lookup_japanese_at(&request).unwrap();
+        assert_eq!(result.hits[0].hit.term, term, "{text}");
+    }
+}

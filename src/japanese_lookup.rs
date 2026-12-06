@@ -1552,12 +1552,18 @@ fn promote_final_particle_tail(text: &str, tap: usize, hits: &mut [JapaneseLooku
     let Some(fragment) = text.get(start..end) else {
         return;
     };
-    if !matches!(fragment, "かな" | "よね" | "かよ" | "かね" | "だよね") {
+    if !matches!(fragment, "かな" | "よね" | "かよ" | "かね" | "だよね")
+        || first.hit.term != fragment
+        || !first.normalizations.is_empty()
+        || !first.transformations.is_empty()
+    {
         return;
     }
     let after = text.get(end..).unwrap_or("");
     let at_clause_end = after.is_empty()
-        || after.starts_with('と')
+        || ["と思", "とおも"]
+            .iter()
+            .any(|quote| after.starts_with(quote))
         || after.starts_with("って")
         || after
             .chars()
@@ -1571,7 +1577,7 @@ fn promote_final_particle_tail(text: &str, tap: usize, hits: &mut [JapaneseLooku
             && hit.span.end().get() == end
             && hit.normalizations.is_empty()
             && hit.transformations.is_empty()
-            && (hit.hit.term == tail || hit.hit.reading == tail);
+            && hit.hit.term == tail;
         is_exact.then(|| (hit.hit.term.clone(), hit.hit.reading.clone(), hit.span))
     });
     if let Some((term, reading, span)) = target {
