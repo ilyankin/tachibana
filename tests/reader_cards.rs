@@ -1537,3 +1537,44 @@ fn extended_promotes_local_particle_on_second_tap_of_final_particle_pair() {
         .unwrap();
     assert_eq!(recall_response.words[0].term, "かな");
 }
+
+#[test]
+fn extended_promotions_keep_added_word_hits_after_the_selected_hits() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[
+            (
+                "main",
+                json!([
+                    ["アルト", "アルト", "", "", 0, ["alto"], 1, ""],
+                    ["ある", "ある", "", "", 0, ["exist"], 2, ""]
+                ]),
+                json!([]),
+            ),
+            (
+                "extra",
+                json!([["ある", "ある", "", "", 0, ["exist"], 1, ""]]),
+                json!([]),
+            ),
+        ],
+    );
+    let session = HostEngine::from(Engine::open(&root).unwrap())
+        .session()
+        .unwrap();
+    let mut request =
+        JapaneseLookupAtRequest::new(1, "あると".to_owned(), 0, CoordinateUnit::Utf8Bytes);
+    request.options = JapaneseLookupOptions::extended();
+    request.options.limit = 2;
+    let selected = session.lookup_japanese_at(&request).unwrap();
+    request.options.word_hits = 2;
+    let supplemented = session.lookup_japanese_at(&request).unwrap();
+    assert_eq!(selected.hits[0].hit.term, "ある");
+    assert_eq!(supplemented.hits.len(), 3);
+    for (expected, found) in selected.hits.iter().zip(&supplemented.hits) {
+        assert_eq!(expected.hit.entry, found.hit.entry);
+        assert_eq!(expected.span, found.span);
+    }
+    assert_eq!(supplemented.hits[2].hit.term, "ある");
+}

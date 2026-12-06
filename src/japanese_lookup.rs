@@ -759,14 +759,6 @@ pub(crate) fn lookup(
             }
             result.context = Some(ranking);
         }
-    } else if !options.context.rerank
-        && options.forward_span_chars > 0
-        && options.ranking != JapaneseRanking::SourceOrder
-        && let Some(position) = position
-    {
-        promote_over_particle_capture(text, position.get(), &mut result.hits);
-        promote_nested_compound_word(&mut result.hits);
-        promote_final_particle_tail(text, position.get(), &mut result.hits);
     }
     cancellation.check()?;
     Ok(result)
@@ -1020,6 +1012,14 @@ fn lookup_ranked(
                 result.hits.push(hit);
             }
         }
+    }
+    if !options.context.rerank
+        && options.forward_span_chars > 0
+        && let Some(position) = position
+    {
+        promote_over_particle_capture(text, position.get(), &mut result.hits);
+        promote_nested_compound_word(&mut result.hits);
+        promote_final_particle_tail(text, position.get(), &mut result.hits);
     }
     if options.word_hits > 0
         && add_word_hits(&mut result.hits, &mut groups, options.word_hits as usize)
