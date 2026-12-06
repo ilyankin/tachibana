@@ -220,6 +220,22 @@ The result reports `katakana_name_candidates_filtered`.
 ### Attach Sudachi
 
 Add [`tachibana-sudachi`](../crates/tachibana-sudachi/) as a Git or path dependency.
+When using Git, take `tachibana` from the same Git tag or revision so Cargo resolves one
+`tachibana` crate instance and `SudachiAnalyzer` satisfies `ContextAnalyzer`:
+
+```toml
+[dependencies]
+tachibana = { git = "https://github.com/ilyankin/tachibana", tag = "v1.0.1" }
+tachibana-sudachi = { git = "https://github.com/ilyankin/tachibana", tag = "v1.0.1" }
+```
+
+If another dependency pulls `tachibana` from crates.io, unify it with `[patch.crates-io]`:
+
+```toml
+[patch.crates-io]
+tachibana = { git = "https://github.com/ilyankin/tachibana", tag = "v1.0.1" }
+```
+
 Supply a Sudachi system dictionary through `SudachiAnalyzer::open` or
 `SudachiAnalyzer::from_bytes`. The byte constructor retains the dictionary in memory
 and can read from OPFS. Tests use SudachiDict small in Mode C and

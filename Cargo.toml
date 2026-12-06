@@ -6,7 +6,7 @@ exclude = ["third_party"]
 resolver = "3"
 
 [workspace.package]
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT OR Apache-2.0"
@@ -124,6 +124,12 @@ uniffi = ["dep:uniffi"]
 opt-level = 2
 # Dependency debug info makes artifacts larger; this crate keeps full debug info.
 debug = false
+
+# Smaller, faster CLI release binaries; Cargo ignores profile settings when tachibana is used as a dependency.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
 
 [lints]
 workspace = true

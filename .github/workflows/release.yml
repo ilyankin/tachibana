@@ -1,0 +1,163 @@
+name: Release CLI
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and attach CLI binaries to (e.g. v1.0.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Ubuntu 22.04 targets glibc 2.35 (compatible with Ubuntu 22.04+, Debian 12+, Fedora 36+);
+          # migrate to a container or ubuntu-24.04 before Ubuntu 22.04 runner retirement in April 2027.
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-22.04
+            archive: tar.gz
+            bin: tachibana
+            cross: false
+          - target: aarch64-unknown-linux-gnu
+            os: ubuntu-22.04-arm
+            archive: tar.gz
+            bin: tachibana
+            cross: false
+          - target: aarch64-apple-darwin
+            os: macos-15
+            archive: tar.gz
+            bin: tachibana
+            cross: false
+          - target: x86_64-apple-darwin
+            os: macos-15
+            archive: tar.gz
+            bin: tachibana
+            cross: true
+          - target: x86_64-pc-windows-msvc
+            os: windows-2025
+            archive: zip
+            bin: tachibana.exe
+            cross: false
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      CARGO_PROFILE_RELEASE_LTO: thin
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '1'
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - name: Add Rust target
+        shell: bash
+        run: rustup target add "${{ matrix.target }}"
+
+      - name: Build CLI with Sudachi
+        shell: bash
+        run: cargo build --release --locked -p tachibana-cli --features sudachi --target "${{ matrix.target }}"
+
+      - name: Smoke test binary
+        shell: bash
+        run: |
+          BIN="target/${{ matrix.target }}/release/${{ matrix.bin }}"
+          if [[ "${{ matrix.cross }}" == "true" ]]; then
+            file "$BIN" | grep -q "x86_64"
+          else
+            "$BIN" --version
+            "$BIN" analyze --help > /dev/null
+          fi
+
+      - name: Package archive with licenses
+        shell: bash
+        run: |
+          NAME="tachibana-${TAG}-${{ matrix.target }}"
+          STAGE="dist/${NAME}"
+          mkdir -p "${STAGE}/licenses"
+          cp "target/${{ matrix.target }}/release/${{ matrix.bin }}" "${STAGE}/"
+          cp LICENSE-MIT LICENSE-APACHE THIRD_PARTY_NOTICES.md "${STAGE}/"
+          cp third_party/sudachi-rs/LICENSE "${STAGE}/licenses/sudachi-LICENSE"
+          cp third_party/kanji-variants/kanji-processor-LICENSE "${STAGE}/licenses/"
+          cp third_party/kanji-variants/unicode-license.txt "${STAGE}/licenses/"
+
+          if [[ "${{ matrix.archive }}" == "tar.gz" ]]; then
+            tar -C dist -czf "dist/${NAME}.tar.gz" "${NAME}"
+          else
+            powershell -NoProfile -Command "Compress-Archive -Path 'dist/${NAME}' -DestinationPath 'dist/${NAME}.zip'"
+          fi
+
+      - name: Upload archive artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: cli-${{ matrix.target }}
+          path: dist/tachibana-*.${{ matrix.archive }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          persist-credentials: false
+
+      - name: Download built archives
+        uses: actions/download-artifact@v8
+        with:
+          pattern: cli-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        shell: bash
+        run: |
+          cd release-assets
+          sha256sum tachibana-* | LC_ALL=C sort > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: 'release-assets/tachibana-*'
+
+      - name: Create or update GitHub Release
+        shell: bash
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            VERSION="${TAG#v}"
+            awk -v ver="$VERSION" '
+              $0 == "## " ver { found=1; next }
+              /^## / && found { exit }
+              found { print }
+            ' CHANGELOG.md > release-notes.md
+            if [[ -s release-notes.md ]]; then
+              gh release create "$TAG" release-assets/* --title "$TAG" --notes-file release-notes.md
+            else
+              gh release create "$TAG" release-assets/* --title "$TAG" --generate-notes
+            fi
+          fi

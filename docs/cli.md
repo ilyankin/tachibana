@@ -1,15 +1,30 @@
 # CLI reference
 
-Run from the repository root. Use a Yomitan v3 ZIP containing the example entries
-and a fresh directory or a compatible installation.
+## Install
+
+Download a prebuilt archive from
+[GitHub Releases](https://github.com/ilyankin/tachibana/releases) (built with Sudachi
+support; verify with `SHA256SUMS.txt`), or install from Git with Rust 1.100 or newer:
 
 ```sh
-cargo run --release -p tachibana-cli -- import dictionary.zip data/dictionaries
-cargo run --release -p tachibana-cli -- list data/dictionaries
-cargo run --release -p tachibana-cli -- lookup data/dictionaries 食べる
-cargo run --release -p tachibana-cli -- search data/dictionaries 食べました
-cargo run --release -p tachibana-cli -- search-at data/dictionaries --utf16 2 '🍡食べました。'
-cargo run --release -p tachibana-cli -- verify data/dictionaries
+cargo install --git https://github.com/ilyankin/tachibana --tag v1.0.1 --locked --features sudachi tachibana-cli
+```
+
+From a local checkout, replace `tachibana` below with
+`cargo run --release --locked -p tachibana-cli --features sudachi --`.
+
+## Commands
+
+Use a Yomitan v3 ZIP containing the example entries and a fresh directory or a compatible
+installation.
+
+```sh
+tachibana import dictionary.zip data/dictionaries
+tachibana list data/dictionaries
+tachibana lookup data/dictionaries 食べる
+tachibana search data/dictionaries 食べました
+tachibana search-at data/dictionaries --utf16 2 '🍡食べました。'
+tachibana verify data/dictionaries
 ```
 
 | Command | Purpose |
@@ -38,7 +53,8 @@ and `eval`, `--frequency-mode rank|occurrence` overrides the ZIP's `frequencyMod
 If neither specifies a mode, the CLI reports that it skipped frequency ranking on
 stderr. If the ZIP is already installed, the CLI uses its SQLite index.
 
-Build with `cargo build -p tachibana-cli --features sudachi` to use the analyzer.
+Prebuilt release binaries include Sudachi support. When building from source, pass
+`--features sudachi` (`cargo build --release -p tachibana-cli --features sudachi`).
 `tachibana analyze <system.dic> <text>` prints Mode C tokens with spans, surface forms,
 lemmas, normalized forms, readings, UniDic levels, OOV and inflection flags. Add
 `--units` for nested A/B units. This command only needs the Sudachi dictionary.
@@ -63,7 +79,7 @@ Text is the default. Put `--format text|json` and `--quiet` (`-q`) before or aft
 application command. Put global flags before the `help` subcommand.
 
 ```sh
-cargo run -p tachibana-cli -- --format json --quiet lookup data/dictionaries 猫
+tachibana --format json --quiet lookup data/dictionaries 猫
 ```
 
 - Success writes one JSON document to stdout with `schema_version`, `command`, and `result`.

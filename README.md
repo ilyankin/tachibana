@@ -12,14 +12,14 @@ Tap **食** in 食べました:
 ```
 
 [Use from Rust](#use-from-rust) · [CLI quickstart](#cli-quickstart) ·
-[Browser worker](https://github.com/ilyankin/tachibana/blob/v1.0.0/examples/browser-worker/README.md) · [Kotlin and Swift](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/api.md#host-contract)
+[Browser worker](https://github.com/ilyankin/tachibana/blob/v1.0.1/examples/browser-worker/README.md) · [Kotlin and Swift](https://github.com/ilyankin/tachibana/blob/v1.0.1/docs/api.md#host-contract)
 
 ## Use from Rust
 
 From your Cargo project, add Tachibana with Rust 1.100 or newer.
 
 ```sh
-cargo add tachibana@1.0.0
+cargo add tachibana@1.0.1
 ```
 
 Save a [Jitendex for Yomitan](https://jitendex.org/pages/downloads.html) ZIP as
@@ -52,29 +52,37 @@ fn main() -> Result<(), tachibana::Error> {
 
 ## CLI quickstart
 
-Download the **Jitendex for Yomitan** ZIP from the [Jitendex downloads page](https://jitendex.org/pages/downloads.html).
-Save it as `data/jitendex-yomitan.zip`. Any Yomitan v3 ZIP with an entry for `食べる` also works.
-Run these commands from the repository root with [Rust 1.100.0](https://github.com/ilyankin/tachibana/blob/v1.0.0/rust-toolchain.toml).
+Download the prebuilt `tachibana` archive for your platform from
+[GitHub Releases](https://github.com/ilyankin/tachibana/releases/tag/v1.0.1) (includes
+Sudachi context ranking; no Rust toolchain required). Or install from source with
+[Rust 1.100.0](https://github.com/ilyankin/tachibana/blob/v1.0.1/rust-toolchain.toml):
 
 ```sh
-cargo run --release --locked -p tachibana-cli -- import data/jitendex-yomitan.zip data/readme-demo
-cargo run --release --locked -p tachibana-cli -- --quiet search-at data/readme-demo 0 '食べました。'
+cargo install --git https://github.com/ilyankin/tachibana --tag v1.0.1 --locked --features sudachi tachibana-cli
+```
+
+Download the **Jitendex for Yomitan** ZIP from the [Jitendex downloads page](https://jitendex.org/pages/downloads.html)
+and save it as `data/jitendex-yomitan.zip` (any Yomitan v3 ZIP with an entry for `食べる` works).
+
+```sh
+tachibana import data/jitendex-yomitan.zip data/readme-demo
+tachibana --quiet search-at data/readme-demo 0 '食べました。'
 ```
 
 The first command creates a SQLite installation in `data/readme-demo`. The second looks up
-the word at UTF-8 byte offset `0` using that installation. See the [CLI reference](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/cli.md)
-for JSON output and [context ranking](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/api.md#context-ranking) for Sudachi setup.
+the word at UTF-8 byte offset `0` using that installation. See the [CLI reference](https://github.com/ilyankin/tachibana/blob/v1.0.1/docs/cli.md)
+for JSON output and [context ranking](https://github.com/ilyankin/tachibana/blob/v1.0.1/docs/api.md#context-ranking) for Sudachi setup.
 
 ## Documentation
 
 | Topic | Guide |
 |---|---|
-| Lookup, Cargo features, bindings | [API](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/api.md) |
-| Installations and snapshots | [Storage](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/storage.md) |
-| WebAssembly and extensions | [Platforms](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/platforms.md) |
-| Tests and lookup quality | [Tests and CI](https://github.com/ilyankin/tachibana/blob/v1.0.0/tests/README.md), [Evaluation](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/evaluation/README.md) |
-| Contributing | [AGENTS.md](https://github.com/ilyankin/tachibana/blob/v1.0.0/AGENTS.md), [Engine rules](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/engine-principles.md), [Architecture decisions](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/decisions/README.md) |
-| Sudachi | [Adapter crate](https://github.com/ilyankin/tachibana/tree/v1.0.0/crates/tachibana-sudachi), [Vendored source and patches](https://github.com/ilyankin/tachibana/blob/v1.0.0/third_party/sudachi-rs/README.md) |
+| Lookup, Cargo features, bindings | [API](https://github.com/ilyankin/tachibana/blob/v1.0.1/docs/api.md) |
+| Installations and snapshots | [Storage](https://github.com/ilyankin/tachibana/blob/v1.0.1/docs/storage.md) |
+| WebAssembly and extensions | [Platforms](https://github.com/ilyankin/tachibana/blob/v1.0.1/docs/platforms.md) |
+| Tests and lookup quality | [Tests and CI](https://github.com/ilyankin/tachibana/blob/v1.0.1/tests/README.md), [Evaluation](https://github.com/ilyankin/tachibana/blob/v1.0.1/docs/evaluation/README.md) |
+| Contributing | [AGENTS.md](https://github.com/ilyankin/tachibana/blob/v1.0.1/AGENTS.md), [Engine rules](https://github.com/ilyankin/tachibana/blob/v1.0.1/docs/engine-principles.md), [Architecture decisions](https://github.com/ilyankin/tachibana/blob/v1.0.1/docs/decisions/README.md) |
+| Sudachi | [Adapter crate](https://github.com/ilyankin/tachibana/tree/v1.0.1/crates/tachibana-sudachi), [Vendored source and patches](https://github.com/ilyankin/tachibana/blob/v1.0.1/third_party/sudachi-rs/README.md) |
 
 ## License
 

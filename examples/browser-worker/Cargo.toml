@@ -14,7 +14,7 @@ crate-type = ["cdylib", "rlib"]
 
 [target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
 # Without zstd-c: C libzstd does not build for the browser.
-tachibana = { path = "../..", version = "1.0.0", default-features = false, features = ["import"] }
+tachibana = { path = "../..", version = "1.0.1", default-features = false, features = ["import"] }
 wasm-bindgen = "0.2.130"
 # `Dictionaries::open` awaits OPFS and returns a JavaScript promise.
 wasm-bindgen-futures = "0.4"

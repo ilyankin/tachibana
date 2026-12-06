@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.1
+
+- **CLI binaries.** Prebuilt `tachibana` CLI archives with Sudachi support (`--features sudachi`)
+  are published to GitHub Releases for macOS, Linux, and Windows, with `SHA256SUMS.txt` and
+  bundled third-party notices.
+- **Release build profile.** Added `[profile.release]` (`lto = "thin"`, `codegen-units = 1`,
+  `strip = "symbols"`) for workspace binaries.
+- **Documentation.** Documented unified Git dependency configuration for `tachibana` and
+  `tachibana-sudachi` in [API](https://github.com/ilyankin/tachibana/blob/v1.0.1/docs/api.md#attach-sudachi)
+  and updated the [CLI reference](https://github.com/ilyankin/tachibana/blob/v1.0.1/docs/cli.md)
+  for prebuilt binaries.
+
 ## 1.0.0
 
 First Tachibana release. The project previously used the internal name `jp-dictionary`.
