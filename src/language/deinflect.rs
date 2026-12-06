@@ -303,6 +303,7 @@ impl Inflection {
             ApparentDesire,
             Honorific,
             Humble,
+            Volitional,
         ]);
         // What stands before an ending: a verb, its negative, desire, ease/difficulty suffix or n-contraction.
         let endings = verb.with(&[
@@ -350,7 +351,6 @@ impl Inflection {
             | PoliteNegativeTe
             | Past
             | Te
-            | Volitional
             | Imperative
             | Adverbial
             | NegativeContinuative
@@ -367,6 +367,8 @@ impl Inflection {
             | PoliteRequest
             | NegativeRequest
             | ContractedConditional => endings,
+            // -んとする conjugates as する (行かんとしている), so Volitional sits in `verb` without chaining into itself.
+            Volitional => endings.without(Volitional),
             // -さ attaches to base adjectives and ease/difficulty/negative auxiliaries (食べやすさ, 分からなさ);
             // -み is a leaf rule in rules.rs so past verb + み (出来たみ) never chains into Desiderative (出来たい).
             Nominalized => Inflections::of(&[Easy, Hard, Negative]),

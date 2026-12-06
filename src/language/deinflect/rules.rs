@@ -288,9 +288,21 @@ impl Rule {
             Guard::RegularKu => ["行く", "いく", "往く", "逝く", "ゆく", "てく", "でく"]
                 .iter()
                 .any(|end| to.ends_with(end)),
-            Guard::RegularU => ["問う", "請う", "乞う", "厭う", "宣う"]
-                .iter()
-                .any(|end| to.ends_with(end)),
+            Guard::RegularU => [
+                "問う",
+                "請う",
+                "乞う",
+                "恋う",
+                "訪う",
+                "厭う",
+                "宣う",
+                "曰う",
+                "給う",
+                "賜う",
+                "揺蕩う",
+            ]
+            .iter()
+            .any(|end| to.ends_with(end)),
             Guard::AruNegative => ["ある", "有る", "在る"].iter().any(|end| to.ends_with(end)),
             Guard::Adjective | Guard::LongAdjective | Guard::WordEndAdjective => {
                 matches!(to.as_str(), "いい" | "かっこいい" | "格好いい")
@@ -351,6 +363,47 @@ const GODAN_O_ROW: [(&str, &str); 9] = [
     ("ろ", "る"),
 ];
 
+const HONORIFIC_MASU_VERBS: [&str; 10] = [
+    "いらっしゃる",
+    "おっしゃる",
+    "仰る",
+    "仰有る",
+    "なさる",
+    "為さる",
+    "くださる",
+    "下さる",
+    "ござる",
+    "御座る",
+];
+
+fn push_honorific_masu_ending(rules: &mut Vec<Rule>, ending: &str, reason: Inflection) {
+    for verb in HONORIFIC_MASU_VERBS {
+        let mut rule = Rule::new(
+            format!("{}い{ending}", verb.trim_end_matches('る')),
+            verb,
+            InflectionClass::Godan,
+            reason,
+        );
+        rule.empty_stem = true;
+        rules.push(rule);
+    }
+}
+
+fn push_suru_kanji_rule(
+    rules: &mut Vec<Rule>,
+    suffix: impl Into<String>,
+    reason: Inflection,
+    input: Input,
+) {
+    rules.push(Rule::with_input(
+        suffix,
+        "為る",
+        InflectionClass::Suru,
+        reason,
+        input,
+    ));
+}
+
 fn push_irregular_rules(
     rules: &mut Vec<Rule>,
     suru_suffix: String,
@@ -397,6 +450,9 @@ fn push_renyokei_rules(rules: &mut Vec<Rule>, ending: &str, reason: Inflection, 
         reason,
         input,
     );
+    if !ending.is_empty() {
+        push_suru_kanji_rule(rules, format!("為{ending}"), reason, input);
+    }
 }
 
 /// Honorific verbs whose polite stem is い, not り: いらっしゃいます, なさいませ, くださいました, ございます.
@@ -404,17 +460,7 @@ fn push_renyokei_rules(rules: &mut Vec<Rule>, ending: &str, reason: Inflection, 
 fn push_honorific_rules(rules: &mut Vec<Rule>) {
     use Inflection::*;
     use InflectionClass::Godan;
-    for verb in [
-        "いらっしゃる",
-        "おっしゃる",
-        "仰る",
-        "なさる",
-        "為さる",
-        "くださる",
-        "下さる",
-        "ござる",
-        "御座る",
-    ] {
+    for verb in HONORIFIC_MASU_VERBS {
         let polite = format!("{}い", verb.trim_end_matches('る'));
         for (ending, reason) in [
             ("ます", Polite),
@@ -430,7 +476,7 @@ fn push_honorific_rules(rules: &mut Vec<Rule>) {
             rule.empty_stem = true;
             rules.push(rule);
         }
-        if !matches!(verb, "仰る" | "ござる" | "御座る") {
+        if !matches!(verb, "仰る" | "仰有る" | "ござる" | "御座る") {
             let mut rule = Rule::new(polite, verb, Godan, Imperative);
             rule.empty_stem = true;
             rules.push(rule);
@@ -486,11 +532,22 @@ fn push_te_stem_rules(
         ("往っ", "往く"),
         ("逝っ", "逝く"),
         ("ゆっ", "ゆく"),
+        ("こう", "こう"),
+        ("とう", "とう"),
         ("問う", "問う"),
+        ("訪う", "訪う"),
         ("請う", "請う"),
         ("乞う", "乞う"),
+        ("恋う", "恋う"),
         ("厭う", "厭う"),
         ("宣う", "宣う"),
+        ("曰う", "曰う"),
+        ("給う", "給う"),
+        ("賜う", "賜う"),
+        ("揺蕩う", "揺蕩う"),
+        ("のたもう", "のたまう"),
+        ("たもう", "たまう"),
+        ("たゆとう", "たゆたう"),
     ] {
         let mut rule =
             Rule::with_input(format!("{surface}{unvoiced}"), lemma, Godan, reason, input);
@@ -506,6 +563,7 @@ fn push_te_stem_rules(
         reason,
         input,
     );
+    push_suru_kanji_rule(rules, format!("為{unvoiced}"), reason, input);
 }
 
 pub(super) fn cached_rules(rule_set: RuleSet) -> &'static RuleTrie {
@@ -605,8 +663,9 @@ fn rules(
         Negative,
         ADJECTIVE_AUXILIARY,
     );
+    push_suru_kanji_rule(&mut rules, "為ない", Negative, ADJECTIVE_AUXILIARY);
 
-    // Passive: -られる (v1/vk), -aれる (v5), される (vs).
+    // Passive: -られる (v1/vk), -aれる (v5), される/せられる (vs).
     rules.push(Rule::with_input(
         "られる",
         "る",
@@ -633,14 +692,34 @@ fn rules(
         ICHIDAN_AUXILIARY,
     );
     rules.push(Rule::with_input(
+        "せられる",
+        "する",
+        Suru,
+        Passive,
+        ICHIDAN_AUXILIARY,
+    ));
+    let mut serareru_passive_noun =
+        Rule::with_input("せられる", "", Suru, Passive, ICHIDAN_AUXILIARY);
+    serareru_passive_noun.empty_stem = false;
+    rules.push(serareru_passive_noun);
+    push_suru_kanji_rule(&mut rules, "為れる", Passive, ICHIDAN_AUXILIARY);
+    push_suru_kanji_rule(&mut rules, "為られる", Passive, ICHIDAN_AUXILIARY);
+    rules.push(Rule::with_input(
         "じられる",
         "ずる",
         Zuru,
         Passive,
         ICHIDAN_AUXILIARY,
     ));
+    rules.push(Rule::with_input(
+        "ざれる",
+        "ずる",
+        Zuru,
+        Passive,
+        ICHIDAN_AUXILIARY,
+    ));
 
-    // Potential: -られる / ra-nuki -れる (v1/vk), -eる (v5), できる (vs).
+    // Potential: -られる / ra-nuki -れる (v1/vk), -eる (v5), できる/せられる (vs).
     rules.push(Rule::with_input(
         "られる",
         "る",
@@ -673,6 +752,18 @@ fn rules(
         Potential,
         ICHIDAN_AUXILIARY,
     );
+    rules.push(Rule::with_input(
+        "せられる",
+        "する",
+        Suru,
+        Potential,
+        ICHIDAN_AUXILIARY,
+    ));
+    let mut serareru_potential_noun =
+        Rule::with_input("せられる", "", Suru, Potential, ICHIDAN_AUXILIARY);
+    serareru_potential_noun.empty_stem = false;
+    rules.push(serareru_potential_noun);
+    push_suru_kanji_rule(&mut rules, "為られる", Potential, ICHIDAN_AUXILIARY);
     let mut dekiru_suru = Rule::with_input("出来る", "する", Suru, Potential, ICHIDAN_AUXILIARY);
     dekiru_suru.empty_stem = false;
     dekiru_suru.guard = Guard::SuruNounStem;
@@ -683,6 +774,13 @@ fn rules(
     rules.push(dekiru_noun);
     rules.push(Rule::with_input(
         "ぜられる",
+        "ずる",
+        Zuru,
+        Potential,
+        ICHIDAN_AUXILIARY,
+    ));
+    rules.push(Rule::with_input(
+        "ざれる",
         "ずる",
         Zuru,
         Potential,
@@ -730,6 +828,18 @@ fn rules(
         ICHIDAN_AUXILIARY,
     );
     rules.push(Rule::with_input(
+        "せさせる",
+        "する",
+        Suru,
+        Causative,
+        ICHIDAN_AUXILIARY,
+    ));
+    let mut sesaseru_noun = Rule::with_input("せさせる", "", Suru, Causative, ICHIDAN_AUXILIARY);
+    sesaseru_noun.empty_stem = false;
+    rules.push(sesaseru_noun);
+    push_suru_kanji_rule(&mut rules, "為せる", Causative, ICHIDAN_AUXILIARY);
+    push_suru_kanji_rule(&mut rules, "為させる", Causative, ICHIDAN_AUXILIARY);
+    rules.push(Rule::with_input(
         "じさせる",
         "ずる",
         Zuru,
@@ -764,6 +874,7 @@ fn rules(
         Volitional,
         Input::Ending,
     );
+    push_suru_kanji_rule(&mut rules, "為よう", Volitional, Input::Ending);
 
     // Imperative: -ろ/-よ (v1), -e (v5), しろ/せよ (vs), こい/来い (vk).
     rules.push(Rule::new("ろ", "る", Ichidan, Imperative));
@@ -785,6 +896,8 @@ fn rules(
     seyo_noun.empty_stem = false;
     rules.push(seyo_noun);
     rules.push(Rule::new("ぜよ", "ずる", Zuru, Imperative));
+    push_suru_kanji_rule(&mut rules, "為ろ", Imperative, Input::Ending);
+    push_suru_kanji_rule(&mut rules, "為よ", Imperative, Input::Ending);
     for (surface, lemma) in [("くれ", "くれる"), ("呉れ", "呉れる")] {
         let mut rule = Rule::new(surface, lemma, Ichidan, Imperative);
         rule.empty_stem = true;
@@ -796,6 +909,10 @@ fn rules(
         ("かった", "い", Past),
         ("くない", "い", Negative),
         ("くて", "い", Te),
+        ("くあります", "い", Polite),
+        ("くありました", "い", PolitePast),
+        ("くありまして", "い", PoliteTe),
+        ("くありましょう", "い", PoliteVolitional),
         ("くありません", "い", PoliteNegative),
         ("くありませんでした", "い", PoliteNegativePast),
         ("です", "", AdjectivePolite),
@@ -885,6 +1002,11 @@ fn push_connective_rules(rules: &mut Vec<Rule>) {
         Conditional,
         Input::Ending,
     );
+    push_suru_kanji_rule(rules, "為れば", Conditional, Input::Ending);
+    push_renyokei_rules(rules, "ましたら", PastConditional, Input::Ending);
+    push_honorific_masu_ending(rules, "ましたら", PastConditional);
+    push_renyokei_rules(rules, "ますれば", Conditional, Input::Ending);
+    push_honorific_masu_ending(rules, "ますれば", Conditional);
     for (unvoiced, voiced, reason) in [
         ("たら", "だら", PastConditional),
         ("たり", "だり", Representative),
@@ -916,6 +1038,7 @@ fn push_connective_rules(rules: &mut Vec<Rule>) {
         ("きゃ", ContractedConditional),
         ("くちゃ", ContractedTeWa),
         ("かったら", PastConditional),
+        ("くありましたら", PastConditional),
         ("かったり", Representative),
     ] {
         let mut rule = Rule::new(suffix, "い", IAdjective, reason);
@@ -980,6 +1103,7 @@ fn push_stem_rules(rules: &mut Vec<Rule>) {
         NegativeContinuative,
         Input::Ending,
     );
+    push_suru_kanji_rule(rules, "為ず", NegativeContinuative, Input::Ending);
 
     // Short causative -さす (v1/vs) / -aす (v5) / こさす (vk) conjugates as Godan.
     rules.push(Rule::with_input(
@@ -1014,6 +1138,7 @@ fn push_stem_rules(rules: &mut Vec<Rule>) {
         ShortCausative,
         GODAN_AUXILIARY,
     ));
+    push_suru_kanji_rule(rules, "為す", ShortCausative, GODAN_AUXILIARY);
 }
 
 /// Pushes a 連用形 ending whose Ichidan rule must keep an Ichidan-like stem.
@@ -1058,6 +1183,7 @@ fn push_mizenkei_rules(
         reason,
         input,
     );
+    push_suru_kanji_rule(rules, format!("為{ending}"), reason, input);
 }
 
 /// Auxiliaries and suffixes: -ちまう, -なさい, -ぬ/-ざる/-ねば, -ん, -まい, -さ, -げ, -やがる, -やしない,
@@ -1078,26 +1204,26 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         push_guarded_renyokei_rules(rules, ending, LeftAsIs, Input::Ending);
     }
     push_renyokei_rules(rules, "ませんで", PoliteNegativeTe, Input::Ending);
-    for verb in [
-        "いらっしゃる",
-        "おっしゃる",
-        "仰る",
-        "なさる",
-        "為さる",
-        "くださる",
-        "下さる",
-        "ござる",
-        "御座る",
-    ] {
-        let mut rule = Rule::new(
-            format!("{}いませんで", verb.trim_end_matches('る')),
-            verb,
-            Godan,
-            PoliteNegativeTe,
-        );
-        rule.empty_stem = true;
-        rules.push(rule);
+    push_honorific_masu_ending(rules, "ませんで", PoliteNegativeTe);
+    push_renyokei_rules(rules, "ませんかった", PoliteNegativePast, Input::Ending);
+    push_honorific_masu_ending(rules, "ませんかった", PoliteNegativePast);
+    push_renyokei_rules(rules, "ましょっか", PoliteVolitional, Input::Ending);
+    push_honorific_masu_ending(rules, "ましょっか", PoliteVolitional);
+    // Colloquial volitional + か contraction: 行こっか → 行く, 食べよっか → 食べる, しよっか → する.
+    rules.push(Rule::new("よっか", "る", Ichidan, Volitional));
+    for (stem, lemma) in GODAN_O_ROW {
+        rules.push(Rule::new(format!("{stem}っか"), lemma, Godan, Volitional));
     }
+    push_irregular_rules(
+        rules,
+        "しよっか".into(),
+        "じよっか".into(),
+        "こよっか".into(),
+        "来よっか".into(),
+        Volitional,
+        Input::Ending,
+    );
+    push_suru_kanji_rule(rules, "為よっか", Volitional, Input::Ending);
     push_guarded_renyokei_rules(rules, "やがる", Contemptuous, GODAN_AUXILIARY);
     push_te_stem_rules(rules, "てやがる", "でやがる", Contemptuous, GODAN_AUXILIARY);
     push_te_stem_rules(
@@ -1183,6 +1309,20 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         Negative,
         ADJECTIVE_AUXILIARY,
     );
+    push_mizenkei_rules(
+        rules,
+        "んばかり",
+        ("せんばかり", "ぜんばかり", "こんばかり", "来んばかり"),
+        Appearance,
+        Input::Ending,
+    );
+    push_mizenkei_rules(
+        rules,
+        "んとする",
+        ("せんとする", "ぜんとする", "こんとする", "来んとする"),
+        Volitional,
+        SURU_AUXILIARY,
+    );
 
     // -まい after the dictionary form, or after a v1 stem (食べまい), す (すまい), こ (こまい) and じ/ぜ (じまい).
     for class in [Ichidan, Godan, Suru, Kuru, Zuru] {
@@ -1200,7 +1340,9 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         NegativeVolitional,
         Input::Ending,
     );
+    push_suru_kanji_rule(rules, "為まい", NegativeVolitional, Input::Ending);
     rules.push(Rule::new("じまい", "ずる", Zuru, NegativeVolitional));
+    push_renyokei_rules(rules, "ますまい", NegativeVolitional, Input::Ending);
     // -べき/-べし/-べく after the dictionary form, or す/ず (すべき, 勉強すべき, 論ずべき).
     for ending in ["べき", "べし", "べく"] {
         for class in [Ichidan, Godan, Suru, Kuru, Zuru] {
@@ -1211,6 +1353,7 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         noun.empty_stem = false;
         rules.push(noun);
         rules.push(Rule::new(format!("ず{ending}"), "ずる", Zuru, Obligation));
+        push_suru_kanji_rule(rules, format!("為{ending}"), Obligation, Input::Ending);
     }
 
     for (suffix, reason) in [
@@ -1229,6 +1372,7 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
     for (suffix, reason, leaf) in [
         ("み", Nominalized, true),
         ("め", Degree, true),
+        ("気", Seeming, true),
         ("かれ", Imperative, false),
     ] {
         let mut rule = Rule::new(suffix, "い", IAdjective, reason);

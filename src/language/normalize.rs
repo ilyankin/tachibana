@@ -745,7 +745,7 @@ fn convert_combining_voicing(input: &str) -> Option<String> {
 fn convert_katakana_to_hiragana(input: &str, keep_script_boundary: bool) -> Option<String> {
     if !input
         .chars()
-        .any(|ch| matches!(ch, '\u{30a1}'..='\u{30f6}' | 'ヽ' | 'ヾ'))
+        .any(|ch| matches!(ch, '\u{30a1}'..='\u{30f4}' | 'ヽ' | 'ヾ'))
     {
         return None;
     }
@@ -760,7 +760,8 @@ fn convert_katakana_to_hiragana(input: &str, keep_script_boundary: bool) -> Opti
         }
         previous = Some(ch);
         let converted = match ch {
-            '\u{30a1}'..='\u{30f6}' => char::from_u32(ch as u32 - 0x60).unwrap_or(ch),
+            // Keep small ヵ/ヶ (U+30F5..=U+30F6) as katakana: dictionaries almost never store ゕ/ゖ.
+            '\u{30a1}'..='\u{30f4}' => char::from_u32(ch as u32 - 0x60).unwrap_or(ch),
             'ヽ' => 'ゝ',
             'ヾ' => 'ゞ',
             _ => ch,
@@ -1494,6 +1495,12 @@ mod tests {
             Some("急いでたくしー")
         );
         assert_eq!(convert_katakana_to_hiragana("かヷ", true), None);
+        assert_eq!(convert_katakana_to_hiragana("一ヶ月", true), None);
+        assert_eq!(convert_katakana_to_hiragana("数ヵ月", true), None);
+        assert_eq!(
+            convert_katakana_to_hiragana("カタカナヶ", true).as_deref(),
+            Some("かたかなヶ")
+        );
     }
 
     #[test]
