@@ -887,6 +887,7 @@ fn lookup_ranked(
                     .then_with(|| polite_prefix(a).cmp(&polite_prefix(b)))
                     .then_with(|| emphatic_sequence(a).cmp(&emphatic_sequence(b)))
                     .then_with(|| middle_dot(a).cmp(&middle_dot(b)))
+                    .then_with(|| iteration_marks(a).cmp(&iteration_marks(b)))
                     .then_with(|| {
                         (a.hit.matched_as == MatchKind::Reading)
                             .cmp(&(b.hit.matched_as == MatchKind::Reading))
@@ -1234,6 +1235,13 @@ fn middle_dot(hit: &JapaneseLookupHit) -> bool {
     hit.normalizations
         .iter()
         .any(|s| s.rule == crate::NormalizationRule::MiddleDot)
+}
+
+/// Expanding 々/ゝ/ゞ/ヽ/ヾ never outranks a headword that keeps the iteration mark in the same span.
+fn iteration_marks(hit: &JapaneseLookupHit) -> bool {
+    hit.normalizations
+        .iter()
+        .any(|s| s.rule == crate::NormalizationRule::IterationMarks)
 }
 
 fn reverse_kana(hit: &JapaneseLookupHit) -> bool {
