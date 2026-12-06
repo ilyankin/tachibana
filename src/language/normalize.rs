@@ -575,7 +575,9 @@ pub(crate) fn expand(
             {
                 continue;
             }
-            if let Some(converted) = convert_hiragana_to_katakana(current) {
+            if let Some(converted) =
+                convert_hiragana_to_katakana(current, options.kana_script_boundary)
+            {
                 let mut next_steps = steps.clone();
                 next_steps.push(NormalizationStep {
                     from: current.clone(),
@@ -593,22 +595,24 @@ pub(crate) fn expand(
     variants
 }
 
-fn convert_hiragana_to_katakana(input: &str) -> Option<String> {
+fn convert_hiragana_to_katakana(input: &str, keep_script_boundary: bool) -> Option<String> {
     if !input
         .chars()
-        .all(|ch| matches!(ch, 'ぁ'..='ゖ' | 'ゝ'..='ゞ' | 'ー'))
-        || !input
-            .chars()
-            .any(|ch| matches!(ch, 'ぁ'..='ゖ' | 'ゝ'..='ゞ'))
+        .any(|ch| matches!(ch, 'ぁ'..='ゖ' | 'ゝ'..='ゞ'))
     {
         return None;
     }
     let mut output = String::with_capacity(input.len());
+    let mut previous = None;
     for ch in input.chars() {
+        // Hiragana followed by katakana is a word boundary (で|カンタ, 急いで|タクシー).
+        if keep_script_boundary && previous.is_some_and(is_hiragana) && is_katakana(ch) {
+            return None;
+        }
+        previous = Some(ch);
         let converted = match ch {
             'ぁ'..='ゖ' | 'ゝ'..='ゞ' => char::from_u32(ch as u32 + 0x60)?,
-            'ー' => ch,
-            _ => return None,
+            _ => ch,
         };
         output.push(converted);
     }
@@ -1501,6 +1505,15 @@ mod tests {
             convert_katakana_to_hiragana("カタカナヶ", true).as_deref(),
             Some("かたかなヶ")
         );
+        assert_eq!(
+            convert_hiragana_to_katakana("大ばか", true).as_deref(),
+            Some("大バカ")
+        );
+        assert_eq!(
+            convert_hiragana_to_katakana("ゴミばこ", true).as_deref(),
+            Some("ゴミバコ")
+        );
+        assert_eq!(convert_hiragana_to_katakana("でカンタ", true), None);
     }
 
     #[test]

@@ -1743,12 +1743,93 @@ fn push_kansai_rules(rules: &mut Vec<Rule>) {
     }
     push_guarded_renyokei_rules(rules, "はる", Honorific, GODAN_AUXILIARY);
     push_guarded_renyokei_rules(rules, "よる", Progressive, GODAN_AUXILIARY);
-    for (suffix, reason) in [
-        ("うて", Te),
-        ("うた", Past),
-        ("うたら", PastConditional),
-        ("うたり", Representative),
+    for (suffix, reason, input) in [
+        ("うて", Te, Input::Ending),
+        ("うた", Past, Input::Ending),
+        ("うたら", PastConditional, Input::Ending),
+        ("うたり", Representative, Input::Ending),
+        ("うてへん", KansaiNegative, ADJECTIVE_AUXILIARY),
     ] {
-        rules.push(Rule::new(suffix, "う", Godan, reason));
+        rules.push(Rule::with_input(suffix, "う", Godan, reason, input));
+    }
+    // Kansai u-onbin of a-row wa-godan verbs and 言う (こうた → かう, わろうて → わらう, ゆうた → いう).
+    for (surface, lemma) in [
+        ("おう", "あう"),
+        ("こう", "かう"),
+        ("ごう", "がう"),
+        ("そう", "さう"),
+        ("ぞう", "ざう"),
+        ("とう", "たう"),
+        ("どう", "だう"),
+        ("のう", "なう"),
+        ("ほう", "はう"),
+        ("ぼう", "ばう"),
+        ("もう", "まう"),
+        ("ろう", "らう"),
+        ("よう", "やう"),
+        ("ゆう", "いう"),
+    ] {
+        for (ending, reason, input) in [
+            ("て", Te, Input::Ending),
+            ("た", Past, Input::Ending),
+            ("たら", PastConditional, Input::Ending),
+            ("たり", Representative, Input::Ending),
+            ("てへん", KansaiNegative, ADJECTIVE_AUXILIARY),
+        ] {
+            let mut rule =
+                Rule::with_input(format!("{surface}{ending}"), lemma, Godan, reason, input);
+            rule.empty_stem = true;
+            rules.push(rule);
+        }
+    }
+    // Kansai u-onbin of i-adjectives: たこうて/たこうない → たかい, ようて/ようない → よい, しゅうて → しい.
+    for (surface, lemma) in [
+        ("う", "い"),
+        ("こう", "かい"),
+        ("ごう", "がい"),
+        ("そう", "さい"),
+        ("とう", "たい"),
+        ("のう", "ない"),
+        ("ぼう", "ばい"),
+        ("もう", "まい"),
+        ("ろう", "らい"),
+        ("よう", "よい"),
+        ("しゅう", "しい"),
+    ] {
+        let bare = matches!(surface, "のう" | "よう");
+        for (ending, reason, input) in [
+            ("て", Te, Input::Ending),
+            ("ない", Negative, ADJECTIVE_AUXILIARY),
+        ] {
+            let mut rule = Rule::with_input(
+                format!("{surface}{ending}"),
+                lemma,
+                IAdjective,
+                reason,
+                input,
+            );
+            rule.guard = Guard::Adjective;
+            rule.empty_stem = bare;
+            rules.push(rule);
+        }
+        // Standalone adverbial u-onbin (おもしろう → おもしろい, たこう → たかい) requires a longer stem so こう/そう/よう do not fire.
+        if !matches!(surface, "う" | "しゅう") {
+            let mut rule = Rule::new(surface, lemma, IAdjective, Adverbial);
+            rule.guard = Guard::LongAdjective;
+            rules.push(rule);
+        }
+    }
+    for (surface, lemma) in [
+        ("こう", "こい"),
+        ("ごう", "ごい"),
+        ("そう", "そい"),
+        ("とう", "とい"),
+        ("ぼう", "ぼい"),
+        ("もう", "もい"),
+        ("ろう", "ろい"),
+    ] {
+        let mut rule = Rule::new(surface, lemma, IAdjective, Adverbial);
+        rule.guard = Guard::LongAdjective;
+        rules.push(rule);
     }
 }
