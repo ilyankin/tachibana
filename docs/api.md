@@ -225,15 +225,15 @@ When using Git, take `tachibana` from the same Git tag or revision so Cargo reso
 
 ```toml
 [dependencies]
-tachibana = { git = "https://github.com/ilyankin/tachibana", tag = "v1.0.1" }
-tachibana-sudachi = { git = "https://github.com/ilyankin/tachibana", tag = "v1.0.1" }
+tachibana = { git = "https://github.com/ilyankin/tachibana", tag = "v1.0.2" }
+tachibana-sudachi = { git = "https://github.com/ilyankin/tachibana", tag = "v1.0.2" }
 ```
 
 If another dependency pulls `tachibana` from crates.io, unify it with `[patch.crates-io]`:
 
 ```toml
 [patch.crates-io]
-tachibana = { git = "https://github.com/ilyankin/tachibana", tag = "v1.0.1" }
+tachibana = { git = "https://github.com/ilyankin/tachibana", tag = "v1.0.2" }
 ```
 
 Supply a Sudachi system dictionary through `SudachiAnalyzer::open` or

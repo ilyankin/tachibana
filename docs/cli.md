@@ -7,7 +7,7 @@ Download a prebuilt archive from
 support; verify with `SHA256SUMS.txt`), or install from Git with Rust 1.100 or newer:
 
 ```sh
-cargo install --git https://github.com/ilyankin/tachibana --tag v1.0.1 --locked --features sudachi tachibana-cli
+cargo install --git https://github.com/ilyankin/tachibana --tag v1.0.2 --locked --features sudachi tachibana-cli
 ```
 
 From a local checkout, replace `tachibana` below with

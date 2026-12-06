@@ -1143,7 +1143,7 @@ dependencies = [
 
 [[package]]
 name = "tachibana"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "libtest-mimic",
  "rusqlite",
@@ -1165,7 +1165,7 @@ dependencies = [
 
 [[package]]
 name = "tachibana-cli"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "clap",
  "rusqlite",
@@ -1180,7 +1180,7 @@ dependencies = [
 
 [[package]]
 name = "tachibana-sudachi"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "serde_json",
  "sha2",

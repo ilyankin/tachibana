@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.2
+
+- **Documentation and docs.rs.** Documented the full public Rust and host-contract API,
+  enabled `#![warn(missing_docs)]` and `broken_intra_doc_links = "deny"`, configured
+  `[package.metadata.docs.rs]` with `import`, `zstd-c`, `typescript`, and `uniffi`
+  features (`doc_cfg`), and fixed crates.io README license links.
+- **Packaging and build.** Trimmed raw kanji-variant generator inputs from the published
+  crate while retaining their license texts, and fixed `build.rs` ref watching when Git
+  packs refs (`git gc` / `git pack-refs`).
+- **Linux CLI releases.** Built prebuilt Linux `x86_64` and `aarch64` CLI binaries with
+  `cargo-zigbuild` targeting `glibc 2.28` (Ubuntu 20.04+, Debian 10+, RHEL 8+, Fedora 29+).
+
 ## 1.0.1
 
 - **CLI binaries.** Prebuilt `tachibana` CLI archives with Sudachi support (`--features sudachi`)
