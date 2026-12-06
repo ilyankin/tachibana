@@ -149,15 +149,15 @@ def main():
     if sha256(license_path) != license_record["sha256"]:
         parser.error("ASDC license differs from the acquired source")
     files.add(license_path)
-    sheet = ["# Очередь ручной разметки\n\n"
-             "Фрагменты пока не имеют эталонных ответов. Размечайте копию JSONL: выберите тап в байтах UTF-8, "
-             "допустимые границы, леммы, чтения и статьи словарей, статус отрицательного примера и рецензента. "
-             "Сначала примите решение по тексту, затем сопоставляйте статьи без просмотра порядка поиска. "
-             "Неоднозначные случаи могут иметь несколько ответов. Катакана служит подсказкой для отбора.\n"]
+    sheet = ["# Manual annotation queue\n\n"
+             "The excerpts have no reference answers yet. Annotate a copy of the JSONL. Record the tap as a UTF-8 "
+             "byte offset, accepted spans, lemmas, readings, dictionary entries, whether the case is negative, and "
+             "the reviewer. Decide from the text first, then map the answers to dictionary entries without consulting "
+             "search order. Ambiguous cases may have multiple answers. Katakana is a cue used during selection.\n"]
     for row in rows:
         sheet.append(f"\n## {row['id']}\n\n> " + row["source_text"].replace("\n", "\n> ") + "\n\n"
-                     + f"[Источник]({row['source_url']}) · {row['stratum']} · CC BY 4.0\n\n"
-                     + "Решение: pending. Тап, ответы и reviewer: null.\n")
+                     + f"[Source]({row['source_url']}) · {row['stratum']} · CC BY 4.0\n\n"
+                     + "Decision pending. The tap, answers, and reviewer are null.\n")
     payloads = {"review-queue.jsonl": queue, "LICENSE.txt": license_path.read_bytes(),
                 "review.md": "\n".join(sheet).encode(),
                 "selection-summary.json": (json.dumps(summary, ensure_ascii=False, indent=2) + "\n").encode()}
@@ -175,10 +175,11 @@ def main():
         if args.output.exists():
             parser.error("output exists; the frozen queue must not be overwritten")
         root = Path(__file__).resolve().parent.parent
+        ranking_sources = ["src/japanese_lookup.rs", "src/language/normalize.rs", "src/context.rs",
+                           "crates/tachibana-sudachi/src/lib.rs"]
         protocol = dict(seed=SEED, generator_sha256=sha256(Path(__file__)),
             input_files_sha256={str(path): sha256(path) for path in sorted(files)},
-            ranking_before_selection={str(path.relative_to(root)): sha256(path) for path in
-                [root / name for name in ["src/japanese_lookup.rs", "src/language/normalize.rs", "src/context.rs", "src/sudachi.rs"]]},
+            ranking_before_selection={name: sha256(root / name) for name in ranking_sources},
             queue_sha256=hashlib.sha256(queue).hexdigest(),
             policy="One utterance per previously unselected ASDC conversation; half katakana cues, half general. NFKC exact and trigram Jaccard >=0.85 dedup. No SDK, analyzer or dictionary coverage input.",
             annotation="Review a copy; keep this queue unchanged. Cues are not labels. Choose tap and acceptable answers before looking at engine predictions.")
