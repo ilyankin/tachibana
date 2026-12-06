@@ -1,6 +1,7 @@
 # Lookup API
 
 - [Cargo features](#cargo-features)
+- [Compatibility](#compatibility)
 - [Sessions and exact lookup](#sessions-and-exact-lookup)
 - [Japanese lookup](#japanese-lookup)
 - [Context ranking](#context-ranking)
@@ -24,6 +25,14 @@ The default features are `import` and `zstd-c`.
 Disable default features to read existing installations, including installed
 frequency dictionaries, without import support. See [browser builds](platforms.md) for
 WebAssembly dependencies.
+
+## Compatibility
+
+| Interface | Versioning |
+|---|---|
+| Rust library | The documented public Rust API and supported Cargo features follow [Cargo SemVer](https://doc.rust-lang.org/cargo/reference/semver.html) from `1.0.0`. The `eval` feature serves repository tooling and can change between releases. |
+| Host bindings | Keep the serialized contract version for additive changes. Increment `CONTRACT_SCHEMA_VERSION` for incompatible wire changes. The UniFFI and TypeScript integrations follow the public host contract and their documented representations. |
+| Dictionary installations | SQLite has a separate schema version. If it differs from the version supported by the engine, reimport the source ZIPs into a fresh directory. See [installation errors](storage.md#open-or-verify-an-installation). |
 
 ## Sessions and exact lookup
 

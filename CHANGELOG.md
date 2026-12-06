@@ -3,22 +3,25 @@
 ## 1.0.0
 
 First Tachibana release. The project previously used the internal name `jp-dictionary`.
-Reimport dictionary ZIPs to use installations created under the old name.
+Reimport dictionary ZIPs into a fresh installation when upgrading from `jp-dictionary`.
+
+Consumers of the earlier GitHub TypeScript declarations must update `i64` and `u64`
+fields from `number` to `bigint`. JSON still encodes these fields as integer literals.
 
 - **Import and storage.** Import Yomitan v3 ZIPs into immutable SQLite snapshots.
   Check an installation with `verify_integrity` or `tachibana verify`. The importer
   keeps exact scores, source glossaries, and resources. Enable `import` for pure-Rust
-  compression or use the default native `zstd-c`. See [storage](docs/storage.md).
+  compression or use the default native `zstd-c`. See [storage](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/storage.md).
 - **Lookup.** Search a whole query or a position in Japanese text. Lookup supports
   UTF-8 and UTF-16 offsets, normalization, deinflection, FormOf links, and frequency
-  ranking. The [API reference](docs/api.md) lists limits and defaults.
+  ranking. The [API reference](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/api.md) lists limits and defaults.
 - **Reader integration.** Host contract v1 adds owned DTOs, cancellation by request ID,
   and ruby-aware reader cards. Use `uniffi` for Kotlin and Swift or `typescript`
-  for type declarations. The optional [Sudachi adapter](crates/tachibana-sudachi/)
+  for type declarations. The optional [Sudachi adapter](https://github.com/ilyankin/tachibana/tree/v1.0.0/crates/tachibana-sudachi)
   supplies context ranking. Reader taps prefer exact `かな`, `よね`, `かよ`, and
   `かね` cards when the analyzer identifies both tokens as final particles. Within
   a clause, a tap on the case particle `で` can rank it ahead of `では`.
   `Automatic` skips analyzer-only options when the session has no analyzer.
-- **Tools.** The [CLI](docs/cli.md) imports dictionaries, runs lookups, and scores
-  evaluation datasets. The [browser example](examples/browser-worker/README.md)
+- **Tools.** The [CLI](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/cli.md) imports dictionaries, runs lookups, and scores
+  evaluation datasets. The [browser example](https://github.com/ilyankin/tachibana/blob/v1.0.0/examples/browser-worker/README.md)
   uses a dedicated worker and OPFS.

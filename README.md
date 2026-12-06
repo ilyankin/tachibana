@@ -11,40 +11,29 @@ Tap **食** in 食べました:
     食べました → 食べる (PolitePast, v1)
 ```
 
-[CLI quickstart](#cli-quickstart) · [Use from Rust](#use-from-rust) ·
-[Browser worker](examples/browser-worker/README.md) · [Kotlin and Swift](docs/api.md#host-contract)
-
-## CLI quickstart
-
-Download the **Jitendex for Yomitan** ZIP from the [Jitendex downloads page](https://jitendex.org/pages/downloads.html).
-Save it as `data/jitendex-yomitan.zip`. Any Yomitan v3 ZIP with an entry for `食べる` also works.
-Run these commands from the repository root with [Rust 1.100.0](rust-toolchain.toml).
-
-```sh
-cargo run --release --locked -p tachibana-cli -- import data/jitendex-yomitan.zip data/readme-demo
-cargo run --release --locked -p tachibana-cli -- --quiet search-at data/readme-demo 0 '食べました。'
-```
-
-The first command creates a SQLite installation in `data/readme-demo`. The second looks up
-the word at UTF-8 byte offset `0` using that installation. See the [CLI reference](docs/cli.md)
-for JSON output and [context ranking](docs/api.md#context-ranking) for Sudachi setup.
+[Use from Rust](#use-from-rust) · [CLI quickstart](#cli-quickstart) ·
+[Browser worker](https://github.com/ilyankin/tachibana/blob/v1.0.0/examples/browser-worker/README.md) · [Kotlin and Swift](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/api.md#host-contract)
 
 ## Use from Rust
 
-If your application sits beside the Tachibana checkout, add this dependency to its
-`Cargo.toml`. The example opens the installation from the quickstart.
+From your Cargo project, add Tachibana with Rust 1.100 or newer.
 
-```toml
-[dependencies]
-tachibana = { path = "../tachibana" }
+```sh
+cargo add tachibana@1.0.0
 ```
 
+Save a [Jitendex for Yomitan](https://jitendex.org/pages/downloads.html) ZIP as
+`dictionary.zip` in the project directory. Run this example there to import it
+into `data/dictionaries` and print `食べる [たべる]`. For subsequent lookups,
+open the existing installation with `Engine::open`.
+
 ```rust,no_run
-use tachibana::{CancellationToken, Engine, JapaneseLookupOptions, Utf8Offset};
+use tachibana::{CancellationToken, Engine, ImportOptions, Importer, JapaneseLookupOptions, Utf8Offset};
 
 fn main() -> Result<(), tachibana::Error> {
-    let engine = Engine::open("../tachibana/data/readme-demo")?;
-    let session = engine.session()?;
+    let store = "data/dictionaries";
+    Importer::open(store)?.import_file("dictionary.zip", &ImportOptions::default())?;
+    let session = Engine::open(store)?.session()?;
     let text = "食べました。";
     let found = session.lookup_japanese_at(
         text,
@@ -61,16 +50,31 @@ fn main() -> Result<(), tachibana::Error> {
 }
 ```
 
+## CLI quickstart
+
+Download the **Jitendex for Yomitan** ZIP from the [Jitendex downloads page](https://jitendex.org/pages/downloads.html).
+Save it as `data/jitendex-yomitan.zip`. Any Yomitan v3 ZIP with an entry for `食べる` also works.
+Run these commands from the repository root with [Rust 1.100.0](https://github.com/ilyankin/tachibana/blob/v1.0.0/rust-toolchain.toml).
+
+```sh
+cargo run --release --locked -p tachibana-cli -- import data/jitendex-yomitan.zip data/readme-demo
+cargo run --release --locked -p tachibana-cli -- --quiet search-at data/readme-demo 0 '食べました。'
+```
+
+The first command creates a SQLite installation in `data/readme-demo`. The second looks up
+the word at UTF-8 byte offset `0` using that installation. See the [CLI reference](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/cli.md)
+for JSON output and [context ranking](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/api.md#context-ranking) for Sudachi setup.
+
 ## Documentation
 
 | Topic | Guide |
 |---|---|
-| Lookup, Cargo features, bindings | [API](docs/api.md) |
-| Installations and snapshots | [Storage](docs/storage.md) |
-| WebAssembly and extensions | [Platforms](docs/platforms.md) |
-| Tests and lookup quality | [Tests and CI](tests/README.md), [Evaluation](docs/evaluation/README.md) |
-| Contributing | [AGENTS.md](AGENTS.md), [Engine rules](docs/engine-principles.md), [Architecture decisions](docs/decisions/README.md) |
-| Sudachi | [Adapter crate](crates/tachibana-sudachi/), [Vendored source and patches](third_party/sudachi-rs/README.md) |
+| Lookup, Cargo features, bindings | [API](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/api.md) |
+| Installations and snapshots | [Storage](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/storage.md) |
+| WebAssembly and extensions | [Platforms](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/platforms.md) |
+| Tests and lookup quality | [Tests and CI](https://github.com/ilyankin/tachibana/blob/v1.0.0/tests/README.md), [Evaluation](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/evaluation/README.md) |
+| Contributing | [AGENTS.md](https://github.com/ilyankin/tachibana/blob/v1.0.0/AGENTS.md), [Engine rules](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/engine-principles.md), [Architecture decisions](https://github.com/ilyankin/tachibana/blob/v1.0.0/docs/decisions/README.md) |
+| Sudachi | [Adapter crate](https://github.com/ilyankin/tachibana/tree/v1.0.0/crates/tachibana-sudachi), [Vendored source and patches](https://github.com/ilyankin/tachibana/blob/v1.0.0/third_party/sudachi-rs/README.md) |
 
 ## License
 
