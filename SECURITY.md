@@ -2,10 +2,11 @@
 
 ## Supported Versions
 
-| Version | Supported |
+| Package / Version | Supported |
 |---|---|
-| `1.0.x` | Yes |
-| `< 1.0.0` | No |
+| `tachibana` `1.0.x` (crates.io) | Yes |
+| `@ilyankin/tachibana` `0.1.x` (npm) | Yes |
+| `< 1.0.0` (`tachibana`) | No |
 
 ## Reporting a Vulnerability
 
@@ -15,7 +16,7 @@ Do not open a public issue or pull request for an undisclosed vulnerability.
 
 Include:
 
-- Affected crate (`tachibana`, `tachibana-cli`, or `tachibana-sudachi`) and version
+- Affected package (`tachibana`, `tachibana-cli`, `tachibana-sudachi`, `tachibana-wasm`, or `@ilyankin/tachibana`) and version
 - Minimal reproduction input or steps (for example a crafted ZIP archive, SQLite file, or lookup string)
 - Expected vs. actual behavior and impact
 

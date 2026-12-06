@@ -1,7 +1,8 @@
 # Working on tachibana
 
 - The root Rust crate contains the library. Keep import in `src/import/`, SQLite storage in `src/storage/`,
-  morphology in `src/language/`, and context ranking in `src/context/`. CLI and Sudachi are separate crates.
+  morphology in `src/language/`, and context ranking in `src/context/`. CLI, Sudachi, and WASM bindings are
+  separate crates; the `@ilyankin/tachibana` npm package lives in `packages/tachibana/`.
 - Preserve `#![forbid(unsafe_code)]`. Propagate external input failures via `Error` and `?`. Keep UTF-8 and
   UTF-16 offsets typed. Use rust-analyzer for type and reference searches when available.
 - Keep articles lazy and context ranking a permutation of the existing hit pool. Keep Sudachi optional.

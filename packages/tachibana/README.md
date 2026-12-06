@@ -1,5 +1,9 @@
 # `@ilyankin/tachibana`
 
+[![npm](https://img.shields.io/npm/v/%40ilyankin%2Ftachibana.svg)](https://www.npmjs.com/package/@ilyankin/tachibana)
+[![CI](https://github.com/ilyankin/tachibana/actions/workflows/ci.yml/badge.svg)](https://github.com/ilyankin/tachibana/actions/workflows/ci.yml)
+[![License](https://img.shields.io/npm/l/%40ilyankin%2Ftachibana.svg)](#license)
+
 Offline Japanese dictionary engine for browsers, powered by WebAssembly, SQLite on OPFS (`opfs-sahpool`), Web Workers, transparent multi-tab coordination, and optional Sudachi morphological ranking.
 
 No `Cross-Origin-Opener-Policy` / `Cross-Origin-Embedder-Policy` headers required.
