@@ -877,6 +877,17 @@ fn lookup_ranked(
             .or_default()
             .push(item);
     }
+    if options
+        .form_of
+        .is_some_and(|fo| fo.max_depth > 0 && fo.max_links > 0 && fo.max_targets > 0)
+    {
+        enrich_contested_form_of(
+            session,
+            &mut groups,
+            options.ranking.uses_frequency(),
+            cancellation,
+        )?;
+    }
     for group in groups.values_mut() {
         cancellation.check()?;
         group.sort_by(
@@ -1113,6 +1124,110 @@ fn add_word_hits<S, D, F>(
 
 /// Ranked hits of one lookup keyed by their source span, with the score, dictionary order and frequency of each.
 type SpanGroups<S, D, F> = FxHashMap<(Utf8Offset, Utf8Offset), Vec<(JapaneseLookupHit, S, D, F)>>;
+
+/// When a FormOf stub competes with another entry in the same span, let it inherit the best one-hop target
+/// score and frequency so alternate spellings (e.g. 喰べる → 食べる) are not buried behind homophones.
+fn enrich_contested_form_of(
+    session: &LookupSession,
+    groups: &mut SpanGroups<crate::ranking::Score, usize, Option<i64>>,
+    uses_frequency: bool,
+    cancellation: &CancellationToken,
+) -> Result<(), Error> {
+    const MAX_RANK_LINKS: usize = 8;
+    const MAX_RANK_TARGETS: usize = 16;
+
+    let mut entry_cache: FxHashMap<
+        (crate::SnapshotId, crate::EntryId),
+        (Option<crate::ranking::Score>, Option<i64>),
+    > = FxHashMap::default();
+    let mut term_cache: FxHashMap<
+        (crate::SnapshotId, String),
+        (Option<crate::ranking::Score>, Option<i64>),
+    > = FxHashMap::default();
+
+    for group in groups.values_mut() {
+        if group.len() <= 1 || !group.iter().any(|item| item.0.hit.has_form_of) {
+            continue;
+        }
+        let first_id = (
+            group[0].0.hit.entry.snapshot().clone(),
+            group[0].0.hit.entry.id(),
+        );
+        if group.iter().skip(1).all(|item| {
+            item.0.hit.entry.snapshot() == &first_id.0 && item.0.hit.entry.id() == first_id.1
+        }) {
+            continue;
+        }
+        for item in group.iter_mut() {
+            if !item.0.hit.has_form_of {
+                continue;
+            }
+            cancellation.check()?;
+            let snapshot = item.0.hit.entry.snapshot().clone();
+            let entry_key = (snapshot.clone(), item.0.hit.entry.id());
+            let (target_score, target_freq) = if let Some(cached) = entry_cache.get(&entry_key) {
+                cached.clone()
+            } else {
+                let links = session.form_of_links(&item.0.hit.entry, MAX_RANK_LINKS)?;
+                let mut best_score: Option<crate::ranking::Score> = None;
+                let mut best_freq: Option<i64> = None;
+                for link in links {
+                    if link.form.term.is_empty() {
+                        continue;
+                    }
+                    let term_key = (snapshot.clone(), link.form.term);
+                    let (t_score, t_freq) = if let Some(cached) = term_cache.get(&term_key) {
+                        cached.clone()
+                    } else {
+                        let targets = session.form_of_target_ranks(
+                            &snapshot,
+                            &term_key.1,
+                            MAX_RANK_TARGETS,
+                            uses_frequency,
+                        )?;
+                        let mut s: Option<crate::ranking::Score> = None;
+                        let mut f: Option<i64> = None;
+                        for target in targets {
+                            if s.as_ref().is_none_or(|cur| target.score > *cur) {
+                                s = Some(target.score);
+                            }
+                            if let Some(tf) = target.frequency
+                                && f.is_none_or(|cur| tf < cur)
+                            {
+                                f = Some(tf);
+                            }
+                        }
+                        term_cache.insert(term_key, (s.clone(), f));
+                        (s, f)
+                    };
+                    if let Some(s) = t_score
+                        && best_score.as_ref().is_none_or(|cur| s > *cur)
+                    {
+                        best_score = Some(s);
+                    }
+                    if let Some(f) = t_freq
+                        && best_freq.is_none_or(|cur| f < cur)
+                    {
+                        best_freq = Some(f);
+                    }
+                }
+                entry_cache.insert(entry_key, (best_score.clone(), best_freq));
+                (best_score, best_freq)
+            };
+            if let Some(s) = target_score
+                && s > item.1
+            {
+                item.1 = s;
+            }
+            if let Some(f) = target_freq
+                && item.3.is_none_or(|cur| f < cur)
+            {
+                item.3 = Some(f);
+            }
+        }
+    }
+    Ok(())
+}
 
 /// Stripping a polite prefix (お/ご/御) supplies words missing with the prefix (ご家族, お忙しい, お薬) without
 /// displacing lexicalized entries starting at the same position (お茶, お名前, ご連絡) or a tapped base word

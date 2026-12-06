@@ -581,3 +581,44 @@ fn validates_budgets_checks_cancellation_and_rejects_a_missing_source_entry() {
         Err(Error::EntryNotFound(_))
     );
 }
+
+#[test]
+fn contested_form_of_hit_inherits_target_score_over_homophone_in_ranked_lookup() {
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().join("store");
+    install(
+        &root,
+        json!([
+            [
+                "喰べる",
+                "たべる",
+                "",
+                "v1",
+                0,
+                [["食べる", ["form"]]],
+                1,
+                ""
+            ],
+            ["食べる", "たべる", "", "v1", 500, ["to eat"], 2, ""],
+            ["喰べる", "たべる", "", "v1", 50, ["rare homograph"], 3, ""],
+        ]),
+        None,
+    );
+    let session = Engine::open(&root).unwrap().session().unwrap();
+    let cancel = CancellationToken::default();
+
+    let mut with_form_of = tachibana::JapaneseLookupOptions::default();
+    with_form_of.form_of = Some(FormOfOptions::default());
+    let ranked = session
+        .lookup_japanese("喰べる", &with_form_of, &cancel)
+        .unwrap();
+    assert_eq!(ranked.hits[0].hit.source.row, 1);
+    assert_eq!(ranked.hits[0].form_of[0].steps[0].target.term, "食べる");
+
+    let mut without_form_of = tachibana::JapaneseLookupOptions::default();
+    without_form_of.form_of = None;
+    let unlinked = session
+        .lookup_japanese("喰べる", &without_form_of, &cancel)
+        .unwrap();
+    assert_eq!(unlinked.hits[0].hit.source.row, 3);
+}

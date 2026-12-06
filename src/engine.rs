@@ -558,6 +558,21 @@ impl LookupSession {
         self.reader(snapshot)?.lookup(term, limit)
     }
 
+    pub(crate) fn form_of_target_ranks(
+        &self,
+        snapshot: &SnapshotId,
+        term: &str,
+        limit: usize,
+        frequency: bool,
+    ) -> Result<Vec<RankedHit>, Error> {
+        Ok(self
+            .reader(snapshot)?
+            .lookup_ranked_batch(&[(term, None)], limit, frequency)?
+            .into_iter()
+            .next()
+            .unwrap_or_default())
+    }
+
     /// Exact source fragments containing the scalar at `position`, including starts
     /// to its left. Longer fragments first, then earlier starts, installation/row
     /// order. Returns headers and original spans; never reads article bodies.
