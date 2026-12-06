@@ -1,7 +1,7 @@
 [workspace]
 # The CLI and the Sudachi analyzer are crates of their own, so that the library brings neither clap nor the patched
 # Sudachi to an application. The vendored Sudachi is a path dependency of the analyzer, not a member.
-members = ["crates/tachibana-cli", "crates/tachibana-sudachi", "examples/browser-worker"]
+members = ["crates/tachibana-cli", "crates/tachibana-sudachi", "crates/tachibana-wasm", "examples/browser-worker"]
 exclude = ["third_party", "fuzz"]
 resolver = "3"
 
@@ -135,6 +135,14 @@ debug = false
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+# WebAssembly release bundles: keeps target_features for wasm-bindgen, optimizes for size, and lets wasm-opt shrink.
+[profile.wasm-release]
+inherits = "release"
+opt-level = "s"
+lto = true
+strip = "none"
+panic = "abort"
 
 [lints]
 workspace = true

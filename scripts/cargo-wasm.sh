@@ -37,6 +37,14 @@ export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner
 command=$1
 shift
 if [ "$command" = test ]; then
-    set -- --features import "$@"
+    has_pkg=0
+    for arg in "$@"; do
+        case "$arg" in
+            -p|--package|--package=*) has_pkg=1; break ;;
+        esac
+    done
+    if [ "$has_pkg" -eq 0 ]; then
+        set -- --features import "$@"
+    fi
 fi
 exec cargo "$command" --manifest-path "$crate/Cargo.toml" --target wasm32-unknown-unknown --no-default-features "$@"
