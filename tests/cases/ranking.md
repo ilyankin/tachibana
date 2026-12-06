@@ -1,12 +1,12 @@
-# Частота и защита морфологии
+# Frequency and morphology guards
 
-The harness compares whole-query results under `Frequency` and `FrequencyGuarded` with the rank in `Частота`. See the [column guide](../README.md#frequency-ranking).
+The harness compares whole-query results under `Frequency` and `FrequencyGuarded` with the rank in `Frequency`. See the [column guide](../README.md#frequency-ranking).
 
-## Словарь
+## Dictionary
 
-Частота — ранг: чем меньше число, тем чаще слово.
+Frequency is a rank. Smaller numbers mean more common words.
 
-| Слово | Чтение | Класс | Частота |
+| Word | Reading | Class | Frequency |
 |---|---|---|---|
 | 入れる | いれる | v1 | 100 |
 | 入る | はいる | v5 | 1 |
@@ -18,14 +18,14 @@ The harness compares whole-query results under `Frequency` and `FrequencyGuarded
 | 挙げる | あげる | v1 | 1 |
 | 食べる | たべる | v1 | 1 |
 
-## Простое спряжение важнее частоты
+## Simple inflection outranks raw frequency
 
-Частое слово, до которого форма доходит только через лишний вспомогательный шаг (入る через потенциальную форму 入れる), не обгоняет слово, которое объясняется простым спряжением. Второе толкование остаётся в списке.
+A frequent word that needs an extra auxiliary step, such as 入る through the potential 入れる, stays below a simpler analysis. Both readings remain in the results.
 
-| Запрос | По частоте | С защитой | Шаги с защитой | Тоже в списке | Почему |
+| Query | By frequency | With guard | Guarded steps | Also listed | Why |
 |---|---|---|---|---|---|
-| 入れました | 入る | 入れる | PolitePast | 入る | 入れる + ました против 入る + потенциальная форма + ました |
-| 点けろ | 点く | 点ける | Imperative | 点く | повелительная форма 点ける против потенциальной формы 点く |
-| 並べよう | 並ぶ | 並べる | Volitional | 並ぶ | волевая форма 並べる против потенциальной формы 並ぶ |
-| 挙げた | 挙げる | 挙げる | Past | 挙げた | одно прошедшее время не поднимает отдельную статью 挙げた над 挙げる |
-| 食べられました | 食べる | 食べる | Passive → PolitePast | — | вспомогательный шаг нужен, чтобы дойти до леммы, и защита его не отбрасывает |
+| 入れました | 入る | 入れる | PolitePast | 入る | 入れる + ました versus 入る + potential + ました |
+| 点けろ | 点く | 点ける | Imperative | 点く | Imperative of 点ける versus potential of 点く |
+| 並べよう | 並ぶ | 並べる | Volitional | 並ぶ | Volitional of 並べる versus potential of 並ぶ |
+| 挙げた | 挙げる | 挙げる | Past | 挙げた | A single past-tense step does not put the separate 挙げた entry above 挙げる |
+| 食べられました | 食べる | 食べる | Passive → PolitePast | — | The auxiliary step is required to reach the lemma, so the guard keeps it |

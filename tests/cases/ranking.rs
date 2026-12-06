@@ -7,10 +7,10 @@ use std::sync::Arc;
 use tachibana::CancellationToken;
 use tachibana::{Engine, JapaneseLookupOptions, JapaneseRanking};
 
-/// «Запрос | По частоте | С защитой | Шаги с защитой | Тоже в списке».
+/// «Query | By frequency | With guard | Guarded steps | Also listed».
 fn ranked(store: &Store, row: &cases::Row) -> Result<(), String> {
-    let query = row.value("Запрос");
-    let frequency = store.frequency.clone().expect("a «Частота» column");
+    let query = row.value("Query");
+    let frequency = store.frequency.clone().expect("a «Frequency» column");
     let session = Engine::open(&store.root)
         .unwrap()
         .with_frequency(tachibana::FrequencySource::Archive(frequency))
@@ -25,10 +25,10 @@ fn ranked(store: &Store, row: &cases::Row) -> Result<(), String> {
     let guarded = session
         .lookup_japanese(query, &options, &CancellationToken::default())
         .unwrap();
-    if let Some(also) = row.get("Тоже в списке")
+    if let Some(also) = row.get("Also listed")
         && !guarded.hits.iter().any(|hit| hit.hit.term == also)
     {
-        return Err(format!("{}: {also} пропал из списка", row.at));
+        return Err(format!("{}: {also} is missing from the results", row.at));
     }
     let first = |hits: &[tachibana::JapaneseLookupHit]| {
         hits.first()
@@ -37,10 +37,10 @@ fn ranked(store: &Store, row: &cases::Row) -> Result<(), String> {
     cases::compare(
         row,
         &[
-            ("По частоте", first(&plain.hits)),
-            ("С защитой", first(&guarded.hits)),
+            ("By frequency", first(&plain.hits)),
+            ("With guard", first(&guarded.hits)),
             (
-                "Шаги с защитой",
+                "Guarded steps",
                 guarded.hits.first().map_or("—".into(), chain),
             ),
         ],
@@ -49,10 +49,13 @@ fn ranked(store: &Store, row: &cases::Row) -> Result<(), String> {
 
 pub(crate) fn trials() -> Vec<Trial> {
     let tables = tables("ranking.md");
-    let dictionaries: Vec<_> = tables.iter().filter(|t| t.section == "Словарь").collect();
+    let dictionaries: Vec<_> = tables
+        .iter()
+        .filter(|t| t.section == "Dictionary")
+        .collect();
     let store = Store::new(&dictionaries);
     let mut trials = Vec::new();
-    for table in tables.into_iter().filter(|t| t.has("Запрос")) {
+    for table in tables.into_iter().filter(|t| t.has("Query")) {
         for row in table.rows {
             let (name, store) = (row.name(), Arc::clone(&store));
             trials.push(Trial::test(name, move || Ok(ranked(&store, &row)?)).with_kind("ranking"));

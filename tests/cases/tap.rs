@@ -31,7 +31,7 @@ fn tokens(text: &str, written: &str) -> Result<Vec<AnalyzedToken>, String> {
             .map_or((token, false), |t| (t, true));
         let (forms, pos) = token
             .split_once(':')
-            .ok_or_else(|| format!("«{token}»: нет части речи после `:`"))?;
+            .ok_or_else(|| format!("«{token}»: missing part of speech after `:`"))?;
         let mut forms = forms.split('/');
         let surface = forms.next().unwrap();
         let lemma = forms.next().unwrap_or(surface);
@@ -40,7 +40,7 @@ fn tokens(text: &str, written: &str) -> Result<Vec<AnalyzedToken>, String> {
         levels.resize(6, "*".to_owned());
         if !text[start..].starts_with(surface) {
             return Err(format!(
-                "разбор не совпадает с текстом: «{surface}» с байта {start}"
+                "analysis does not match the text: «{surface}» at byte {start}"
             ));
         }
         let span = Utf8Span::new(text, start..start + surface.len()).map_err(|e| e.to_string())?;
@@ -54,7 +54,7 @@ fn tokens(text: &str, written: &str) -> Result<Vec<AnalyzedToken>, String> {
         );
     }
     if start != text.len() {
-        return Err("разбор кончается раньше текста".into());
+        return Err("analysis ends before the text".into());
     }
     Ok(tokens)
 }
@@ -73,20 +73,20 @@ fn cards(text: &str, hits: &[JapaneseLookupHit]) -> String {
 
 /// The text without ［］ and the byte offset of the tapped character.
 fn marked(row: &cases::Row) -> Result<(String, Utf8Offset), String> {
-    let marked = row.value("Текст");
+    let marked = row.value("Text");
     let tap = marked
         .find('［')
-        .ok_or("отметь тапнутый символ скобками ［］")?;
+        .ok_or("mark the tapped character with ［］")?;
     let text = marked.replace(['［', '］'], "");
     let position = Utf8Offset::new(&text, tap).map_err(|e| e.to_string())?;
     Ok((text, position))
 }
 
-/// «Текст | Разбор | Без разбора | Первая карточка | Выражение».
+/// «Text | Analysis | Without analysis | First card | Expression».
 fn analyzed(store: &Store, row: &cases::Row) -> Result<(), String> {
     let (text, position) = marked(row)?;
     let analyzer =
-        Written(tokens(&text, row.value("Разбор")).map_err(|e| format!("{}: {e}", row.at))?);
+        Written(tokens(&text, row.value("Analysis")).map_err(|e| format!("{}: {e}", row.at))?);
     let session = Engine::open(&store.root)
         .unwrap()
         .with_context_analyzer(Arc::new(analyzer))
@@ -112,10 +112,7 @@ fn analyzed(store: &Store, row: &cases::Row) -> Result<(), String> {
         keys
     };
     if keys(&plain.hits) != keys(&ranked.hits) {
-        return Err(format!(
-            "{}: разбор изменил набор карточек, а не только порядок",
-            row.at
-        ));
+        return Err(format!("{}: analysis changed the set of cards", row.at));
     }
     let promoted = ranked
         .context
@@ -126,14 +123,14 @@ fn analyzed(store: &Store, row: &cases::Row) -> Result<(), String> {
     cases::compare(
         row,
         &[
-            ("Без разбора", card(&text, plain.hits.first())),
-            ("Первая карточка", card(&text, ranked.hits.first())),
-            ("Выражение", if promoted { "да" } else { "нет" }.to_owned()),
+            ("Without analysis", card(&text, plain.hits.first())),
+            ("First card", card(&text, ranked.hits.first())),
+            ("Expression", if promoted { "yes" } else { "no" }.to_owned()),
         ],
     )
 }
 
-/// «Текст | Карточки | Карточки с правилом 0017»: every card in order, without the analyzer.
+/// «Text | Cards | Cards with rule 0017»: every card in order, without the analyzer.
 fn forward(store: &Store, row: &cases::Row) -> Result<(), String> {
     let (text, position) = marked(row)?;
     let session = Engine::open(&store.root).unwrap().session().unwrap();
@@ -148,13 +145,13 @@ fn forward(store: &Store, row: &cases::Row) -> Result<(), String> {
     cases::compare(
         row,
         &[
-            ("Карточки", cards(&text, &by_length.hits)),
-            ("Карточки с правилом 0017", cards(&text, &forward.hits)),
+            ("Cards", cards(&text, &by_length.hits)),
+            ("Cards with rule 0017", cards(&text, &forward.hits)),
         ],
     )
 }
 
-/// «Текст | Разбор | Карточки | Карточки с политикой …»: every card in order, with the same analyzer, without and
+/// «Text | Analysis | Cards | Cards with policy …»: every card in order, with the same analyzer, without and
 /// with one policy (`particle_pairs` for 0043, `kana_expressions`, `split_pairs` on top of 0043). The policy only moves hits, so the set of hits
 /// has to stay the same. The base is what the reader profile `contextual` sets besides `context_ranking` when no
 /// frequency dictionary is attached: the order by span length is left to the analyzer (`forward_span_chars = 0`).
@@ -166,7 +163,7 @@ fn with_policy(
 ) -> Result<(), String> {
     let (text, position) = marked(row)?;
     let analyzer =
-        Written(tokens(&text, row.value("Разбор")).map_err(|e| format!("{}: {e}", row.at))?);
+        Written(tokens(&text, row.value("Analysis")).map_err(|e| format!("{}: {e}", row.at))?);
     let session = Engine::open(&store.root)
         .unwrap()
         .with_context_analyzer(Arc::new(analyzer))
@@ -188,15 +185,12 @@ fn with_policy(
         keys
     };
     if keys(&before.hits) != keys(&after.hits) {
-        return Err(format!(
-            "{}: политика изменила набор карточек, а не только порядок",
-            row.at
-        ));
+        return Err(format!("{}: the policy changed the set of cards", row.at));
     }
     cases::compare(
         row,
         &[
-            ("Карточки", cards(&text, &before.hits)),
+            ("Cards", cards(&text, &before.hits)),
             (column, cards(&text, &after.hits)),
         ],
     )
@@ -207,13 +201,13 @@ type Enable = fn(&mut JapaneseLookupOptions);
 
 /// Policy columns of the tables and the option each one turns on.
 const POLICIES: [(&str, Enable); 3] = [
-    ("Карточки с политикой 0043", |o| {
+    ("Cards with policy 0043", |o| {
         o.context.particle_pairs = true
     }),
-    ("Карточки с kana_expressions", |o| {
+    ("Cards with kana_expressions", |o| {
         o.context.kana_expressions = true
     }),
-    ("Карточки с 0043 и split_pairs", |o| {
+    ("Cards with 0043 and split_pairs", |o| {
         o.context.particle_pairs = true;
         o.context.split_pairs = true;
     }),
@@ -223,11 +217,11 @@ pub(crate) fn trials() -> Vec<Trial> {
     let tables = tables("tap.md");
     let shared: Vec<_> = tables
         .iter()
-        .filter(|t| t.section == "Общий словарь")
+        .filter(|t| t.section == "Shared dictionary")
         .collect();
     let mut sections: Vec<&str> = Vec::new();
     for table in &tables {
-        if table.has("Текст") && !sections.contains(&table.section.as_str()) {
+        if table.has("Text") && !sections.contains(&table.section.as_str()) {
             sections.push(&table.section);
         }
     }
@@ -237,12 +231,12 @@ pub(crate) fn trials() -> Vec<Trial> {
         dictionaries.extend(
             tables
                 .iter()
-                .filter(|t| t.section == section && t.has("Слово")),
+                .filter(|t| t.section == section && t.has("Word")),
         );
         let store = Store::new(&dictionaries);
         for table in tables
             .iter()
-            .filter(|t| t.section == section && t.has("Текст"))
+            .filter(|t| t.section == section && t.has("Text"))
         {
             for row in table.rows.clone() {
                 let (name, store) = (row.name(), Arc::clone(&store));
@@ -250,7 +244,7 @@ pub(crate) fn trials() -> Vec<Trial> {
                     POLICIES.iter().find(|(column, _)| table.has(column))
                 {
                     Trial::test(name, move || Ok(with_policy(&store, &row, column, enable)?))
-                } else if table.has("Разбор") {
+                } else if table.has("Analysis") {
                     Trial::test(name, move || Ok(analyzed(&store, &row)?))
                 } else {
                     Trial::test(name, move || Ok(forward(&store, &row)?))

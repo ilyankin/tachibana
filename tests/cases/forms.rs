@@ -54,11 +54,11 @@ fn options(rules: Option<&str>, on: bool) -> Result<JapaneseLookupOptions, Strin
     let mut options = JapaneseLookupOptions::default();
     match rules {
         None => {}
-        Some("расширенные") => options.morphology.extended = on,
-        Some("основы") => options.morphology.stem = on,
-        Some("связки") => options.morphology.connective = on,
-        Some("вспомогательные") => options.morphology.auxiliary = on,
-        Some("кансай") => options.morphology.kansai = on,
+        Some("extended") => options.morphology.extended = on,
+        Some("stem") => options.morphology.stem = on,
+        Some("connective") => options.morphology.connective = on,
+        Some("auxiliary") => options.morphology.auxiliary = on,
+        Some("kansai") => options.morphology.kansai = on,
         Some(other) => return Err(format!("unknown rule group «{other}»")),
     }
     Ok(options)
@@ -68,16 +68,16 @@ fn session(store: &Store) -> LookupSession {
     Engine::open(&store.root).unwrap().session().unwrap()
 }
 
-/// «Форма | Лемма | Шаги | Правила».
+/// «Form | Lemma | Steps | Rules».
 fn form(store: &Store, row: &cases::Row) -> Result<(), String> {
-    let (form, lemma, rules) = (row.value("Форма"), row.value("Лемма"), row.get("Правила"));
+    let (form, lemma, rules) = (row.value("Form"), row.value("Lemma"), row.get("Rules"));
     let session = session(store);
     let found = session
         .lookup_japanese(form, &options(rules, true)?, &CancellationToken::default())
         .unwrap();
     if found.truncated() {
         return Err(format!(
-            "{}: поиск упёрся в лимит {:?}",
+            "{}: lookup reached a limit {:?}",
             row.at, found.limits_reached
         ));
     }
@@ -88,11 +88,11 @@ fn form(store: &Store, row: &cases::Row) -> Result<(), String> {
         let others: Vec<_> = whole(&found.hits, form)
             .map(|hit| format!("{} ({})", hit.hit.term, chain(hit)))
             .collect();
-        return Err(format!("{}: ждали {lemma}, нашлось {others:?}", row.at));
+        return Err(format!("{}: expected {lemma}, got {others:?}", row.at));
     }
     if let Some(hit) = hits.iter().find(|hit| !coherent(hit, form)) {
         return Err(format!(
-            "{}: цепочка не сходится к словарной форме: {:?}",
+            "{}: inflection chain does not reach the lemma: {:?}",
             row.at, hit.transformations
         ));
     }
@@ -101,7 +101,10 @@ fn form(store: &Store, row: &cases::Row) -> Result<(), String> {
             .lookup_japanese(form, &options(rules, false)?, &CancellationToken::default())
             .unwrap();
         if without.hits.iter().any(|hit| hit.hit.term == lemma) {
-            return Err(format!("{}: находится и без группы «{group}»", row.at));
+            return Err(format!(
+                "{}: also matches without the rule group «{group}»",
+                row.at
+            ));
         }
     }
     // Ranked results retain one trace per article. SourceOrder also exposes the alternative analyses that these
@@ -113,7 +116,7 @@ fn form(store: &Store, row: &cases::Row) -> Result<(), String> {
         .unwrap();
     if paths.truncated() {
         return Err(format!(
-            "{}: пути усечены: {:?}",
+            "{}: paths were truncated: {:?}",
             row.at, paths.limits_reached
         ));
     }
@@ -122,30 +125,30 @@ fn form(store: &Store, row: &cases::Row) -> Result<(), String> {
         .collect();
     if paths.iter().any(|hit| !coherent(hit, form)) {
         return Err(format!(
-            "{}: альтернативная цепочка не сходится к словарной форме",
+            "{}: the alternate inflection chain does not reach the lemma",
             row.at
         ));
     }
     let chains: Vec<_> = paths.iter().map(|hit| chain(hit)).collect();
-    let wanted = row.value("Шаги");
+    let wanted = row.value("Steps");
     let answer = chains
         .iter()
         .find(|c| *c == wanted)
         .unwrap_or(&chains[0])
         .clone();
-    cases::compare(row, &[("Шаги", answer)])
+    cases::compare(row, &[("Steps", answer)])
 }
 
-/// «Запрос | Почему»: nothing at all; «Запрос | Лемма | Почему»: no hit (of the lemma) covers the whole query.
+/// «Query | Why»: nothing at all; «Query | Lemma | Why»: no hit (of the lemma) covers the whole query.
 fn absent(store: &Store, row: &cases::Row, whole_only: bool) -> Result<(), String> {
-    let query = row.value("Запрос");
+    let query = row.value("Query");
     let mut options = JapaneseLookupOptions::default();
     options.morphology.kansai = true;
     let found = session(store)
         .lookup_japanese(query, &options, &CancellationToken::default())
         .unwrap();
     let wrong: Vec<_> = if whole_only {
-        let lemma = row.get("Лемма");
+        let lemma = row.get("Lemma");
         whole(&found.hits, query)
             .filter(|hit| lemma.is_none_or(|lemma| hit.hit.term == lemma))
             .map(|hit| format!("{} ({})", hit.hit.term, chain(hit)))
@@ -160,21 +163,21 @@ fn absent(store: &Store, row: &cases::Row, whole_only: bool) -> Result<(), Strin
     if wrong.is_empty() {
         Ok(())
     } else {
-        Err(format!(
-            "{}: не должно находиться, нашлось {wrong:?}",
-            row.at
-        ))
+        Err(format!("{}: expected no matches, got {wrong:?}", row.at))
     }
 }
 
 pub(crate) fn trials() -> Vec<Trial> {
     let tables = tables("forms.md");
-    let dictionaries: Vec<_> = tables.iter().filter(|t| t.section == "Словарь").collect();
+    let dictionaries: Vec<_> = tables
+        .iter()
+        .filter(|t| t.section == "Dictionary")
+        .collect();
     let store = Store::new(&dictionaries);
     let mut trials = Vec::new();
     for table in tables {
         let (form_table, absent_table, whole_only) =
-            (table.has("Форма"), table.has("Запрос"), table.has("Лемма"));
+            (table.has("Form"), table.has("Query"), table.has("Lemma"));
         for row in table.rows {
             let (name, store) = (row.name(), Arc::clone(&store));
             let trial = if form_table {

@@ -145,7 +145,7 @@ pub(crate) fn compare(row: &Row, answers: &[(&str, String)]) -> Result<(), Strin
         .filter_map(|(column, answer)| {
             let wanted = row.get(column).unwrap_or("—");
             (wanted != "?" && wanted != answer)
-                .then(|| format!("«{column}»: ждали {wanted}, получили {answer}"))
+                .then(|| format!("{column}: expected {wanted}, got {answer}"))
         })
         .collect();
     if asked && updating() {
@@ -157,7 +157,7 @@ pub(crate) fn compare(row: &Row, answers: &[(&str, String)]) -> Result<(), Strin
     match (asked && !updating(), wrong.is_empty()) {
         (false, true) => Ok(()),
         (true, true) => Err(format!(
-            "{}: ответ движка:\n{}",
+            "{}: engine output:\n{}",
             row.at,
             row.render(answers)
         )),
@@ -178,6 +178,6 @@ pub(crate) fn write_answers() {
             lines[*line] = filled;
         }
         fs::write(path, lines.join("\n")).unwrap();
-        eprintln!("CASES_UPDATE: ответы записаны в {}", path.display());
+        eprintln!("CASES_UPDATE: wrote answers to {}", path.display());
     }
 }

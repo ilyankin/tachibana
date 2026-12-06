@@ -30,7 +30,7 @@ fn tables(file: &str) -> Vec<Table> {
     )
 }
 
-/// An installation of the «Слово | Чтение | Класс» tables in a temporary directory that lives as long as the tests that
+/// An installation of the «Word | Reading | Class» tables in a temporary directory that lives as long as the tests that
 /// hold it.
 struct Store {
     _dir: tempfile::TempDir,
@@ -39,25 +39,25 @@ struct Store {
 }
 
 impl Store {
-    /// An `Оценка` column gives the dictionary's own score of an article (a larger one ranks first). A `Частота` column
+    /// An `Score` column gives the dictionary's own score of an article (a larger one ranks first). A `Frequency` column
     /// becomes a rank-based frequency dictionary (a smaller rank is more frequent).
     fn new(dictionaries: &[&Table]) -> Arc<Self> {
         let terms: Vec<Value> = dictionaries
             .iter()
-            .flat_map(|table| table.rows.iter().map(move |row| (table.has("Оценка"), row)))
+            .flat_map(|table| table.rows.iter().map(move |row| (table.has("Score"), row)))
             .enumerate()
             .map(|(i, (scored, row))| {
-                let term = row.value("Слово");
+                let term = row.value("Word");
                 let score: i64 = if scored {
-                    row.get("Оценка").map_or(0, |s| s.parse().unwrap())
+                    row.get("Score").map_or(0, |s| s.parse().unwrap())
                 } else {
                     0
                 };
                 json!([
                     term,
-                    row.get("Чтение").unwrap_or(""),
+                    row.get("Reading").unwrap_or(""),
                     null,
-                    row.get("Класс").unwrap_or(""),
+                    row.get("Class").unwrap_or(""),
                     score,
                     [format!("meaning: {term}")],
                     i,
@@ -79,11 +79,11 @@ impl Store {
             .unwrap();
         let ranks: Vec<Value> = dictionaries
             .iter()
-            .filter(|table| table.has("Частота"))
+            .filter(|table| table.has("Frequency"))
             .flat_map(|table| &table.rows)
             .filter_map(|row| {
-                let rank: i64 = row.get("Частота")?.parse().unwrap();
-                Some(json!([row.value("Слово"), "freq", rank]))
+                let rank: i64 = row.get("Frequency")?.parse().unwrap();
+                Some(json!([row.value("Word"), "freq", rank]))
             })
             .collect();
         let frequency = (!ranks.is_empty()).then(|| {

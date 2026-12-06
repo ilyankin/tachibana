@@ -48,63 +48,56 @@ unanswered `?` cells, run with `CASES_UPDATE=1` and review the diff.
 ### Inflections
 
 [`cases/forms.md`](cases/forms.md) searches the entire input against the synthetic
-dictionary in `Словарь`. `Шаги` lists the expected inflections from the lemma
+dictionary in `Dictionary`. `Steps` lists the expected inflections from the lemma
 outward. For `食べさせられたくなかった`, expect
 `Causative → Passive → Desiderative → Negative → Past`. The harness also checks
 that the reverse analysis forms a continuous chain from input to term or reading.
 
-`Правила` picks the group required for the match. The harness tests the case
-with the group on and off.
+Use `Rules` to name the group required for the match (`extended`, `stem`,
+`connective`, `auxiliary`, or `kansai`). The harness tests the case with the
+group on and off.
 
-| Column value | Group |
-|---|---|
-| `расширенные` | `extended` |
-| `основы` | `stem` |
-| `связки` | `connective` |
-| `вспомогательные` | `auxiliary` |
-| `кансай` | `kansai` |
-
-`Не находит` expects zero hits with every group enabled. `Не объясняет целиком`
+`No matches` expects zero hits with every group enabled. `No full-span analysis`
 allows partial hits but rejects a full-span analysis of the specified lemma.
 
 ### Spelling
 
 [`cases/spelling.md`](cases/spelling.md) searches the whole query with
-`NormalizationOptions::default()`. `Нормализация` lists steps such as
-`HalfwidthKatakana → KatakanaToHiragana`. `Шаги` records inflection, `Первая карточка`
+`NormalizationOptions::default()`. `Normalization` lists steps such as
+`HalfwidthKatakana → KatakanaToHiragana`. `Steps` records inflection, `First card`
 records the first term, and `v3` records whether the frozen `context_retrieval_v3()`
-profile finds it (`да` or `нет`). The dictionary's optional `Оценка` column sets
+profile finds it (`yes` or `no`). The dictionary's optional `Score` column sets
 the article score.
 
 A normalization case must need normalization to find its expected match. For a
-match that also works without normalization, use `Запасной путь` to check that
+match that also works without normalization, use `Fallback` to check that
 the alternate kana form is present and the expected card stays first.
-`Не находит` expects zero hits. The `Почему` column identifies invisible
+`No matches` expects zero hits. The `Why` column identifies invisible
 voicing marks such as U+3099 and U+FF9E.
 
 ### Taps
 
 [`cases/tap.md`](cases/tap.md) uses the shared dictionary plus a separate dictionary
-for each section. In `Текст`, wrap the tapped scalar in `［］`. `Разбор` lists
+for each section. In `Text`, wrap the tapped scalar in `［］`. `Analysis` lists
 space-separated tokens as `surface/lemma/normalized:POS1.POS2.POS3`. Missing
 lemma and normalized fields inherit the preceding value. Missing POS levels
 default to `*`. Append `?` for OOV. The surfaces must concatenate to the input.
 
-`Без разбора` and `Первая карточка` record the first card without and with
-analysis as `term (highlight)`. `Выражение` is `да` when
+`Without analysis` and `First card` record the first card without and with
+analysis as `term (highlight)`. `Expression` is `yes` when
 `DictionaryExpressionAtStart` put an expression first. The harness compares the
 hit set, spans, and transformations across both calls.
 
-Tables without `Разбор` compare the full order with and without
+Tables without `Analysis` compare the full order with and without
 `forward_span_chars = 2`. Use [`context_ranking.rs`](context_ranking.rs) for
 analyzer errors, guards, or gaps in token coverage.
 
 ### Frequency ranking
 
 [`cases/ranking.md`](cases/ranking.md) builds a rank-based frequency profile from
-`Частота` (lower means more frequent). It compares the first card under
+`Frequency` (lower means more frequent). It compares the first card under
 `Frequency` and `FrequencyGuarded`, the latter's inflection steps, and a hit
-that must still appear in `Тоже в списке`.
+that must still appear in `Also listed`.
 
 ## Full Kolobok tests
 

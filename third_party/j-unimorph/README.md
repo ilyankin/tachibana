@@ -1,43 +1,46 @@
-# Эталонные парадигмы J-UniMorph
+# J-UniMorph reference paradigms
 
-`paradigms.tsv` — срез [cl-tohoku/J-UniMorph](https://github.com/cl-tohoku/J-UniMorph), файл `jpn`,
-commit `e349905eb318471a3ddafd3faf9b3f96c227d425`. Источник: Kosuke Matsuzaki и соавторы,
-[J-UniMorph, SIGMORPHON 2024](https://aclanthology.org/2024.sigmorphon-1.2/), лицензия
-[CC BY 4.0](LICENSE.txt). Отбор строк не изменяет словоформы и метки источника.
+`paradigms.tsv` is a subset of the `jpn` file from
+[cl-tohoku/J-UniMorph](https://github.com/cl-tohoku/J-UniMorph) at commit
+`e349905eb318471a3ddafd3faf9b3f96c227d425`. Kosuke Matsuzaki and coauthors published
+[J-UniMorph at SIGMORPHON 2024](https://aclanthology.org/2024.sigmorphon-1.2/) under
+[CC BY 4.0](LICENSE.txt). The subset preserves the source word forms and labels.
 
-[`provenance.json`](provenance.json) фиксирует хеши исходного файла и среза, лексемы, классы,
-условия отбора и исключения. Срез содержит 1158 строк для 14 глаголов и 73 набора признаков;
-1094 строки входят в проверяемое покрытие. Одинаковые пары «лемма, форма» ищутся один раз,
-даже если источник назначает им разные метки. Ожидаемые формы не выводятся из правил SDK.
+[`provenance.json`](provenance.json) records the hashes of the source and subset,
+lexemes, classes, selection criteria, and exclusions. The subset contains 1,158
+rows for 14 verbs and 73 feature bundles. Tests cover 1,094 rows. They look up
+each lemma–form pair once even if the source assigns it more than one label.
+The expected forms come from the dataset.
 
-## Область проверки
+## Test scope
 
-Выбраны Ichidan, Godan на все окончания, Suru, Kuru, отдельно `行く` и `ある`.
-Гоноративные замены лексем (`FORM`, `ELEV`, `HUMB`), отдельные конструкции с `な` и `ないで`
-отсекаются до извлечения среза: условия находятся в генераторе.
+The subset includes Ichidan, Godan verbs with all endings, Suru, Kuru, and separate
+entries for `行く` and `ある`. The generator excludes honorific substitutions
+(`FORM`, `ELEV`, `HUMB`) and standalone `な` and `ないで` constructions before selecting rows.
 
-Ещё 64 строки сохранены в TSV с явными причинами исключения из поддерживаемого покрытия:
+The TSV retains another 64 rows outside supported coverage.
 
-| Причина | Строк | Как учитывается |
+| Reason | Rows | Treatment |
 |---|---|---|
-| Супплетивное `ない` для `ある` | 9 | Обратные суффиксные правила SDK не связывают отдельное прилагательное с `ある` |
-| Строки `ある` с утраченной основой, например `れる`, `せる` | 40 | Спорные данные источника, требуют отдельной лингвистической проверки |
-| Сокращённый каузатив Suru/Kuru | 12 | Текущая группа `ShortCausative` покрывает Ichidan/Godan |
-| Сокращённый каузативный пассив `話さされる` и его формы | 3 | Такое сокращение для окончания `-す` находится вне текущих правил |
+| Suppletive `ない` for `ある` | 9 | The SDK's reverse suffix rules do not link the standalone adjective to `ある` |
+| `ある` rows with a missing stem, such as `れる` and `せる` | 40 | The source entries need a separate linguistic review |
+| Short causative of Suru and Kuru | 12 | The current `ShortCausative` group covers Ichidan and Godan |
+| Short causative-passive `話さされる` and its forms | 3 | The current rules exclude this contraction for verbs ending in `-す` |
 
-Эти строки перечислены по тройке «лемма, форма, признаки» в `scope_exclusions`.
-Тест проверяет, что каждое исключение существует в исходном срезе. Исключения не превращаются
-в эталонные отрицательные примеры. Их пересмотр требует отдельного изменения области поддержки.
+`scope_exclusions` identifies these rows by lemma, form, and features. The tests
+verify that each exclusion exists in the source subset. The excluded rows carry
+no expected lookup outcome. Review them as a separate change to supported coverage.
 
-[`tests/paradigms.rs`](../../tests/paradigms.rs) проверяет весь поддерживаемый срез через публичный поиск,
-совместимость `InflectionClass` и исходный диапазон. Написанные вручную контрольные пары для i-прилагательных,
-`いい/よい`, `問う` и гоноративных глаголов дополняют глагольный источник; они не входят в его статистику.
-На представителе каждой леммы проверяются тапы после emoji и соответствие UTF-8/UTF-16 координат.
-Отрицательные формы и бюджеты дополнительно проверяются существующими таблицами `tests/cases/forms.md`.
+[`tests/paradigms.rs`](../../tests/paradigms.rs) covers the supported subset through
+public lookup, checking `InflectionClass` compatibility and source spans. Handwritten
+control pairs for i-adjectives, `いい/よい`, `問う`, and honorific verbs supplement the
+source and are outside its statistics. One form of each lemma is tested after an
+emoji to check the UTF-8 and UTF-16 coordinates. The [inflection tables](../../tests/cases/forms.md)
+also check negative cases and lookup budgets.
 
-## Воспроизведение среза
+## Reproduce the subset
 
-Из корня крейта скачать закреплённый файл и проверить извлечение:
+From the crate root, download the pinned file and check the extraction.
 
 ```sh
 gh api -H 'Accept: application/vnd.github.raw+json' \
@@ -47,5 +50,6 @@ uv run --no-project scripts/junimorph-fixture.py /private/tmp/junimorph-jpn.tsv 
 cargo test --locked --test it paradigms::
 ```
 
-Успех: проверка 1158 строк и два прошедших Rust-теста. Для обновления среза сначала выбрать
-новую revision и проверить изменения данных; генератор сверяет SHA-256 входа до записи файлов.
+Expect a successful check of 1,158 rows and two passing Rust tests. To update the
+subset, select a new revision and review its data changes. The generator verifies
+the input SHA-256 before it writes files.
