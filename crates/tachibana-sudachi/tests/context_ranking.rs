@@ -59,7 +59,7 @@ fn replays_frozen_context_boundaries_v2_pools() {
 
     let root = crate::repository();
     let root = root.as_path();
-    let datasets = root.join("../docs/datasets");
+    let datasets = crate::datasets_dir();
     let read = |path: &Path| -> Vec<Value> {
         std::fs::read_to_string(path)
             .unwrap()

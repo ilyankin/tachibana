@@ -152,16 +152,3 @@ cargo test --no-default-features --features eval --locked
 The first two commands check a reader-only build. The third checks UniFFI derives.
 The last tests pure-Rust imports and compression. Both `it` and `cases` require
 `eval`.
-
-## Hotaru fixture tests
-
-Run the reader fixture in the Hotaru checkout. Set `HOTARU_LOOKUP_ROOT` to the
-`main` directory of a flow-test cache with Kolobok and Jitendex installed. Set
-`HOTARU_SUDACHI_CORE` to the app's `system_core.dic`.
-
-```sh
-RUSTUP_TOOLCHAIN=1.100.0 \
-HOTARU_LOOKUP_ROOT="$lookup_root" \
-HOTARU_SUDACHI_CORE="$system_dic" \
-cargo test --release --manifest-path engine/Cargo.toml --locked --test fixture_lookups -- --ignored
-```

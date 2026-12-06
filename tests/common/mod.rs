@@ -114,7 +114,7 @@ pub(crate) mod presets {
         NormalizationOptions,
     };
 
-    /// Variant C of `../docs/EVALUATION.md`: bounded deinflection, character-level normalization and inline `FormOf`.
+    /// Historical Variant C preset: bounded deinflection, character-level normalization and inline `FormOf`.
     pub(crate) fn variant_c() -> JapaneseLookupOptions {
         let mut options = JapaneseLookupOptions::default();
         options.normalization = Some(NormalizationOptions::default());

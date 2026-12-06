@@ -1,7 +1,5 @@
 //! Rule-based contextual reordering of a bounded Japanese lookup pool.
 //!
-//! Port of the fixed predictor `boundaries_refined.predict(..., "combined")` from
-//! `09-experimental/context-retrieval` (see `docs/datasets/context-boundaries-v2`).
 //! A morphological analyzer proposes the tapped token's boundaries and lemmas; the
 //! rules promote matching hits and restore the lexical/frequency order whenever a
 //! guard rejects the proposal. Hits are only permuted, never added or removed.

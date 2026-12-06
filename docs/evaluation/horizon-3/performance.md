@@ -207,7 +207,7 @@ Run from the crate root after `cargo build --release --features sudachi --locked
 python3 -B scripts/horizon3-perf.py \
   --store data/kolobok --dataset ../docs/datasets/sdk-eval-v1.jsonl \
   --frequency ../docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip \
-  --context ../09-experimental/context-ranking/.venv/lib/python3.12/site-packages/sudachidict_small/resources/system.dic \
+  --context <system.dic> \
   --context-edition small --context-version 20261015 \
   --output /private/tmp/horizon3-perf-kolobok
 ```

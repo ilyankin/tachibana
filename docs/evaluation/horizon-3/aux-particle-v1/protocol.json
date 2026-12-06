@@ -37,19 +37,19 @@
   },
   "sources": {
     "gsd-dev": {
-      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/docs/datasets/UD_Japanese-GSD/ja_gsd-ud-dev.conllu",
+      "path": "<collection>/docs/datasets/UD_Japanese-GSD/ja_gsd-ud-dev.conllu",
       "sha256": "18d266e29336ef619787a928d89d20f2e64188be70d5b37829e3aadc5bb6b841"
     },
     "gsd-test": {
-      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/docs/datasets/UD_Japanese-GSD/ja_gsd-ud-test.conllu",
+      "path": "<collection>/docs/datasets/UD_Japanese-GSD/ja_gsd-ud-test.conllu",
       "sha256": "5f50ee6ed45c7ebda3787e593eaf5e9a225f25e53f6b4b32df778031862c843f"
     },
     "kolobok": {
-      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/jp-ru-kolobok-400k-v1.0.1-yomitan.zip",
+      "path": "<collection>/jp-ru-kolobok-400k-v1.0.1-yomitan.zip",
       "sha256": "f0e8a6d8823398401994d0c7738aee4dca83b225bf276f9b08282cafbbac68b7"
     },
     "nyars": {
-      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/nyars_yomitan_20261021.zip",
+      "path": "<collection>/nyars_yomitan_20261021.zip",
       "sha256": "38e10dbe9d3d74462f9ed9157b3076575702af3207f7f259037c39c21fd8df89"
     }
   }

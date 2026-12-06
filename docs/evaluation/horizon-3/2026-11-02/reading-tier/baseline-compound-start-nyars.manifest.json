@@ -140,15 +140,15 @@
   "binary_sha256": "20c31ab0c7666f62a960943c5ba2e9a75481d2ec70e22c7cc4be1e782f6f25af",
   "inputs": {
     "dataset": {
-      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/jp-dictionary/docs/evaluation/horizon-3/compound-start-v1/start-nyars.jsonl",
+      "path": "<repo>/docs/evaluation/horizon-3/compound-start-v1/start-nyars.jsonl",
       "sha256": "d91dcefbdf099677d9ace83a2d75a161833fbe9caece027e48840a57d02aacb2"
     },
     "frequency": {
-      "path": "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip",
+      "path": "<collection>/docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip",
       "sha256": "579e07a99d71eb20a7350515b9187b3687ce7b3014fcc72f13427cc7b80ea226"
     },
     "context": {
-      "path": "/private/tmp/jpdict-uv-cache/archive-v0/TJL9787Kr-vUNqnQw31Qn/lib/python3.15/site-packages/sudachidict_core/resources/system.dic",
+      "path": "<sudachidict_core>/system.dic",
       "sha256": "e815659f6ad6f6118725103d47d317d660276ff3a15f668f8fc123ec3c4e6646"
     }
   },
@@ -159,17 +159,17 @@
   "data_status": "regression; no new human annotation or independent holdout is implied",
   "macos": "ProductName:\t\tmacOS\nProductVersion:\t\t27.0.1\nBuildVersion:\t\t26A434",
   "command": [
-    "/private/tmp/claude-501/-Users-izenkyt-Space-Personal-Data-RustLanguageSDK-jp-dictionary/357c7d23-252a-4ee3-a7ea-4c49f2b0884b/scratchpad/target-a/release/jpdict",
+    "<scratchpad>/target-a/release/jpdict",
     "eval",
-    "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/jp-dictionary/data/nyars",
-    "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/jp-dictionary/docs/evaluation/horizon-3/compound-start-v1/start-nyars.jsonl",
+    "<repo>/data/nyars",
+    "<repo>/docs/evaluation/horizon-3/compound-start-v1/start-nyars.jsonl",
     "--reader-profiles",
     "--output",
-    "/private/tmp/claude-501/-Users-izenkyt-Space-Personal-Data-RustLanguageSDK-jp-dictionary/357c7d23-252a-4ee3-a7ea-4c49f2b0884b/scratchpad/cs/a-nyars/report.json",
+    "<scratchpad>/cs/a-nyars/report.json",
     "--frequency",
-    "/Users/izenkyt/Space/Personal/Data/RustLanguageSDK/docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip",
+    "<collection>/docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip",
     "--context",
-    "/private/tmp/jpdict-uv-cache/archive-v0/TJL9787Kr-vUNqnQw31Qn/lib/python3.15/site-packages/sudachidict_core/resources/system.dic"
+    "<sudachidict_core>/system.dic"
   ],
   "process_elapsed_seconds": 0.8989461670280434,
   "exit_code": 0,

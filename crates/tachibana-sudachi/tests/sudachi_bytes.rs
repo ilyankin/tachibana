@@ -55,7 +55,7 @@ fn the_analyzer_from_bytes_tokenizes_as_the_one_from_a_path() {
     let path = small_dictionary();
     let by_path = SudachiAnalyzer::open(&path).unwrap();
     let from_bytes = SudachiAnalyzer::from_bytes(std::fs::read(&path).unwrap()).unwrap();
-    let datasets = crate::repository().join("../docs/datasets/context-retrieval-v3");
+    let datasets = crate::datasets_dir().join("context-retrieval-v3");
     let mut texts = 0;
     for entry in std::fs::read_dir(datasets).unwrap() {
         let file = entry.unwrap().path();
