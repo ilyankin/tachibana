@@ -1129,3 +1129,112 @@ fn the_reading_of_a_conjugated_token_does_not_pick_an_entry_of_its_lemma() {
     assert_eq!(first_reading(""), "よむ");
     assert_eq!(first_reading("ヨンダ"), "よむ");
 }
+
+#[derive(Debug)]
+struct OverlappingInterjection;
+
+impl ContextAnalyzer for OverlappingInterjection {
+    fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        let tokens = match text {
+            "新幹線ははやーい！" | "新幹線ははやーい。" => vec![
+                ("新幹線", "名詞", false),
+                ("はは", "感動詞", false),
+                ("やーい", "感動詞", false),
+                (
+                    if text.ends_with('！') { "！" } else { "。" },
+                    "補助記号",
+                    false,
+                ),
+            ],
+            "新幹線ははやい！" => vec![
+                ("新幹線", "名詞", false),
+                ("は", "助詞", false),
+                ("はやい", "形容詞", false),
+                ("！", "補助記号", false),
+            ],
+            "ははやーい！" => vec![
+                ("はは", "感動詞", false),
+                ("やーい", "感動詞", false),
+                ("！", "補助記号", false),
+            ],
+            "ははやい！" => vec![
+                ("はは", "感動詞", false),
+                ("やい", "感動詞", false),
+                ("！", "補助記号", false),
+            ],
+            "新幹線ははやい。" => {
+                return Err(Error::ContextAnalysis("confirmation unavailable".into()));
+            }
+            _ => panic!("unexpected input: {text}"),
+        };
+        Fixed(tokens).analyze(text)
+    }
+}
+
+#[test]
+fn confirmed_alternative_boundary_puts_the_word_at_the_tap_second() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = install_rows(
+        dir.path(),
+        json!([
+            ["はは", "はは", "", "", 0, ["laughter"], 1, ""],
+            ["母", "はは", "", "", 0, ["mother"], 2, ""],
+            ["義母", "はは", "", "", 0, ["mother-in-law"], 3, ""],
+            [
+                "はやーい",
+                "はやーい",
+                "",
+                "",
+                0,
+                [["早い", ["spelling"]]],
+                4,
+                ""
+            ],
+            ["早い", "はやい", "", "adj-i", 0, ["early"], 5, ""]
+        ]),
+    );
+    let session = Engine::open(&root)
+        .unwrap()
+        .with_context_analyzer(Arc::new(OverlappingInterjection))
+        .session()
+        .unwrap();
+    let mut options = JapaneseLookupOptions::extended();
+    options.forward_span_chars = 0;
+    options.context.rerank = true;
+    let cancel = CancellationToken::default();
+
+    for (text, prefix, expected) in [
+        (
+            "新幹線ははやーい！",
+            "新幹線は",
+            ["はは", "はやーい", "母", "義母"],
+        ),
+        ("ははやーい！", "は", ["はは", "母", "義母", "はやーい"]),
+        (
+            "新幹線ははやーい。",
+            "新幹線は",
+            ["はは", "母", "義母", "はやーい"],
+        ),
+    ] {
+        let position = Utf8Offset::new(text, prefix.len()).unwrap();
+        let result = session
+            .lookup_japanese_at(text, position, &options, &cancel)
+            .unwrap();
+        let terms: Vec<_> = result
+            .hits
+            .iter()
+            .map(|hit| hit.hit.term.as_str())
+            .collect();
+        assert_eq!(&terms[..4], expected, "{text}");
+        assert_eq!(result.hits[0].span.end().get(), prefix.len() + "は".len());
+        let word = result
+            .hits
+            .iter()
+            .find(|hit| hit.hit.term == "はやーい")
+            .unwrap();
+        assert_eq!(
+            word.span.range(),
+            prefix.len()..prefix.len() + "はやーい".len()
+        );
+    }
+}

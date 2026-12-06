@@ -3,14 +3,93 @@
 
 use std::ops::Range;
 
+use crate::{Error, NormalizationRule, Utf8Offset};
+
 use super::{
-    AnalyzedToken, ContextPromotion,
+    AnalyzedToken, ContextAnalyzer, ContextPromotion,
     boundaries::Context,
     boundaries::tail_token,
     candidate::Candidate,
     hiragana,
     pos::{Particle, Word},
+    validate_tokens,
 };
+
+/// If a literal interjection crosses the tap from the left (はは in 新幹線ははやーい), offer the literal
+/// adjective at the tap second. Retokenizing its ordinary spelling can confirm the alternative particle
+/// boundary, but the original interjection can also be valid in unpunctuated dialogue.
+pub(super) fn prefer_tapped_adjective(
+    text: &str,
+    position: Utf8Offset,
+    candidates: &[Candidate<'_>],
+    context: &Context<'_>,
+    order: &mut [usize],
+    analyzer: &dyn ContextAnalyzer,
+) -> Result<(), Error> {
+    let tap = position.get();
+    let (Some(&first @ 1..), Some(token)) = (order.first(), context.target()) else {
+        return Ok(());
+    };
+    let (baseline, proposed) = (&candidates[0], &candidates[first]);
+    if token.oov
+        || token.word() != Word::Interjection
+        || !proposed.literal()
+        || proposed.span != token.span.range()
+        || !baseline.literal()
+        || !baseline.has_form_of
+        || baseline.term == proposed.term
+        || baseline.span.start != tap
+        || !(proposed.span.start < tap
+            && tap < proposed.span.end
+            && proposed.span.end < baseline.span.end)
+    {
+        return Ok(());
+    }
+    let Some(slot @ 2..) = order.iter().position(|&index| index == 0) else {
+        return Ok(());
+    };
+    let Some(spelling) = candidates.iter().find_map(|candidate| {
+        if candidate.span != baseline.span
+            || candidate
+                .normalizations
+                .iter()
+                .any(|step| step.rule != NormalizationRule::ProlongedSound)
+        {
+            return None;
+        }
+        let spelling = candidate.canonical_normalization()?;
+        baseline.entries[1..]
+            .contains(&(candidate.term, spelling))
+            .then_some(spelling)
+    }) else {
+        return Ok(());
+    };
+
+    let normalized_text = format!("{}{spelling}{}", &text[..tap], &text[baseline.span.end..]);
+    let tokens = match analyzer.analyze(&normalized_text) {
+        Ok(tokens) => tokens,
+        Err(Error::ContextAnalysis(_)) => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    validate_tokens(&normalized_text, &tokens)?;
+    let particle_start = proposed.span.start;
+    let adjective_end = tap + spelling.len();
+    let confirmed = tokens.windows(2).any(|pair| {
+        let (particle, adjective) = (&pair[0], &pair[1]);
+        !particle.oov
+            && particle.word() == Word::Particle
+            && particle.span.range() == (particle_start..tap)
+            && particle.surface == text[particle_start..tap]
+            && !adjective.oov
+            && adjective.word() == Word::Adjective
+            && adjective.span.range() == (tap..adjective_end)
+            && adjective.surface == spelling
+    });
+    if confirmed {
+        order[1..=slot].rotate_right(1);
+    }
+    Ok(())
+}
 
 /// Two-character expressions starting on a particle or auxiliary that UniDic reads as one long unit, so tapping
 /// their first token targets the full expression.

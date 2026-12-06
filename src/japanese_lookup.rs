@@ -736,7 +736,7 @@ pub(crate) fn lookup(
     }
     if let (true, Some(position)) = (options.context.rerank, position) {
         cancellation.check()?;
-        if let Some(analysis) = &analysis {
+        if let (Some(analysis), Some(analyzer)) = (&analysis, session.context_analyzer()) {
             let before: Vec<_> = result
                 .hits
                 .iter()
@@ -748,6 +748,7 @@ pub(crate) fn lookup(
                 &analysis.tokens,
                 &mut result.hits,
                 &options.context,
+                analyzer,
             )?;
             if !units.is_empty() {
                 if promote_units(&units, Some(position), &mut result.hits) {

@@ -22,7 +22,7 @@ pub(crate) use katakana::name_spans as katakana_name_spans;
 use crate::{Error, JapaneseLookupHit, Utf8Offset, Utf8Span};
 use boundaries::{Context, extend_explained_tail, extend_negative, extend_polite_prefix};
 use candidate::Candidate;
-use expression::{prefer_expression_at_start, prefer_particle_pair};
+use expression::{prefer_expression_at_start, prefer_particle_pair, prefer_tapped_adjective};
 use guards::{confidence_guarded, particle_inside_literal_word, whole_entry_protection};
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -324,6 +324,7 @@ pub(crate) fn rerank(
     tokens: &[AnalyzedToken],
     hits: &mut Vec<JapaneseLookupHit>,
     policies: &crate::ContextPolicies,
+    analyzer: &dyn ContextAnalyzer,
 ) -> Result<ContextRanking, Error> {
     validate_tokens(text, tokens)?;
     let candidates: Vec<_> = hits
@@ -369,6 +370,7 @@ pub(crate) fn rerank(
     {
         promotions.push(promotion);
     }
+    prefer_tapped_adjective(text, position, &candidates, &context, &mut order, analyzer)?;
     let reordered = order.iter().enumerate().any(|(slot, &index)| slot != index);
     if reordered {
         let mut slots: Vec<_> = hits.drain(..).map(Some).collect();
