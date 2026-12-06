@@ -11,6 +11,7 @@ use std::str::FromStr;
 /// FFI-safe identifier of an entry inside a pinned dictionary snapshot.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct EntryRef {
     pub snapshot_id: String,
@@ -43,6 +44,7 @@ impl EntryRef {
 /// Fixed-width archive provenance (`term_bank_<bank>.json`, one-based row).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct SourceLocation {
@@ -62,6 +64,7 @@ impl From<native::SourceLocation> for SourceLocation {
 /// Installed dictionary summary pinned by a [`super::HostSession`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct DictionaryInfo {
@@ -122,6 +125,7 @@ impl From<crate::meta::MetaSource> for MetaSource {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct Frequency {
@@ -166,6 +170,7 @@ pub struct Ipa {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct TermMeta {
@@ -178,6 +183,7 @@ pub struct TermMeta {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct Tag {
@@ -286,6 +292,7 @@ impl Metadata {
 /// Phase-1 lightweight lookup hit header (no article body loaded).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct LookupHit {
@@ -311,6 +318,7 @@ impl From<&native::LookupHit> for LookupHit {
 /// Phase-1 direct text-position lookup hit with both UTF-8 and UTF-16 source spans.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct LookupAtHit {
@@ -321,6 +329,7 @@ pub struct LookupAtHit {
 /// Outgoing `FormOf` link header with fixed-width link ordinal.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct FormOfLink {
@@ -344,6 +353,7 @@ impl FormOfLink {
 /// One traversed `FormOf` edge from a source entry to a matching target header.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct FormOfStep {
@@ -363,6 +373,7 @@ impl FormOfStep {
 /// Explicit termination status of a `FormOf` traversal path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 #[serde(tag = "type")]
 #[non_exhaustive]
@@ -399,6 +410,7 @@ impl FormOfOutcome {
 /// Complete `FormOf` path from an entry to its terminal or budget-bounded outcome.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct FormOfPath {
@@ -419,6 +431,7 @@ impl FormOfPath {
 /// and full transformation provenance.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct JapaneseLookupHit {
@@ -448,6 +461,7 @@ pub enum GlossaryItem {
 /// Omits raw source JSON because `glossary` already preserves structured term data, cutting reader card payloads by ~47%.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct Article {

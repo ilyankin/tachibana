@@ -151,6 +151,7 @@ impl ReaderLookupOptions {
 /// ([`super::HostSession::reader_options`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct ReaderLookupRequest {
@@ -211,6 +212,7 @@ pub struct Ruby {
 /// gives the span and the chain of forms the card shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct ReaderWord {
@@ -223,6 +225,7 @@ pub struct ReaderWord {
 /// What a reader tap shows: the cards in order and the text to highlight.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct ReaderLookupResponse {
@@ -275,6 +278,7 @@ impl ReaderLookupResponse {
 /// articles of its hits grouped by dictionary.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct ReaderCard {
@@ -290,6 +294,7 @@ pub struct ReaderCard {
 /// The articles of one dictionary in a [`ReaderCard`], in the order of the card's hits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct ReaderSection {
@@ -306,6 +311,7 @@ pub struct ReaderSection {
 /// [`ReaderLookupResponse`] with the cards built: what a reader shows for a tap, in one call.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct ReaderCardsResponse {
@@ -330,6 +336,7 @@ pub struct ReaderCardsResponse {
 /// analyzes once.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct AnalyzeTextRequest {
@@ -349,6 +356,7 @@ impl AnalyzeTextRequest {
 /// Every analyzer token of the request text, in order, each with its reading. Empty without an analyzer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct AnalyzeTextResponse {
@@ -360,6 +368,7 @@ pub struct AnalyzeTextResponse {
 /// show the cards.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
 pub struct TokenInfo {

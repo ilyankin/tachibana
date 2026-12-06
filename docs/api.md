@@ -357,6 +357,13 @@ and [option presets](../tests/fixtures/option-presets.json) for wire names and d
 - `Article::score` is the exact number as a string. `score_f64` is approximate.
   Article content is in `glossary`. Frequency, pitch, and IPA use `MetaSource`.
 
+With the `typescript` feature, host DTO fields of type `i64` or `u64` use
+JavaScript `bigint` across the entire range, including small values. Text offsets
+and other `u32` fields use `number`. Use `Tsify::into_js` and `Tsify::from_js` for
+DTOs crossing the WASM boundary. For collections serialized with `serde_wasm_bindgen`,
+enable `serialize_large_number_types_as_bigints(true)` to match the declarations.
+The JSON wire schema encodes these fields as integer literals.
+
 ### Reader profiles
 
 | Profile | Lookup behavior |

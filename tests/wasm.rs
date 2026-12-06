@@ -227,6 +227,60 @@ fn a_dictionary_is_installed_tapped_and_deleted_in_webassembly() {
     assert!(*calls.borrow() > 0);
 }
 
+#[cfg(feature = "typescript")]
+#[wasm_bindgen_test]
+fn typescript_reader_cards_preserve_64_bit_integers() {
+    use tachibana::contract::{
+        Article, EntryRef, Frequency, ReaderCardsResponse, SourceLocation, Tag,
+    };
+    use tsify::Tsify;
+
+    clear_files();
+    let store = memory_store(Rc::new(RefCell::new(0)));
+    let installer = HostInstaller::open_store(store.clone()).unwrap();
+    installer
+        .import(
+            Cursor::new(zip_rows(json!([[
+                "猫",
+                "ねこ",
+                null,
+                "",
+                0,
+                ["cat"],
+                i64::MIN,
+                ""
+            ]]))),
+            &tachibana::contract::ImportRequest::default(),
+            &ImportJob::new(),
+            |_| {},
+        )
+        .unwrap();
+    let engine = HostEngine::open_store(store, &HostEngineOptions::default()).unwrap();
+    let request = ReaderLookupRequest::new(u64::MAX, "猫", 0, CoordinateUnit::Utf16CodeUnits);
+    let request =
+        ReaderLookupRequest::from_js(request.into_js().expect("encode u64::MAX")).unwrap();
+    let response = engine
+        .session()
+        .unwrap()
+        .lookup_reader_cards(&request)
+        .unwrap();
+    let decoded =
+        ReaderCardsResponse::from_js(response.into_js().expect("encode reader cards")).unwrap();
+    assert_eq!(decoded.request_id, u64::MAX);
+    let article = &decoded.cards[0].sections[0].articles[0];
+    assert_eq!(article.sequence, i64::MIN);
+    assert_eq!(article.source.bank, 1);
+    assert_eq!(decoded, response);
+
+    assert!(ReaderCardsResponse::DECL.contains("request_id: bigint"));
+    assert!(EntryRef::DECL.contains("entry_id: bigint"));
+    assert!(SourceLocation::DECL.contains("bank: bigint"));
+    assert!(Article::DECL.contains("sequence: bigint"));
+    assert!(Article::DECL.contains("score_f64: number"));
+    assert!(Frequency::DECL.contains("value: bigint | undefined"));
+    assert!(Tag::DECL.contains("order: bigint"));
+}
+
 #[wasm_bindgen_test]
 fn repeated_store_updates_keep_live_sessions_and_collect_unused_snapshots() {
     clear_files();
