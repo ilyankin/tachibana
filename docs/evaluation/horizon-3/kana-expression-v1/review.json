@@ -14,7 +14,7 @@
           "span": "どのように"
         }
       ],
-      "reason": "どのようにして: наречие どの様に «каким образом» шире どの様 и верно",
+      "reason": "どのようにして: the adverb どの様に (“in what way”) covers a wider span than どの様 and is correct",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -28,7 +28,7 @@
           "span": "どのように"
         }
       ],
-      "reason": "どのように有効に使う: наречие どの様に верно",
+      "reason": "どのように有効に使う: the adverb どの様に is correct",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -42,7 +42,7 @@
           "span": "ここら辺"
         }
       ],
-      "reason": "в тексте ここら辺: выражение ここら辺 покрывает ここら и верно",
+      "reason": "In ここら辺, the expression ここら辺 covers ここら and is correct",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -56,7 +56,7 @@
           "span": "ここら辺"
         }
       ],
-      "reason": "в тексте ここら辺: выражение ここら辺 покрывает ここら и верно",
+      "reason": "In ここら辺, the expression ここら辺 covers ここら and is correct",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -70,7 +70,7 @@
           "span": "そこらへん"
         }
       ],
-      "reason": "そこらへんは: выражение そこら辺 покрывает そこら и верно",
+      "reason": "In そこらへんは, the expression そこら辺 covers そこら and is correct",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -84,7 +84,7 @@
           "span": "それなりに"
         }
       ],
-      "reason": "それなりにいる: наречие それなりに «в некоторой мере» верно",
+      "reason": "In それなりにいる, the adverb それなりに (“to some extent”) is correct",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -98,7 +98,7 @@
           "span": "どうしたの"
         }
       ],
-      "reason": "この騒ぎはどうしたの: выражение どうしたの «что случилось?» верно",
+      "reason": "In この騒ぎはどうしたの, the expression どうしたの (“what happened?”) is correct",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -112,7 +112,7 @@
           "span": "どうしたの"
         }
       ],
-      "reason": "「どうしたの？」: выражение どうしたの верно",
+      "reason": "In 「どうしたの？」, the expression どうしたの is correct",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -126,7 +126,7 @@
           "span": "よくあること"
         }
       ],
-      "reason": "よくあることだが: выражение よくある事 верно",
+      "reason": "In よくあることだが, the expression よくある事 is correct",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -140,7 +140,7 @@
           "span": "いくつか"
         }
       ],
-      "reason": "いくつかあげた: いくつか «несколько» — это слово, а не いくつ «сколько»",
+      "reason": "In いくつかあげた, いくつか (“some”) is one word. It is distinct from いくつ (“how many”)",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -154,7 +154,7 @@
           "span": "いくつか"
         }
       ],
-      "reason": "いくつか質問: いくつか «несколько» — это слово, а не いくつ «сколько»",
+      "reason": "In いくつか質問, いくつか (“some”) is one word. It is distinct from いくつ (“how many”)",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -168,7 +168,7 @@
           "span": "かんがえごとにふけっていた"
         }
       ],
-      "reason": "考え事にふけっていた: выражение 考え事にふける верно",
+      "reason": "In 考え事にふけっていた, the expression 考え事にふける is correct",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -182,7 +182,7 @@
           "span": "まことにありがとうございます"
         }
       ],
-      "reason": "まことにありがとうございます: вежливое выражение 誠にありがとうございます верно",
+      "reason": "In まことにありがとうございます, the polite expression 誠にありがとうございます is correct",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -196,7 +196,7 @@
           "span": "どうもありがとうございます"
         }
       ],
-      "reason": "どうもありがとうございます: выражение どうも有難うございます верно",
+      "reason": "In どうもありがとうございます, the polite expression どうも有難うございます is correct",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -210,7 +210,7 @@
           "span": "これまでに"
         }
       ],
-      "reason": "これまでに最も高い: наречие これまでに верно",
+      "reason": "In これまでに最も高い, the adverb これまでに is correct",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -224,7 +224,7 @@
           "span": "どうにもならなく"
         }
       ],
-      "reason": "どうにもならなくなった: прилагательное どうにもならない верно",
+      "reason": "In どうにもならなくなった, the adjective どうにもならない is correct",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -238,7 +238,7 @@
           "span": "なによりもまず"
         }
       ],
-      "reason": "なによりもまず: выражение 何よりもまず верно",
+      "reason": "In なによりもまず, the expression 何よりもまず is correct",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -252,7 +252,7 @@
           "span": "なんなのか"
         }
       ],
-      "reason": "なんなのか: выражение 何なのか «что это такое» верно",
+      "reason": "In なんなのか, the expression 何なのか (“what is it?”) is correct",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -266,7 +266,7 @@
           "span": "きをつけて"
         }
       ],
-      "reason": "足もとにきをつけて進む: て-форма глагола 気をつける, а не восклицание 気をつけて",
+      "reason": "In 足もとにきをつけて進む, 気をつけて is the te-form of 気をつける. It functions as part of the sentence",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -280,7 +280,7 @@
           "span": "ちからになるだろう"
         }
       ],
-      "reason": "та же статья 力になる; диапазон захватывает だろう, которую статья принимает как вспомогательный глагол",
+      "reason": "The entry is still 力になる. The span includes だろう, which is accepted as an auxiliary",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -294,7 +294,7 @@
           "span": "おとなになるだろう"
         }
       ],
-      "reason": "та же статья 大人になる; диапазон захватывает だろう",
+      "reason": "The entry is still 大人になる. The span includes だろう",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -308,7 +308,7 @@
           "span": "わけがないだろう"
         }
       ],
-      "reason": "та же статья 訳がない; диапазон захватывает だろう",
+      "reason": "The entry is still 訳がない. The span includes だろう",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -322,7 +322,7 @@
           "span": "どうにもならないだろう"
         }
       ],
-      "reason": "та же статья どうにもならない; диапазон захватывает だろう",
+      "reason": "The entry is still どうにもならない. The span includes だろう",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -336,7 +336,7 @@
           "span": "はっきりいうべき"
         }
       ],
-      "reason": "та же статья はっきり言う; диапазон захватывает べき",
+      "reason": "The entry is still はっきり言う. The span includes べき",
       "reviewer": "claude-opus-5-5"
     },
     {
@@ -350,7 +350,7 @@
           "span": "申しよう"
         }
       ],
-      "reason": "в тексте 申しようがない: тап внутри 申し, слово — 申しよう, а не しようがない",
+      "reason": "In 申しようがない, the tap is inside 申し. The word is 申しよう. しようがない is a false match",
       "reviewer": "claude-opus-5-5"
     }
   ]

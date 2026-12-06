@@ -1,67 +1,63 @@
-# Экспериментальный фильтр катаканных личных имён
+# Experimental katakana personal-name filter
 
-Этап 3.1, 2026-11-01. Фильтр реализован как включаемая опция `filter_katakana_names`.
-Он требует анализатора и выключен по умолчанию; обычные профили сохраняют прежнее поведение.
-Результаты ниже относятся к известным данным v1. Новая очередь ASDC остаётся неразмеченной
-и не участвовала в подборе правила.
+Stage 3.1, 2026-11-01. The opt-in `filter_katakana_names` option requires an analyzer. Ordinary profiles
+retain their previous behavior. The results below use the known v1 data. The new ASDC queue was still
+unlabeled and did not inform the rule.
 
-## Условие фильтрации
+## Filter conditions
 
-[`context/katakana.rs`](../../../src/context/katakana.rs) выделяет целые токены, для которых:
+[`context/katakana.rs`](../../../src/context/katakana.rs) selects whole tokens that meet these conditions.
 
-- POS равен `名詞, 固有名詞, 人名`, токен известен анализатору (`oov = false`).
-- Поверхность совпадает с исходным текстом по указанному UTF-8 диапазону.
-- Поверхность, lemma и normalized состоят из катаканы с допустимыми знаками озвончения и долготы.
-  Каноническая форма на кандзи, обычное существительное, географический или неизвестный подтип
-  имени сохраняют прежние пути.
+- POS is `名詞, 固有名詞, 人名`, and the analyzer knows the token (`oov = false`).
+- The surface form matches the source text at the given UTF-8 span.
+- The surface form, lemma, and normalized form consist of katakana with allowed voicing and length marks.
+  Canonical forms in kanji, common nouns, geographic names, and unknown name subtypes retain their existing paths.
 
-Для такого диапазона удаляются кандидаты, чья цепочка содержит `KatakanaToHiragana`.
-Это происходит до SQL-поиска, ранжирования и лимита хитов. Прямые совпадения, другие пути
-и вложенные диапазоны сохраняются. Читательский `Recall` игнорирует эту опцию.
-Кэш анализа общий с контекстным ранжированием, повторная токенизация того же текста не нужна.
+For such spans, the filter removes candidates whose chain contains `KatakanaToHiragana` before SQL lookup,
+ranking, and the hit limit. Direct matches, other paths, and nested spans remain. Reader `Recall` ignores
+the option. Context ranking shares the analysis cache, so the same text needs only one tokenization.
 
-`candidates_generated` продолжает учитывать все сгенерированные пути;
-`katakana_name_candidates_filtered` отдельно считает удалённые пути, включая те, для которых могло
-не оказаться словарного совпадения. Бюджеты генерации не увеличиваются, их исчерпание отражается
-в прежних `limits_reached`. Без подключённого анализатора включение фильтра возвращает ошибку опций.
+`candidates_generated` still counts all generated paths. `katakana_name_candidates_filtered` counts removed
+paths separately, including those that may have had no dictionary match. Generation budgets stay the same,
+and `limits_reached` continues to report exhaustion. Enabling the filter without an analyzer returns an
+options error.
 
-## Почему область ограничена личными именами
+## Why the filter covers personal names only
 
-Первый вариант проверял `固有名詞` без подтипа. Он удалял запрещённые ответы, но терял положительный
-случай `eval-0255`: в «早くﾀﾍﾞﾙなよ。» SudachiDict small прочитал `ﾀﾍﾞﾙ` как название места `タベル`.
-После фильтрации `食べる` находилось только на укороченном диапазоне, что уменьшало Top-1 и recall.
+The first variant matched `固有名詞` regardless of subtype. It removed forbidden answers but lost the positive
+case `eval-0255`. In `早くﾀﾍﾞﾙなよ。`, SudachiDict small read `ﾀﾍﾞﾙ` as the place name `タベル`.
+After filtering, lookup found `食べる` only on a shortened span, reducing Top-1 and recall.
 
-Прогоны первого варианта сохранены отдельно: Колобок (`2026-11-01/name-filter/kolobok/report.json`)
-и НЯРС (`2026-11-01/name-filter/nyars/report.json`). В них Top-1 снижается на один случай для каждого словаря.
-В текущем правиле нужен дополнительный подтип `人名`; географическая интерпретация сохраняет путь.
-Регрессия включена в `tests/katakana_names.rs`.
+The first variant's runs are stored separately for Kolobok (`2026-11-01/name-filter/kolobok/report.json`)
+and NYARS (`2026-11-01/name-filter/nyars/report.json`). Each dictionary lost one Top-1 case. The updated
+rule requires the subtype `人名` and keeps paths for geographic readings. The regression is covered by
+`tests/katakana_names.rs`.
 
-## Текущий результат
+## Results
 
-Источник: Колобок (`2026-11-01/personal-name-filter/kolobok/report.json`)
-и НЯРС (`2026-11-01/personal-name-filter/nyars/report.json`). Все варианты используют один набор,
-одни установки и частоты; точные опции и хеши находятся в отчётах и соседних `manifest.json`.
+The Kolobok (`2026-11-01/personal-name-filter/kolobok/report.json`) and NYARS
+(`2026-11-01/personal-name-filter/nyars/report.json`) reports use the same dataset, dictionary installations,
+and frequency data across variants. Exact options and hashes are in the reports and adjacent `manifest.json` files.
 
-| Словарь | Top-1 до / после | Recall основного списка до / после | FP до / после |
+| Dictionary | Top-1 before / after | Main list recall before / after | FP before / after |
 |---|---|---|---|
-| Колобок | 278/304 → 278/304 | 302/304 → 302/304 | 4/40 → 0/40 |
-| НЯРС | 142/150 → 142/150 | 145/150 → 145/150 | 1/40 → 0/40 |
+| Kolobok | 278/304 → 278/304 | 302/304 → 302/304 | 4/40 → 0/40 |
+| NYARS | 142/150 → 142/150 | 145/150 → 145/150 | 1/40 → 0/40 |
 
-По каждому положительному случаю сохранены Top-1, Top-3, Hit@5, оба вида recall, точность диапазона
-и метрики леммы/чтения. Контрольные `reader_extended` и `reader_contextual` совпадают с исходным
-baseline по всем агрегированным метрикам. Проверка не меняет эталоны, состав выборки и знаменатели.
+Every positive case retained Top-1, Top-3, Hit@5, both recall metrics, span accuracy, and lemma and reading
+metrics. The `reader_extended` and `reader_contextual` controls match the original baseline on all aggregate
+metrics. The gold labels, sample composition, and denominators are the same.
 
-Одиночные замеры p50/p95 не подтверждают ускорение. RSS относится ко всему native-процессу.
-Для независимой проверки нужны человеческие ответы в новом наборе; имеющийся результат
-показывает устранение известных FP с сохранением положительных метрик v1.
+The single p50/p95 measurements do not establish a speedup. RSS covers the whole native process.
+The result shows elimination of known false positives with v1 positive metrics preserved. Independent
+verification requires human answers in a new dataset.
 
-## Как включить и проверить
+## Enable and verify
 
-Rust: установить `JapaneseLookupOptions::filter_katakana_names = true` при подключённом анализаторе.
-В читательском контракте установить `ReaderLookupConfig::filter_katakana_names = true`;
-старые JSON-конфигурации получают `false`.
+In Rust, set `JapaneseLookupOptions::filter_katakana_names = true` with an analyzer attached. In the reader
+contract, set `ReaderLookupConfig::filter_katakana_names = true`. Older JSON configurations get `false`.
 
-CLI с feature `sudachi`:
+With the CLI's `sudachi` feature:
 
 ```sh
 jpdict search-at data/kolobok --context /path/to/system.dic --filter-katakana-names 0 'トムが来た。'
@@ -70,8 +66,7 @@ jpdict eval data/kolobok ../docs/datasets/sdk-eval-v1.jsonl --reader-profiles \
 cargo test --locked --test it katakana_names::
 ```
 
-Eval добавляет `reader_contextual_name_filtered`, сохраняя контрольные варианты.
-Успех тестов: проходят проверки фильтрации, сохранения прямых и стилистических написаний,
-OOV/канонических форм, географического чтения, лимита, кэша, координат, `Recall` и ошибок анализатора.
-Для записи нового воспроизводимого прогона передать `--filter-katakana-names` скрипту
-[`reader-baseline.py`](../../../scripts/reader-baseline.py) с новым каталогом результата.
+Eval adds `reader_contextual_name_filtered` and retains the control variants. The tests check filtering and
+preservation of direct and stylistic spellings, OOV and canonical forms, geographic readings, limits, caching,
+coordinates, `Recall`, and analyzer errors. For a new reproducible run, pass `--filter-katakana-names` to
+[`reader-baseline.py`](../../../scripts/reader-baseline.py) with a new output directory.

@@ -1,144 +1,141 @@
-# Горизонт 3: проверка политик на свежих предложениях UD
+# Horizon 3 evaluation on fresh UD sentences
 
-Отчёт о замере 2026-11-01 для владельца и рецензента приёмки 3.1–3.4. Это проверка на данных, которых не было
-при проектировании политик, с эталоном из UD Japanese GSD и PUD. Эталон получен автоматически из разметки UD и
-UniDic, человек его не проверял. Поэтому отчёт не заменяет ручную разметку [review-v1](review-v1/README.md) и
-не решает, какие политики включать в профиль: он показывает, куда смотреть при этом решении. Скорость и память
-описаны в [performance.md](performance.md), прежние результаты на v1 — в [ranking-experiments.md](ranking-experiments.md).
-Числа взяты из JSON в `2026-11-01/fresh-v1/`, ничего не оценено на глаз.
+Measurements from 2026-11-01 for the owner and the stages 3.1–3.4 acceptance reviewer. The policies were
+tested on data unavailable during design, using gold labels generated automatically from UD Japanese GSD and
+PUD and UniDic annotations. The results guide acceptance, which still requires manual
+[review-v1](review-v1/README.md) labeling. See [performance.md](performance.md) for speed and memory and
+[ranking-experiments.md](ranking-experiments.md) for prior v1 results. Every figure comes from JSON in
+`2026-11-01/fresh-v1/`.
 
-## Главное
+## Results at a glance
 
-Три политики из четырёх дают эффект на новых данных. Фильтр личных имён убирает ложные совпадения катаканы и не
-теряет ни одного правильного ответа на 150 катаканных словах на каждый словарь. Вложенные единицы A/B/C на
-SudachiDict core исправляют первый ответ в 8 случаях из 200 (Колобок) и в 9 из 200 (НЯРС) без регрессий; на small
-эффекта нет, как и ожидалось. WeightedTieBreak добавляет от 0 до 3 случаев в Top-3 без потерь и не меняет Top-1.
-Предпочтения границ дают 3 исправления и 3 регрессии на Колобке и не выигрывают на НЯРС, поэтому эту политику
-не стоит переносить в профиль.
+Three of the four policies had an effect on new data. The personal-name filter removes false katakana matches
+without losing any correct answers on 150 katakana words per dictionary. Nested A/B/C units with SudachiDict core
+fix the first answer in 8 of 200 cases on Kolobok and 9 of 200 on NYARS without regressions. Small results
+stay unchanged as expected. WeightedTieBreak adds 0 to 3 Top-3 cases with no losses or Top-1 changes. Boundary
+preferences give 3 fixes and 3 regressions on Kolobok and no overall gain on NYARS, falling short of promotion.
 
-Для приложения важнее всего вложенные единицы. `hotaru` закрепляет Core 20261015, а переход со small на core ухудшает
-контрольный Top-1 (Колобок 175 → 171, НЯРС 181 → 173 из 200); вложенные единицы возвращают его до 179 и 182.
-Все выводы здесь опираются на автоматический эталон и один свежий набор, поэтому окончательное решение
-принимается после ручной разметки.
+Nested units matter most to the application. `hotaru` pins core 20261015, and switching from small to core
+reduces control Top-1 (Kolobok 175 → 171, NYARS 181 → 173 out of 200). Nesting raises it to 179 and 182,
+respectively. Manual labeling is needed before the final decision because these conclusions draw on automatic gold
+labels and one fresh dataset.
 
-## Карта фактов
+## Evidence
 
-| Факт | Уверенность | Адрес |
+| Finding | Confidence | Source |
 |---|---|---|
-| Набор заморожен до прогонов политик: 719 случаев на словарь, 5 категорий, источники закреплены хешами | точно | `fresh-v1/protocol.json` |
-| Эталон — автоматическая конвертация UD/UniDic, ручной проверки нет | точно | `reviewer: ud_unidic_alignment_no_manual_review` в каждом случае |
-| Фильтр имён: FP 91/95 → 38/95 (Колобок, small), 35/95 → 10/95 (НЯРС); без потерь на 150 положительных | точно | `2026-11-01/fresh-v1/{small,core}/names-*`, `katakana-*` |
-| По уникальным именам FP 63 → 25 из 66 (Колобок) и 27 → 10 из 66 (НЯРС) | точно | разбор постфактум, см. ниже |
-| Базовый FP 91/95 завышен выбором набора, он не отражает реальную частоту | точно | правило отбора имён в `protocol.json` |
-| Вложенные единицы на core: Top-1 +8/−0 и +9/−0, доверительные интервалы выше нуля | точно | `core/nested-*`, `paired_comparisons` |
-| На small вложенные единицы метрики не меняют | точно | `small/nested-*` |
-| WeightedTieBreak: Top-3 +2/−0 и +3/−0 в contextual, +0 и +1 в extended, Top-1 без изменений | точно | `small/inflection-*`, пары считаны по `cases[].outcomes` |
-| Границы: Top-1 +3/−3 и Hit@5 0/−3 на Колобке, Top-1 +1/−0 на НЯРС | точно | `*/boundaries-*` |
-| Отбор по лемме и документу исключает повторы, кроме имён: `ジョン` встречается 12 раз | точно | ошибка ключа дедупликации имён, см. «Границы» |
-| UniDic и Sudachi независимы настолько, чтобы не повторять ошибки друг друга | предположение | оба анализатора японские и словарно родственные |
+| The dataset was frozen before policy runs: 719 cases per dictionary, 5 categories, inputs pinned by hash | Verified | `fresh-v1/protocol.json` |
+| Gold labels come from automatic UD/UniDic conversion and lack manual review | Verified | `reviewer: ud_unidic_alignment_no_manual_review` in each case |
+| Name filter: FP 91/95 → 38/95 (Kolobok, small), 35/95 → 10/95 (NYARS), with no losses on 150 positives | Verified | `2026-11-01/fresh-v1/{small,core}/names-*`, `katakana-*` |
+| Across unique names, FP 63 → 25 out of 66 (Kolobok) and 27 → 10 out of 66 (NYARS) | Verified | Post hoc count below |
+| Selection inflates baseline FP of 91/95 relative to ordinary text | Verified | Name selection rule in `protocol.json` |
+| Nested units on core: Top-1 +8/−0 and +9/−0, confidence intervals above zero | Verified | `core/nested-*`, `paired_comparisons` |
+| Nested units leave small metrics unchanged | Verified | `small/nested-*` |
+| WeightedTieBreak: Top-3 +2/−0 and +3/−0 in contextual, +0 and +1 in extended, Top-1 unchanged | Verified | `small/inflection-*`, pairs read from `cases[].outcomes` |
+| Boundaries: Top-1 +3/−3 and Hit@5 0/−3 on Kolobok, Top-1 +1/−0 on NYARS | Verified | `*/boundaries-*` |
+| Selection by lemma and document avoids duplicates except for names. `ジョン` appears 12 times | Verified | Name deduplication key error, see Limitations |
+| UniDic and Sudachi are independent enough to avoid repeating each other's errors | Assumption | Both analyze Japanese and use related dictionary sources |
 
-## Данные и метод
+## Data and method
 
-Источники: UD Japanese GSD, train (7050 предложений, CC BY-SA 4.0) и UD Japanese PUD, test (1000 предложений,
-CC BY-SA 3.0). Из выборки исключены 649 предложений, чей текст уже встречался в любом прежнем JSONL-наборе
-коллекции (1292 различных текста). Отбор идёт по возрастанию SHA-256 от `horizon3-fresh-v1:<категория>:<документ>:<токен>`,
-не больше одного случая на документ и на лемму. Лимит категорий и фактический размер:
+The sources are UD Japanese GSD train (7050 sentences, CC BY-SA 4.0) and UD Japanese PUD test (1000 sentences,
+CC BY-SA 3.0). Selection excluded 649 sentences with text already present in any earlier JSONL dataset in the
+collection (1292 distinct texts). Selection uses ascending SHA-256 of
+`horizon3-fresh-v1:<category>:<document>:<token>`, with at most one case per document and lemma.
 
-| Категория | Что проверяет | Пул | Выбрано |
+| Category | What it tests | Pool | Selected |
 |---|---|---:|---:|
-| names | катаканные личные имена (UniDic `固有名詞-人名`) как отрицательные: любой хит ровно по диапазону имени считается FP | 108 | 95 |
-| katakana | катаканные обычные слова как положительные: нет ли потерь правильного ответа | 2839 | 150 |
-| boundaries | слова с хираганы сразу после частицы: риск захвата частицы слева | 1627 | 102 |
-| nested | тап на внутреннем компоненте длинной единицы (LUW) | 10437 | 200 |
-| inflection | флектирующие глаголы и прилагательные со вспомогательными цепочками | 2375 | 172 |
+| names | Katakana personal names (UniDic `固有名詞-人名`) as negatives. Any hit with the exact name span counts as FP | 108 | 95 |
+| katakana | Ordinary katakana words as positives, checking loss of correct answers | 2839 | 150 |
+| boundaries | Words beginning in hiragana immediately after a particle, at risk of left-side particle capture | 1627 | 102 |
+| nested | Taps on internal components of long-unit words (LUWs) | 10437 | 200 |
+| inflection | Inflected verbs and adjectives with auxiliary chains | 2375 | 172 |
 
-Имена исключены, если сами являются заголовком словаря. Допускаются только имена, для которых хирагана-двойник
-есть среди терминов или чтений словаря, иначе ложное совпадение невозможно. Положительные случаи требуют точной
-пары лемма/чтение в обоих словарях, поэтому слова без статьи не входят. Для nested допустимы компонент, суффикс
-составного слова и всё составное слово, если статья существует. Прогон: `reader-baseline.py` со всеми четырьмя
-флагами на small и core, 20 прогонов (5 категорий × 2 словаря × 2 edition).
+Names that are dictionary headwords are excluded. Eligible names must have a hiragana counterpart among
+dictionary terms or readings, so a false match is possible. Positive cases require an exact lemma/reading pair in
+both dictionaries, excluding words without an entry. For nested cases, the component, compound suffix, and whole
+compound are accepted where an entry exists. The run used `reader-baseline.py` with all four flags on small and core,
+for 20 runs (5 categories × 2 dictionaries × 2 editions).
 
-## Результаты по политикам
+## Results by policy
 
-### 3.1. Фильтр личных имён
+### 3.1. Personal-name filter
 
-| Edition | Словарь | FP до → после (95 имён) | Парное изменение, 95% CI | Положительные катаканные слова |
+| Edition | Dictionary | FP before → after (95 names) | Paired change, 95% CI | Positive katakana words |
 |---|---|---|---|---|
-| small | Колобок | 91 → 38 | −53 [−0.663, −0.453] | Top-1, Top-3, recall, span без изменений на 150 |
-| small | НЯРС | 35 → 10 | −25 [−0.358, −0.179] | без изменений на 150 |
-| core | Колобок | 91 → 37 | −54 [−0.663, −0.473] | без изменений на 150 |
-| core | НЯРС | 35 → 10 | −25 [−0.358, −0.179] | без изменений на 150 |
+| small | Kolobok | 91 → 38 | −53 [−0.663, −0.453] | Top-1, Top-3, recall, span unchanged across 150 cases |
+| small | NYARS | 35 → 10 | −25 [−0.358, −0.179] | unchanged across 150 cases |
+| core | Kolobok | 91 → 37 | −54 [−0.663, −0.473] | unchanged across 150 cases |
+| core | NYARS | 35 → 10 | −25 [−0.358, −0.179] | unchanged across 150 cases |
 
-По уникальным именам (66 штук, постфактум-подсчёт по тем же отчётам) FP есть у 63 имён до фильтра и у 25 после
-на Колобке (core: 24), у 27 и 10 на НЯРС. Оставшиеся FP делятся на две группы. В первой Sudachi не пометил токен
-как `人名` или пометил его иначе, и фильтр не сработал: `オサト → お里`, `ミナ → 皆`, `ハヤテ → 疾風`, `トッコ → 独鈷`.
-Во второй путь через `KatakanaToHiragana` удалён, а хит остался по другому пути: `ジョン → 煎`, `リー → Ｒｅ：`,
-`セム → ＳＥＭ`. Фильтр решает только первую из этих причин.
+Across 66 unique names (post hoc count from the same reports), false positives occur for 63 before filtering
+and 25 after on Kolobok (24 after for core), and for 27 before and 10 after on NYARS. Remaining false positives
+have two causes. Sudachi omitted or used a different subtype in the first group, so the `人名` gate did not
+fire: `オサト → お里`, `ミナ → 皆`, `ハヤテ → 疾風`, `トッコ → 独鈷`. In the second group the
+`KatakanaToHiragana` path is removed, but another path keeps the hit: `ジョン → 煎`, `リー → Ｒｅ：`, `セム → ＳＥＭ`.
+The filter addresses the first cause alone.
 
 ### 3.2. WeightedTieBreak
 
-| Edition | Словарь | Профиль | Top-1 | Top-3 | Hit@5, recall |
+| Edition | Dictionary | Profile | Top-1 | Top-3 | Hit@5, recall |
 |---|---|---|---|---|---|
-| small, core | Колобок | extended | 106 → 106 | 141 → 141 | без изменений |
-| small, core | Колобок | contextual | 108 → 108 | 145 → 147 | без изменений |
-| small, core | НЯРС | extended | 100 → 100 | 133 → 134 | без изменений |
-| small, core | НЯРС | contextual | 101 → 101 | 137 → 140 | без изменений |
+| small, core | Kolobok | extended | 106 → 106 | 141 → 141 | unchanged |
+| small, core | Kolobok | contextual | 108 → 108 | 145 → 147 | unchanged |
+| small, core | NYARS | extended | 100 → 100 | 133 → 134 | unchanged |
+| small, core | NYARS | contextual | 101 → 101 | 137 → 140 | unchanged |
 
-Из 172 случаев в Top-3 поднимаются 2 (Колобок, contextual), 3 (НЯРС, contextual) и 1 (НЯРС, extended) случай, ни один
-не опускается. Top-1, Hit@5, recall и точный диапазон не меняются ни в одном случае, ни на small, ни на core (парные
-флаги считаны по `cases[].outcomes`). Эффект мал и совпадает по направлению с результатом v1 (+1 в Top-3 Колобка).
+Of 172 cases, 2 rise into Top-3 on Kolobok contextual, 3 on NYARS contextual, and 1 on NYARS extended. None
+drop out. Top-1, Hit@5, recall, and exact span stay the same in every case with small and core, based on paired
+flags in `cases[].outcomes`. The small effect is consistent with the v1 result (+1 Kolobok Top-3).
 
-### 3.3. Предпочтения границ
+### 3.3. Boundary preferences
 
-На Колобке Top-1 51/102 → 51/102 (+3/−3, CI [−0.049, +0.049]), Top-3 81 → 79, Hit@5 0/−3 (CI [−0.069, 0.000]).
-На НЯРС Top-1 49 → 50 (+1/−0), точное совпадение диапазона 92 → 94. Исправления первого ответа: `アルト → 有る`,
-`遥かに → 遥か`, `一緒に → 一緒`. Регрессии: `割と → 割る`, `子供 → 弧度`, `如何 → 以下`; в них первый хит стал
-короче (например, диапазон `割と` [9, 18] заменён диапазоном `割る` [9, 15]), и правильный ответ вышел из первой
-пятёрки. Профиль extended не использует анализатор, поэтому small и core
-дают одинаковые числа.
+Kolobok Top-1 was 51/102 → 51/102 (+3/−3, CI [−0.049, +0.049]), Top-3 was 81 → 79, and Hit@5 was 0/−3
+(CI [−0.069, 0.000]). NYARS Top-1 was 49 → 50 (+1/−0), and exact span was 92 → 94. First-answer fixes were
+`アルト → 有る`, `遥かに → 遥か`, and `一緒に → 一緒`. Regressions were `割と → 割る`, `子供 → 弧度`, and
+`如何 → 以下`. These shortened the first hit, as when span `割と` [9, 18] became `割る` [9, 15], and moved the
+correct answer out of the top five. Extended runs without an analyzer, so small and core give the same figures.
 
-### 3.4. Вложенные единицы
+### 3.4. Nested units
 
-| Edition | Словарь | Top-1 контроль → nested | Парное изменение, CI | Top-3 | Точный диапазон |
+| Edition | Dictionary | Top-1 control → nested | Paired change, CI | Top-3 | Exact span |
 |---|---|---|---|---|---|
-| small | Колобок | 175 → 175 | 0 | 193 → 193 | 182 → 182 |
-| small | НЯРС | 181 → 181 | 0 | 193 → 193 | 187 → 187 |
-| core | Колобок | 171 → 179 | +8/−0 [+0.015, +0.070] | 191 → 193 | 179 → 186 |
-| core | НЯРС | 173 → 182 | +9/−0 [+0.020, +0.075] | 192 → 193 | 179 → 188 |
+| small | Kolobok | 175 → 175 | 0 | 193 → 193 | 182 → 182 |
+| small | NYARS | 181 → 181 | 0 | 193 → 193 | 187 → 187 |
+| core | Kolobok | 171 → 179 | +8/−0 [+0.015, +0.070] | 191 → 193 | 179 → 186 |
+| core | NYARS | 173 → 182 | +9/−0 [+0.020, +0.075] | 192 → 193 | 179 → 188 |
 
-Recall основного списка не меняется (194/200). Контроль на core ниже, чем на small, по первому ответу
-(Колобок 175 → 171, НЯРС 181 → 173); вложенные единицы поднимают результат выше уровня small.
+Main-list recall stays at 194/200. Core control Top-1 is lower than on small (Kolobok 175 → 171,
+NYARS 181 → 173), and nested units lift the result above the small control.
 
-## Выводы для приёмки
+## Acceptance conclusions
 
-Это рекомендации по автоматическому эталону. Решение за владельцем после ручной проверки.
+The recommendations use automatic gold labels. The owner decides after manual review.
 
-- Фильтр имён: перенос в contextual-профиль оправдан по снижению FP и отсутствию потерь. Нужно подтвердить на
-  `review-v1` и определить, нужен ли отдельный флаг для анализаторов без подтипа `人名`.
-- Вложенные единицы: включать для core; на small оставить без эффекта. Эталон SUW благоприятен для компонентов,
-  поэтому эффект нужно проверить ручной разметкой.
-- WeightedTieBreak: безопасная, но почти незаметная политика (Top-3 в пределах 1–2%). Включение допустимо, но не
-  обязательно.
-- Границы: не переносить. Если задача важна, правило нужно доработать так, чтобы оно не вытесняло допустимое
-  более длинное слово или наречие (`割と`).
+- Promote the name filter to contextual based on the FP reduction and absence of losses. Verify on `review-v1`
+  and determine whether analyzers without the `人名` subtype need a separate flag.
+- Enable nested units for core and retain the existing small behavior. SUW gold labels favor components, so
+  confirm the effect with manual labels.
+- WeightedTieBreak is eligible for promotion, with a small Top-3 effect of about 1–2%.
+- Keep boundary preferences out of the profile. Any further revision should preserve valid longer words and
+  adverbs such as `割と`.
 
-## Границы замера
+## Limitations
 
-- Эталон автоматический: леммы, части речи и границы пришли из конвертации UD, а не от рецензента. UniDic и
-  Sudachi могли разделить одни и те же ошибки.
-- Набор имён отобран по наличию двойника в словаре, поэтому FP 91/95 завышен и показывает силу фильтра на
-  трудных именах, а не частоту ошибок в обычном тексте.
-- Дедупликация имён использовала префикс из 8 символов после тапа, а не само имя, как задумано в
-  `protocol.json`. Набор заморожен и не пересобирался; `ジョン` занимает 12 из 95 случаев, `ルイ` — 6, `トム` — 4.
-  Уникальные имена пересчитаны постфактум, вывод сохраняется.
-- Положительные случаи требуют статьи в обоих словарях, слова без статьи в набор не попали.
-- Один набор: PUD — переведённые новости, GSD — Wikipedia и блоги. Различий по домену отчёт не показывает.
-- Задержка и память здесь не измерялись.
+- Gold lemmas, POS, and boundaries come from automatic UD conversion. UniDic and Sudachi may share errors.
+- The name set requires a dictionary counterpart, so the inflated 91/95 FP measures filtering on hard names.
+  Ordinary-text error rates require a separate sample.
+- Name deduplication used an 8-character prefix after the tap in place of the name specified in `protocol.json`.
+  The frozen dataset was kept as is. `ジョン` accounts for 12 of 95 cases, `ルイ` for 6, and `トム` for 4.
+  The post hoc count of unique names supports the same conclusion.
+- Positive cases require an entry in both dictionaries and exclude words without entries.
+- A single dataset combines PUD translated news with GSD Wikipedia and blogs. The report gives no breakdown by domain.
+- Latency and memory were outside this measurement.
 
-## Воспроизведение
+## Reproduction
 
 ```sh
-python3 -B -I scripts/ud-fresh-eval.py           # новый набор; существующий каталог не перезаписывается
+python3 -B -I scripts/ud-fresh-eval.py           # Generate a new dataset without overwriting an existing directory
 python3 -B scripts/reader-baseline.py --store data/kolobok \
   --dataset docs/evaluation/horizon-3/fresh-v1/nested-kolobok.jsonl \
   --frequency ../docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip \
@@ -148,6 +145,7 @@ python3 -B scripts/reader-baseline.py --store data/kolobok \
 python3 -B scripts/fresh-eval-summary.py docs/evaluation/horizon-3/2026-11-01/fresh-v1
 ```
 
-Успех: нулевой код, в каталоге результата `report.json`, `manifest.json`, `run.log`; сводка совпадает с таблицами выше.
-Набор строится из `docs/datasets/UD_Japanese-GSD/` и `docs/datasets/context-holdout-sources/raw/pud/` родительской
-коллекции и двух архивов Yomitan из её корня.
+A successful run exits with code zero, writes `report.json`, `manifest.json`, and `run.log` to the output
+directory, and produces a summary matching the tables above. Dataset generation uses
+`docs/datasets/UD_Japanese-GSD/` and `docs/datasets/context-holdout-sources/raw/pud/` from the parent collection
+and two Yomitan archives from its root.

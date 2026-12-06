@@ -1,243 +1,246 @@
-# Горизонт 3: точность японского поиска
+# Horizon 3 Japanese lookup accuracy
 
 > Archived. Versions and commands refer to the original runs. For new comparisons,
 > use the [evaluation guide](evaluation/README.md).
 
-Обновлено к релизу `1.0.0` (2026-11-15). План развития нормализации, морфологии и ранжирования.
-Каждый этап начинается с проверки гипотезы и заканчивается отдельным отчётом о качестве и стоимости выполнения.
-Числа из прежних отчётов отмечены как исторические, а ожидаемый эффект новых правил требует измерения.
+Updated for release `1.0.0` (2026-11-15). This roadmap covers normalization, morphology, and ranking. Each stage
+starts by testing a hypothesis and ends with a separate report on quality and runtime cost. Figures from earlier
+reports are marked as historical. The expected effects of new rules require measurement.
 
-Оптимизации Горизонтов 1 и 2 находятся в основе движка: `RuleTrie`, фильтры снимков,
-`TermFilter`, `rules_mask`, `score_int`, бинарный индекс частот `JPFI`, пакетный поиск и кэш анализа.
-Этот план рассматривает качество ответов и только условно включает дальнейшее сжатие частотного индекса.
+The engine builds on Horizon 1 and 2 optimizations: `RuleTrie`, snapshot filters, `TermFilter`, `rules_mask`,
+`score_int`, the binary `JPFI` frequency index, batch lookup, and analysis caching. This roadmap focuses on result
+quality, with further compression of the frequency index conditional on demonstrated need.
 
-## Порядок работ
+## Stages
 
-| Этап | Задача | Статус в 1.0.0 |
+| Stage | Task | Status in 1.0.0 |
 |---|---|---|
-| 3.0 | Baseline, независимые эталоны морфологии и протокол оценки | Закрыт (`README.md`, `review-v1-verified`) |
-| 3.1 | Фильтрация ложных совпадений катаканы | Закрыт, включён в `contextual` |
-| 3.2 | Стоимость трансформаций | Закрыт (`WeightedTieBreak` в `reader()`, `WeightedEarly` удалён) |
-| 3.3 | Бесконтекстное ранжирование границ | Закрыт, политика `boundary_ranking` удалена 2026-12-04 ([отчёт](evaluation/horizon-3/experimental-removal.md)) |
-| 3.4 | Вложенные единицы Sudachi A/B/C | Закрыт, включён в `contextual` |
-| 3.6 | FST для частот, при подтверждённой потребности | Закрыт с сохранением `JPFI` |
+| 3.0 | Baseline, independent morphology gold data, and evaluation protocol | Closed (`README.md`, `review-v1-verified`) |
+| 3.1 | Filter false katakana matches | Closed, included in `contextual` |
+| 3.2 | Transformation costs | Closed (`WeightedTieBreak` in `reader()`, `WeightedEarly` removed) |
+| 3.3 | Boundary ranking without context | Closed, `boundary_ranking` removed on 2026-12-04 ([report](evaluation/horizon-3/experimental-removal.md)) |
+| 3.4 | Nested Sudachi A/B/C units | Closed, included in `contextual` |
+| 3.6 | FST for frequencies if a need is confirmed | Closed, retained `JPFI` |
 
-Фильтрацию, стоимость пути и изменение границ оценивают раздельно, иначе нельзя определить вклад каждого правила.
+Evaluate filtering, path cost, and boundary changes separately to measure the contribution of each rule.
 
-Статус к релизу `1.0.0` (2026-11-15): все этапы релиза закрыты ([сводка закрытия](horizon-3-remaining.md)). Этапы 3.1 (`filter_katakana_names`), 3.2 (`WeightedTieBreak`), 3.4 (`nested_units`), а также тир чтения для неизменённых токенов (`reading_ranking`) и пары частиц `ので`, `のだ`, `だが`, `かも` (`particle_pairs`) перенесены в читательские профили `contextual` и `reader()` ([отчёт приёмки](evaluation/horizon-3/promotion.md), [baseline этапа 3.0](evaluation/horizon-3/README.md), [проверка review-v1](evaluation/horizon-3/review-v1-verified/README.md)). Неудачный ранний порядок `WeightedEarly` удалён целиком. В `JapaneseLookupOptions::default()` эти политики остаются выключены. После релиза `1.1.0` в `contextual` и `reader(true, _)` вошли выражения каной (`kana_expressions`, [замер](evaluation/horizon-3/kana-expression-v1/README.md)).
+All release stages were closed by `1.0.0` (2026-11-15). Stages 3.1 (`filter_katakana_names`), 3.2 (`WeightedTieBreak`),
+and 3.4 (`nested_units`) were promoted to the reader profiles `contextual` and `reader()`, along with the reading
+tier for unchanged tokens (`reading_ranking`) and the particle pairs `ので`, `のだ`, `だが`, and `かも` (`particle_pairs`).
+The unsuccessful early ordering `WeightedEarly` was removed. These policies stay disabled in
+`JapaneseLookupOptions::default()`. After release `1.1.0`, kana expressions (`kana_expressions`) entered
+`contextual` and `reader(true, _)`. [Release summary](horizon-3-remaining.md),
+[acceptance report](evaluation/horizon-3/promotion.md), [stage 3.0 baseline](evaluation/horizon-3/README.md),
+[review-v1 verification](evaluation/horizon-3/review-v1-verified/README.md), [kana expression evaluation](evaluation/horizon-3/kana-expression-v1/README.md).
 
-Экспериментальные политики `boundary_ranking` и `rendaku` удалены 2026-12-04 вместе с группой `experimental` ([отчёт](evaluation/horizon-3/experimental-removal.md)). Этап 3.6 закрыт после [замеров FST](evaluation/horizon-3/frequency-fst.md): экономия полезных данных 24% сопровождалась ростом времени lookup на ~44% и +30% сжатых байтов, поэтому формат `JPFI` сохранён без миграции.
+The experimental policies `boundary_ranking` and `rendaku` were removed on 2026-12-04 along with the
+`experimental` group. Stage 3.6 kept `JPFI` without migration. The FST reduced the payload by 24% while lookup
+took about 44% longer and compressed bytes grew by 30%. [Removal report](evaluation/horizon-3/experimental-removal.md),
+[FST measurements](evaluation/horizon-3/frequency-fst.md).
 
-Ниже сохранены исходные технические постановки и критерии этапов 3.0–3.4 и 3.6.
+The sections below retain the original technical scope and criteria for stages 3.0–3.4 and 3.6.
 
-## 3.0. Baseline и эталонные тесты
+## 3.0. Baseline and gold tests
 
-Исторические ориентиры относятся к разным конфигурациям и выборкам:
+The historical benchmarks use different configurations and samples.
 
-| Статус | Наблюдение | Источник |
+| Status | Observation | Source |
 |---|---|---|
-| Подтверждено прежним отчётом | Variant C: FP `4/40` на отрицательном наборе Колобка | EVALUATION.md:146 (исторический путь: `../../docs/EVALUATION.md#L146`) |
-| Подтверждено прежним отчётом | На наборе из `1046` запросов Top-1 составлял `70.3%` без Sudachi и `79.3%` с ним | search-review-2026-10-25.md:16 (исторический путь: `../../hotaru/docs/search-review-2026-10-25.md#L16`) |
-| Гипотеза | Новые правила уменьшат FP и ошибки границ без неприемлемой потери recall | Проверка этапов 3.1–3.4 |
+| Confirmed in an earlier report | Variant C: FP `4/40` on the Kolobok negative set | EVALUATION.md:146 (historical path: `../../docs/EVALUATION.md#L146`) |
+| Confirmed in an earlier report | On a set of `1046` queries, Top-1 was `70.3%` without Sudachi and `79.3%` with it | search-review-2026-10-25.md:16 (historical path: `../../hotaru/docs/search-review-2026-10-25.md#L16`) |
+| Hypothesis | New rules reduce FP and boundary errors without an unacceptable recall loss | Evaluation of stages 3.1–3.4 |
 
-Новый [baseline читательских профилей](evaluation/horizon-3/README.md#замер-2026-11-01) сохранён отдельно
-от исторических ориентиров. На этапе 3.0 зафиксировать следующие данные и условия до изменения алгоритмов:
+The [reader profile baseline](evaluation/horizon-3/README.md#2026-11-01-measurement) is recorded separately from
+the historical benchmarks. For stage 3.0, record the following data and conditions before changing the algorithms.
 
-1. Сохранить commit, хеши данных и словарей, revision установок, частотный словарь, edition и версию SudachiDict,
-   платформу, features и все опции поиска, включая лимиты и `forward_span_chars`.
-2. Сравнить `Extended` и `Contextual` на одинаковых данных и установках; перечислить различия опций профилей.
-   Показать результаты отдельно по словарям. Не считать отображения одного текста на разные словари независимыми.
-3. Отделить tuning от новой итоговой выборки по документам; для парадигм дополнительно контролировать леммы.
-   Зафиксировать итоговые данные до настройки правил. Спорные случаи допускают несколько правильных ответов.
-   Основание: протокол разделения выборок (исторический путь: `../../docs/EVALUATION.md#разделение-выборок`).
-4. Для каждого этапа до реализации записать целевые случаи, допустимые потери recall и бюджет времени/памяти.
-   Результат на известном наборе считать регрессионной проверкой; обобщение оценивать на новых данных.
+1. Record the commit, dataset and dictionary hashes, installation revision, frequency dictionary, SudachiDict edition
+   and version, platform, features, and all lookup options, including limits and `forward_span_chars`.
+2. Compare `Extended` and `Contextual` on the same data and dictionary installations. List the option differences
+   between profiles. Report each dictionary separately, accounting for the dependence between mappings of the same
+   text to different dictionaries.
+3. Separate tuning data from the new final sample by document. Also control for lemma overlap for paradigms.
+   Freeze the final data before tuning. Allow multiple correct answers in disputed cases. See the data splitting
+   protocol (historical path: `../../docs/EVALUATION.md#%D1%80%D0%B0%D0%B7%D0%B4%D0%B5%D0%BB%D0%B5%D0%BD%D0%B8%D0%B5-%D0%B2%D1%8B%D0%B1%D0%BE%D1%80%D0%BE%D0%BA`).
+4. Before implementing each stage, record the target cases, acceptable recall loss, and time and memory budgets.
+   Use the known set for regression tests and new data for generalization.
 
-Отчёт включает Top-1 среди in-dict и всех положительных случаев, Top-3, candidate recall, точность диапазона,
-FP по всему возвращённому списку, исправления и регрессии по случаям. Для корпусных изменений показать парные
-разницы и доверительные интервалы по документам. Отдельно измерять открытие сессии, холодный запрос,
-прогретые p50/p95, число кандидатов, достигнутые лимиты и память. Синтетические формы считать отдельно
-от естественного текста; замеры native и WebAssembly публиковать раздельно.
+Report Top-1 for in-dictionary and all positive cases, Top-3, candidate recall, span accuracy, false positives
+across the returned list, and fixes and regressions by case. For corpus changes, report paired differences and
+confidence intervals by document. Measure session open, cold requests, warm p50/p95, candidate counts, limits
+reached, and memory separately. Count synthetic forms separately from natural text, and publish native and
+WebAssembly measurements separately.
 
-### Парадигмы J-UniMorph
+### J-UniMorph paradigms
 
-Эталоны брать из закреплённой версии данных или независимо проверенных таблиц. Сохранить источник, лицензию
-и хеш каждой фикстуры. Генератор тестовых случаев не должен выводить ожидаемые формы из правил деинфлексии SDK.
+Use gold data from a pinned release or independently verified tables. Record the source, license, and hash of
+each fixture. The test case generator must derive expected forms independently of the SDK deinflection rules.
 
-Покрыть `Ichidan`, `Godan`, `Suru`, `Kuru`, `IAdjective` из
-[`InflectionClass`](../src/language/deinflect.rs#L19). Для Godan включить окончания
-`-う/-く/-ぐ/-す/-つ/-ぬ/-ぶ/-む/-る`; отдельно проверить `行く`, `問う`, `ある`, гоноративы и `いい`.
-Сначала сопоставить клетки источника с поддерживаемыми группами правил и перечислить исключения.
+Cover `Ichidan`, `Godan`, `Suru`, `Kuru`, and `IAdjective` from
+[`InflectionClass`](../src/language/deinflect.rs#L19). For Godan, include the endings
+`-う/-く/-ぐ/-す/-つ/-ぬ/-ぶ/-む/-る`, and check `行く`, `問う`, `ある`, honorifics, and `いい` separately.
+First map cells in the source to the supported rule groups and list exceptions.
 
-Приёмка: каждая эталонная форма поддерживаемой парадигмы возвращает исходную лемму, а производный путь
-имеет совместимый `InflectionClass`. Для исходной словарной формы достаточно прямого совпадения.
-Неподдерживаемые конструкции отмечаются явно. Добавить отрицательные морфотактические случаи,
-проверки лимитов и сохранения исходных UTF-8/UTF-16 координат. Объём покрытия определяется матрицей фикстур.
+Each gold form in a supported paradigm must return its original lemma with a derived path that has a compatible
+`InflectionClass`. A direct match suffices for the original dictionary form. Mark unsupported constructions
+explicitly. Add negative morphotactic cases and checks for limits and preservation of the original UTF-8 and
+UTF-16 coordinates. The fixture matrix defines coverage.
 
-Внутренний `deinflect::generate` доступен внутри крейта; его прямые проверки размещать рядом с модулем.
-Публичное поведение проверять через таблицы `tests/cases/forms.md` и интеграционные тесты.
-Порядок регистрации и запусков описан в [README тестов](../tests/README.md).
+Place direct tests of the crate-internal `deinflect::generate` next to the module. Test public behavior through
+the `tests/cases/forms.md` tables and integration tests. See the [test README](../tests/README.md) for
+registration and execution.
 
-## 3.1. Ложные совпадения KatakanaToHiragana
+## 3.1. False KatakanaToHiragana matches
 
-В старом отчёте запрещены `トム → 富む`, `サラ → 皿`, `ハナ → 花`, `タマ → 玉`
-(EVALUATION.md:146 (исторический путь: `../../docs/EVALUATION.md#L146`)). Фильтр только глагольных классов затрагивает
-`富む` и оставляет существительные. Одно понижение позиций также не изменяет FP:
-[`evaluate_negative`](../src/eval.rs#L905) проверяет наличие запрещённого ответа во всём списке.
+The earlier report forbids `トム → 富む`, `サラ → 皿`, `ハナ → 花`, and `タマ → 玉`
+(EVALUATION.md:146, historical path: `../../docs/EVALUATION.md#L146`). A verb-class-only filter affects
+`富む` and leaves the nouns. Demotion also leaves the FP count unchanged because
+[`evaluate_negative`](../src/eval.rs#L905) checks the entire list for a forbidden answer.
 
-Гипотеза: признаки анализатора позволят отбрасывать часть ложных путей нормализации.
-Без контекста имя и стилистическое написание могут совпадать: `ハナ` может обозначать `花`.
-Длина и отсутствие хираганного окончания сами по себе не устанавливают правильную интерпретацию.
+Hypothesis: analyzer signals can reject some false normalization paths. Without context, a name and a stylistic
+spelling can coincide, as when `ハナ` denotes `花`. Length and the absence of a hiragana ending alone are
+insufficient to establish the correct interpretation.
 
-Работы: `src/language/normalize.rs`, `src/japanese_lookup.rs`, `src/context.rs`, `src/context/pos.rs`.
+Files: `src/language/normalize.rs`, `src/japanese_lookup.rs`, `src/context.rs`, `src/context/pos.rs`.
 
-- Разделить генерацию объяснимых путей и политику точности. Сохранить прежний набор кандидатов профиля `Recall`;
-  новую фильтрацию сначала проверять как явно включаемую политику читательского поиска.
-- Учитывать прямое совпадение и альтернативные пути к той же статье. Не удалять статью, если она имеет
-  допустимый независимый путь. Проверять существительные вместе с глаголами.
-- Сравнить контекстный фильтр для `名詞, 固有名詞` и более осторожную политику без анализатора.
-  Метка `名詞, 普通名詞` не подтверждает имя собственное. Если используется длина, определить единицу
-  измерения и обработку малой каны, долгих гласных и комбинирующих знаков.
-- Фильтровать до окончательного лимита хитов, чтобы освободившиеся места могли занять допустимые ответы.
-  Для контекстного фильтра потребуется анализ до отбора; использовать существующий кэш сессии.
+- Keep generation of explainable paths separate from precision policy. Preserve the existing `Recall` candidate
+  pool and evaluate the new filtering as an opt-in reader policy first.
+- Account for direct matches and alternative paths to the same entry. Keep entries with an independent valid path.
+  Test nouns and verbs.
+- Compare a contextual filter for `名詞, 固有名詞` with a more cautious policy that does not use an analyzer.
+  The `名詞, 普通名詞` tag does not establish a proper noun. If the policy uses length, define the unit
+  and handling of small kana, long vowels, and combining marks.
+- Filter before the final hit limit so valid answers can fill the open slots. The context filter requires analysis
+  before selection. Reuse the existing session cache.
 
-Приёмка: для старого отрицательного набора измерить достижимость `0/40` отдельно в каждом профиле.
-Принять фильтр только вместе с проверкой положительных случаев стилистической катаканы, полуширинных
-написаний, флексий и прямых совпадений. На новой выборке показать FP и потери recall.
-Если данных недостаточно для различения имени и обычного слова, зафиксировать оставшиеся ошибки
-и выбранную политику неоднозначности. Перестановка запрещённого ответа ниже не считается исправлением FP.
+Check whether the old negative set can reach `0/40` in each profile separately. Accept the filter only after
+checking positive cases of stylistic katakana, halfwidth spellings, inflections, and direct matches. Report FP
+and recall losses on the new sample. If the data cannot distinguish a name from an ordinary word, record
+remaining errors and the chosen policy for ambiguity. Moving a forbidden answer down the list still counts
+as a false positive.
 
-## 3.2. Стоимость трансформаций
+## 3.2. Transformation costs
 
-В режиме `PathLength` (прежнее имя `Legacy`) сохранены отдельные этапы сравнения. Предварительная
-[сортировка кандидатов](../src/japanese_lookup.rs#L297) учитывает длину, направление конверсии каны
-и число шагов. Внутри диапазона [lookup_ranked](../src/japanese_lookup.rs#L498) сначала сравнивает словарь,
-направление конверсии каны, тип совпадения, score, глубину вспомогательных конструкций для `FrequencyGuarded`
-и частоту. Число шагов сравнивается позднее. Замена счётчика на сумму весов затрагивает только своё место
-в этом порядке и сама по себе не устраняет приоритет более длинного диапазона.
+`PathLength` (formerly `Legacy`) retains separate comparison stages. Preliminary
+[candidate sorting](../src/japanese_lookup.rs#L297) considers length, kana conversion direction, and step count.
+Within a span, [lookup_ranked](../src/japanese_lookup.rs#L498) first compares dictionary, kana conversion
+direction, match type, score, auxiliary depth for `FrequencyGuarded`, and frequency. Step count is compared
+later. Replacing the counter with a weight sum changes that comparison alone, leaving the priority of longer spans intact.
 
-Гипотеза: разные стоимости операций полезнее одинаковой цены шага. Начальные веса для tuning:
+Hypothesis: operation-specific costs work better than equal cost per step. Initial tuning weights follow.
 
-| Операции из текущего API | Начальный вес |
+| Current API operations | Initial weight |
 |---|---|
 | `HalfwidthKatakana`, `CombiningVoicing`, `Nfkc` | 1 |
 | `IterationMarks`, `KanjiVariant` | 5 |
 | `EmphaticSequence`, `ProlongedSound` | 15 |
 | `HiraganaToKatakana`, `KatakanaToHiragana` | 25 |
 | `Inflection::SoundChange`, `Inflection::NContraction` | 15 |
-| Остальные шаги деинфлексии | 1 |
+| Other deinflection steps | 1 |
 
-Это параметры эксперимента. Для `Nfkc` отдельно проверить технические эквивалентности и расширения
-вроде `㍿ → 株式会社`. Полный перечень нормализаций: [`NormalizationRule`](../src/language/normalize.rs#L68).
+For `Nfkc`, test technical equivalences separately from expansions such as `㍿ → 株式会社`.
+See [`NormalizationRule`](../src/language/normalize.rs#L68) for the complete list.
 
-Работы: `src/language/normalize.rs`, `src/language/deinflect.rs`, `src/japanese_lookup.rs`.
+Files: `src/language/normalize.rs`, `src/language/deinflect.rs`, `src/japanese_lookup.rs`.
 
-- Сравнить стоимость на месте нынешних счётчиков и вариант с более ранним сравнением внутри одного
-  словаря и диапазона. До переноса в основной профиль зафиксировать приоритеты относительно прямого
-  написания, `MatchKind`, score, частоты и `auxiliary_depth`. Сохранить прежний `SourceOrder` для воспроизводимости;
-  экспериментальный порядок включать отдельно.
-- Если выбирается минимальная стоимость пути, учитывать альтернативные пути до дедупликации.
-  Сейчас [normalize::stage](../src/language/normalize.rs#L159) сохраняет первый результат одинакового слова.
-  Для деинфлексии эквивалентность состояния должна учитывать диапазон, класс и ограничения следующих правил.
-- Суммировать веса по пути; выбирать минимум только среди допустимых эквивалентных путей.
-  Такая модель соответствует операциям `min` и `+` тропического полукольца. Сохранить объяснимую цепочку
-  выбранного пути, детерминированные ничьи, бюджеты генерации и сообщения о достигнутых лимитах.
+- Compare costs at the position of the existing counters and at an earlier position within one dictionary and span.
+  Before promotion, record the order relative to direct spelling, `MatchKind`, score, frequency, and
+  `auxiliary_depth`. Keep the existing `SourceOrder` for reproducibility and make experimental ordering opt-in.
+- When selecting minimum path cost, account for alternatives before deduplication.
+  [normalize::stage](../src/language/normalize.rs#L159) currently keeps the first result for the same word.
+  For deinflection, state equivalence must include span, class, and constraints on subsequent rules.
+- Sum weights along each path and take the minimum among valid equivalent paths. This matches the `min` and `+`
+  operations of the tropical semiring. Preserve an explainable chain for the selected path, deterministic ties,
+  generation budgets, and reporting of limits reached.
 
-Приёмка: независимый эффект на орфографических случаях и корпусе, без необъяснённых потерь recall.
-Проверить `國`, `㍿`, полноширинную латиницу, комбинирующие знаки и цепочки нормализации со спряжением
-из [spelling.md](../tests/cases/spelling.md). Изменения приоритета прямого и производного совпадений
-должны иметь явный эталон; стоимость пути не используется как замена фильтру этапа 3.1.
+Measure the independent effect on spelling cases and corpus text, with no unexplained recall loss. Test
+`國`, `㍿`, fullwidth Latin letters, combining marks, and normalization chains with conjugation from
+[spelling.md](../tests/cases/spelling.md). Changes to the priority of direct and derived matches require
+explicit gold labels. Stage 3.1 filtering remains separate from path cost.
 
-## 3.3. Бесконтекстное ранжирование границ
+## 3.3. Boundary ranking without context
 
-Примеры захвата частицы есть в EVALUATION.md:144 (исторический путь: `../../docs/EVALUATION.md#L144`)
-(`はやめて`, `はながーい`) и search-review:12 (исторический путь: `../../hotaru/docs/search-review-2026-10-25.md#L12`)
-(`ふとうしろ`). Поэтому проверка должна включать текст целиком на хирагане.
-Историческая разница Top-1 между профилями не доказывает, что её целиком объясняют частицы.
+Particle capture examples appear in EVALUATION.md:144 (historical path: `../../docs/EVALUATION.md#L144`)
+(`はやめて`, `はながーい`) and search-review:12 (historical path: `../../hotaru/docs/search-review-2026-10-25.md#L12`)
+(`ふとうしろ`). Include all-hiragana text in testing. The historical Top-1 gap between profiles has yet to
+be attributed to particles.
 
-[`forward_span_chars`](../src/japanese_lookup.rs#L64) задаёт минимальную длину найденного ответа,
-при которой диапазоны от тапа получают приоритет перед начатыми левее. Он не ограничивает длину
-кандидата и не предотвращает склейку слов внутри диапазона.
+[`forward_span_chars`](../src/japanese_lookup.rs#L64) sets the minimum length at which a hit starting at the tap
+outranks a hit starting to its left. Candidate length and word joins inside the span remain unconstrained.
 
-Работы: `src/language/japanese.rs`, `src/japanese_lookup.rs`, `tests/forward_spans.rs`, `tests/cases/tap.md`.
+Files: `src/language/japanese.rs`, `src/japanese_lookup.rs`, `tests/forward_spans.rs`, `tests/cases/tap.md`.
 
-- Измерить по отдельности признаки захвата слева и пересечения возможной границы справа.
-  Начальная хирагана и смена письменности служат признаками, а не безусловным запретом.
-- Сравнивать подозрительный диапазон с реально найденным альтернативным ответом; определить защиту
-  прямых словарных выражений и продуктивных префиксов. Включить `と金`, `目の前`, `火の粉`
-  и тапы на каждом компоненте как случаи для проверки допустимых ответов.
-- Применять предпочтения до расходования окончательного лимита. Сохранять другие диапазоны,
-  когда правило меняет только порядок. Удаление требует отдельного основания и проверки recall.
+- Measure capture on the left separately from crossing a possible boundary on the right. Use leading hiragana and
+  script switches as signals. Avoid unconditional rejection based on either signal.
+- Compare the suspicious span with an alternative hit that lookup actually found. Define protections for direct
+  dictionary expressions and productive prefixes. Check acceptable answers for `と金`, `目の前`, and `火の粉`,
+  tapping each component.
+- Apply preferences before consuming the final hit budget. Keep other spans when only the order changes.
+  Removal requires separate justification and a recall check.
 
-Приёмка: исправления и регрессии на хирагане и смешанной письменности, отдельно для начала и середины слова.
-Проверить прямые выражения, короткие слова и взаимодействие с `forward_span_chars`.
-На новых данных измерить Top-1, точность диапазона, recall и задержку относительно baseline этапа 3.0.
-Сокращение исторического разрыва с Sudachi остаётся гипотезой.
+Report fixes and regressions on hiragana and mixed-script text, with separate figures for taps at the start of
+a word and inside it. Check direct expressions, short words, and the interaction with `forward_span_chars`.
+On new data, measure Top-1, span accuracy, recall, and latency against the stage 3.0 baseline. Closing the
+historical gap with Sudachi remains a hypothesis.
 
-## 3.4. Вложенные единицы Sudachi A/B/C
+## 3.4. Nested Sudachi A/B/C units
 
-Первичный разбор адаптера использует Mode::C (исторический путь: `../src/sudachi.rs#L107`). В текущей зависимости
-`Morpheme::split_into` (исторический путь: `../../02-language/sudachi-rs/sudachi/src/analysis/morpheme.rs#L415`)
-извлекает доступные вложенные единицы без повторной токенизации; `split` помечен deprecated.
-Наличие разбиения зависит от лексемы и edition словаря. Baseline проверять с закреплённым SudachiDict small;
-переход на другую edition измерять как отдельное изменение.
+The adapter uses Mode::C for primary analysis (historical path: `../src/sudachi.rs#L107`). The current dependency's
+`Morpheme::split_into` (historical path: `../../02-language/sudachi-rs/sudachi/src/analysis/morpheme.rs#L415`)
+extracts available nested units without retokenizing. `split` is deprecated. Split availability depends on the
+lexeme and dictionary edition. Test the baseline with a pinned SudachiDict small and measure any edition switch
+separately.
 
-Работы: `src/sudachi.rs`, `src/context.rs`, `src/context/boundaries.rs`, `src/japanese_lookup.rs`,
-`src/lookup.rs`, `src/contract/reader.rs`, тесты контекста и читательского контракта.
+Files: `src/sudachi.rs`, `src/context.rs`, `src/context/boundaries.rs`, `src/japanese_lookup.rs`,
+`src/lookup.rs`, `src/contract/reader.rs`, context and reader contract tests.
 
-- Сохранить основной упорядоченный разбор C и добавить отдельную структуру вложенности A/B.
-  Не смешивать перекрывающиеся родительские и дочерние токены в прежний плоский список:
-  [Context::new](../src/context/boundaries.rs#L19) выбирает первый покрывающий токен.
-  Описать совместимость расширения `ContextAnalyzer` с пользовательскими анализаторами и тестовыми mock.
-- Извлекать подморфемы через `split_into`, переиспользуя буферы; сохранять исходные UTF-8 диапазоны,
-  отсутствие разбиения и OOV. Кэшировать полный результат для повторных тапов в том же тексте.
-- Проверить, какие словарные компоненты теряются до контекстного ранжирования. Сейчас
-  [rerank вызывается после отбора хитов](../src/japanese_lookup.rs#L393).
-  При необходимости резервировать кандидатов поддержанных анализатором диапазонов до окончательного лимита,
-  соблюдая бюджеты и отражая усечение в результате.
-- Приоритет целого слова и вложенного компонента проверяется отдельно для тапа в начале и внутри слова.
-  Сохранить защиту глагольных цепочек; текущий [тест внутреннего тапа](../tests/context_ranking.rs#L125)
-  продвигает вложенное слово. Универсальный приоритет C изменил бы это поведение.
+- Preserve the primary ordered C analysis and add a separate A/B nesting structure. Keep overlapping parent and
+  child tokens out of the existing flat list because [Context::new](../src/context/boundaries.rs#L19) chooses the
+  first covering token. Document compatibility of the `ContextAnalyzer` extension with custom analyzers and mocks.
+- Extract submorphemes with `split_into` and reuse buffers. Preserve original UTF-8 spans, unsplit tokens, and
+  OOV tokens. Cache the complete result for repeated taps in the same text.
+- Check which dictionary components disappear before context ranking.
+  [Reranking takes place after hit selection](../src/japanese_lookup.rs#L393). If needed, reserve candidates with
+  analyzer-supported spans before the final limit, respecting budgets and reporting truncation.
+- Check priority of whole words and nested components separately at word starts and inside words. Preserve
+  protection for verb chains. The current [interior tap test](../tests/context_ranking.rs#L125) promotes the nested
+  word, so unconditional C priority would change that behavior.
 
-Приёмка: для размеченных случаев нужный компонент присутствует в ограниченном списке и занимает ожидаемое
-место после группировки хитов в карточки. Ожидание зависит от наличия статьи и достаточного лимита:
-лимит одного хита не может обеспечить две карточки. Проверить несколько словарей, совпадающие статьи,
-координаты, OOV, отсутствие A/B-разбиения, кэш и стоимость дополнительных аллокаций.
+For labeled cases, the expected component must be present in the limited list and rank as expected after grouping
+hits into cards. The expectation depends on entry availability and hit budget, since a one-hit limit can only
+guarantee one card. Test multiple dictionaries, matching entries, coordinates, OOV, missing A/B splits, caching,
+and additional allocation cost.
 
-## 3.6. FST для частот при подтверждённой потребности
+## 3.6. FST for frequencies if a need is confirmed
 
-В [`FrequencyDictionary`](../src/frequency.rs#L175) уже используются строковая арена и компактная таблица;
-Снимок хранит бинарный `JPFI`. Установленный индекс
-[читается из SQLite и распаковывается](../src/storage/sqlite.rs#L470) в собственные байты.
-Размер будущего FST и выигрыш RAM требуют сравнения на одном закреплённом словаре.
+[`FrequencyDictionary`](../src/frequency.rs#L175) already uses a string arena and a compact table. The snapshot
+stores a binary `JPFI`. The installed index is [read from SQLite and decompressed](../src/storage/sqlite.rs#L470)
+into owned bytes. Compare both representations on one pinned dictionary to measure FST size and memory savings.
 
-Работы при подтверждённом выигрыше: `src/frequency.rs`, `src/storage/sqlite.rs`, импорт и тесты хранения.
+Files if the gain is confirmed: `src/frequency.rs`, `src/storage/sqlite.rs`, import and storage tests.
 
-- Сравнить JPFI и FST по размеру на диске, распакованным байтам, постоянной и пиковой памяти,
-  времени открытия и поиска. Для WebAssembly измерять память линейного heap отдельно от native RSS.
-- Спроектировать однозначное кодирование пары term/reading. Для разделителя `\0` определить обработку
-  такого байта в исходных строках. Сохранить нормализацию чтения и
-  [fallback записи без reading](../src/frequency.rs#L454).
-- Учесть, что `fst::Map::get` (исторический путь: `../../04-storage-search/fst/src/map.rs#L133`) возвращает `u64`,
-  а текущий `order_key` имеет тип `i64`, включая отрицательные ключи occurrence-based частот.
-  Проверить обратимое кодирование, границы значений и порядок сравнения.
-- Описать текущую структуру хранения. FST может читать собственный буфер без восстановления
-  таблицы записей; копирование из SQLite, распаковка и владение буфером остаются отдельными расходами.
+- Compare JPFI and FST on disk size, decompressed bytes, steady-state and peak memory, and open and lookup times.
+  Measure WebAssembly linear heap memory separately from native RSS.
+- Design an unambiguous encoding of the term/reading pair. If using `\0` as a delimiter, define handling of that
+  byte in source strings. Preserve reading normalization and [fallback to entries without a reading](../src/frequency.rs#L454).
+- `fst::Map::get` (historical path: `../../04-storage-search/fst/src/map.rs#L133`) returns `u64`, while the current
+  `order_key` is an `i64`, including negative keys for occurrence-based frequencies. Test reversible encoding,
+  value bounds, and comparison order.
+- Document the existing storage structure. FST can read its buffer without reconstructing an entry table.
+  Copying from SQLite, decompression, and buffer ownership remain separate costs.
 
-Приёмка: совпадение результатов rank-based и occurrence-based поиска и fallback; ошибки
-повреждённых данных; выигрыш памяти в целевом окружении при допустимой задержке открытия и lookup.
-Без подтверждённой потребности этап остаётся отложенным.
+Acceptance requires identical rank-based and occurrence-based lookup and fallback results, errors on corrupt data,
+and memory savings in the target environment with acceptable open and lookup latency. The stage remains deferred
+until a need is confirmed.
 
-## Материалы для проектирования
+## Design references
 
-Статьи задают методы для проверки гипотез; результаты SDK подтверждаются отдельными экспериментами.
-Список материалов ОТКРЫТ.
+The papers give methods for testing hypotheses. SDK results require separate experiments. This list is open.
 
-- Нормализация: JLexNorm (исторический путь: `../../docs/papers/jlexnorm-2021.pdf`),
-  Japanese Text Normalization (исторический путь: `../../docs/papers/japanese-normalization-2025.pdf`).
-- Стоимость путей: Weighted Automata Algorithms (исторический путь: `../../docs/papers/weighted-automata-2009.pdf`),
-  SLP3 Appendix D (исторический путь: `../../docs/textbooks/slp3-appendix-d-spelling.pdf`), Foma (исторический путь: `../../docs/papers/foma-2009.pdf`).
-- Сегментация: Sudachi (исторический путь: `../../docs/papers/sudachi-2018.pdf`),
-  CRF для японского морфологического анализа (исторический путь: `../../docs/papers/japanese-crf-2004.pdf`).
-- Эталоны и частотный индекс: J-UniMorph (исторический путь: `../../docs/papers/j-unimorph-2024.pdf`),
-  Minimal Acyclic Finite-State Automata (исторический путь: `../../docs/papers/minimal-automata-2000.pdf`).
+- Normalization: JLexNorm (historical path: `../../docs/papers/jlexnorm-2021.pdf`),
+  Japanese Text Normalization (historical path: `../../docs/papers/japanese-normalization-2025.pdf`).
+- Path costs: Weighted Automata Algorithms (historical path: `../../docs/papers/weighted-automata-2009.pdf`),
+  SLP3 Appendix D (historical path: `../../docs/textbooks/slp3-appendix-d-spelling.pdf`), Foma (historical path: `../../docs/papers/foma-2009.pdf`).
+- Segmentation: Sudachi (historical path: `../../docs/papers/sudachi-2018.pdf`),
+  CRF for Japanese morphological analysis (historical path: `../../docs/papers/japanese-crf-2004.pdf`).
+- Gold data and frequency indexes: J-UniMorph (historical path: `../../docs/papers/j-unimorph-2024.pdf`),
+  Minimal Acyclic Finite-State Automata (historical path: `../../docs/papers/minimal-automata-2000.pdf`).

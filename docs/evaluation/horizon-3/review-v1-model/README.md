@@ -1,83 +1,86 @@
-# review-v1: разметка моделью и проверка политик Горизонта 3
+# review-v1 model labels and Horizon 3 policy evaluation
 
-Отчёт от 2026-11-01 для владельца и рецензента приёмки 3.1–3.4. Все 60 фрагментов [review-v1](../review-v1/README.md)
-размечены моделью `claude-sonnet-5-5` по тексту и соседним репликам, до запуска поиска. Это не ручная проверка
-человеком: `reviewer` называет модель, статус остаётся `pending`, поле `label_source` равно `model`. Разметка закрывает
-подготовку набора и не закрывает приёмку, потому что владельцу нужен независимый эталон.
+In this 2026-11-01 report for review of stages 3.1–3.4, `claude-sonnet-5-5` labeled all 60
+[review-v1](../review-v1/README.md) excerpts from the text and adjacent utterances before running lookup.
+The `reviewer` field names the model, status remains `pending`, and `label_source` is `model`.
+The labels complete dataset preparation. Acceptance requires an independent reference.
 
-На этих фрагментах ни одна политика не изменила ни одной метрики, ни в small, ни в core, ни на Колобке, ни на НЯРС.
-Причина в самом наборе: в нём 60 бытовых реплик про бронирование гостиниц, и профили находят правильное слово почти
-всегда (Top-1 57 из 59 у Колобка). В нём нет ни одного катаканного личного имени, поэтому фильтр 3.1 на нём
-проверить нельзя. Набор подтверждает отсутствие регрессий и не показывает пользы политик.
+Each policy left all metrics unchanged across SudachiDict small and core, Kolobok, and NYARS. The set contains
+60 everyday hotel-booking utterances, and the baseline profiles already score 57 of 59 on Kolobok Top-1. The
+set contains zero personal names in katakana and therefore cannot measure the effect of the name filter in
+stage 3.1. The results show zero regressions or gains on this sample.
 
-## Карта фактов
+## Evidence
 
-| Факт | Уверенность | Адрес |
+| Fact | Confidence | Location |
 |---|---|---|
-| Размечены 60 из 60 строк; хеш разметки `907d643c…670aa` | точно | `labels.jsonl` |
-| Тап выбран в тексте до запуска поиска: 30 катаканных (все из страты `katakana_cue`), 7 хираганных, 21 кандзи и 2 катаканных в страте `general` | точно | `labels.jsonl`, `tap_utf8` |
-| У 26 строк допустимо больше одного диапазона (составное слово и его часть) | точно | `accepted_spans` |
-| Отрицательных случаев нет: в 60 фрагментах нет катаканных личных имён | точно | `is_negative = false` во всех строках |
-| Статья есть у 59 из 60 фрагментов в Колобке и у 24 из 60 в НЯРС | точно | `eval/coverage.json` |
-| Нет статьи в Колобке: `道後温泉` и `道後` (asdc:009:7) | точно | `eval/coverage.json` |
-| В НЯРС нет, например, `予定`, `宿泊`, `ぜひ`, `バイキング`; в нём 86 927 терминов | точно | разбор архива `nyars_yomitan_20261021.zip` |
-| Ни одна из пяти проверенных политик не меняет Top-1, Top-3, Hit@5, recall и точный диапазон в четырёх прогонах | точно | `../2026-11-01/review-v1-model/{small,core}/{kolobok,nyars}/report.json` |
-| `contextual` против `extended` на Колобке: Top-1 +1/−1 (`できれば` исправлен, `おねがい` ухудшен) | точно | те же отчёты, `cases[].outcomes` |
-| Метки модели совпадают с суждением человека-японца | не проверено | нужна ручная проверка |
+| All 60 rows are labeled, with label hash `907d643c…670aa` | Confirmed | `labels.jsonl` |
+| The model selected taps before lookup. It tapped 30 katakana characters in the `katakana_cue` stratum and 7 hiragana, 21 kanji, and 2 katakana characters in `general` | Confirmed | `labels.jsonl`, `tap_utf8` |
+| 26 rows accept more than one span, including a compound and one of its parts | Confirmed | `accepted_spans` |
+| The 60 excerpts contain zero katakana personal names and zero negative cases | Confirmed | `is_negative = false` in every row |
+| Kolobok has entries for 59 of 60 excerpts and NYARS for 24 of 60 | Confirmed | `eval/coverage.json` |
+| Kolobok has no entry for `道後温泉` or `道後` (asdc:009:7) | Confirmed | `eval/coverage.json` |
+| NYARS has 86,927 terms, with no entries for examples such as `予定`, `宿泊`, `ぜひ`, and `バイキング` | Confirmed | Contents of `nyars_yomitan_20261021.zip` |
+| All five policy variants left Top-1, Top-3, Hit@5, recall, and exact span unchanged across four runs | Confirmed | `../2026-11-01/review-v1-model/{small,core}/{kolobok,nyars}/report.json` |
+| Kolobok Top-1 for `contextual` relative to `extended` is +1/−1 (`できれば` improves and `おねがい` regresses) | Confirmed | Same reports, `cases[].outcomes` |
+| Model labels agree with the judgment of a native Japanese speaker | Unverified | Requires manual review |
 
-## Как размечено
+## Annotation
 
-Правило допустимых ответов: принимается каждый диапазон, который грамотный читатель сочтёт полезным результатом
-поиска в точке тапа, включая составное слово и его часть, если они согласуются с контекстом. Диапазоны через явную
-синтаксическую границу отклоняются. Леммы записаны заголовочными формами, варианты кандзи и каны рядом; чтения
-записаны хираганой. Тап и диапазоны заданы подстрокой с маркером `|`, байтовые смещения считает скрипт
-[`label-review-v1.py`](../../../../scripts/label-review-v1.py) и проверяет, что диапазон содержит тап ровно один раз.
-Допустимые статьи найдены точным равенством пары (термин, чтение) скриптом
-[`review-labels-to-eval.py`](../../../../scripts/review-labels-to-eval.py), без поиска и без порядка выдачи. Фрагменты без
-статьи остаются в наборе без допустимых записей, как требует протокол review-v1.
+Accept each span that a proficient reader would consider a useful lookup result at the tap. This may
+include a compound and a component if both fit the context. Reject spans that cross a clear syntactic boundary.
+Lemmas use dictionary forms, listing kanji and kana variants together, and readings use hiragana.
+The tap and spans are specified by a substring with the marker `|`.
+[`label-review-v1.py`](../../../../scripts/label-review-v1.py) computes byte offsets and checks that the span
+contains the tap exactly once. [`review-labels-to-eval.py`](../../../../scripts/review-labels-to-eval.py)
+matches accepted entries by exact (term, reading) equality, independent of lookup or result order. The
+review-v1 protocol keeps excerpts without a dictionary entry in the set with no accepted entries.
 
-Спорные решения записаны в поле `reviewer_note`: например, `ガニ` в `越前ガニ` (принято `ガニ` и `越前ガニ`),
-`ルーム` в `禁煙・喫煙ルーム` (принято `ルーム` и `喫煙ルーム`), `富士吉田` (принято и `富士`).
+The `reviewer_note` field records disputed decisions. For `ガニ` in `越前ガニ`, it accepts `ガニ` and
+`越前ガニ`. For `ルーム` in `禁煙・喫煙ルーム`, it accepts `ルーム` and `喫煙ルーム`. For
+`富士吉田`, it also accepts `富士`.
 
-## Результаты
+## Results
 
-Прогон `reader-baseline.py` со всеми четырьмя флагами, edition small и core версии 20261015, Колобок и НЯРС, 4 запуска.
+`reader-baseline.py` ran with all four flags in four runs covering SudachiDict small and core version 20261015
+and the Kolobok and NYARS dictionaries.
 
-| Edition | Словарь | Фрагментов со статьёй | Top-1 `extended` | Top-1 `contextual` | Любая политика против контроля |
+| Edition | Dictionary | Excerpts with an entry | Top-1 `extended` | Top-1 `contextual` | Each policy compared with control |
 |---|---|---:|---:|---:|---|
-| small | Колобок | 59 | 57 | 57 | без изменений |
-| small | НЯРС | 24 | 23 | 23 | без изменений |
-| core | Колобок | 59 | 57 | 57 | без изменений |
-| core | НЯРС | 24 | 23 | 23 | без изменений |
+| small | Kolobok | 59 | 57 | 57 | Unchanged |
+| small | NYARS | 24 | 23 | 23 | Unchanged |
+| core | Kolobok | 59 | 57 | 57 | Unchanged |
+| core | NYARS | 24 | 23 | 23 | Unchanged |
 
-Единственная разница есть между профилями, а не между политиками: на Колобке `contextual` исправляет `できれば`
-(asdc:014:10, в `extended` первый хит `する`) и ухудшает `おねがいします` (asdc:085:16, первый хит `お`).
+The only difference was between profiles on Kolobok. `contextual` corrected `できれば` (asdc:014:10, where
+`extended` ranked `する` first) and regressed on `おねがいします` (asdc:085:16, with `お` first).
 
-Промахи по Top-1 на Колобке: `ガニ` в asdc:042:15 (первый хит `が` в обоих профилях: катакана `ガ` приведена к хирагане
-`が`), `おねがい` в asdc:085:16 (только `contextual`), `できれ` в asdc:014:10 (только `extended`, диапазон верный).
+Kolobok Top-1 misses were `ガニ` in asdc:042:15 (both profiles converted `ガ` to `が` and ranked `が`
+first), `おねがい` in asdc:085:16 (`contextual` only), and `できれ` in asdc:014:10 (`extended` only,
+with the correct span).
 
-## Что это значит для приёмки
+## Acceptance implications
 
-- 3.1, фильтр имён: проверить на `review-v1` нельзя, нужны фрагменты с катаканными именами. Данные по нему остаются
-  в [fresh-v1](../fresh-v1.md).
-- 3.2, WeightedTieBreak: стоимость не меняет порядок ни в одном из 60 фрагментов. Регрессий нет.
-- 3.3, границы: регрессий нет, пользы нет. Результат fresh-v1 (3 исправления и 3 регрессии) этими данными не меняется.
-- 3.4, вложенные единицы на core: эффекта нет. На fresh-v1 эффект был (+8/−0 и +9/−0). Почему здесь его нет, не установлено; возможное объяснение — в бытовых
-  репликах мало длинных составных слов, но это предположение.
-- Промах `ガニ → が` (катакана приводится к хирагане и находит частицу) показывает риск, который не закрывают
-  политики Горизонта 3. Его нужно обсудить отдельно.
+- 3.1, name filter. Evaluating the filter requires excerpts with katakana names. See [fresh-v1](../fresh-v1.md).
+- 3.2, WeightedTieBreak. The cost left ranking unchanged in all 60 excerpts, with zero regressions.
+- 3.3, boundary ranking. Zero regressions and zero gains. The fresh-v1 result remains 3 fixes and 3 regressions.
+- 3.4, nested units with core. No effect here, versus +8/−0 and +9/−0 on fresh-v1. The cause remains unknown.
+  One possibility is that the everyday utterances contain few long compounds.
+- In the `ガニ → が` miss, katakana normalization returned a particle. The Horizon 3 policies leave that
+  case open for separate review.
 
-## Границы замера
+## Evaluation limits
 
-- Метки поставлены моделью, а политики разрабатывала та же модель. Независимости от разработчика нет. Метки заданы
-  до запуска поиска, но выбор допустимых вариантов у составных слов (26 строк) расширяет множество ответов.
-- Выбор тапа делала модель: он смещён к типичным словам. Редкие и трудные случаи в набор попали редко.
-- Один домен: бронирование гостиниц в диалогах ASDC. Набор не оценивает точность на других текстах.
-- Покрытие НЯРС 24 из 60: метрики по нему описывают 24 фрагмента и не сравнимы с Колобком.
-- Прогон один, без повторов; задержка и память не измерялись.
-- Отрицательных случаев нет, поэтому доля ложных совпадений на этих данных не определена.
+- The same model implemented the policies and assigned the labels. It labeled the data before lookup and
+  accepted compound variants in 26 rows, widening the set of correct answers.
+- Model-selected taps favor typical words. Few rare or difficult cases reached the set.
+- The domain is hotel booking in ASDC dialogues. The metrics apply to that domain only.
+- NYARS covers 24 of 60 excerpts. Its metrics describe those 24 excerpts and cannot be compared directly
+  with Kolobok's.
+- Each setup ran once, with no latency or memory measurements.
+- The false-positive rate is undefined because the set has zero negative cases.
 
-## Воспроизведение
+## Reproduction
 
 ```sh
 python3 -B scripts/label-review-v1.py --output docs/evaluation/horizon-3/review-v1-model
@@ -87,8 +90,9 @@ python3 -B scripts/reader-baseline.py --store data/kolobok \
   --frequency ../docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip \
   --context <system.dic> --context-edition core --context-version 20261015 \
   --filter-katakana-names --transformation-costs --boundary-ranking --nested-context \
-  --output <новый каталог>
+  --output <new-directory>
 ```
 
-Успех: скрипты завершаются с нулевым кодом, `labels.jsonl` содержит 60 строк, `eval/coverage.json` даёт 59 и 24
-фрагментов со статьёй, в каждом отчёте политики совпадают с контролем. Каталоги результата и разметки не перезаписываются.
+On success, scripts exit with status zero, `labels.jsonl` contains 60 rows, `eval/coverage.json` reports
+59 and 24 excerpts with entries, and each report shows the policy results matching the control. The scripts
+refuse to overwrite output and label directories.

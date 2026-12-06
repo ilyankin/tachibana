@@ -1,54 +1,50 @@
-# Частотный индекс: проверка FST
+# Frequency index FST experiment
 
-Прототип FST уменьшил объём полезных данных в памяти на 24%, но увеличил время lookup
-примерно на 44% и размер сжатого индекса на 30%. Для текущего словаря выигрыш составляет
-около 3.93 MiB. Формат JPFI и чтение существующих снимков сохранены.
+The FST prototype reduced the in-memory payload by 24%, about 3.93 MiB for the tested dictionary. Lookup took
+about 44% longer and the compressed index grew by 30%. JPFI remains the storage format and can read existing snapshots.
 
-Это native-сравнение представлений на закреплённом Jiten. Замер не включает WebAssembly,
-RSS приложения, I/O и распаковку при открытии. Поля отчёта описывают именно эти пределы;
-показатели полезных данных нельзя выдавать за измеренную память всего процесса.
+The native comparison uses a pinned Jiten dictionary. The report measures representation payloads and excludes
+WebAssembly, application RSS, I/O, and decompression on open.
 
-## Результаты и источники
+## Results and sources
 
-Точные данные: report.json (`2026-11-01/frequency-fst-checked/report.json`) и
-manifest.json (`2026-11-01/frequency-fst-checked/manifest.json`). В manifest записаны хеши входов,
-бинарника, исходников и Cargo.lock, версия Rust и revision локального `fst 0.4.7`.
-ZIP Jiten имеет SHA-256 `579e07a99d71eb20a7350515b9187b3687ce7b3014fcc72f13427cc7b80ea226`;
-JPFI выгружен из `FrequencyDictionary`, затем проверен чтением обратно и сравнением ключей.
+See report.json (`2026-11-01/frequency-fst-checked/report.json`) and
+manifest.json (`2026-11-01/frequency-fst-checked/manifest.json`). The manifest records hashes for the inputs,
+binary, source, and Cargo.lock, along with the Rust version and the revision of the local `fst 0.4.7`.
+The Jiten ZIP has SHA-256 `579e07a99d71eb20a7350515b9187b3687ce7b3014fcc72f13427cc7b80ea226`.
+The test exported JPFI from `FrequencyDictionary`, loaded it again, and compared keys.
 
-| Показатель, точно по отчёту | JPFI | FST |
+| Metric from the report | JPFI | FST |
 |---|---:|---:|
-| Записей | 465 810 | 465 810 |
-| Полезные данные в памяти, байт | 17 171 472 | 13 053 476 |
-| Несжатое представление, байт | 15 308 244 | 13 053 476 |
-| zstd level 1, байт | 5 008 455 | 6 513 904 |
-| Средний lookup, ns | 252.5 | 364.6 |
+| Entries | 465 810 | 465 810 |
+| In-memory payload, bytes | 17 171 472 | 13 053 476 |
+| Uncompressed representation, bytes | 15 308 244 | 13 053 476 |
+| zstd level 1, bytes | 5 008 455 | 6 513 904 |
+| Mean lookup, ns | 252.5 | 364.6 |
 
-JPFI в памяти — строковая арена плюс таблица `FreqEntry` по 16 байт на запись.
-Оценка FST предполагает владение буфером точной длины; capacity строителя и пиковые
-аллокации построения сюда не входят. Создание FST заняло около 390 ms в этом запуске.
-Открытие уже готового буфера и декодирование JPFI сохранены отдельно в JSON;
-это не сравнение времени открытия SQLite-сессий.
+In memory, JPFI uses a string arena and a `FreqEntry` table with 16 bytes per entry. The FST estimate
+assumes an owned buffer of exactly the required length and excludes builder capacity and peak allocations during
+construction. FST construction took about 390 ms in this run. The JSON records opening an existing FST buffer
+and decoding JPFI separately. Neither measurement covers opening SQLite sessions.
 
-Lookup измерен на 10 127 равномерно выбранных записях в порядке ключей, 10 проходов,
-с нормализованным чтением на входе. Это один диагностический запуск;
-он не моделирует распределение запросов читателя. Предыдущий запуск сохранён в
-frequency-fst/report.json (`2026-11-01/frequency-fst/report.json`): замедление составляло около 50%. Предположение о выгоде FST для
-целевого приложения требует отдельного замера Wasm heap и реального потока запросов.
+The lookup test took 10 passes over 10 127 entries sampled evenly in key order, with normalized readings as
+input. This single diagnostic run does not model the distribution of reader requests. A previous run,
+frequency-fst/report.json (`2026-11-01/frequency-fst/report.json`), measured about a 50% slowdown. Evaluating
+whether FST benefits the target application requires measuring Wasm heap usage and a real request stream.
 
-## Совместимость ключей
+## Key compatibility
 
-Все 465 810 точных значений совпали, выполнено 931 620 сравнений fallback для пустого
-и отсутствующего чтения. Ключ пары кодируется с экранированием NUL и отдельным разделителем,
-поэтому `(a, b\0c)` отличается от `(a\0b, c)`.
-Преобразование знакового `order_key` в `u64` меняет старший бит; обратимость и порядок
-проверены на отрицательных значениях, нуле и границах `i64`. Два теста прототипа прошли.
+All 465 810 exact values matched, and the test ran 931 620 fallback comparisons for empty and missing readings.
+Pair keys escape NUL and use a separate delimiter, so `(a, b\0c)` differs from `(a\0b, c)`.
+Converting a signed `order_key` to `u64` flips the high bit. The test checked round trips and ordering for
+negative values, zero, and the `i64` limits. Two prototype tests passed.
 
-Нормализация чтения остаётся вне FST. Полный occurrence-based импорт, повреждённые снимки,
-миграция формата и совместимость старых снимков новым кодеком не реализовывались:
-решение по этому эксперименту — сохранить существующий кодек.
+Reading normalization stays outside the FST. The prototype omitted full occurrence-based import, corrupt snapshot
+handling, format migration, and support for reading old snapshots with the new codec. The experiment kept the
+existing codec.
 
-## Воспроизведение
+## Reproduction
 
-Код прототипа (`scripts/frequency-fst`, `scripts/frequency-fst-benchmark.py` и выгрузка `frequency::benchmark`) удалён
-в 1.2.0 по закону 9. Последний commit с ним — `9a97035`: команды воспроизведения лежат в этом файле на том commit.
+The prototype code (`scripts/frequency-fst`, `scripts/frequency-fst-benchmark.py`, and the `frequency::benchmark`
+export) was removed in 1.2.0 under rule 9. The last commit with the prototype, `9a97035`, contains the
+reproduction commands in this file.

@@ -9,7 +9,7 @@ pub(crate) struct Candidates {
 }
 
 /// Maximum span length (in chars) for candidates that cross internal middle dots (`・`, `･`, `゠`).
-/// Covers >98% of dictionary headwords with `・` while preventing long `Имя・Фамилия...` runs from
+/// Covers >98% of dictionary headwords with `・` while preventing long `First・Last...` runs from
 /// inflating the candidate pool or falsely triggering `WordLength`.
 const MAX_MIDDLE_DOT_SPAN_CHARS: usize = 16;
 const MAX_MIDDLE_DOTS_IN_SPAN: usize = 2;

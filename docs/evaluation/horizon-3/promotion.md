@@ -1,131 +1,155 @@
-# Горизонт 3: профили читателя с перенесёнными политиками
+# Horizon 3 reader profiles with promoted policies
 
-Отчёт от 2026-11-01 для владельца и рецензента приёмки 3.1–3.4.
-Профиль `contextual` включает фильтр личных имён и вложенные A/B/C-единицы, оба профиля `reader()` включают
-WeightedTieBreak. Отчёт сравнивает каждый профиль с его прежним видом (`reader_*_baseline`) на всех наборах Горизонта 3.
-Метки автоматические (UD и UniDic) или модельные (`review-v1-model`, `wsd-review-model`), ручной проверки японцем нет.
+This report, dated 2026-11-01, records acceptance evidence for stages 3.1–3.4.
+The `contextual` profile enables the personal-name filter and nested A/B/C units.
+Both `reader()` profiles enable WeightedTieBreak. The report compares each profile
+with its previous configuration (`reader_*_baseline`) across the Horizon 3 datasets.
+Labels come from UD and UniDic or from a language model (`review-v1-model` and
+`wsd-review-model`). A Japanese speaker did not review them.
 
-Ни на одном из 16 наборов ни в small, ни в core профиль не ухудшает ни одной метрики; на 17-м, тапах на начало составного слова, он теряет один случай из 54 на НЯРС в core (см. ниже). Выигрыш даёт `contextual`: на
-core вложенные единицы поднимают Top-1 у 8 из 200 составных слов на Колобке и у 9 из 200 на НЯРС и у 5 и 4 из 150
-катаканных слов, а фильтр имён снижает ложные срабатывания по катаканным именам с 91/95 до 37–38/95 на Колобке и с 35/95 до
-10/95 на НЯРС и обнуляет FP набора v1. Профиль `extended` почти не меняется: WeightedTieBreak поднимает Top-3 на один случай
-на v1 и на один в fresh-v1. На `review-v1-model` и WSD изменений нет: в них нет катаканных имён, а составных слов мало.
+Neither profile regressed on the initial 16 datasets with SudachiDict small or core.
+On the 17th dataset, taps at the start of compound words, the contextual profile with
+core lost one of 54 NYARS cases. On core, contextual nested units improved Top-1 for
+8 of 200 Kolobok compounds and 9 of 200 NYARS compounds. They also improved 5 and 4
+of 150 katakana cases, respectively. The name filter reduced false positives on
+katakana names from 91/95 to 37–38/95 on Kolobok and from 35/95 to 10/95 on NYARS. It
+reduced v1 false positives to zero. WeightedTieBreak improved extended Top-3 by one
+case on v1 and one case on fresh-v1. The `review-v1-model` and WSD results were
+unchanged. Those datasets contain no katakana names and few compounds.
 
-## Карта фактов
+## Evidence
 
-| Факт | Уверенность | Адрес |
+| Finding | Confidence | Location |
 |---|---|---|
-| Регрессий профиля против базового нет ни на одном из 16 наборов, small и core | точно | `2026-11-01/promotion/{small,core}/*/report.json`, `scripts/promotion-summary.py` |
-| FP по катаканным именам, `contextual`: Колобок 91→38 (small) и 91→37 (core), НЯРС 35→10; v1: Колобок 4→0, НЯРС 1→0 | точно | `promotion/*/fresh-names-*`, `promotion/*/sdk-eval-v1-*` |
-| Вложенные единицы на core, `contextual`: Top-1 +8/−0 (Колобок) и +9/−0 (НЯРС) на 200 случаях | точно | `promotion/core/fresh-nested-*` |
-| Катакана на core, `contextual`: Top-1 +5/−0 (Колобок) и +4/−0 (НЯРС) на 150 случаях; на small без изменений | точно | `promotion/*/fresh-katakana-*` |
-| Inflection, Top-3: `extended` +1 (НЯРС); `contextual` +2 (Колобок) и +3 (НЯРС) | точно | `promotion/*/fresh-inflection-*` |
-| v1 (360 случаев), Колобок: Top-3 и Hit@5 +1/−0 в обоих профилях | точно | `promotion/*/sdk-eval-v1-kolobok` |
-| `review-v1-model` (59 и 24) и WSD (12 и 8): без изменений | точно | `promotion/*/review-v1-model-*`, `promotion/*/wsd-*` |
-| WeightedTieBreak меняет возвращаемый список в 1,5–10,5% запросов и ни разу первый хит (0 из 1311) | точно | таблица ниже |
-| p95 и RSS профилей в бюджете (+20%, +10%) на small и core, Колобок | точно | `perf/promotion-{small,core}-kolobok/report.json` |
-| 472 снимка `tests/cases` проходят без правок | точно | `cargo test --locked` |
-| Тапы на начало составного слова (150 из UD, Колобок 144 и НЯРС 54 со статьёй), core, `contextual`: Колобок 0, НЯРС Top-1 −1 (52→51); до правок −3 и −2 | точно | `2026-11-01/compound-start-{before-fix,after-fix,final}/` |
-| 46 тапов фикстуры `hotaru` на реальных словарях с Core: 46 из 46 | точно | `hotaru/engine/tests/fixture_lookups.rs` |
-| Выигрыш на тексте за пределами этих наборов, на других словарях и в Wasm | не проверено | нужны ручная разметка и свежие данные |
+| Neither profile regressed against its baseline on the initial 16 datasets with small or core | Confirmed | `2026-11-01/promotion/{small,core}/*/report.json`, `scripts/promotion-summary.py` |
+| Contextual false positives on katakana names: Kolobok 91→38 (small) and 91→37 (core), NYARS 35→10. On v1, Kolobok 4→0 and NYARS 1→0 | Confirmed | `promotion/*/fresh-names-*`, `promotion/*/sdk-eval-v1-*` |
+| With core and nested units, contextual Top-1 gained +8/−0 (Kolobok) and +9/−0 (NYARS) on the 200-case datasets | Confirmed | `promotion/core/fresh-nested-*` |
+| Contextual Top-1 on the 150 katakana cases gained +5/−0 (Kolobok) and +4/−0 (NYARS) with core. No change with small | Confirmed | `promotion/*/fresh-katakana-*` |
+| Inflection Top-3: extended +1 (NYARS), contextual +2 (Kolobok) and +3 (NYARS) | Confirmed | `promotion/*/fresh-inflection-*` |
+| On v1 (360 cases), both Kolobok profiles gained +1/−0 for Top-3 and Hit@5 | Confirmed | `promotion/*/sdk-eval-v1-kolobok` |
+| No changes on `review-v1-model` (59 and 24) or WSD (12 and 8) | Confirmed | `promotion/*/review-v1-model-*`, `promotion/*/wsd-*` |
+| WeightedTieBreak changed the result list for 1.5–10.5% of queries and the first hit for 0 of 1,311 | Confirmed | Table below |
+| Kolobok p95 and RSS stayed within budget (+20% and +10%) with small and core | Confirmed | `perf/promotion-{small,core}-kolobok/report.json` |
+| 472 `tests/cases` snapshots passed without edits | Confirmed | `cargo test --locked` |
+| Compound-start taps (150 from UD, with entries in 144 Kolobok and 54 NYARS cases), core contextual Top-1: Kolobok 0, NYARS −1 (52→51). Before the fixes, −3 and −2 | Confirmed | `2026-11-01/compound-start-{before-fix,after-fix,final}/` |
+| All 46 Hotaru fixture taps passed with real dictionaries and core | Confirmed | `hotaru/engine/tests/fixture_lookups.rs` |
+| Gains on text outside these datasets, other dictionaries, and WASM | Unverified | Requires independent labels and fresh data |
 
-## Результаты по наборам
+## Results by dataset
 
-Одно и то же в small и core, если не сказано иное. «Контекстный» — `contextual` против `reader_contextual_baseline`,
-«расширенный» — `extended` против `reader_extended_baseline`.
+The figures are the same for small and core unless specified. Extended compares
+with `reader_extended_baseline` and contextual compares with `reader_contextual_baseline`.
 
-| Набор | Словарь | n со статьёй | Расширенный | Контекстный |
+| Dataset | Dictionary | Cases with an entry | Extended | Contextual |
 |---|---|---:|---|---|
-| fresh names (отрицательные) | Колобок | 95 | FP 91→91 | FP 91→38 (small), 91→37 (core) |
-| fresh names (отрицательные) | НЯРС | 95 | FP 35→35 | FP 35→10 |
-| fresh katakana | Колобок | 150 | без изменений | core: Top-1 108→113 (+5/−0), диапазон 124→129; small без изменений |
-| fresh katakana | НЯРС | 150 | без изменений | core: Top-1 125→129 (+4/−0), диапазон 140→144; small без изменений |
-| fresh nested | Колобок | 200 | без изменений | core: Top-1 171→179 (+8/−0), Top-3 191→193, диапазон 179→186; small без изменений |
-| fresh nested | НЯРС | 200 | без изменений | core: Top-1 173→182 (+9/−0), Top-3 192→193, диапазон 179→188; small без изменений |
-| fresh inflection | Колобок | 172 | без изменений | Top-3 145→147 (+2/−0) |
-| fresh inflection | НЯРС | 172 | Top-3 133→134 (+1/−0) | Top-3 137→140 (+3/−0) |
-| fresh boundaries | Колобок, НЯРС | 102 | без изменений | без изменений |
-| v1 (`sdk-eval-v1`) | Колобок | 304 | Top-3 294→295, Hit@5 297→298 (+1/−0) | Top-3 297→298 (small) и 295→296 (core), Hit@5 300→301 (+1/−0), FP 4→0 |
-| v1 | НЯРС | 150 | FP 1→1 | FP 1→0 |
-| `review-v1-model` | Колобок, НЯРС | 59, 24 | без изменений | без изменений |
-| WSD (`wsd-review-model`) | Колобок, НЯРС | 12, 8 | без изменений | без изменений |
+| fresh names (negative) | Kolobok | 95 | FP 91→91 | FP 91→38 (small), 91→37 (core) |
+| fresh names (negative) | NYARS | 95 | FP 35→35 | FP 35→10 |
+| fresh katakana | Kolobok | 150 | Unchanged | Core: Top-1 108→113 (+5/−0), span 124→129. Small unchanged |
+| fresh katakana | NYARS | 150 | Unchanged | Core: Top-1 125→129 (+4/−0), span 140→144. Small unchanged |
+| fresh nested | Kolobok | 200 | Unchanged | Core: Top-1 171→179 (+8/−0), Top-3 191→193, span 179→186. Small unchanged |
+| fresh nested | NYARS | 200 | Unchanged | Core: Top-1 173→182 (+9/−0), Top-3 192→193, span 179→188. Small unchanged |
+| fresh inflection | Kolobok | 172 | Unchanged | Top-3 145→147 (+2/−0) |
+| fresh inflection | NYARS | 172 | Top-3 133→134 (+1/−0) | Top-3 137→140 (+3/−0) |
+| fresh boundaries | Kolobok, NYARS | 102 | Unchanged | Unchanged |
+| v1 (`sdk-eval-v1`) | Kolobok | 304 | Top-3 294→295, Hit@5 297→298 (+1/−0) | Top-3 297→298 (small) and 295→296 (core), Hit@5 300→301 (+1/−0), FP 4→0 |
+| v1 | NYARS | 150 | FP 1→1 | FP 1→0 |
+| `review-v1-model` | Kolobok, NYARS | 59, 24 | Unchanged | Unchanged |
+| WSD (`wsd-review-model`) | Kolobok, NYARS | 12, 8 | Unchanged | Unchanged |
 
-## Начало составного слова
+## Taps at the start of a compound
 
-Первый прогон этого отчёта пропустил класс тапов на первый знак составного слова: `fresh-v1/nested` содержит только внутренние
-компоненты. Его нашла сквозная проверка клиента: тап на `日` в `日本語教育` давал `日本語` первым, потому что Sudachi Core не
-знает слова и вложенные единицы родителя `日本語` ставились перед словарной статьёй `日本語教育`. Функция `outranks_units` в `src/japanese_lookup.rs` исправляет порядок, а замороженный набор
-`compound-start-v1` (150 тапов из UD GSD dev и test, эталон — словарная статья целого слова) проверяет его.
-`contextual` против базового профиля, core, Top-1 среди случаев со статьёй:
+The first run missed taps on the first character of a compound because
+`fresh-v1/nested` covers only internal components. An end-to-end client check found
+that a tap on `日` in `日本語教育` returned `日本語` first. Sudachi Core did not
+recognize the compound, so the nested-unit policy put `日本語` ahead of its full
+dictionary entry. The `outranks_units` function in `src/japanese_lookup.rs` corrects
+the order. The frozen `compound-start-v1` dataset checks it on 150 taps from UD GSD
+dev and test, using the entry for the full word as the reference.
 
-| Состояние | Колобок (144) | НЯРС (54) |
+Core contextual Top-1 against baseline, among cases with a dictionary entry.
+
+| State | Kolobok (144) | NYARS (54) |
 |---|---|---|
-| до правки (`compound-start-before-fix`) | 142 → 139 (−3) | 52 → 50 (−2) |
-| после первой правки (`compound-start-after-fix`) | 142 → 141 (−1) | 52 → 50 (−2) |
-| итог (`compound-start-final`) | 142 → 142 (0) | 52 → 51 (−1) |
+| Before the fix (`compound-start-before-fix`) | 142 → 139 (−3) | 52 → 50 (−2) |
+| After the first fix (`compound-start-after-fix`) | 142 → 141 (−1) | 52 → 50 (−2) |
+| Final (`compound-start-final`) | 142 → 142 (0) | 52 → 51 (−1) |
 
-На small изменений нет, `extended` не меняется. Остался `鎌倉市` на НЯРС: тап на начало B-компонента внутри токена, где
-политика по задумке берёт A-компонент. Остальные 16 наборов в этом отчёте повторены с итоговым кодом, числа не изменились.
+Small and the extended profile had no changes. The remaining case is `鎌倉市`
+on NYARS. The tap lands at the beginning of a B unit inside a token where the policy
+intentionally selects the A unit. Rerunning the other 16 datasets on the final code
+gave the same figures.
 
-## Как часто WeightedTieBreak меняет выдачу
+## How often WeightedTieBreak changes results
 
-Пример horizon3_order_diff.rs (исторический путь: `../../../examples/horizon3_order_diff.rs`) сравнивает весь возвращаемый список (какие
-статьи и в каком порядке), а не только первый хит. Профиль `extended`, базовый против базового с WeightedTieBreak, Колобок.
-В `contextual` числа те же, кроме v1 (36 вместо 35).
+The historical example `../../../examples/horizon3_order_diff.rs` compares complete
+result lists, including which entries appear and their order. The table compares
+the extended baseline with the same baseline plus WeightedTieBreak on Kolobok,
+except for the last NYARS row. Contextual gives the same counts except on v1
+(36 instead of 35).
 
-| Набор | Случаев | Список изменился | Первый хит изменился |
+| Dataset | Cases | List changed | First hit changed |
 |---|---:|---:|---:|
-| v1 (`sdk-eval-v1`) | 360 | 35 (9,7%) | 0 |
-| fresh inflection | 172 | 18 (10,5%) | 0 |
-| fresh katakana | 150 | 12 (8,0%) | 0 |
-| fresh nested | 200 | 3 (1,5%) | 0 |
-| fresh boundaries | 102 | 5 (4,9%) | 0 |
-| fresh names | 95 | 3 (3,2%) | 0 |
-| `review-v1-model` | 60 | 2 (3,3%) | 0 |
-| fresh inflection, НЯРС | 172 | 12 (7,0%) | 0 |
+| v1 (`sdk-eval-v1`) | 360 | 35 (9.7%) | 0 |
+| fresh inflection | 172 | 18 (10.5%) | 0 |
+| fresh katakana | 150 | 12 (8.0%) | 0 |
+| fresh nested | 200 | 3 (1.5%) | 0 |
+| fresh boundaries | 102 | 5 (4.9%) | 0 |
+| fresh names | 95 | 3 (3.2%) | 0 |
+| `review-v1-model` | 60 | 2 (3.3%) | 0 |
+| fresh inflection, NYARS | 172 | 12 (7.0%) | 0 |
 
-Во всех изменённых случаях меняется набор возвращаемых статей, то есть какие статьи попали в список, а не только их порядок; первые хиты остаются на месте.
+Each changed list contained a different set of entries. The first hit matched in
+every case.
 
-## Скорость и память
+## Speed and memory
 
-Протокол [performance.md](performance.md): семь раундов, отдельный процесс на вариант и раунд, прогрев каждого текста,
-набор v1, Колобок. Профили против своих базовых вариантов (бюджеты +20% p95 и +10% RSS проверяются по максимуму из семи
-парных отношений). Хост был занят (нагрузка 5–7), поэтому оценки шумны, но не выходят за бюджет.
+The [performance protocol](performance.md) ran seven rounds with a separate process
+for each variant and round and a warmup for each text, using v1 and Kolobok. It
+compared each profile with its baseline. The budget check used the maximum of seven
+paired ratios, with limits of +20% p95 latency and +10% RSS. The busy host (load 5–7)
+made the measurements noisy. All ratios stayed within budget.
 
-| Edition | Профиль | p95, медиана | p95, максимум | RSS, медиана | RSS, максимум |
+| Edition | Profile | p95 median | p95 max | RSS median | RSS max |
 |---|---|---:|---:|---:|---:|
 | small | extended | ×1.035 | ×1.148 | ×0.999 | ×1.026 |
 | small | contextual | ×0.999 | ×1.061 | ×1.016 | ×1.027 |
 | core | extended | ×1.031 | ×1.052 | ×1.015 | ×1.072 |
 | core | contextual | ×1.011 | ×1.112 | ×0.999 | ×1.037 |
 
-## Границы замера
+## Evaluation limits
 
-- Метки автоматические (UD и UniDic) или мои, ручной проверки японцем нет. Политики разрабатывала та же модель,
-  которая размечала `review-v1` и WSD.
-- Набор compound-start-v1 использован для настройки второй правки порядка (решение 0040), независимого подтверждения нет.
-- Набор имён отобран по наличию хирагана-двойника в словаре, поэтому FP 91/95 завышен и показывает силу фильтра на
-  трудных именах, а не частоту ошибок в обычном тексте.
-- Набор v1 использовался при разработке правил, а fresh-v1 я заморозил до запуска политик, но выбор тех же политик для
-  продвижения сделан по его результатам; независимого подтверждения нет.
-- Один прогон на набор, без повторов; доверительные интервалы по документам не приведены (они есть в `report.json`).
-- Эффект фильтра имён зависит от подтипа `人名` в SudachiDict; имена, не помеченные анализатором, остаются: 25 из 66
-  различных имён на Колобке после фильтра.
-- Скорость и память измерены только на Колобке, native, на занятом хосте; Wasm не измерялся.
-- Поведение на других словарях и текстах, чем Колобок, НЯРС, UD GSD и PUD, не проверено.
+- Labels came from UD, UniDic, or the model that developed the policies and labeled
+  `review-v1` and WSD. They received no manual review from a Japanese speaker.
+- The second ranking fix (decision 0040) was tuned on compound-start-v1. It lacks
+  independent confirmation.
+- The name dataset was selected for hiragana homographs in the dictionary. The
+  elevated 91/95 false-positive rate measures a difficult name sample and does not
+  estimate the rate in ordinary text.
+- v1 informed rule development. The fresh-v1 data was frozen before running the
+  policies, but the promotion decision used its results and is not independently
+  confirmed.
+- There was one run per dataset. Document-level confidence intervals are in
+  `report.json`.
+- The name filter depends on SudachiDict's `人名` subtype. After filtering, Kolobok
+  retained 25 of 66 distinct names that the analyzer did not tag as names.
+- Time and memory were measured only on the busy native host with Kolobok. WASM
+  was outside the measurement.
+- Dictionary coverage was limited to Kolobok and NYARS. Text results beyond the
+  material measured here were unverified.
 
-## Воспроизведение
+## Reproduction
 
 ```sh
-python3 -B scripts/reader-baseline.py --store data/kolobok --dataset <набор.jsonl> \
+python3 -B scripts/reader-baseline.py --store data/kolobok --dataset <dataset.jsonl> \
   --frequency ../docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip \
-  --context <system.dic> --context-edition core --context-version 20261015 --baseline --output <новый каталог>
+  --context <system.dic> --context-edition core --context-version 20261015 --baseline --output <new-directory>
 python3 -B scripts/promotion-summary.py docs/evaluation/horizon-3/2026-11-01/promotion
 python3 -B scripts/horizon3-perf.py --store data/kolobok --dataset ../docs/datasets/sdk-eval-v1.jsonl \
   --frequency ../docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip --context <system.dic> \
-  --only reader_extended,reader_contextual --output <новый каталог>
-cargo run --release --features sudachi --example horizon3_order_diff -- extended weighted_tie data/kolobok <набор.jsonl> \
+  --only reader_extended,reader_contextual --output <new-directory>
+cargo run --release --features sudachi --example horizon3_order_diff -- extended weighted_tie data/kolobok <dataset.jsonl> \
   ../docs/datasets/jiten-frequency/jiten-global-2026-10-21.zip <system.dic>
 ```
 
-Успех: нулевой код, сводка совпадает с таблицей, в каждом отчёте есть варианты `reader_*_baseline`.
+Expect exit code zero, a summary matching the table, and `reader_*_baseline`
+variants in each report.

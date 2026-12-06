@@ -9,7 +9,7 @@ const NOTE_MARKER: &str = "info-gloss-content";
 
 /// Translations of the glossary items that carry semantic markers: plain text items, and the nodes of structured
 /// content marked by `data.content` as `glossary` or `info-gloss-content`. These markers are the convention of
-/// Jitendex and of the dictionaries built on it (Колобок); the Yomitan format does not define them. A dictionary
+/// Jitendex and of the dictionaries built on it (Kolobok); the Yomitan format does not define them. A dictionary
 /// whose structured content has no such markers gives an empty list for it: `glossary_summary` and
 /// `glossary_text` read any dictionary. Images, unknown values and FormOf remain in the model, without rendering
 /// here.

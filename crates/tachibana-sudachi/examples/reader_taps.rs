@@ -3,7 +3,7 @@
 //! Every token that Sudachi finds in the first `--lines` lines of the corpus is a tap, as in the reader: the tap is at the
 //! token start, and punctuation and blanks are skipped. `digest` prints one FNV-1a hash of the serialized responses of all
 //! taps, `dump` prints one JSON line per tap for `diff`, and `time` repeats the taps for the given seconds and prints
-//! p50, p95 and p99 of the lookups without serialization. The procedure is in `tests/README.md`, section «Сверка ответов на тапах».
+//! p50, p95 and p99 of the lookups without serialization. See “Compare tap output before and after a change” in `tests/README.md`.
 
 use std::{
     io::{BufRead, Write},

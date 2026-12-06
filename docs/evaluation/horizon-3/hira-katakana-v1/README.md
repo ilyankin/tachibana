@@ -1,61 +1,70 @@
-# Перехват катаканным вариантом хирагана-фрагмента: артефакты замеров
+# Katakana normalization of short hiragana fragments
 
-Артефакты исследования проблемы перехвата коротких хирагана-фрагментов катаканным преобразованием (`hiragana_to_katakana`). Каталог хранит скрипты, контрольный набор, патч с вариантами V1–V6 и таблицы результатов. По итогам замеров `hiragana_to_katakana` остаётся включённым по умолчанию (нужно для катаканных статей), а порог отсечения коротких фрагментов вынесен в опциональный `NormalizationOptions::hiragana_to_katakana_min_chars` (`src/language/normalize.rs`, порог `4` оценивается через `HIRAGANA_TO_KATAKANA_MIN_CHARS` в `src/eval.rs`).
+This directory records experiments on short hiragana fragments whose first lookup hit was displaced
+by a katakana match from `hiragana_to_katakana`. It contains scripts, a control set, the V1–V6
+experiment patch, and result tables. Based on these measurements, `hiragana_to_katakana` stays enabled
+by default to find katakana entries. The optional `NormalizationOptions::hiragana_to_katakana_min_chars`
+in `src/language/normalize.rs` sets the minimum fragment length. Evaluation in `src/eval.rs` uses
+`HIRAGANA_TO_KATAKANA_MIN_CHARS` to test a threshold of `4`.
 
-Пути `<collection>/` относятся к корню исходной коллекции `RustLanguageSDK`.
-Временный каталог `/tmp/claude-501/kata/` использовался для клона, бинарников и установок словарей.
-Для повторного прогона соберите указанный ниже коммит с патчем и подставьте свои пути в команды.
-В `provenance.json` записана команда исходного запуска.
+Paths under `<collection>/` are relative to the original `RustLanguageSDK` collection root.
+The original run used `/tmp/claude-501/kata/` for the clone, binaries, and dictionary stores.
+To rerun the experiment, build the commit below with the patch and substitute your paths in the commands.
+`provenance.json` records the original command.
 
-## Условия замеров
+## Measurement conditions
 
-Полные условия в `provenance.json`; кратко:
+`provenance.json` records the full conditions.
 
-- Клон коммита `ccac3b6` без незакоммиченных правок рабочего дерева плюс `kata-variants.patch`. Варианты V1–V6
-  читают переменные окружения `JP_KATA_VARIANT` и `JP_KATA_RANK`; в крейт патч не входит.
-- rustc 1.100.0, release, features `sudachi` и `zstd-c`, macOS 27.0.1 arm64.
-- Словари: Колобок ZIP SHA-256 `f0e8a6d8…68b7`, НЯРС ZIP `38e10dbe…df89`. Частоты Jiten `579e07a9…` (ранговый режим).
-  SudachiDict small 20261015, SHA-256 `c5e2bb99…716a`.
-- Команда оценки: `jpdict -q eval <store> <набор> --reader-profiles --context <system.dic> --frequency <jiten.zip>`.
+- Clean clone at commit `ccac3b6` with `kata-variants.patch` applied. Variants V1–V6 read
+  `JP_KATA_VARIANT` and `JP_KATA_RANK` from the environment. The crate ships without the patch.
+- rustc 1.100.0, release, features `sudachi` and `zstd-c`, macOS 27.0.1 arm64.
+- Kolobok ZIP SHA-256 `f0e8a6d8…68b7`, NYARS ZIP `38e10dbe…df89`, rank-based Jiten frequencies
+  `579e07a9…`, and SudachiDict small 20261015 with SHA-256 `c5e2bb99…716a`.
+- Evaluation command `jpdict -q eval <store> <dataset> --reader-profiles --context <system.dic> --frequency <jiten.zip>`.
 
-## Что лежит в каталоге
+## Artifacts
 
-| Путь | Что это |
+| Path | Contents |
 |---|---|
-| `kata-variants.patch` | Варианты V1–V6 политики катаканного варианта (SHA-256 `fefa75c2…eddc`, 15 594 байта) |
-| `hira-control-v1.jsonl` | Контрольный набор, 250 случаев: верхние катаканные заголовки Jiten, переведённые в хирагану, в рамке `{w}`, `{w}をする`, `{w}がある` или `{w}を見る`; ожидаемый первый хит — катаканное слово (SHA-256 `5a767561…d0bc`). Набор синтетический и служит регрессионной проверкой, а не оценкой улучшения |
-| `provenance.json` | Коммит, бинарники, словари, команда, опции, наборы |
-| `scripts/` | Построение контроля, прогон по 28 наборам, сводки и сравнение тапов |
-| `gsd/` | Разметка по UD GSD: [`prep.py`](gsd/prep.py) готовит предложения и эталонные диапазоны, [`analyze.py`](gsd/analyze.py) сводит результаты |
-| `results/` | Таблицы: `control-results.txt` (контроль), `gsd-h2k-tables.txt` (GSD), `summary.md` и `summary-compact.txt` (варианты на 28 наборах), `changed-*.tsv` (изменённые первые хиты), `taps-compare.txt`, `hira-min-summary.txt` (политика минимальной длины, опция `--hiragana-min`), `sets.tsv` (список наборов) |
+| `kata-variants.patch` | Katakana matching policy variants V1–V6 (SHA-256 `fefa75c2…eddc`, 15,594 bytes) |
+| `hira-control-v1.jsonl` | 250 synthetic regression cases from high-frequency Jiten katakana headwords converted to hiragana and placed in `{w}`, `{w}をする`, `{w}がある`, or `{w}を見る`. The expected first hit is the katakana headword (SHA-256 `5a767561…d0bc`). |
+| `provenance.json` | Commit, binaries, dictionaries, command, options, and datasets |
+| `scripts/` | Control-set generation, evaluation on 28 datasets, summaries, and tap comparisons |
+| `gsd/` | UD GSD annotation. [`prep.py`](gsd/prep.py) extracts sentences and reference spans, and [`analyze.py`](gsd/analyze.py) summarizes results. |
+| `results/` | `control-results.txt` (control), `gsd-h2k-tables.txt` (GSD), `summary.md` and `summary-compact.txt` (variants across 28 datasets), `changed-*.tsv` (first-hit changes), `taps-compare.txt`, `hira-min-summary.txt` (minimum-length policy, option `--hiragana-min`), and `sets.tsv` (dataset list) |
 
-## Крупные файлы вне репозитория
+## Large files outside the repository
 
-Эти файлы не хранятся; хеши позволяют проверить воспроизведённую копию.
+Use the hashes to verify reproduced copies.
 
-| Файл | Размер | SHA-256 |
+| File | Size | SHA-256 |
 |---|---|---|
-| `hira-control-v1-full.jsonl` (11 943 пары) | 6,5 МБ | `7987f005762712dfcdb0047b989f95af19e7e4db6a31a7718d2f2f5fde7fd9fe` |
-| `hira-fresh-queue-v1.jsonl` (2924 строки, `gold: null`, очередь на ручную проверку) | 3,3 МБ | `1a9fa0fb00e3b6c97f2fd7bd3a6dcb275c7a3a371a43735b64b1972718739dbd` |
-| `eval-reports-raw.tar.gz` (сырые отчёты `eval` по вариантам) | 3,6 МБ | `b50f15762550222e1c8b069baa1f268ffd6c1bc240c4f4e37b2a36c25b769ad5` |
+| `hira-control-v1-full.jsonl` (11,943 pairs) | 6.5 MB | `7987f005762712dfcdb0047b989f95af19e7e4db6a31a7718d2f2f5fde7fd9fe` |
+| `hira-fresh-queue-v1.jsonl` (2,924 rows, `gold: null`, manual review queue) | 3.3 MB | `1a9fa0fb00e3b6c97f2fd7bd3a6dcb275c7a3a371a43735b64b1972718739dbd` |
+| `eval-reports-raw.tar.gz` (raw `eval` reports by variant) | 3.6 MB | `b50f15762550222e1c8b069baa1f268ffd6c1bc240c4f4e37b2a36c25b769ad5` |
 
-Оба контрольных файла строит `scripts/build_hira_control.py` из 8000 верхних катаканных заголовков частотного списка
-Jiten; в образец `hira-control-v1.jsonl` попадает одна рамка на слово, выбор по SHA-256 от `hira-control-v1:<id>`.
-Очередь `hira-fresh-queue-v1.jsonl` строит `scripts/fresh_tatoeba_scan.py` по дампу Tatoeba (путь и хеш в
-`provenance.json`, ключ `tatoeba_dump`); каждая строка помечена `needs_review: true`, метка предварительная.
+`scripts/build_hira_control.py` builds both control files from the top 8,000 katakana headwords in Jiten's
+frequency list. It chooses one template per word for the `hira-control-v1.jsonl` sample using the SHA-256
+of `hira-control-v1:<id>`. `scripts/fresh_tatoeba_scan.py` builds `hira-fresh-queue-v1.jsonl` from a
+Tatoeba dump whose path and hash are recorded under `tatoeba_dump` in `provenance.json`. All rows are
+provisional and marked `needs_review: true`.
 
-## Политика минимальной длины (`--hiragana-min`)
+## Minimum-length policy (`--hiragana-min`)
 
-Опция `NormalizationOptions::hiragana_to_katakana_min_chars` (по умолчанию 0) не даёт катаканного варианта
-хирагана-фрагменту короче заданного числа знаков. Варианты `reader_extended_hira_min` и `reader_contextual_hira_min`
-берут профиль до решений 0039, 0041 и 0044 (`reader_baseline`) и значение 4. Замер `hira-min-summary.txt` (2026-11-15):
-28 наборов Колобка и НЯРС, 2566 случаев, рабочее дерево на коммите `ccac3b6` с правками владельца, остальные условия как выше.
+The `NormalizationOptions::hiragana_to_katakana_min_chars` option (default 0) skips katakana conversion
+for hiragana fragments shorter than the configured character count. The `reader_extended_hira_min` and
+`reader_contextual_hira_min` variants use the profile from before decisions 0039, 0041, and 0044
+(`reader_baseline`) with a threshold of 4. The `hira-min-summary.txt` run on 2026-11-15 covered 28 Kolobok
+and NYARS datasets and 2,566 cases. It used the working tree at `ccac3b6` with the owner's edits and
+otherwise followed the above conditions.
 
-| Профиль | Top-1 | Top-3 | Span | FP | Изменённых первых хитов |
+| Profile | Top-1 | Top-3 | Span | FP | First-hit changes |
 |---|---|---|---|---|---|
 | extended | 1816 → 1818 | 2253 → 2259 | 2058 → 2062 | 131 → 131 | 38 |
 | contextual | 1986 → 1988 | 2340 → 2344 | 2209 → 2213 | 131 → 131 | 24 |
 
-Регрессий Top-1 нет. Улучшений по два в каждом профиле: `アルト → 有る`, `ブリニ → 振り`, `キルト → と`. Задержку не
-измеряли. Наборы с правилом не подбирались, но те же 2566 случаев уже участвовали в прежних замерах, поэтому это
-регрессионная проверка, а не оценка на новых данных ([правила оценки](../../../engine-principles.md#evaluation-and-experiments)).
+Both profiles had two Top-1 improvements and zero regressions. Improvements were `アルト → 有る`,
+`ブリニ → 振り`, and `キルト → と`. The experiment did not measure latency. The rule was specified
+without fitting it to these datasets. All 2,566 cases appeared in earlier runs, so the numbers measure
+regression behavior on reused data. See the [evaluation rules](../../../engine-principles.md#evaluation-and-experiments).

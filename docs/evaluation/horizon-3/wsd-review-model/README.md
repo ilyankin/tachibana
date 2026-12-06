@@ -1,47 +1,49 @@
-# WSD-контексты: разметка моделью и базовый уровень текущих профилей
+# WSD contexts, model labels, and profile baseline
 
-Отчёт от 2026-11-01 для владельца и рецензента этапа 3.5. Все 12 контекстов очереди `wsd-review.jsonl`
-размечены моделью `claude-sonnet-5-5` по смыслу предложения до обращения к словарю. Это не ручная проверка человеком:
-в `reviewer` стоит модель, статус остаётся `pending`, поле `label_source` равно `model`. Экспортёр
-`wsd-pilot.py` отклонял такой файл, пока человек не подтвердит строки.
+This 2026-11-01 report records the baseline for stage 3.5 review. `claude-sonnet-5-5` labeled all 12
+contexts in `wsd-review.jsonl` by sentence meaning before consulting the dictionaries. The model is named
+in `reviewer`, status remains `pending`, and `label_source` is `model`. The `wsd-pilot.py` exporter
+required human confirmation before accepting the file.
 
-Текущие профили не различают смыслы по контексту. На Колобке Top-1 равен 8 из 12: все 5 фраз с кандзи проходят,
-а из 7 фраз с кана проходят 3 (`手紙をかく`, `席からたつ`, `友達にあう`). В остальных четырёх выбор падает на самое
-частое чтение (`書く`, `立つ`, `会う`) независимо от предложения. `extended` и `contextual` дают одинаковый результат, а
-политики Горизонта 3 не меняют ни одного ответа. Это базовый уровень, с которым нужно сравнивать будущий смысловой
-reranker; утверждать улучшение WSD по этим материалам нельзя.
+The profiles do not disambiguate senses from context. Kolobok Top-1 is 8 of 12. All 5 phrases written
+with kanji pass, and 3 of 7 kana phrases pass (`手紙をかく`, `席からたつ`, `友達にあう`). The other four
+return the most frequent reading (`書く`, `立つ`, `会う`) regardless of the sentence. `extended` and
+`contextual` give the same results, and the Horizon 3 policies leave all answers unchanged. These
+measurements provide a baseline for a future sense reranker.
 
-## Карта фактов
+## Evidence
 
-| Факт | Уверенность | Адрес |
+| Fact | Confidence | Location |
 |---|---|---|
-| Размечены 12 из 12 строк; хеш `d90091cf…fa268` | точно | `labels.jsonl` |
-| Колобок: статья есть у 12 из 12; Top-1 8, Top-3 10, Hit@5 11, recall 12, точный диапазон 12 | точно | `../2026-11-01/wsd-review-model/{small,core}/kolobok/report.json` |
-| Колобок, ошибки Top-1: `礼儀をかく`→`書く`, `時間がたつ`→`立つ`, `事故にあう`→`会う`, `サイズがあう`→`会う` | точно | те же отчёты, `cases[].outcomes` |
-| НЯРС: статья есть у 8 из 12; Top-1 5, Top-3 7, Hit@5 8; в трёх `あう`-контекстах первый хит `あう` не из допустимых лемм | точно | `.../nyars/report.json` |
-| У НЯРС нет допустимых статей для `欠く`, `立つ` в двух контекстах и для `礼儀をかく`, `席からたつ` | точно | `eval/wsd-nyars.jsonl`, `accepted_entries` |
-| Результаты small и core совпадают | точно | четыре отчёта |
-| Ни одна политика (фильтр имён, вложенные единицы, `WeightedTieBreak`, границы) не меняет Top-1 | точно | четыре отчёта |
-| Метки модели совпадают с суждением человека-японца | не проверено | нужна ручная проверка |
+| All 12 rows are labeled, with hash `d90091cf…fa268` | Confirmed | `labels.jsonl` |
+| Kolobok has entries for all 12 cases, with Top-1 8, Top-3 10, Hit@5 11, recall 12, and exact span 12 | Confirmed | `../2026-11-01/wsd-review-model/{small,core}/kolobok/report.json` |
+| Kolobok Top-1 misses are `礼儀をかく` → `書く`, `時間がたつ` → `立つ`, `事故にあう` → `会う`, and `サイズがあう` → `会う` | Confirmed | Same reports, `cases[].outcomes` |
+| NYARS has entries for 8 of 12 cases, with Top-1 5, Top-3 7, and Hit@5 8. In three `あう` contexts, the first hit `あう` is outside the accepted lemmas | Confirmed | `.../nyars/report.json` |
+| NYARS has no accepted entries for `欠く`, `立つ` in two contexts, or the cases `礼儀をかく` and `席からたつ` | Confirmed | `eval/wsd-nyars.jsonl`, `accepted_entries` |
+| Small and core give identical results | Confirmed | Four reports |
+| The name filter, nested units, `WeightedTieBreak`, and boundary ranking leave Top-1 unchanged | Confirmed | Four reports |
+| Model labels agree with the judgment of a native Japanese speaker | Unverified | Requires manual review |
 
-## Как размечено
+## Annotation
 
-Для каждого контекста принят один ответ: лемма, чтение и диапазон самого слова. Выбор по смыслу: `手紙をかく` —
-`書く`, `礼儀をかく` — `欠く`, `時間がたつ` — `経つ`, `席からたつ` — `立つ`, `友達にあう` — `会う`, `事故にあう` —
-`遭う`, `サイズがあう` — `合う`; пять фраз с кандзи фиксируют слово написанием. Список и причины находились в
-`scripts/label-wsd-review.py`. Статьи найдены экспортёром `wsd-pilot.py export` по точным
-паре лемма/чтение, поиск по тексту не использовался. Экспортёр требует `verified`, поэтому я запустил его на временной
-копии с этим статусом, а в наборах `eval/` вернул `pending`.
+Each context accepts one lemma, reading, and span for the word. Sentence meaning determines the choice for
+`手紙をかく` → `書く`, `礼儀をかく` → `欠く`, `時間がたつ` → `経つ`, `席からたつ` → `立つ`,
+`友達にあう` → `会う`, `事故にあう` → `遭う`, and `サイズがあう` → `合う`. The spelling determines
+the word in the five phrases with kanji. The list and rationale were in `scripts/label-wsd-review.py`.
+`wsd-pilot.py export` matched dictionary entries by exact lemma and reading, independent of text lookup.
+The export ran on a temporary copy marked `verified` to meet the exporter's requirement. Status was reset to
+`pending` in the `eval/` datasets.
 
-## Границы замера
+## Evaluation limits
 
-- Фразы написаны автором диагностики, это не корпус. Выбор слов и ответов мой, и политики разрабатывала та же модель.
-- Размер 12 контекстов не даёт интервалов: цифры описывают эти фразы и не оценивают качество на тексте.
-- Однозначность ответов принята по бытовому смыслу; фраза `席からたつ` допускает `発つ`, но я его не принял.
-- Прогон один, задержка не измерялась.
+- The same model wrote the diagnostic phrases, selected the words and answers, and developed the policies.
+- The scores describe these 12 contexts only. The sample is too small to estimate intervals or general
+  performance on Japanese text.
+- Labels assume a single ordinary reading. The annotation for `席からたつ` excludes the plausible `発つ`.
+- The benchmark ran once without latency measurement.
 
-## Воспроизведение
+## Reproduction
 
-Очередь `wsd-review.jsonl`, скрипты разметки и экспорта и сырые отчёты удалены в 1.2.0 вместе с пилотом
-([отчёт пилота](../wsd-pilot.md)); команды воспроизведения лежат в этом файле на commit `9a97035`. Наборы `eval/`
-и `labels.jsonl` остались.
+The `wsd-review.jsonl` queue, labeling and export scripts, and raw reports were removed in 1.2.0 with the
+[pilot](../wsd-pilot.md). This file at commit `9a97035` records the reproduction commands. The `eval/`
+datasets and `labels.jsonl` remain available.

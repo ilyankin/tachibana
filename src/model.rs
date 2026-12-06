@@ -273,7 +273,7 @@ impl TermEntry {
     }
 
     /// Translations of the glossary items marked as senses: plain text items and the structured content marked
-    /// `glossary` or `info-gloss-content` (the Jitendex convention that Колобок follows). A dictionary without these
+    /// `glossary` or `info-gloss-content` (the Jitendex convention that Kolobok follows). A dictionary without these
     /// markers gives only its plain text items; [`Self::glossary_summary`] reads any dictionary.
     pub fn meanings(&self) -> serde_json::Result<Vec<String>> {
         crate::content::marked_meanings(self)

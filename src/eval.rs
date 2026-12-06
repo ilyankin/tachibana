@@ -555,7 +555,7 @@ fn validate_cases(cases: &[EvalCase]) -> Result<(), Error> {
             )));
         }
         // J-UniMorph cases are generated forms of one lemma, so a lemma on both sides would let the rules be tuned on
-        // the very words the held-out split measures (docs/evaluation/README.md, "Разделение выборок").
+        // the very words the held-out split measures (docs/evaluation/README.md, "Split the data").
         if case.domain == "unimorph" {
             for lemma in &case.accepted_lemmas {
                 let key: String = lemma.nfc().collect();

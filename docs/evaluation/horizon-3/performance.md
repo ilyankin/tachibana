@@ -1,193 +1,207 @@
-# Горизонт 3: задержка и память политик
+# Horizon 3 policy latency and memory
 
-Отчёт о замере 2026-11-01 для владельца и для рецензента приёмки 3.1–3.4. Он закрывает native-часть пункта
-«прогрев каждого текста, чередование вариантов, раздельные открытие/холодный/прогретый запрос и память»
-из [остатка работ](../../horizon-3-remaining.md). Варианты `*_weighted_early` измерены до удаления `WeightedEarly`
-и остаются в таблицах как результат замера. Файл не оценивает качество ответов: оно описано
-в [отчёте ранжирования](ranking-experiments.md) и ждёт ручной разметки. Он не измеряет WebAssembly и
-не решает, какие политики войдут в профиль. Числа взяты из JSON в `2026-11-01/perf/`, ничего не оценено на глаз.
+The 2026-11-01 benchmark covers native performance for the project owner and reviewers of items 3.1–3.4.
+It completes the native portion of [the remaining benchmark work](../../horizon-3-remaining.md), including
+warming up each text, alternating variants, timing session open and cold and warm lookups separately, and
+measuring memory. The tables retain measurements for `*_weighted_early` taken before `WeightedEarly` was
+removed. The [ranking report](ranking-experiments.md) covers result quality and awaits manual annotation.
+Profile selection is part of that quality review. This report uses native benchmark measurements from
+the JSON in `2026-11-01/perf/`.
 
-## Главное
+## Summary
 
-Ни один из восьми вариантов экспериментальных политик не вышел за ориентиры [протокола](remaining-experiments.md)
-(до +20% p95 и +10% RSS): медианное отношение прогретого p95 к контролю лежит между 0.985 и 1.039,
-отношение пикового RSS — между 0.995 и 1.005. Медленнее всего оказался `contextual_weighted_tie`
-на Колобке (×1.039 и ×1.035 в двух прогонах); парные медианы RSS отличаются от контроля не больше чем на 0.5%.
-Политики только переупорядочивают и отбрасывают уже найденные пути: число сгенерированных кандидатов
-у всех вариантов совпадает с контролем. На SudachiDict core, где у вложенных единиц есть что разбирать,
-и для `contextual + boundaries` картина та же: медианные отношения p95 0.987–1.019, RSS 0.999–1.003,
-худший раунд p95 ×1.084 и RSS ×1.021.
+All eight experimental policy variants met the [protocol targets](remaining-experiments.md) of up to +20%
+p95 and +10% RSS on the median. Median warm p95 ratios relative to the control ranged from 0.985 to 1.039,
+and peak RSS ratios ranged from 0.995 to 1.005. The slowest variant was `contextual_weighted_tie` on Kolobok
+(×1.039 and ×1.035 in two runs). Paired median RSS differed from the controls by at most 0.5%. The policies
+reorder or discard paths that lookup has already found. Every variant generated the same number of
+candidates as its control. The SudachiDict core runs exercised available nested splits and included
+`contextual + boundaries`. Median p95 ratios ranged from 0.987 to 1.019 and RSS ratios from 0.999 to 1.003.
+The worst round reached ×1.084 for p95 and ×1.021 for RSS.
 
-Это ответ только про скорость и память на 360 текстах v1 на нативной сборке. Включать политику в профиль
-по нему рано: качество на независимых данных не проверено, а замер Wasm не делался. Для каждой политики
-решение «включить / оставить экспериментальной / закрыть» остаётся за приёмкой качества.
+These figures cover latency and memory on 360 v1 texts in a native build. Wasm performance remains
+unmeasured and result quality on independent data remains unverified. The quality review will determine
+whether each policy joins a profile, stays experimental, or is dropped.
 
-## Карта фактов
+## Evidence
 
-| Факт | Уверенность | Адрес |
+| Finding | Confidence | Source |
 |---|---|---|
-| Медианы p95 и RSS в пределах бюджета у всех политик, на обоих словарях и во втором прогоне Колобка | точно | `2026-11-01/perf/*/report.json`, `summary.*.p95_ratio_median`, `rss_ratio_median` |
-| В одном раунде первого прогона Колобка p95 `contextual_weighted_tie` дал ×1.234, RSS у extended-вариантов ×1.16–1.19 | точно | `perf/kolobok/report.json`, `summary.*.p95_ratio_max`, `rss_ratio_max` |
-| Эти выбросы не воспроизвелись: во втором прогоне худшее отношение p95 равно 1.063, RSS — 1.030 | точно | `perf/kolobok-repeat/report.json` |
-| Выброс RSS вызван одним раундом контроля с 92 MiB вместо обычных 109 MiB | точно | `perf/kolobok/report.json`, `runs.reader_extended[*].peak_rss_bytes`: 107, 92, 109, 109, 109, 109, 109 MiB |
-| Выброс p95 вызван одним раундом: у `contextual_weighted_tie` 1292 µs при остальных 1028–1127 µs | точно | `runs.reader_contextual_weighted_tie[*].warm_p95_ms` |
-| Причина выбросов — помехи хоста (load average около 3.5–4 во время всех прогонов) | предположение | `perf/*/manifest.json`, `load_average_*`; процессы хоста не просмотрены, `ps` в песочнице запрещён |
-| Политики не меняют число сгенерированных кандидатов | точно | `summary.*.candidates_ratio` = 1.000 у всех |
-| На core все восемь политик в бюджете по медианам и по худшему раунду; `nested` стоит p95 ×0.997 (Колобок) и ×1.007 (НЯРС) | точно | `perf/core/{kolobok,nyars}/report.json`; словарь `e815659f…` совпадает с закреплённым в manifest прогонов ранжирования |
-| `contextual + boundaries` на small тоже в бюджете: p95 ×1.016 (Колобок), ×0.991 (НЯРС), RSS ×0.999 и ×1.000 | точно | `perf/small-contextual-boundaries/*/report.json` |
-| Анализатор core занимает больше памяти, чем small: RSS contextual 231.8 MiB против 173.6 MiB | точно | `perf/core/kolobok/report.json`, `perf/kolobok/report.json`, `summary.reader_contextual.peak_rss_bytes` |
-| Weighted-режимы возвращают меньше хитов, чем контроль (Колобок 2546 против 2587, НЯРС 1240 против 1269) | точно | `summary.*.hits_returned`; согласуется с выбором минимальной стоимости на статью, диапазон и `MatchKind` |
-| Замер не переносится на Wasm и на реальный читательский поток запросов | точно | границы метода ниже |
+| Median p95 and RSS met the budgets for every policy on both dictionaries and in the second Kolobok run | Confirmed | `2026-11-01/perf/*/report.json`, `summary.*.p95_ratio_median`, `rss_ratio_median` |
+| In one round of the first Kolobok run, p95 for `contextual_weighted_tie` reached ×1.234 and RSS for the extended variants reached ×1.16–1.19 | Confirmed | `perf/kolobok/report.json`, `summary.*.p95_ratio_max`, `rss_ratio_max` |
+| The second run did not reproduce the outliers. Its worst p95 ratio was 1.063 and worst RSS ratio was 1.030 | Confirmed | `perf/kolobok-repeat/report.json` |
+| The RSS outlier came from one control round at 92 MiB. Typical RSS was 109 MiB | Confirmed | `perf/kolobok/report.json`, `runs.reader_extended[*].peak_rss_bytes` contained 107, 92, 109, 109, 109, 109, and 109 MiB |
+| The p95 outlier came from one round at 1292 µs for `contextual_weighted_tie`. Its other rounds took 1028–1127 µs | Confirmed | `runs.reader_contextual_weighted_tie[*].warm_p95_ms` |
+| Host activity caused the outliers. Load average was about 3.5–4 across the runs | Hypothesis | `perf/*/manifest.json`, `load_average_*`. The sandbox blocked `ps`, so the benchmark did not inspect host processes |
+| Every policy generated the same number of candidates as its control | Confirmed | `summary.*.candidates_ratio` was 1.000 for all variants |
+| On core, all eight policies met the budgets on both the median and worst round. The `nested` p95 ratio was ×0.997 on Kolobok and ×1.007 on NYARS | Confirmed | `perf/core/{kolobok,nyars}/report.json`. Dictionary hash `e815659f…` matches the one pinned in the ranking run manifests |
+| `contextual + boundaries` also met the budgets on small. p95 was ×1.016 on Kolobok and ×0.991 on NYARS. RSS was ×0.999 and ×1.000, respectively | Confirmed | `perf/small-contextual-boundaries/*/report.json` |
+| The core analyzer used more memory than small. Contextual RSS was 231.8 MiB on core and 173.6 MiB on small | Confirmed | `perf/core/kolobok/report.json`, `perf/kolobok/report.json`, `summary.reader_contextual.peak_rss_bytes` |
+| The weighted modes returned fewer hits than the controls (2546 vs. 2587 on Kolobok, 1240 vs. 1269 on NYARS) | Confirmed | `summary.*.hits_returned`. This is consistent with choosing the lowest cost per article, span, and `MatchKind` |
+| The benchmark covers native lookups on a fixed set of texts | Confirmed | See Benchmark limitations below |
 
-## Метод
+## Method
 
-Запуск: [`scripts/horizon3-perf.py`](../../../scripts/horizon3-perf.py) вызывает пример
-`examples/horizon3_perf.rs` (исторический путь: `../../../examples/horizon3_perf.rs`). Параметры: 7 раундов, 3 прогревающих
-прохода и 5 замеряемых повторов на каждый текст, 360 текстов на словарь.
+[`scripts/horizon3-perf.py`](../../../scripts/horizon3-perf.py) runs the `examples/horizon3_perf.rs` example
+(historical path `../../../examples/horizon3_perf.rs`). Each run includes 7 rounds with 3 warmup passes
+and 5 timed repetitions per text, across 360 texts per dictionary.
 
-- Один вариант запускается отдельным процессом. Пиковый RSS читается через `wait4` у этого процесса и
-  включает установку, частотный словарь Jiten и анализатор SudachiDict small `20261015`.
-- Порядок вариантов в раунде сдвигается на номер раунда и переворачивается в нечётных раундах,
-  поэтому ни один вариант не идёт всё время первым или последним.
-- Время текста — медиана пяти повторов после прогрева того же текста. p50 и p95 считаются по 360 таким значениям.
-- Отношение к контролю считается парно внутри раунда: `reader_extended` для extended-вариантов,
-  `reader_contextual` для contextual. Итог — медиана семи отношений, рядом min и max.
-- Холодный запрос — первый запрос процесса до любого прогрева. Открытие сессии (`session_open_ms`)
-  не включает открытие анализатора и ZIP частот; их время хранится отдельно как `engine_open_ms`.
+- Each variant runs in its own process. The driver reads peak RSS for that process via `wait4`. RSS
+  includes the installation, the Jiten frequency dictionary, and SudachiDict small `20261015`.
+- The driver rotates variant order by the round number and reverses it on odd rounds, so each variant
+  runs in different positions.
+- The time for each text is the median of its five repetitions after warming up that text. The driver
+  computes p50 and p95 across the 360 per-text values.
+- Each ratio pairs a variant and its control from the same round. The controls are `reader_extended` for
+  extended variants and `reader_contextual` for contextual variants. The report gives the median, minimum,
+  and maximum of the seven ratios.
+- The cold lookup is the process's first lookup, before warmup. The driver records session opening as
+  `session_open_ms` and records the time to open the analyzer and frequency ZIP separately as `engine_open_ms`.
 
-Бюджеты в отчётах: `within_p95_budget` и `within_rss_budget` истинны, только если худшее парное отношение
-не выше 1.20 и 1.10. Это строже, чем медиана, и в первом прогоне Колобка три варианта по RSS и один по p95
-не прошли его из-за описанных выше выбросов.
+The report sets `within_p95_budget` and `within_rss_budget` to true only when the worst paired ratios are at
+most 1.20 and 1.10, respectively. Under this stricter rule, the reported outliers caused three variants to
+exceed the RSS budget and one to exceed the p95 budget in the first Kolobok run.
 
-## Результаты
+## Results
 
-Отношения к контролю; в скобках второй прогон Колобка. Диапазон — min–max по раундам.
+Ratios to the controls. Parentheses show the second Kolobok run. Ranges give the minimum and maximum
+across rounds.
 
-| Политика | Колобок p95 | Колобок RSS | НЯРС p95 | НЯРС RSS |
+| Policy | Kolobok p95 | Kolobok RSS | NYARS p95 | NYARS RSS |
 |---|---|---|---|---|
 | extended + WeightedTieBreak | 1.008 (1.006) | 1.001 (1.000) | 1.006 | 0.999 |
 | extended + WeightedEarly | 1.003 (1.021) | 1.000 (0.995) | 1.008 | 1.001 |
 | extended + boundaries | 1.010 (0.994) | 1.002 (0.999) | 1.010 | 0.999 |
-| contextual + фильтр имён | 1.015 (1.008) | 0.999 (1.001) | 0.985 | 1.001 |
+| contextual + name filter | 1.015 (1.008) | 0.999 (1.001) | 0.985 | 1.001 |
 | contextual + WeightedTieBreak | 1.039 (1.035) | 0.999 (0.999) | 0.985 | 1.005 |
 | contextual + WeightedEarly | 1.012 (1.000) | 0.998 (1.002) | 0.994 | 1.005 |
 | contextual + nested A/B/C | 1.011 (1.005) | 1.000 (1.000) | 0.985 | 0.999 |
 
-Абсолютные значения контролей (первый прогон): Колобок `reader_extended` p50 0.285 мс, p95 1.044 мс,
-RSS 108.9 MiB; `reader_contextual` p50 0.289 мс, p95 1.043 мс, RSS 173.8 MiB. НЯРС: p50 0.121 и 0.123 мс,
-p95 0.814 и 0.802 мс, RSS 109.0 и 173.3 MiB. Разницу RSS между семействами (около 65 MiB) создаёт
-анализатор: у всех вариантов одного семейства RSS одинаков. Холодный первый запрос: 1.0–1.3 мс на Колобке и 0.86–1.12 мс на НЯРС,
-различия между политиками внутри этого диапазона.
+In the first Kolobok run, `reader_extended` measured p50 0.285 ms, p95 1.044 ms, and RSS 108.9 MiB.
+`reader_contextual` measured p50 0.289 ms, p95 1.043 ms, and RSS 173.8 MiB. On NYARS, the same controls
+measured p50 0.121 and 0.123 ms, p95 0.814 and 0.802 ms, and RSS 109.0 and 173.3 MiB, respectively.
+The analyzer accounts for the difference in RSS between the two profiles (about 65 MiB). Variants
+within each profile used the same memory. Cold first lookups took 1.0–1.3 ms on Kolobok and 0.86–1.12 ms
+on NYARS, with all variants within those ranges.
 
-Диапазоны по раундам первого прогона для вариантов с самым большим разбросом. Первые четыре строки
-вышли за бюджет в худшем раунде (RSS ×1.16–1.19 в трёх extended-вариантах, p95 ×1.234 в четвёртой);
-пятая бюджет не нарушила:
+These ranges show the variants with the greatest spread in the first run. The first four rows exceeded
+a budget in the worst round (RSS ×1.16–1.19 for three extended variants and p95 ×1.234 for the fourth
+variant). The fifth row stayed within both budgets.
 
-| Прогон | Политика | p95 min–max | RSS min–max |
+| Run | Policy | p95 min–max | RSS min–max |
 |---|---|---|---|
-| Колобок | extended + WeightedTieBreak | 0.958–1.038 | 0.971–1.193 |
-| Колобок | extended + WeightedEarly | 0.970–1.047 | 0.977–1.165 |
-| Колобок | extended + boundaries | 0.952–1.047 | 0.999–1.164 |
-| Колобок | contextual + WeightedTieBreak | 0.952–1.234 | 0.804–1.002 |
-| НЯРС | extended + WeightedEarly | 0.921–1.133 | 0.997–1.006 |
+| Kolobok | extended + WeightedTieBreak | 0.958–1.038 | 0.971–1.193 |
+| Kolobok | extended + WeightedEarly | 0.970–1.047 | 0.977–1.165 |
+| Kolobok | extended + boundaries | 0.952–1.047 | 0.999–1.164 |
+| Kolobok | contextual + WeightedTieBreak | 0.952–1.234 | 0.804–1.002 |
+| NYARS | extended + WeightedEarly | 0.921–1.133 | 0.997–1.006 |
 
-Во втором прогоне Колобка худший p95 равен 1.063 (`contextual + фильтр имён`), худший RSS — 1.030
-(`contextual + WeightedEarly`). Разброс p95 между раундами внутри одного варианта (`warm_p95_round_spread`)
-обычно составляет 3–14%, наибольший — 26% (`contextual + WeightedTieBreak`, Колобок, первый прогон).
+In the second Kolobok run, the worst p95 ratio was 1.063 (`contextual + name filter`) and the worst RSS
+ratio was 1.030 (`contextual + WeightedEarly`). Within each variant, p95 typically varied by 3–14% across
+rounds (`warm_p95_round_spread`). The largest spread was 26% for `contextual + WeightedTieBreak` in the
+first Kolobok run.
 
-### SudachiDict core и `contextual + boundaries`
+### SudachiDict core and `contextual + boundaries`
 
-Тот же метод, 7 раундов, 360 текстов. Edition core 20261015, SHA-256
-`e815659f6ad6f6118725103d47d317d660276ff3a15f668f8fc123ec3c4e6646`. Контролями служат `reader_extended`
-и `reader_contextual` на core. Отношение к контролю, медиана (min–max по раундам):
+The same method used 7 rounds and 360 texts with SudachiDict core 20261015, SHA-256
+`e815659f6ad6f6118725103d47d317d660276ff3a15f668f8fc123ec3c4e6646`. The controls were `reader_extended`
+and `reader_contextual` on core. The table gives median ratios to the control, with minimum and maximum
+ratios across rounds in parentheses.
 
-| Политика | Колобок p95 | Колобок RSS | НЯРС p95 | НЯРС RSS |
+| Policy | Kolobok p95 | Kolobok RSS | NYARS p95 | NYARS RSS |
 |---|---|---|---|---|
 | extended + WeightedTieBreak | 1.010 (0.978–1.084) | 1.003 | 0.987 (0.973–1.038) | 1.000 |
 | extended + WeightedEarly | 1.010 (0.993–1.042) | 1.002 | 1.011 (0.956–1.032) | 1.002 |
 | extended + boundaries | 1.001 (0.955–1.054) | 1.000 | 1.008 (0.964–1.016) | 0.999 |
-| contextual + фильтр имён | 1.003 (0.983–1.047) | 1.000 | 1.004 (0.966–1.043) | 1.000 |
+| contextual + name filter | 1.003 (0.983–1.047) | 1.000 | 1.004 (0.966–1.043) | 1.000 |
 | contextual + WeightedTieBreak | 1.008 (0.946–1.026) | 1.000 | 1.012 (0.977–1.026) | 1.001 |
 | contextual + WeightedEarly | 0.997 (0.948–1.058) | 1.000 | 1.019 (0.972–1.031) | 1.000 |
 | contextual + nested A/B/C | 0.997 (0.960–1.020) | 1.001 | 1.007 (0.978–1.023) | 1.001 |
 | contextual + boundaries | 1.001 (0.978–1.024) | 1.000 | 0.993 (0.983–1.019) | 1.001 |
 
-Максимальный RSS по раундам не выше ×1.021 (`extended + WeightedTieBreak`, НЯРС). Контроли на core:
-Колобок `reader_extended` p50 0.283 мс, p95 1.028 мс, RSS 108.8 MiB; `reader_contextual` p50 0.282 мс,
-p95 1.035 мс, RSS 231.8 MiB. НЯРС: p50 0.121 и 0.123 мс, p95 0.799 и 0.801 мс, RSS 108.8 и 231.7 MiB.
-Load average хоста во время прогонов 2.8–5.2.
+The highest RSS ratio across rounds was ×1.021 for `extended + WeightedTieBreak` on NYARS. On Kolobok,
+the core controls measured p50 0.283 ms, p95 1.028 ms, and RSS 108.8 MiB for `reader_extended`, and
+p50 0.282 ms, p95 1.035 ms, and RSS 231.8 MiB for `reader_contextual`. On NYARS, the same controls measured
+p50 0.121 and 0.123 ms, p95 0.799 and 0.801 ms, and RSS 108.8 and 231.7 MiB, respectively. Host load average
+during these runs ranged from 2.8 to 5.2.
 
-`contextual + boundaries` на small (контроль `reader_contextual`; запуск с `--only`, два варианта на прогон):
+On small, `--only` selected `contextual + boundaries` and its `reader_contextual` control, giving two variants
+per run.
 
-| Словарь | p95 медиана (min–max) | RSS медиана (max) |
+| Dictionary | p95 median (min–max) | RSS median (max) |
 |---|---|---|
-| Колобок | 1.016 (0.981–1.042) | 0.999 (1.000) |
-| НЯРС | 0.991 (0.970–1.031) | 1.000 (1.005) |
+| Kolobok | 1.016 (0.981–1.042) | 0.999 (1.000) |
+| NYARS | 0.991 (0.970–1.031) | 1.000 (1.005) |
 
-Сколько хитов возвращает `contextual + boundaries`, столько же и контроль: 2587 на Колобке и 1269 на НЯРС.
-Эти прогоны измеряют только скорость. Качество `contextual + boundaries` не оценивалось: `eval` не имеет
-такого варианта.
+On Kolobok, `contextual + boundaries` and its control both returned 2587 hits. On NYARS, both returned
+1269. These runs measured performance only. Result quality for `contextual + boundaries` remains
+unmeasured because `eval` lacks this variant.
 
-## Что из этого следует
+## Interpretation
 
-- Бюджет +20% p95 и +10% RSS не блокирует ни одну политику. Наибольшая медианная прибавка у
-  `contextual + WeightedTieBreak`: +3.9% и +3.5% p95 на Колобке в двух прогонах, −1.5% на НЯРС.
-- Прибавку 1–4% на Колобке нельзя отличить от шума: разброс p95 между раундами одного варианта обычно 3–14%.
-  Отношения ниже 1 тоже не доказывают ускорение.
-- `WeightedEarly` уже отклонён по качеству; его скорость на это решение не влияет.
-- Память измерена как пиковый RSS всего процесса с общими словарями. Он не разделяет вклад политики и анализатора,
-  но медианные отношения в пределах 0.995–1.005 показывают отсутствие прироста у всех политик.
+- The +20% p95 and +10% RSS budgets allow every policy by the median. `contextual + WeightedTieBreak`
+  showed the largest median p95 increase, +3.9% and +3.5% in the two Kolobok runs and −1.5% on NYARS.
+- On Kolobok, the 1–4% increases and ratios below 1 fall within typical round-to-round variation.
+  Within a variant, p95 usually varied by 3–14%.
+- The quality review already rejected `WeightedEarly`. Its measured performance leaves that decision in place.
+- Peak RSS measures the whole process with the shared dictionaries and combines the policy's memory use with
+  the analyzer's. Median ratios of 0.995–1.005 show no measurable increase from any policy.
 
-## Границы замера
+## Benchmark limitations
 
-- Только native (macOS, Apple Silicon). Задержку и линейный heap WebAssembly нужно мерить отдельно.
-- Один набор из 360 текстов на словарь, прежний v1, открытый для tuning. Это не распределение запросов
-  читателя; p95 здесь — 18-й по медленности текст из 360.
-- Хост не был свободным: load average 3.5–4.0 до и после прогонов, остальные процессы не просмотрены.
-  Поэтому рядом с медианой даны min–max, а один прогон Колобка повторён.
-- Время одного запроса измеряется вызовом `HostSession::lookup_japanese_at` без загрузки статей и сборки
-  карточек. Затраты `lookup_reader_cards*` сюда не входят.
-- На core проверен один пример разбиений: в [диагностике](sudachi-core-diagnostics.json) у `国家公務員`
-  есть B и A, у small нет. Тексты наборов v1 разбиений почти не содержат, поэтому стоимость `nested` на
-  естественном японском тексте с длинными составными словами может быть выше измеренной.
-- Файл core лежит во временном каталоге `/private/tmp/jpdict-uv-cache/`. Хеш записан в `manifest.json`
-  каждого прогона; после очистки каталога словарь нужно скачать заново и сверить хеш.
+- The benchmark ran on native macOS on Apple Silicon. WebAssembly latency and linear heap usage need
+  separate measurement.
+- Each dictionary used one set of 360 texts from the existing v1 dataset, which was available for tuning.
+  The workload represents those texts. Here p95 is the 18th-slowest text out of 360.
+- Host load average was 3.5–4.0 before and after the runs. The benchmark did not inspect other processes.
+  The report gives the minimum and maximum alongside the median and includes a repeat run on Kolobok.
+- The driver times one call to `HostSession::lookup_japanese_at`. Article loading and card assembly
+  in `lookup_reader_cards*` are outside this measurement.
+- The [core diagnostics](sudachi-core-diagnostics.json) verify one split example. Core provides modes B
+  and A for `国家公務員`. Small leaves this token unsplit. The v1 datasets rarely exercise splits, so
+  `nested` may cost more on natural Japanese text with long compounds.
+- The core dictionary was stored in `/private/tmp/jpdict-uv-cache/`. Each run's `manifest.json` records
+  its hash. If the directory has been cleared, download the dictionary again and verify the hash.
 
-## Настройки SQLite для чтения снимка (2026-11-15)
+## SQLite settings for snapshot reads (2026-11-15)
 
-Замер удержания разделяемой блокировки снимков (`PRAGMA locking_mode = EXCLUSIVE` в `Reader::open`, `src/storage/sqlite.rs`). Тот же драйвер
-`scripts/horizon3-perf.py` и `examples/horizon3_perf.rs`, `--only reader_extended,reader_contextual`, Колобок
-(копия `data/kolobok`), 360 текстов `sdk-eval-v1`, частоты Jiten, SudachiDict small 20261015, release с features
-`sudachi` и `zstd-c`, rustc 1.100.0, macOS arm64, коммит `ccac3b6` с незакоммиченными правками. Каждый вариант прогнан
-три раза по 7 раундов, порядок вариантов чередовался; в таблице отношение медиан к бинарнику без настройки в той же серии.
-Настройки включались временной переменной окружения в `Reader::open`; в крейте её нет, поэтому серии воспроизводятся
-только для `locking_mode` (строка `PRAGMA locking_mode=EXCLUSIVE` в `Reader::open` есть в коде, её отсутствие даёт базу).
+This benchmark measured the effect of retaining a shared lock on snapshots with
+`PRAGMA locking_mode = EXCLUSIVE` in `Reader::open` (`src/storage/sqlite.rs`). The run used the same
+`scripts/horizon3-perf.py` driver and `examples/horizon3_perf.rs` example, with
+`--only reader_extended,reader_contextual`, a copy of the Kolobok installation at `data/kolobok`,
+360 `sdk-eval-v1` texts, Jiten frequencies, and SudachiDict small 20261015. It used a release build with
+`sudachi` and `zstd-c`, rustc 1.100.0, macOS arm64, and commit `ccac3b6` with uncommitted changes.
+Each variant ran three times for 7 rounds, alternating variant order. The table gives ratios of medians
+to the binary with the setting disabled in the same series. A temporary environment variable in
+`Reader::open` selected the settings. The crate has no such switch. To reproduce the `locking_mode`
+series, use the existing `PRAGMA locking_mode=EXCLUSIVE` in `Reader::open` and remove it for the baseline.
 
-| Настройка | `reader_extended` p50 / p95 | `reader_contextual` p50 / p95 | Серия |
+| Setting | `reader_extended` p50 / p95 | `reader_contextual` p50 / p95 | Series |
 |---|---|---|---|
-| `mmap_size=256MB` (RSS +25 МиБ) | 0.962 / 0.981 | 0.982 / 0.990 | 1 |
+| `mmap_size=256MB` (RSS +25 MiB) | 0.962 / 0.981 | 0.982 / 0.990 | 1 |
 | `temp_store=MEMORY` | 0.978 / 0.968 | 0.992 / 1.003 | 1 |
-| `cache_size=-65536` (RSS +6 МиБ) | 0.985 / 0.987 | 0.990 / 0.990 | 1 |
+| `cache_size=-65536` (RSS +6 MiB) | 0.985 / 0.987 | 0.990 / 0.990 | 1 |
 | `locking_mode=EXCLUSIVE` | 0.929 / 0.962 | 0.936 / 0.973 | 1 |
-| все три прочие вместе | 0.970 / 0.978 | 0.965 / 1.001 | 1 |
+| All three other settings combined | 0.970 / 0.978 | 0.965 / 1.001 | 1 |
 | `locking_mode=EXCLUSIVE` | 0.916 / 0.963 | 0.938 / 0.972 | 2 |
 | `immutable=1` (URI) | 0.934 / 0.976 | 0.932 / 0.970 | 2 |
 | `locking_mode=EXCLUSIVE` | 0.939 / 0.947 | 0.926 / 0.982 | 3 |
-| явный `BEGIN` на соединение | 0.933 / 0.931 | 0.913 / 0.962 | 3 |
-| `BEGIN` вместе с EXCLUSIVE | 0.935 / 0.948 | 0.922 / 0.967 | 3 |
-| `ANALYZE` на копии снимка (в схеме нет `sqlite_stat1`) | 1.001 / 0.984 | 0.981 / 0.978 | отдельно |
+| Explicit `BEGIN` per connection | 0.933 / 0.931 | 0.913 / 0.962 | 3 |
+| `BEGIN` with EXCLUSIVE | 0.935 / 0.948 | 0.922 / 0.967 | 3 |
+| `ANALYZE` on a copy of the snapshot (schema lacks `sqlite_stat1`) | 1.001 / 0.984 | 0.981 / 0.978 | Separate run |
 
-Число хитов совпало с базой во всех вариантах (2503 и 2484). Разброс p50 между тремя запусками одного варианта около 1%,
-p95 около 2,5%. Поэтому по p50 ускорение режимов `locking_mode`, `immutable` и `BEGIN` (6–9%) выходит за шум, а по p95
-(2–7%) лежит на его границе, как и оговорка выше о прибавках 1–4%. Остальные настройки от базы не отличаются.
+All variants returned the same hit counts as baseline, 2503 and 2484. Across the three runs of each
+variant, p50 varied by about 1% and p95 by about 2.5%. The p50 improvement from `locking_mode`, `immutable`,
+and `BEGIN` (6–9%) exceeded that variation. The p95 improvement (2–7%) was near the noise floor, consistent
+with the caveat above about changes of 1–4%. The other settings performed within baseline variation.
 
-Отдельно проверена правка запроса `lookup_ranked_batch` (один вызов `jp_frequency` на строку подзапроса вместо двух):
-p50 ×0.977–0.985, p95 ×0.985–1.025 на двух словарях, исходы одинаковы на 28 наборах `eval`; правка откачена, код
-не менялся.
+A separate benchmark tested a `lookup_ranked_batch` query change that called `jp_frequency` once per
+subquery row instead of twice. On the two dictionaries, p50 ratios were ×0.977–0.985 and p95 ratios
+were ×0.985–1.025. Results were identical on 28 `eval` datasets. The query change was reverted.
 
-## Воспроизведение
+## Reproduction
 
-Из корня крейта, после `cargo build --release --features sudachi --locked --example horizon3_perf`:
+Run from the crate root after `cargo build --release --features sudachi --locked --example horizon3_perf`.
 
 ```sh
 python3 -B scripts/horizon3-perf.py \
@@ -198,11 +212,12 @@ python3 -B scripts/horizon3-perf.py \
   --output /private/tmp/horizon3-perf-kolobok
 ```
 
-Для НЯРС заменить `--store` на `data/nyars`, датасет на
-`../docs/datasets/frequency-guarded/sdk-eval-v1-nyars.jsonl` и каталог результата. Флаг
-`--only reader_contextual_boundaries` оставляет в прогоне этот вариант и его контроль. Скрипт отказывается
-перезаписывать существующий каталог. Успех: код 0, в каталоге `report.json`, `manifest.json` и `run.log`,
-в `manifest.json` записаны commit, хеш бинарника и входов. Для core указать его `system.dic` и
-`--context-edition core`.
-В этом замере commit базы `1532bb7`, рабочее дерево содержало только новые `examples/horizon3_perf.rs`,
-`scripts/horizon3-perf.py` и неотслеживаемый `docs/horizon-3-remaining.md`.
+For NYARS, set `--store` to `data/nyars`, set `--dataset` to
+`../docs/datasets/frequency-guarded/sdk-eval-v1-nyars.jsonl`, and choose a new output directory.
+The `--only reader_contextual_boundaries` flag runs that variant and its control. The script refuses to
+overwrite an existing directory. On success it exits with code 0 and writes `report.json`,
+`manifest.json`, and `run.log`. The manifest records the commit, binary hash, and input hashes.
+For core, supply its `system.dic` and `--context-edition core`.
+
+This benchmark used base commit `1532bb7`. The only working tree additions were the new
+`examples/horizon3_perf.rs` and `scripts/horizon3-perf.py` and the untracked `docs/horizon-3-remaining.md`.
