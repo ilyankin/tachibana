@@ -1,5 +1,8 @@
 # Browser worker example
 
+> For JavaScript and TypeScript websites without a Rust toolchain, use the prebuilt
+> [`@ilyankin/tachibana`](../../packages/tachibana/README.md) npm package instead.
+
 The worker installs Yomitan ZIPs into OPFS and looks up Japanese text by position.
 [`src/lib.rs`](src/lib.rs) exposes the Rust API. [`worker.js`](worker.js) handles messages.
 

@@ -1,0 +1,64 @@
+{
+  "name": "@ilyankin/tachibana",
+  "version": "0.1.0",
+  "description": "Offline Japanese dictionary engine for browsers (WebAssembly, OPFS, Web Worker, multi-tab sync, optional Sudachi)",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ilyankin/tachibana.git",
+    "directory": "packages/tachibana"
+  },
+  "homepage": "https://github.com/ilyankin/tachibana",
+  "bugs": "https://github.com/ilyankin/tachibana/issues",
+  "keywords": [
+    "japanese",
+    "dictionary",
+    "yomitan",
+    "deinflection",
+    "sudachi",
+    "wasm",
+    "webassembly",
+    "opfs",
+    "sqlite",
+    "offline"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./worker": {
+      "types": "./dist/worker.d.ts",
+      "import": "./dist/worker.js"
+    },
+    "./wasm": {
+      "types": "./wasm/tachibana_wasm.d.ts",
+      "import": "./wasm/tachibana_wasm.js"
+    }
+  },
+  "files": [
+    "dist",
+    "wasm",
+    "licenses",
+    "LICENSE-MIT",
+    "LICENSE-APACHE",
+    "THIRD_PARTY_NOTICES.md",
+    "README.md"
+  ],
+  "scripts": {
+    "build:wasm": "node scripts/build.mjs --wasm-only",
+    "build:ts": "tsc -p tsconfig.json",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:unit": "node --test tests/unit/*.test.mjs",
+    "test:e2e": "playwright test",
+    "test": "npm run test:unit && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.59.0",
+    "typescript": "^5.8.0",
+    "vite": "^6.2.0"
+  }
+}

@@ -73,7 +73,63 @@ jobs:
       - run: scripts/cargo-wasm.sh clippy --lib --features import,typescript,uniffi --locked -- -D warnings
       - run: scripts/cargo-wasm.sh clippy -p tachibana-sudachi --lib --locked -- -D warnings
       - run: scripts/cargo-wasm.sh clippy -p browser-worker --locked -- -D warnings
+      - run: scripts/cargo-wasm.sh clippy -p tachibana-wasm --all-targets --locked -- -D warnings
       - run: scripts/cargo-wasm.sh test --test wasm --features typescript --locked
+      - run: scripts/cargo-wasm.sh test -p tachibana-wasm --lib --locked
+
+  npm:
+    name: npm package (@ilyankin/tachibana)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: npm-wasm
+      - name: Add WebAssembly target and llvm-tools
+        run: |
+          rustup component add llvm-tools
+          rustup target add wasm32-unknown-unknown
+      - name: Read wasm-bindgen version from Cargo.lock
+        id: wasm-bindgen
+        run: |
+          version=$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Install wasm-bindgen-cli
+        uses: taiki-e/install-action@b4a0145386adfac90a0e85917a881f5755a52721 # v2.90.15
+        with:
+          tool: wasm-bindgen-cli@${{ steps.wasm-bindgen.outputs.version }}
+          fallback: cargo-install
+      - name: Install wasm-opt (Binaryen)
+        run: |
+          archive="$RUNNER_TEMP/binaryen-version_134.a-x86_64-linux.tar.gz"
+          curl -fsSL "https://github.com/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-x86_64-linux.tar.gz" -o "$archive"
+          echo "1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/binaryen-version_134.a/bin" >> "$GITHUB_PATH"
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: packages/tachibana/package-lock.json
+      - name: Install npm dependencies and Chromium
+        working-directory: packages/tachibana
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Build, typecheck, test, and pack @ilyankin/tachibana
+        working-directory: packages/tachibana
+        env:
+          REQUIRE_WASM_OPT: '1'
+        run: |
+          npm run build
+          npm run typecheck
+          npm run test:unit
+          npm run test:e2e
+          npm pack --dry-run
 
   mobile:
     name: ${{ matrix.platform }}

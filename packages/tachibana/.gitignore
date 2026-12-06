@@ -1,0 +1,11 @@
+node_modules/
+dist/
+wasm/
+licenses/
+LICENSE-MIT
+LICENSE-APACHE
+THIRD_PARTY_NOTICES.md
+test-results/
+playwright-report/
+tests/vite-smoke/dist/
+tests/vite-smoke/node_modules/

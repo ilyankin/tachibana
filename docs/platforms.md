@@ -1,6 +1,18 @@
 # Browser and extension builds
 
-For `wasm32-unknown-unknown`, use Tachibana with default features disabled. Add
+## JavaScript and TypeScript (`@ilyankin/tachibana`)
+
+For websites and web apps, install the prebuilt WebAssembly package [`@ilyankin/tachibana`](../packages/tachibana/README.md) without a Rust toolchain:
+
+```sh
+npm install @ilyankin/tachibana
+```
+
+It bundles SQLite on OPFS (`opfs-sahpool`, no COOP/COEP headers), a Dedicated Web Worker, automatic OPFS pool scaling, multi-tab coordination via Web Locks and `BroadcastChannel`, full TypeScript declarations, and optional chunked Sudachi dictionary loading.
+
+## Rust WebAssembly hosts
+
+For `wasm32-unknown-unknown` Rust crates, use Tachibana with default features disabled. Add
 `import` if the application installs dictionary ZIPs.
 
 ```toml

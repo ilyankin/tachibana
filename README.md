@@ -17,7 +17,7 @@ Tap **食** in 食べました:
 ```
 
 [Use from Rust](#use-from-rust) · [CLI quickstart](#cli-quickstart) ·
-[Browser worker](https://github.com/ilyankin/tachibana/blob/v1.0.2/examples/browser-worker/README.md) · [Kotlin and Swift](https://github.com/ilyankin/tachibana/blob/v1.0.2/docs/api.md#host-contract)
+[Browser / npm](https://github.com/ilyankin/tachibana/blob/main/packages/tachibana/README.md) · [Kotlin and Swift](https://github.com/ilyankin/tachibana/blob/v1.0.2/docs/api.md#host-contract)
 
 ## Use from Rust
 
