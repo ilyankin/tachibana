@@ -22,6 +22,7 @@
 //! ```
 
 #![forbid(unsafe_code)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 // Records and enums of the contract derive their UniFFI types; host crates reference them as external types.
 #[cfg(feature = "uniffi")]

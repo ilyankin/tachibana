@@ -39,6 +39,10 @@ include = [
     "/examples/lookup.rs",
 ]
 
+[package.metadata.docs.rs]
+features = ["import", "zstd-c", "typescript", "uniffi"]
+rustdoc-args = ["--cfg", "docsrs"]
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 # Without `arbitrary_precision`: features unify across the dependency graph, and that one breaks `flatten` and untagged
@@ -141,6 +145,7 @@ unused_dependencies = "warn"
 [workspace.lints.rust]
 # An item that no path from the crate root reaches is not public API: `pub(crate)` says so.
 unreachable_pub = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(docsrs)'] }
 
 [workspace.lints.clippy]
 # A skipped test says why and what it needs; a should_panic test names the panic it expects.

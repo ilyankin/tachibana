@@ -1,6 +1,7 @@
 target/
 data/
 .venv/
+.envrc
 .DS_Store
 __pycache__/
 *.pyc

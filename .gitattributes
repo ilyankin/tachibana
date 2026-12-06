@@ -1,5 +1,6 @@
-# Match rustfmt's Unix newline style on every checkout.
+# Match rustfmt's Unix newline style and keep POSIX shell scripts runnable on every checkout.
 *.rs text eol=lf
+*.sh text eol=lf
 
 # Keep byte-for-byte hashes of the committed test data stable on checkout.
 tests/fixtures/eval/*.jsonl text eol=lf
@@ -8,3 +9,7 @@ third_party/j-unimorph/paradigms.tsv text eol=lf
 # Preserve upstream license bytes, including line endings and EOF spacing.
 third_party/j-unimorph/LICENSE.txt -text -whitespace
 docs/evaluation/horizon-3/review-v1/LICENSE.txt -text -whitespace
+
+# Collapse generated lockfiles and vendored code in PR diffs and GitHub language stats.
+Cargo.lock linguist-generated=true
+third_party/** linguist-vendored=true
