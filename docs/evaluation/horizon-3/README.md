@@ -10,6 +10,7 @@ from the tree in 1.2.0. Paths to those files in the reports refer to commit `9a9
 
 See the reports on [ranking ablations for stages 3.2–3.4](ranking-experiments.md), [rendaku](rendaku.md),
 [removal of rendaku and boundary ranking](experimental-removal.md), [particle capture](particle-capture/README.md),
+[particle homophones](particle-homophones/README.md),
 [profile promotion](promotion.md), the [WSD pilot](wsd-pilot.md), and the [FST measurements](frequency-fst.md).
 
 ## Recorded settings and metrics
