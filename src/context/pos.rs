@@ -201,7 +201,7 @@ impl AnalyzedToken {
     }
 
     /// A particle or an auxiliary.
-    pub(super) fn is_grammatical(&self) -> bool {
+    pub(crate) fn is_grammatical(&self) -> bool {
         matches!(self.word(), Word::Particle | Word::Auxiliary)
     }
 

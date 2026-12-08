@@ -17,9 +17,9 @@ use super::{
 };
 use crate as native;
 use crate::{
-    AnalyzedToken, CancellationToken, ContextAnalyzer, Engine, Error, FrequencyMode,
-    FrequencySource, JapaneseLookupOptions, LookupSession, SnapshotId, TermKey, TextCoordinateMap,
-    TextPosition, Utf8Span,
+    AnalyzedToken, CancellationToken, ContextAnalyzer, ContextPromotion, Engine, Error,
+    FrequencyMode, FrequencySource, JapaneseLookupOptions, LookupSession, SnapshotId, TermKey,
+    TextCoordinateMap, TextPosition, Utf8Span,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -473,6 +473,24 @@ impl HostSession {
                     own.append(&mut cards);
                     cards = own;
                 }
+                if options.context.drop_particle_homophones && token.is_grammatical() {
+                    let analyzed = self.analysis(&call, request)?;
+                    let tokens = analyzed
+                        .as_ref()
+                        .map_or(&[][..], |analyzed| &analyzed.tokens);
+                    let expression_first = found.context.as_ref().is_some_and(|ranking| {
+                        ranking
+                            .promotions
+                            .contains(&ContextPromotion::DictionaryExpressionAtStart)
+                    });
+                    analysis::drop_particle_homophones(
+                        &mut cards,
+                        &request.text,
+                        &token,
+                        tokens,
+                        expression_first,
+                    );
+                }
                 analysis::add_tags(&mut cards, &token);
                 highlight = cards.first().map(|card| card.word.span);
             }
@@ -529,6 +547,17 @@ impl HostSession {
         Ok(AnalyzeTextResponse {
             request_id: request.request_id,
             tokens,
+        })
+    }
+
+    /// The analysis of `request.text`, the same cached one as [`Self::tapped_token`] uses; `None` when it fails.
+    fn analysis(
+        &self,
+        call: &Call,
+        request: &ReaderLookupRequest,
+    ) -> Result<Option<Arc<native::ContextAnalysis>>, ContractError> {
+        self.run(call, |session, _| {
+            session.analyze_text(&request.text, false)
         })
     }
 

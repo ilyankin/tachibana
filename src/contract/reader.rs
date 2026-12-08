@@ -79,6 +79,10 @@ pub struct ReaderLookupOptions {
     /// analyzer's word. `None` follows the profile (`contextual` enables it).
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub particle_capture: Option<bool>,
+    /// A tapped particle or auxiliary that no dictionary lists shows no homophones (`蛾` for `が`, `があ` before
+    /// `ある`). `None` follows the profile (no profile enables it).
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub drop_particle_homophones: Option<bool>,
 }
 
 impl Default for ReaderLookupOptions {
@@ -96,6 +100,7 @@ impl Default for ReaderLookupOptions {
             split_pairs: None,
             final_particle_pairs: None,
             particle_capture: None,
+            drop_particle_homophones: None,
         }
     }
 }
@@ -140,6 +145,9 @@ impl ReaderLookupOptions {
             }
             if let Some(capture) = self.particle_capture {
                 options.context.particle_capture = capture;
+            }
+            if let Some(drop) = self.drop_particle_homophones {
+                options.context.drop_particle_homophones = drop;
             }
         }
         // The size of the response, not a policy: every profile takes it, `Recall` included.

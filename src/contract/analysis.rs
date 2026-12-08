@@ -41,6 +41,105 @@ pub(super) fn drop_inflected_cards(cards: &mut Vec<ReaderCard>, token: &Analyzed
     }
 }
 
+/// Kanji spellings of particles and auxiliaries that dictionaries use as headwords. Sudachi gives the kana form as
+/// the lemma and the normalized form of these tokens, so the analysis alone does not tell 等 (など) from 蛾 (が).
+const KANJI_SPELLINGS: &[(&str, &[&str])] = &[
+    ("など", &["等"]),
+    ("だけ", &["丈"]),
+    ("ほど", &["程"]),
+    ("まで", &["迄"]),
+    ("くらい", &["位"]),
+    ("ぐらい", &["位"]),
+    ("ばかり", &["許り", "許"]),
+    ("きり", &["切り"]),
+    ("ごとし", &["如し", "如く"]),
+    ("なり", &["也"]),
+    ("ながら", &["乍ら"]),
+    ("ずつ", &["宛"]),
+    ("なし", &["無し"]),
+];
+
+/// On a particle or an auxiliary that no card spells (the dictionaries lack it) drops the cards that read the token as
+/// another word. A card that starts on the token goes when it is a homophone of its span (蛾 for が), a fragment of it,
+/// or a longer word that ends inside a token (があ before ある), takes in a word that is not a particle or an auxiliary
+/// (はし over は + し) or is spelled otherwise than the text (田堵 over た + と). A card that starts before the token
+/// goes when it starts or ends inside a token (射手 over 続い + て) or is an uninflected word spelled otherwise than the
+/// text over an inflected word (仕手 over し + て, スルト over する + と) or over particles alone (供 over と + も); the verb of the auxiliary (する for し + た)
+/// and a noun with its particle (為に for ため + に) stay. A run of particles and auxiliaries written as in the text
+/// (には) stays, and so does the first card when the context ranking promoted it as a dictionary expression
+/// (`expression_first`).
+pub(super) fn drop_particle_homophones(
+    cards: &mut Vec<ReaderCard>,
+    text: &str,
+    token: &AnalyzedToken,
+    tokens: &[AnalyzedToken],
+    expression_first: bool,
+) {
+    if token.oov || !token.is_grammatical() || token.span.start() >= token.span.end() {
+        return;
+    }
+    let kana_forms: Vec<String> = [&token.surface, &token.lemma, &token.normalized]
+        .into_iter()
+        .filter(|form| !form.is_empty())
+        .map(|form| kana::to_hiragana(form).into_owned())
+        .collect();
+    let spells_token = |term: &str| {
+        let kana = kana::to_hiragana(term);
+        [&token.surface, &token.lemma, &token.normalized].contains(&&term.to_owned())
+            || (term.chars().all(kana::is_kana) && kana_forms.iter().any(|form| *form == kana))
+            || KANJI_SPELLINGS.iter().any(|(lemma, spellings)| {
+                spellings.contains(&term) && kana_forms.iter().any(|form| form == lemma)
+            })
+    };
+    if cards.iter().any(|card| {
+        spells_token(&card.word.term)
+            || card.word.hits.iter().any(|hit| spells_token(&hit.hit.term))
+    }) {
+        return;
+    }
+    let start = token.span.start().get();
+    let is_inflecting = |t: &AnalyzedToken| {
+        t.pos
+            .first()
+            .is_some_and(|pos| matches!(pos.as_str(), "動詞" | "形容詞" | "助動詞"))
+    };
+    let mut index = 0;
+    cards.retain(|card| {
+        let first = index == 0;
+        index += 1;
+        let span = &card.word.span.utf8;
+        let (card_start, card_end) = (span.start as usize, span.end as usize);
+        if card_end <= start || card_start > start || (first && expression_first) {
+            return true;
+        }
+        let covered: Vec<_> = tokens
+            .iter()
+            .filter(|t| card_start < t.span.end().get() && t.span.start().get() < card_end)
+            .collect();
+        let aligned = covered
+            .first()
+            .is_some_and(|t| t.span.start().get() == card_start)
+            && covered
+                .last()
+                .is_some_and(|t| t.span.end().get() == card_end);
+        let written = text.get(card_start..card_end) == Some(card.word.term.as_str());
+        if !aligned {
+            false
+        } else if card_start == start {
+            covered.len() > 1 && written && covered.iter().all(|t| t.is_grammatical())
+        } else {
+            written
+                || card
+                    .word
+                    .hits
+                    .iter()
+                    .any(|hit| !hit.transformations.is_empty())
+                || !(covered.iter().any(|t| is_inflecting(t))
+                    || covered.iter().all(|t| t.is_grammatical()))
+        }
+    });
+}
+
 /// Some card spans the whole token. When none does, every card is a fragment of the token ([`keep_unit_fragments`]
 /// decides which fragments stay).
 pub(super) fn covers_token(cards: &[ReaderCard], token: &AnalyzedToken) -> bool {

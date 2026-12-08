@@ -341,6 +341,7 @@ pub(crate) fn execute(
                 config.final_particle_pairs = options.final_particle_pairs;
                 config.kana_expressions = options.kana_expressions;
                 config.particle_capture = options.particle_capture;
+                config.drop_particle_homophones = options.drop_particle_homophones;
                 config
             };
             let start = Instant::now();

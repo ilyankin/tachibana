@@ -135,6 +135,15 @@ pub struct ContextPolicies {
     /// `contextual` reader profile.
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub particle_capture: bool,
+    /// In reader cards, drop the homophones of a tapped particle or auxiliary that no dictionary lists: the cards of
+    /// its span (`蛾` for `が`), and the cards from its start that end inside the next token (`があ` before `ある`)
+    /// or take in a word that is not a particle or an auxiliary (`はし` over `は` + `し`).
+    ///
+    /// A card whose headword spells the token or its lemma in kana keeps every card, and so does an expression the
+    /// context ranking put first. The response may then have no cards; its `token` still names the particle.
+    /// Experimental.
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
+    pub drop_particle_homophones: bool,
 }
 
 /// Options of the Japanese morphological pipeline. The same type is the serialized contract option; a missing field
@@ -250,6 +259,7 @@ impl JapaneseLookupOptions {
                 split_pairs: false,
                 final_particle_pairs: true,
                 particle_capture: true,
+                drop_particle_homophones: false,
             },
             ..Self::extended()
         }
@@ -517,6 +527,10 @@ pub(crate) fn lookup(
         (
             options.context.particle_capture,
             "particle capture requires context ranking",
+        ),
+        (
+            options.context.drop_particle_homophones,
+            "dropping particle homophones requires context ranking",
         ),
     ];
     if !options.context.rerank

@@ -400,6 +400,10 @@ pub(crate) struct ReaderOptions {
     /// setting.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub particle_capture: Option<bool>,
+    /// Drop the homophones of a tapped particle or auxiliary that no dictionary lists (蛾 for が). Experimental; off
+    /// in every profile.
+    #[arg(long, value_name = "BOOL", requires = "context")]
+    pub drop_particle_homophones: Option<bool>,
 }
 
 impl ReaderOptions {

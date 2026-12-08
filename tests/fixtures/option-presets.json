@@ -9,7 +9,8 @@
       "kana_expressions": true,
       "split_pairs": false,
       "final_particle_pairs": true,
-      "particle_capture": true
+      "particle_capture": true,
+      "drop_particle_homophones": false
     },
     "diversify_spans": true,
     "form_of": {
@@ -58,7 +59,8 @@
       "kana_expressions": false,
       "split_pairs": false,
       "final_particle_pairs": false,
-      "particle_capture": false
+      "particle_capture": false,
+      "drop_particle_homophones": false
     },
     "diversify_spans": false,
     "form_of": null,
@@ -90,7 +92,8 @@
       "kana_expressions": false,
       "split_pairs": false,
       "final_particle_pairs": false,
-      "particle_capture": false
+      "particle_capture": false,
+      "drop_particle_homophones": false
     },
     "diversify_spans": false,
     "form_of": {
@@ -139,7 +142,8 @@
       "kana_expressions": false,
       "split_pairs": false,
       "final_particle_pairs": false,
-      "particle_capture": false
+      "particle_capture": false,
+      "drop_particle_homophones": false
     },
     "diversify_spans": false,
     "form_of": {
@@ -188,7 +192,8 @@
       "kana_expressions": false,
       "split_pairs": false,
       "final_particle_pairs": false,
-      "particle_capture": false
+      "particle_capture": false,
+      "drop_particle_homophones": false
     },
     "diversify_spans": true,
     "form_of": {
@@ -237,7 +242,8 @@
       "kana_expressions": false,
       "split_pairs": false,
       "final_particle_pairs": false,
-      "particle_capture": false
+      "particle_capture": false,
+      "drop_particle_homophones": false
     },
     "diversify_spans": true,
     "form_of": {
@@ -286,7 +292,8 @@
       "kana_expressions": false,
       "split_pairs": false,
       "final_particle_pairs": false,
-      "particle_capture": false
+      "particle_capture": false,
+      "drop_particle_homophones": false
     },
     "diversify_spans": true,
     "form_of": {
@@ -335,7 +342,8 @@
       "kana_expressions": false,
       "split_pairs": false,
       "final_particle_pairs": false,
-      "particle_capture": false
+      "particle_capture": false,
+      "drop_particle_homophones": false
     },
     "diversify_spans": false,
     "form_of": {
@@ -384,7 +392,8 @@
       "kana_expressions": false,
       "split_pairs": false,
       "final_particle_pairs": false,
-      "particle_capture": false
+      "particle_capture": false,
+      "drop_particle_homophones": false
     },
     "diversify_spans": true,
     "form_of": {
@@ -433,7 +442,8 @@
       "kana_expressions": true,
       "split_pairs": false,
       "final_particle_pairs": true,
-      "particle_capture": true
+      "particle_capture": true,
+      "drop_particle_homophones": false
     },
     "diversify_spans": true,
     "form_of": {
@@ -482,7 +492,8 @@
       "kana_expressions": true,
       "split_pairs": false,
       "final_particle_pairs": true,
-      "particle_capture": true
+      "particle_capture": true,
+      "drop_particle_homophones": false
     },
     "diversify_spans": true,
     "form_of": {
@@ -531,7 +542,8 @@
       "kana_expressions": false,
       "split_pairs": false,
       "final_particle_pairs": false,
-      "particle_capture": false
+      "particle_capture": false,
+      "drop_particle_homophones": false
     },
     "diversify_spans": false,
     "form_of": {

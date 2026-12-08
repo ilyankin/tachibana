@@ -30,6 +30,7 @@ mod kolobok_storage;
 mod lookup_at;
 mod option_presets;
 mod paradigms;
+mod particle_homophones;
 mod promoted_policies;
 mod reader_cancellation;
 mod reader_cards;

@@ -290,7 +290,8 @@
             "kana_expressions": true,
             "split_pairs": false,
             "final_particle_pairs": true,
-            "particle_capture": true
+            "particle_capture": true,
+            "drop_particle_homophones": false
           },
           "word_hits": 8
         }
@@ -328,7 +329,8 @@
             "kana_expressions": false,
             "split_pairs": false,
             "final_particle_pairs": false,
-            "particle_capture": false
+            "particle_capture": false,
+            "drop_particle_homophones": false
           },
           "word_hits": 0
         }
@@ -417,7 +419,8 @@
           "kana_expressions": false,
           "split_pairs": false,
           "final_particle_pairs": false,
-          "particle_capture": false
+          "particle_capture": false,
+          "drop_particle_homophones": false
         },
         "word_hits": 0
       },
@@ -433,7 +436,8 @@
         "kana_expressions": null,
         "split_pairs": null,
         "final_particle_pairs": null,
-        "particle_capture": null
+        "particle_capture": null,
+        "drop_particle_homophones": null
       },
       "ReaderLookupOptionsCustom": {
         "profile": "Contextual",
@@ -447,7 +451,8 @@
         "kana_expressions": true,
         "split_pairs": null,
         "final_particle_pairs": true,
-        "particle_capture": true
+        "particle_capture": true,
+        "drop_particle_homophones": null
       },
       "HostEngineOptions": {
         "frequency": {
