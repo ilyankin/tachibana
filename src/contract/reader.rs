@@ -354,7 +354,8 @@ pub struct ReaderCardsResponse {
     pub resolved_position: DualOffset,
     /// The span of the first card; with an analyzer and no card, the span of its word; `None` when nothing was found.
     pub highlight: Option<DualSpan>,
-    /// Fully hydrated reader cards in ranked order.
+    /// Fully hydrated reader cards in ranked order. Empty with `token` set when no dictionary has the word, for
+    /// example a particle that `drop_particle_homophones` left without its homophones; show the token then.
     pub cards: Vec<ReaderCard>,
     /// Search budgets hit during lookup, if any.
     pub limits_reached: Vec<JapaneseLookupLimit>,

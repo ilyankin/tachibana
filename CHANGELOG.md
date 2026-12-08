@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.1.0
+
+- **Reader taps on particles.** The `Contextual` reader profile drops the homophones of a
+  tapped particle or auxiliary that no installed dictionary lists, such as `蛾` for `が`
+  and `二` for `に` in NYARS. Such a tap can return no cards; `token` and `highlight`
+  still name the word, and hosts should show the token. Turn the policy off with
+  `ReaderLookupOptions::drop_particle_homophones = Some(false)` or the CLI flag
+  `reader --drop-particle-homophones false`. Dictionaries that list the particle, such as
+  Kolobok, keep their cards. See the [evaluation](https://github.com/ilyankin/tachibana/blob/v1.1.0/docs/evaluation/horizon-3/particle-homophones/README.md).
+- **Context ranking.** A tap on a particle keeps the particle ahead of a longer literal
+  word that ends inside the next token or takes in a content word (`があ` in `基準があるが`,
+  `はし` in `私はしない`). Expressions built on the adverbial copula `に` lead taps on
+  their stem (`明らかにした` → `明らかにする`, `馬鹿にされた` → `馬鹿にする`), and `ようになる`
+  no longer promotes the idiom `なるようになる`.
+- **Host contract.** `ContextPolicies` and `ReaderLookupOptions` gain the optional
+  `drop_particle_homophones` field. Serialized options without it take the default, and
+  the UniFFI default matches serde.
+- **Documentation.** Documented the `@ilyankin/tachibana` npm package, test commands,
+  and the security scope.
+
 ## 1.0.2
 
 - **Documentation and docs.rs.** Documented the full public Rust and host-contract API,

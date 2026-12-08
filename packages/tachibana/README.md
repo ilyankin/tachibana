@@ -34,7 +34,6 @@ const result = await db.lookupReaderCards({
 
 console.log(result.cards[0]?.word.term); // "食べる"
 ```
-
 ## Vite configuration
 
 Exclude `@ilyankin/tachibana` from Vite's dev pre-bundler so `import.meta.url` keeps pointing at the Worker and `.wasm` assets:
@@ -80,6 +79,9 @@ const analysis = await db.analyzeText({ text: "国家公務員です" });
 // Free ~115 MB WASM memory when leaving the reader (keeps OPFS cache intact).
 await db.unloadSudachi();
 ```
+
+With the analyzer loaded, `lookupReaderCards` can return no cards while `token` names the tapped word, for example a
+particle that the installed dictionaries do not list. Show `token.lemma` and `token.reading` instead of an empty result.
 
 ## Installed frequency ranking
 

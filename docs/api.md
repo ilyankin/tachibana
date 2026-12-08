@@ -225,15 +225,15 @@ When using Git, take `tachibana` from the same Git tag or revision so Cargo reso
 
 ```toml
 [dependencies]
-tachibana = { git = "https://github.com/ilyankin/tachibana", tag = "v1.0.2" }
-tachibana-sudachi = { git = "https://github.com/ilyankin/tachibana", tag = "v1.0.2" }
+tachibana = { git = "https://github.com/ilyankin/tachibana", tag = "v1.1.0" }
+tachibana-sudachi = { git = "https://github.com/ilyankin/tachibana", tag = "v1.1.0" }
 ```
 
 If another dependency pulls `tachibana` from crates.io, unify it with `[patch.crates-io]`:
 
 ```toml
 [patch.crates-io]
-tachibana = { git = "https://github.com/ilyankin/tachibana", tag = "v1.0.2" }
+tachibana = { git = "https://github.com/ilyankin/tachibana", tag = "v1.1.0" }
 ```
 
 Supply a Sudachi system dictionary through `SudachiAnalyzer::open` or
@@ -414,7 +414,8 @@ order. Set `word_hits = Some(0)` to disable additions or `None` to follow the
 profile. The response marks `WordHits` when the budget excludes eligible hits.
 
 The contextual profile enables katakana person-name filtering, nested units,
-reading ranking, particle pairs, kana expressions, and particle capture.
+reading ranking, particle pairs, kana expressions, particle capture, and dropping
+particle homophones.
 It also brings exact `かな` and `よね` matches to the front when tapping the
 first of two adjacent final particles. Articles in the card follow the normal
 dictionary order. See the [final-particle evaluation](evaluation/horizon-3/final-particle-pair-v1/README.md).
@@ -447,6 +448,13 @@ Only full-token cards get analyzer tags, and dictionary categories take preceden
 `token` reports the analyzer's span, lemma, UniDic tags, and OOV status even when
 no dictionary card matched. With no cards, the token span can supply the highlight.
 Analyzer failure still allows dictionary cards with an empty `token`.
+
+A tap on a particle or an auxiliary that no installed dictionary lists returns no
+cards under `Contextual` (`drop_particle_homophones`): the cards would be homophones
+such as `蛾` for `が`. `highlight` and `token` still name the word, so show the
+token's `lemma`, `reading`, and part-of-speech `tags` instead of an empty result.
+Set `drop_particle_homophones = Some(false)` to keep the homophones. See the
+[evaluation](evaluation/horizon-3/particle-homophones/README.md).
 `Extended` and `Recall` skip tap analysis. `analyze_text` can reuse the same analysis
 as a tap. See the [reader implementation](../src/contract/reader.rs).
 
