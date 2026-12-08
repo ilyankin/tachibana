@@ -310,13 +310,16 @@ impl<'a> Expression<'a> {
                     if content && (self.grammatical_start || token.particle().is_some()) => {}
                 Word::Auxiliary if self.grammatical_start => {}
                 // 明らか+に+した, 馬鹿+に+された: UniDic reads this に as the copula, where a noun would take the
-                // particle.
+                // particle. After the stem よう the copula is the grammar ようになる, so it joins only an expression
+                // that starts on the stem (様になる), not one that merely spells it (なる+よう+に+なる is not
+                // なるようになる).
                 Word::Auxiliary
                     if content
                         && token.is_adverbial_copula()
                         && index > 0
                         && (self.group[index - 1].word() == Word::AdjectivalNoun
-                            || self.group[index - 1].is_adjectival_common_noun()) => {}
+                            || self.group[index - 1].is_adjectival_common_noun())
+                        && (index == 1 || !self.group[index - 1].is_auxiliary_stem()) => {}
                 Word::Prefix | Word::Suffix => {}
                 _ => break,
             }

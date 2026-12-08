@@ -43,6 +43,9 @@ Tapping the first word selects the expression. Tapping later words selects those
 | 馬鹿にする | ばかにする | vs |
 | 馬鹿に | ばかに | — |
 | 馬鹿 | ばか | — |
+| なるようになる | なるようになる | v5 |
+| 様になる | ようになる | v5 |
+| なる | なる | v5 |
 
 | Text | Analysis | Without analysis | First card | Expression | Why |
 |---|---|---|---|---|---|
@@ -56,6 +59,8 @@ Tapping the first word selects the expression. Tapping later words selects those
 | ［明］らかにした | 明らか:形状詞.一般 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ し/する/為る:動詞.非自立可能.*.*.サ行変格.連用形-一般 た:助動詞.*.*.*.助動詞-タ.終止形-一般 | 明らかにする (明らかにした) | 明らかにする (明らかにした) | yes | UniDic reads に after the adjectival noun 明らか as the copula だ |
 | ［明］らかにしました | 明らか:形状詞.一般 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ し/する/為る:動詞.非自立可能.*.*.サ行変格.連用形-一般 まし/ます:助動詞 た:助動詞 | 明らかにする (明らかにしました) | 明らかにする (明らかにしました) | yes | Polite past of the same expression |
 | ［馬］鹿にされた | 馬鹿:名詞.普通名詞.形状詞可能 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ さ/する/為る:動詞.非自立可能.*.*.サ行変格.未然形-サ れ/れる:助動詞 た:助動詞 | 馬鹿にする (馬鹿にされた) | 馬鹿にする (馬鹿にされた) | yes | A noun that takes the copula like an adjectival noun gives the expression, not the adverb 馬鹿に |
+| 受けなく［な］るようになった | 受け/受ける:動詞.一般 なく/ない:助動詞 なる/なる/成る:動詞.非自立可能.*.*.五段-ラ行.連体形-一般 よう:形状詞.助動詞語幹 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ なっ/なる/成る:動詞.非自立可能.*.*.五段-ラ行.連用形-促音便 た:助動詞 | なるようになる (なるようになった) | なる (なる) | no | なる plus the grammar ようになる. The idiom なるようになる only spells the same kana |
+| 感じる［よ］うになった | 感じる:動詞.一般 よう:形状詞.助動詞語幹 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ なっ/なる/成る:動詞.非自立可能.*.*.五段-ラ行.連用形-促音便 た:助動詞 | 様になる (ようになった) | 様になる (ようになった) | no | The tap is on the stem よう, where 様になる starts, so the expression stays first |
 | 明らか［に］した | 明らか:形状詞.一般 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ し/する/為る:動詞.非自立可能.*.*.サ行変格.連用形-一般 た:助動詞.*.*.*.助動詞-タ.終止形-一般 | 明らかにする (明らかにした) | に (に) | no | Tapping the copula inside the expression keeps the local word |
 | 花［見］に行きました | 花見:名詞.普通名詞 に:助詞.格助詞 行き/行く:動詞.非自立可能 まし/ます:助動詞 た:助動詞 | 見に行く (見に行きました) | 花見 (花見) | no | The expression cannot start inside 花見 |
 | ［見］に行きました | 見/見る:動詞.非自立可能 に:助詞.格助詞 行き/行く:動詞.非自立可能? まし/ます:助動詞 た:助動詞 | 見に行く (見に行きました) | 見る (見) | no | The analyzer does not recognize 行き |
@@ -135,7 +140,6 @@ A phrase at least three characters long that starts with a particle or auxiliary
 | 彼は行か［ざ］るを得ない | 彼:代名詞 は:助詞.係助詞 行か/行く:動詞.非自立可能 ざる/ず:助動詞 を:助詞.格助詞 得ない/得る:動詞.非自立可能 | 行かざるを得ない (行かざるを得ない) | ざるを得ない (ざるを得ない) | yes | The phrase starts with a classical auxiliary |
 | 雨［と］のことだ | 雨:名詞.普通名詞 と:助詞.格助詞 の:助詞.格助詞 こと:名詞.普通名詞.一般 だ:助動詞 | との事 (とのこと) | との事 (とのこと) | yes | Hiragana とのこと matches との事 |
 | 行く［こ］とができる | 行く:動詞.非自立可能 こと:名詞.普通名詞.一般 が:助詞.格助詞 できる/できる/出来る:動詞.非自立可能 | ことが出来る (ことができる) | ことが出来る (ことができる) | yes | Hiragana ことができる matches ことが出来る |
-
 ## Homophones stay below the grammatical match
 
 A dictionary homophone cannot override the grammatical analysis.
