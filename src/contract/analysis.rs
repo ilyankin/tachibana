@@ -63,10 +63,11 @@ const KANJI_SPELLINGS: &[(&str, &[&str])] = &[
 /// another word. A card that starts on the token goes when it is a homophone of its span (蛾 for が), a fragment of it,
 /// or a longer word that ends inside a token (があ before ある), takes in a word that is not a particle or an auxiliary
 /// (はし over は + し) or is spelled otherwise than the text (田堵 over た + と). A card that starts before the token
-/// goes when it starts or ends inside a token (射手 over 続い + て) or is an uninflected word spelled otherwise than the
-/// text over an inflected word (仕手 over し + て, スルト over する + と) or over particles alone (供 over と + も); the verb of the auxiliary (する for し + た)
-/// and a noun with its particle (為に for ため + に) stay. A run of particles and auxiliaries written as in the text
-/// (には) stays, and so does the first card when the context ranking promoted it as a dictionary expression
+/// goes when it starts or ends inside a token (射手 over 続い + て), or when it is an uninflected word spelled otherwise
+/// than the text that starts on an inflected word (仕手 over し + て, スルト over する + と) or does not write the token
+/// (供 over と + も, 銅貨 over どう + か). The verb of the auxiliary (する for し + た), a noun with its particle (為に for
+/// ため + に) and an expression that writes the token (何てこった) stay. A run of particles and auxiliaries written as in
+/// the text (には) stays, and so does the first card when the context ranking promoted it as a dictionary expression
 /// (`expression_first`).
 pub(super) fn drop_particle_homophones(
     cards: &mut Vec<ReaderCard>,
@@ -81,12 +82,12 @@ pub(super) fn drop_particle_homophones(
     let kana_forms: Vec<String> = [&token.surface, &token.lemma, &token.normalized]
         .into_iter()
         .filter(|form| !form.is_empty())
-        .map(|form| kana::to_hiragana(form).into_owned())
+        .map(|form| plain_vowels(&kana::to_hiragana(form)))
         .collect();
     let spells_token = |term: &str| {
-        let kana = kana::to_hiragana(term);
+        let kana = plain_vowels(&kana::to_hiragana(term));
         [&token.surface, &token.lemma, &token.normalized].contains(&&term.to_owned())
-            || (term.chars().all(kana::is_kana) && kana_forms.iter().any(|form| *form == kana))
+            || (term.chars().all(kana::is_kana) && kana_forms.contains(&kana))
             || KANJI_SPELLINGS.iter().any(|(lemma, spellings)| {
                 spellings.contains(&term) && kana_forms.iter().any(|form| form == lemma)
             })
@@ -134,10 +135,24 @@ pub(super) fn drop_particle_homophones(
                     .hits
                     .iter()
                     .any(|hit| !hit.transformations.is_empty())
-                || !(covered.iter().any(|t| is_inflecting(t))
-                    || covered.iter().all(|t| t.is_grammatical()))
+                || (card.word.term.contains(token.surface.as_str())
+                    && !covered.first().is_some_and(|t| is_inflecting(t)))
         }
     });
+}
+
+/// Colloquial spellings stretch a vowel with a small kana (じゃぁ for じゃあ).
+fn plain_vowels(kana: &str) -> String {
+    kana.chars()
+        .map(|c| match c {
+            'ぁ' => 'あ',
+            'ぃ' => 'い',
+            'ぅ' => 'う',
+            'ぇ' => 'え',
+            'ぉ' => 'お',
+            c => c,
+        })
+        .collect()
 }
 
 /// Some card spans the whole token. When none does, every card is a fragment of the token ([`keep_unit_fragments`]

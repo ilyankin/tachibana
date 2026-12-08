@@ -49,6 +49,11 @@ fn pieces(text: &str) -> &'static [(&'static str, &'static str, [&'static str; 2
             ("ため", "ため", ["名詞", "普通名詞"]),
             ("に", "に", ["助詞", "格助詞"]),
         ],
+        "どうか" => &[
+            ("どう", "どう", ["副詞", "*"]),
+            ("か", "か", ["助詞", "副助詞"]),
+        ],
+        "じゃぁ" => &[("じゃぁ", "じゃぁ", ["助動詞", "*"])],
         "彼には" => &[
             ("彼", "彼", ["代名詞", "*"]),
             ("に", "に", ["助詞", "格助詞"]),
@@ -174,4 +179,20 @@ fn a_word_from_before_the_tap_stays_only_when_it_reads_the_text() {
 
     let (_noun_dir, noun) = self::session(&[("為に", "ために"), ("荷", "に")]);
     assert_eq!(terms(&tap(&noun, "ために", 2, true)), ["為に"]);
+}
+
+#[test]
+fn a_kanji_word_from_before_the_tap_that_does_not_write_the_particle_is_dropped() {
+    let (_dir, session) = session(&[("銅貨", "どうか"), ("蚊", "か")]);
+    assert!(!tap(&session, "どうか", 2, false).cards.is_empty());
+    assert!(tap(&session, "どうか", 2, true).cards.is_empty());
+}
+
+#[test]
+fn a_small_vowel_spelling_still_names_the_entry() {
+    let (_dir, session) = session(&[("じゃあ", "じゃあ"), ("蛇", "じゃ")]);
+    assert_eq!(
+        terms(&tap(&session, "じゃぁ", 0, true)),
+        terms(&tap(&session, "じゃぁ", 0, false))
+    );
 }
