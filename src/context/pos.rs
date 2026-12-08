@@ -328,6 +328,13 @@ impl AnalyzedToken {
                 && !matches!(self.surface.as_str(), "・" | "･"))
     }
 
+    /// The copula だ in its adverbial form に, as UniDic tags it after an adjectival noun (明らか+に, 馬鹿+に).
+    pub(super) fn is_adverbial_copula(&self) -> bool {
+        self.word() == Word::Auxiliary
+            && self.level(4) == "助動詞-ダ"
+            && self.level(5).starts_with("連用形-ニ")
+    }
+
     /// The stem of an auxiliary such as そう in 降りそう.
     pub(super) fn is_auxiliary_stem(&self) -> bool {
         self.word() == Word::AdjectivalNoun && self.level(1) == "助動詞語幹"

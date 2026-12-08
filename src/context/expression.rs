@@ -309,6 +309,14 @@ impl<'a> Expression<'a> {
                 Word::Particle
                     if content && (self.grammatical_start || token.particle().is_some()) => {}
                 Word::Auxiliary if self.grammatical_start => {}
+                // 明らか+に+した, 馬鹿+に+された: UniDic reads this に as the copula, where a noun would take the
+                // particle.
+                Word::Auxiliary
+                    if content
+                        && token.is_adverbial_copula()
+                        && index > 0
+                        && (self.group[index - 1].word() == Word::AdjectivalNoun
+                            || self.group[index - 1].is_adjectival_common_noun()) => {}
                 Word::Prefix | Word::Suffix => {}
                 _ => break,
             }

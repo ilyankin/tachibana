@@ -168,10 +168,21 @@ pub(super) fn particle_inside_literal_word(
         return false;
     };
     let (baseline, proposed) = (&candidates[0], &candidates[first]);
+    // Only a run of particles and auxiliaries reads as one word (には, のだ, だけど). A word that ends inside a token
+    // (があ in 基準があるが) or takes in a content word (はし over は+し in 私はしない) is a homophone.
+    let covered: Vec<_> = context
+        .tokens
+        .iter()
+        .filter(|token| baseline.span.contains(&token.begin()))
+        .collect();
     baseline.literal()
         && baseline.span.start == proposed.span.start
         && proposed.span.end < baseline.span.end
         && context.target().is_some_and(AnalyzedToken::is_grammatical)
+        && covered
+            .last()
+            .is_some_and(|last| last.end() == baseline.span.end)
+        && covered.iter().all(|token| token.is_grammatical())
 }
 
 /// Non-empty tokens exactly covering `span`, contiguous and free of grammatical tokens.

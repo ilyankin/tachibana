@@ -38,6 +38,11 @@ Tapping the first word selects the expression. Tapping later words selects those
 |---|---|---|
 | を見に行く | をみにいく | v5 |
 | 花見 | はなみ | — |
+| 明らかにする | あきらかにする | vs |
+| 明らか | あきらか | — |
+| 馬鹿にする | ばかにする | vs |
+| 馬鹿に | ばかに | — |
+| 馬鹿 | ばか | — |
 
 | Text | Analysis | Without analysis | First card | Expression | Why |
 |---|---|---|---|---|---|
@@ -48,6 +53,10 @@ Tapping the first word selects the expression. Tapping later words selects those
 | ［見］に行く | 見/見る:動詞.非自立可能 に:助詞.格助詞 行く:動詞.非自立可能 | 見に行く (見に行く) | 見に行く (見に行く) | yes | Dictionary form of the expression |
 | ［見］に行けなかった | 見/見る:動詞.非自立可能 に:助詞.格助詞 行け/行ける:動詞.一般 なかっ/ない:助動詞 た:助動詞 | 見に行く (見に行けなかった) | 見に行く (見に行けなかった) | yes | Potential form. Sudachi reads 行け as the separate verb 行ける |
 | を［見］に行きました | を:助詞.格助詞 見/見る:動詞.非自立可能 に:助詞.格助詞 行き/行く:動詞.非自立可能 まし/ます:助動詞 た:助動詞 | を見に行く (を見に行きました) | 見に行く (見に行きました) | yes | The longer match を見に行く starts before the tap and is omitted |
+| ［明］らかにした | 明らか:形状詞.一般 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ し/する/為る:動詞.非自立可能.*.*.サ行変格.連用形-一般 た:助動詞.*.*.*.助動詞-タ.終止形-一般 | 明らかにする (明らかにした) | 明らかにする (明らかにした) | yes | UniDic reads に after the adjectival noun 明らか as the copula だ |
+| ［明］らかにしました | 明らか:形状詞.一般 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ し/する/為る:動詞.非自立可能.*.*.サ行変格.連用形-一般 まし/ます:助動詞 た:助動詞 | 明らかにする (明らかにしました) | 明らかにする (明らかにしました) | yes | Polite past of the same expression |
+| ［馬］鹿にされた | 馬鹿:名詞.普通名詞.形状詞可能 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ さ/する/為る:動詞.非自立可能.*.*.サ行変格.未然形-サ れ/れる:助動詞 た:助動詞 | 馬鹿にする (馬鹿にされた) | 馬鹿にする (馬鹿にされた) | yes | A noun that takes the copula like an adjectival noun gives the expression, not the adverb 馬鹿に |
+| 明らか［に］した | 明らか:形状詞.一般 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ し/する/為る:動詞.非自立可能.*.*.サ行変格.連用形-一般 た:助動詞.*.*.*.助動詞-タ.終止形-一般 | 明らかにする (明らかにした) | に (に) | no | Tapping the copula inside the expression keeps the local word |
 | 花［見］に行きました | 花見:名詞.普通名詞 に:助詞.格助詞 行き/行く:動詞.非自立可能 まし/ます:助動詞 た:助動詞 | 見に行く (見に行きました) | 花見 (花見) | no | The expression cannot start inside 花見 |
 | ［見］に行きました | 見/見る:動詞.非自立可能 に:助詞.格助詞 行き/行く:動詞.非自立可能? まし/ます:助動詞 た:助動詞 | 見に行く (見に行きました) | 見る (見) | no | The analyzer does not recognize 行き |
 | ［見］に行きました | 見/見る:動詞.非自立可能 に:助詞.格助詞 行き/異なる:動詞.非自立可能 まし/ます:助動詞 た:助動詞 | 見に行く (見に行きました) | 見る (見) | no | The analyzer lemma differs from the verb in the expression |
@@ -140,6 +149,11 @@ A dictionary homophone cannot override the grammatical analysis.
 | 似つく | につく | v5 |
 | 賀する | がする | — |
 | が | が | — |
+| があ | があ | — |
+| も | も | — |
+| もう | もう | — |
+| は | は | — |
+| はし | はし | — |
 | 手負い | ておい | — |
 | て | て | — |
 
@@ -149,6 +163,10 @@ A dictionary homophone cannot override the grammatical analysis.
 | 開け［な］いかい | 開け/開ける:動詞.一般 ない:助動詞 かい:助詞.終助詞 | 内海 (ないかい) | ない (ない) | no | The reading of 内海 is ないかい. The text uses ない plus かい |
 | 見る［に］つけ | 見る:動詞.一般 に:助詞.格助詞 つけ/付ける:動詞.一般 | 似つく (につけ) | に (に) | no | The つく in 似つく differs from つけ in 見るにつけ |
 | 匂い［が］する | 匂い:名詞.普通名詞 が:助詞.格助詞 する:動詞.非自立可能 | 賀する (がする) | が (が) | no | The particle-led phrase keeps its particle in kana. 賀する starts with kanji |
+| 基準［が］あるが、 | 基準:名詞.普通名詞 が:助詞.格助詞 ある/ある/有る:動詞.非自立可能 が:助詞.接続助詞 、:補助記号.読点 | があ (があ) | が (が) | no | The kana word があ ends inside ある, so it does not count as a word that holds the particle |
+| 時間［が］あります | 時間:名詞.普通名詞 が:助詞.格助詞 あり/ある/有る:動詞.非自立可能 ます:助動詞 | があ (があ) | が (が) | no | The same split before the polite form of ある |
+| 私［も］うれしい | 私:代名詞 も:助詞.係助詞 うれしい/うれしい/嬉しい:形容詞.一般 | もう (もう) | も (も) | no | The adverb もう ends inside うれしい |
+| 私［は］しない | 私:代名詞 は:助詞.係助詞 し/する/為る:動詞.非自立可能.*.*.サ行変格.未然形-一般 ない:助動詞 | はし (はし) | は (は) | no | はし ends on a token boundary, but し is a verb, not a particle |
 | やっ［て］おいた | やっ/やる:動詞.一般 て:助詞.接続助詞 おい/置く:動詞.非自立可能 た:助動詞 | 手負い (ておい) | て (て) | no | The reading of 手負い is ておい. Here て belongs to やって and おい belongs to おく |
 
 ## Inflected expressions
