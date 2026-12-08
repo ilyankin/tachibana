@@ -141,7 +141,7 @@ pub struct ContextPolicies {
     ///
     /// A card whose headword spells the token or its lemma in kana keeps every card, and so does an expression the
     /// context ranking put first. The response may then have no cards; its `token` still names the particle.
-    /// Experimental.
+    /// Enabled in the `contextual` reader profile.
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub drop_particle_homophones: bool,
 }
@@ -259,7 +259,7 @@ impl JapaneseLookupOptions {
                 split_pairs: false,
                 final_particle_pairs: true,
                 particle_capture: true,
-                drop_particle_homophones: false,
+                drop_particle_homophones: true,
             },
             ..Self::extended()
         }

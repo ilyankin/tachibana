@@ -20,7 +20,7 @@ use tachibana::{
 use tachibana_sudachi::SudachiAnalyzer;
 
 const USAGE: &str = "usage: reader_taps <installation> <corpus.txt> <system.dic> <frequency.zip> \
-[--cards] [--profile contextual|extended] [--lines N] [--drop-particle-homophones] digest|dump|time <seconds>";
+[--cards] [--profile contextual|extended] [--lines N] [--drop-particle-homophones true|false] digest|dump|time <seconds>";
 
 struct Taps {
     session: HostSession,
@@ -76,7 +76,7 @@ impl Taps {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut positional = Vec::new();
     let (mut cards, mut profile, mut lines) = (false, ReaderLookupProfile::Contextual, 3000);
-    let mut drop_homophones = false;
+    let mut drop_homophones = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -89,7 +89,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             "--lines" => lines = args.next().ok_or(USAGE)?.parse()?,
-            "--drop-particle-homophones" => drop_homophones = true,
+            "--drop-particle-homophones" => {
+                drop_homophones = Some(args.next().ok_or(USAGE)?.parse()?);
+            }
             _ => positional.push(arg),
         }
     }
@@ -104,7 +106,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_frequency(FrequencySource::Archive(Arc::new(frequency)));
     let mut config = ReaderLookupOptions::default();
     config.profile = profile;
-    config.drop_particle_homophones = Some(drop_homophones);
+    config.drop_particle_homophones = drop_homophones;
     let mut taps = Vec::new();
     let reader = std::io::BufReader::new(std::fs::File::open(corpus)?);
     for line in reader.lines().take(lines) {

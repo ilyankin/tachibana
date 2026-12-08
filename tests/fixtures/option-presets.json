@@ -10,7 +10,7 @@
       "split_pairs": false,
       "final_particle_pairs": true,
       "particle_capture": true,
-      "drop_particle_homophones": false
+      "drop_particle_homophones": true
     },
     "diversify_spans": true,
     "form_of": {
@@ -443,7 +443,7 @@
       "split_pairs": false,
       "final_particle_pairs": true,
       "particle_capture": true,
-      "drop_particle_homophones": false
+      "drop_particle_homophones": true
     },
     "diversify_spans": true,
     "form_of": {
@@ -493,7 +493,7 @@
       "split_pairs": false,
       "final_particle_pairs": true,
       "particle_capture": true,
-      "drop_particle_homophones": false
+      "drop_particle_homophones": true
     },
     "diversify_spans": true,
     "form_of": {

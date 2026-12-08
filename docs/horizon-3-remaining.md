@@ -90,3 +90,8 @@ increased lookup time by 44% and compressed size by 30%.
   gave 425 fixes, 12 neutral changes, and 1 error. On held-out UD Japanese GSD, 107 389 taps gave 99 fixes, 10
   neutral changes, and 0 errors. Top-1 changed by +3/−0 on the corpus sets.
   [Report](evaluation/horizon-3/particle-capture/README.md).
+- [x] Added `context.drop_particle_homophones` to `contextual` and `reader(true, _)`. A reader tap on a particle or an
+  auxiliary that no dictionary lists drops its homophones (`蛾` for `が` in NYARS); the response can then have no
+  cards and names the token. On held-out Tatoeba, 214 768 taps changed the first card 66 084 times on NYARS (149 of
+  150 sampled are fixes) and 33 times on Kolobok (25 fixes, 5 neutral, 3 errors after Sudachi errors).
+  [Report](evaluation/horizon-3/particle-homophones/README.md).

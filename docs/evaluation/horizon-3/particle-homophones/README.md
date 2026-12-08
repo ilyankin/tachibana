@@ -47,6 +47,11 @@ fixes and 1 neutral change. Kolobok lists the particles, so the first card chang
    `間もなく`, `滅多に` and `に取って`.
 3. Rows `n % 12 == 7` ran once after the rule was frozen. Their results are in [Evidence](#evidence).
 
+## Promotion to `contextual`
+
+The policy is part of `contextual` and `reader(true, _)` from the commit after this report. `eval::presets::reader_baseline`
+keeps it off. It changes only reader cards, so `jpdict eval`, which scores lookup hits, has no variant for it.
+
 ## Evaluation limits
 
 - Claude labeled changes from sentence text as the sole annotator, without native-speaker review. NYARS was labeled
@@ -59,13 +64,14 @@ fixes and 1 neutral change. Kolobok lists the particles, so the first card chang
 ## Reproduction
 
 Build `reader_taps` and run it with the policy off and on for each installation. `--lines` must cover the corpus.
+Without `--drop-particle-homophones` the profile decides; before the promotion that was off.
 
 ```sh
 cargo build --release --locked -p tachibana-sudachi --example reader_taps
-target/release/examples/reader_taps data/nyars holdout.txt <system.dic> <jiten.zip> --cards --lines 100000 dump \
-  | python3 -I docs/evaluation/horizon-3/particle-homophones/slim.py > nyars-off.jsonl
 target/release/examples/reader_taps data/nyars holdout.txt <system.dic> <jiten.zip> --cards --lines 100000 \
-  --drop-particle-homophones dump | python3 -I docs/evaluation/horizon-3/particle-homophones/slim.py > nyars-on.jsonl
+  --drop-particle-homophones false dump | python3 -I docs/evaluation/horizon-3/particle-homophones/slim.py > nyars-off.jsonl
+target/release/examples/reader_taps data/nyars holdout.txt <system.dic> <jiten.zip> --cards --lines 100000 \
+  --drop-particle-homophones true dump | python3 -I docs/evaluation/horizon-3/particle-homophones/slim.py > nyars-on.jsonl
 python3 -I docs/evaluation/horizon-3/particle-homophones/compare.py holdout.txt nyars-off.jsonl nyars-on.jsonl changes.jsonl
 ```
 

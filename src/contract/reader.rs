@@ -80,7 +80,7 @@ pub struct ReaderLookupOptions {
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub particle_capture: Option<bool>,
     /// A tapped particle or auxiliary that no dictionary lists shows no homophones (`蛾` for `が`, `があ` before
-    /// `ある`). `None` follows the profile (no profile enables it).
+    /// `ある`). `None` follows the profile (`contextual` enables it).
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub drop_particle_homophones: Option<bool>,
 }

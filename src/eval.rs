@@ -26,7 +26,8 @@ pub mod presets {
     }
 
     /// Pre-promotion reader policy: [`reader`] without the name filter, nested units,
-    /// reading tier, particle pairs, final-particle pairs, kana expressions, particle capture and `WeightedTieBreak`.
+    /// reading tier, particle pairs, final-particle pairs, kana expressions, particle capture, particle-homophone dropping
+    /// and `WeightedTieBreak`.
     /// Evaluation reports compare
     /// current profiles against this baseline.
     pub fn reader_baseline(context: bool, frequency: bool) -> JapaneseLookupOptions {
@@ -41,6 +42,7 @@ pub mod presets {
         options.context.final_particle_pairs = false;
         options.context.kana_expressions = false;
         options.context.particle_capture = false;
+        options.context.drop_particle_homophones = false;
         options
     }
 }

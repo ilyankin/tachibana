@@ -139,6 +139,31 @@ fn the_contextual_profile_carries_particle_capture_and_the_others_do_not() {
 }
 
 #[test]
+fn the_contextual_profile_drops_particle_homophones_and_the_others_do_not() {
+    // A tap on が in NYARS, which has no entry for the particle, shows no 蛾; measured on held-out Tatoeba.
+    assert!(Options::contextual().context.drop_particle_homophones);
+    for frequency in [false, true] {
+        assert!(
+            tachibana::eval::presets::reader(true, frequency)
+                .context
+                .drop_particle_homophones
+        );
+        assert!(
+            !tachibana::eval::presets::reader(false, frequency)
+                .context
+                .drop_particle_homophones
+        );
+        assert!(
+            !tachibana::eval::presets::reader_baseline(true, frequency)
+                .context
+                .drop_particle_homophones
+        );
+    }
+    assert!(!Options::extended().context.drop_particle_homophones);
+    assert!(!Options::recall().context.drop_particle_homophones);
+}
+
+#[test]
 fn the_reader_profiles_use_weighted_tie_break_and_the_building_blocks_do_not() {
     for context in [false, true] {
         for frequency in [false, true] {
@@ -178,6 +203,7 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
         assert!(!baseline.context.final_particle_pairs);
         assert!(!baseline.context.kana_expressions);
         assert!(!baseline.context.particle_capture);
+        assert!(!baseline.context.drop_particle_homophones);
         assert_eq!(
             baseline.transformation_ranking,
             TransformationRanking::PathLength
@@ -190,6 +216,7 @@ fn the_baseline_is_the_reader_profile_without_the_promoted_policies() {
         promoted.context.final_particle_pairs = false;
         promoted.context.kana_expressions = false;
         promoted.context.particle_capture = false;
+        promoted.context.drop_particle_homophones = false;
         promoted.transformation_ranking = TransformationRanking::PathLength;
         assert_eq!(baseline, promoted);
     }
