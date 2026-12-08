@@ -7,7 +7,12 @@ all-features = true
 # Security vulnerabilities and unsoundness advisories are denied by default across the full graph.
 yanked = "warn"
 unmaintained = "workspace"
-ignore = []
+ignore = [
+    # serde_json < 1.0.156 can build a non-UTF-8 error message when JSON is deserialized straight into a map with
+    # `bool` keys; Tachibana has no such map. The fix is younger than the 7-day cooldown in .cargo/config.toml.
+    # Remove this entry and run `cargo update -p serde_json` after 2026-12-13.
+    { id = "RUSTSEC-2026-0659", reason = "no bool-keyed map deserialization; fix waits for the publish-age cooldown" },
+]
 
 [licenses]
 allow = [
