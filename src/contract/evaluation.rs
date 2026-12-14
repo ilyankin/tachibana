@@ -1,10 +1,9 @@
-//! Temporary projection for paired v1/v2 evaluation. Only loaded articles populate the visible sections.
-//! Keep this outside the timer and reuse the host conversions until the v2 host owns them.
+//! Migration scoring view shared by measured v2 cards and native replay.
 use super::{
-    Article, ContractError, DualOffset, EntryRef, ReaderCard, ReaderCardsResponse, ReaderSection,
-    ReaderWord, Tag, TermMeta, analysis, coordinates::map_dual_span, runtime::convert_japanese_hit,
+    ContractError, DualOffset, ReaderCardsResponse, analysis, coordinates::map_dual_span,
+    v2::project as wire,
 };
-use crate::{Cards, ContextRanking, LimitReason, TermKey, TextCoordinateMap};
+use crate::{Cards, ContextRanking, LimitReason, TextCoordinateMap};
 
 pub(crate) fn project(
     map: &TextCoordinateMap,
@@ -13,44 +12,11 @@ pub(crate) fn project(
     context: Option<&ContextRanking>,
 ) -> Result<ReaderCardsResponse, ContractError> {
     let dual = |span| map_dual_span(map, span, None);
-    let tags = |values: &[crate::Tag]| values.iter().cloned().map(Tag::from).collect();
-    let mut projected = Vec::with_capacity(cards.cards().len());
-    for card in cards.cards() {
-        let word = card.word();
-        let key = TermKey::new(word.term(), word.reading());
-        let mut evidence: Vec<_> = word.entries().iter().flat_map(|e| e.evidence()).collect();
-        evidence.sort_by_key(|e| e.rank());
-        let hits = evidence
-            .into_iter()
-            .map(|e| convert_japanese_hit(map, e.hit(), None))
-            .collect::<Result<_, _>>()?;
-        let sections = card
-            .sections()
-            .iter()
-            .map(|section| ReaderSection {
-                snapshot_id: section.snapshot_id().as_str().into(),
-                dictionary_id: section.dictionary_id().as_str().into(),
-                title: section.title().into(),
-                tags: tags(section.tags()),
-                articles: section
-                    .articles()
-                    .iter()
-                    .map(|a| Article::from_engine(&EntryRef::from(a.entry()), a.body()))
-                    .collect(),
-            })
-            .collect();
-        projected.push(ReaderCard {
-            meta: TermMeta::from_engine(&key, card.meta().clone()),
-            word: ReaderWord {
-                term: key.term,
-                reading: key.reading,
-                span: dual(word.span())?,
-                hits,
-            },
-            term_tags: tags(card.term_tags()),
-            sections,
-        });
-    }
+    let projected = cards
+        .cards()
+        .iter()
+        .map(|card| Ok(wire::card(card, wire::word(map, card.word())?.0)))
+        .collect::<Result<_, ContractError>>()?;
     Ok(ReaderCardsResponse {
         request_id: 0,
         resolved_position: position,
@@ -70,4 +36,35 @@ pub(crate) fn project(
             .collect(),
         cards: projected,
     })
+}
+
+pub(crate) fn measured(
+    response: super::CardsResponse,
+    selection: &crate::OwnedResolution,
+) -> ReaderCardsResponse {
+    ReaderCardsResponse {
+        request_id: 0,
+        resolved_position: response.decision.resolved_position,
+        highlight: response.decision.highlight,
+        token: response.decision.token,
+        context: selection.context_ranking().cloned(),
+        limits_reached: selection
+            .limits_reached()
+            .iter()
+            .filter_map(|l| match l {
+                LimitReason::Lookup(l) => Some(*l),
+                _ => None,
+            })
+            .collect(),
+        cards: response.cards,
+    }
+}
+
+pub(crate) fn matches_decision(
+    map: &TextCoordinateMap,
+    position: DualOffset,
+    decision: &super::ReaderDecision,
+    selection: &crate::OwnedResolution,
+) -> Result<bool, ContractError> {
+    Ok(*decision == wire::decision(map, position, selection)?)
 }

@@ -272,6 +272,22 @@ fn typescript_reader_cards_preserve_64_bit_integers() {
     assert_eq!(article.source.bank, 1);
     assert_eq!(decoded, response);
 
+    use tachibana::contract::{CardsResponse, LoadSelectedRequest, ResolutionId, ResolveRequest};
+    let req = ResolveRequest::new(u64::MAX, "猫", 0, CoordinateUnit::Utf16CodeUnits);
+    let req = ResolveRequest::from_js(req.into_js().unwrap()).unwrap();
+    let session = engine.session().unwrap();
+    let cancel = Default::default();
+    let r = session.resolve(&req, &cancel).unwrap();
+    let load = LoadSelectedRequest::new(u64::MAX, r.resolution_id, vec![r.words[0].id.clone()]);
+    let load = LoadSelectedRequest::from_js(load.into_js().unwrap()).unwrap();
+    let subset = session.load_selected(&load, &cancel).unwrap();
+    let eager = session.lookup_cards(&req, &cancel).unwrap();
+    let decoded = CardsResponse::from_js(eager.into_js().unwrap()).unwrap();
+    assert_eq!(decoded.request_id, u64::MAX);
+    assert_eq!(decoded.cards[0], subset.cards[0].card);
+    assert_eq!(decoded.cards[0].sections[0].articles[0].sequence, i64::MIN);
+    assert!(ResolutionId::DECL.contains("sequence: bigint"));
+    assert!(CardsResponse::DECL.contains("request_id: bigint"));
     assert!(ReaderCardsResponse::DECL.contains("request_id: bigint"));
     assert!(EntryRef::DECL.contains("entry_id: bigint"));
     assert!(SourceLocation::DECL.contains("bank: bigint"));

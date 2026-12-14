@@ -200,7 +200,6 @@ impl<'s, 't> TapQuery<'s, 't> {
         self.explain_observed(Some(options))
     }
 
-    #[cfg(feature = "eval")]
     pub(crate) fn resolve_with_options(
         self,
         options: &JapaneseLookupOptions,

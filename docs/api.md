@@ -488,11 +488,34 @@ byte, row, and metadata budgets through [`ImportLimits`](../src/installation.rs)
 
 The [`contract`](../src/contract.rs) module provides owned DTOs for native bindings,
 WebAssembly, and CLI. Native `HostEngine` and `HostSession` implement `Send + Sync`.
-Use the checked-in [contract fixture](../tests/fixtures/contract-v1.json), [code fixture](../tests/fixtures/contract-codes-v1.json),
-and [option presets](../tests/fixtures/option-presets.json) for wire names and defaults.
+Use the [v2 requests](../tests/fixtures/contract-v2.json), [codes](../tests/fixtures/contract-codes-v2.json)
+and [presets](../tests/fixtures/option-presets-v2.json) for the new reader operations.
 
-- Requests and responses carry a `u64` `request_id`. DTOs use fixed-width integers.
-  Call `cancel(request_id)` without waiting on the session's SQLite mutex.
+### Load selected cards
+
+1. Create a `ResolveRequest` with schema version 2 and a fresh `CancellationToken`. The tap
+   defaults to automatic context. `max_words` limits displayed words after grouping and recovery.
+   For all cards in one call, use `lookup_cards`. It retains no handle.
+2. For lazy loading call `resolve`. Keep the issuing session, the returned `resolution_id`
+   and each selected word's `id`. A decision can be `Found`, `TokenOnly` or `NoMatch`.
+   Preserve unfamiliar outcome, context status, origin and limit strings.
+3. Pass a `LoadSelectedRequest` to `load_selected`. Duplicate IDs collapse in display order.
+   An empty subset preserves the original highlight. The session rejects any foreign word
+   before article reads. A failed load leaves the selection intact.
+4. Call `release_resolution` even for an empty result. Repeating release on the owner succeeds.
+   An admitted load may finish. Future loads fail with `StaleResolution`. A replacement
+   session rejects the handle with `ForeignResolution`. Drop the session to release all handles.
+
+Use `request_id` for correlation. Share a token only for operations that should cancel together.
+The legacy `cancel(request_id)` applies only to earlier operations. Use a new token for retries.
+Each session retains up to 32 resolutions and 4 MiB of serialized selections in total.
+Pass at most 1,024 IDs per request, including duplicates. Each response is limited to 16 MiB
+of uncompressed JSON. See the [host limits](../src/contract/v2/registry.rs).
+On `ResolutionCapacity`, release an unused handle. On `ResponseTooLarge`, try a smaller subset.
+A single oversized word fails as a unit.
+
+### Shared wire rules
+
 - Select `Utf8Bytes` or `Utf16CodeUnits`. Positional responses return `DualOffset`
   and hits use `DualSpan`. The text and combined ruby readings are each limited to
   1 MiB UTF-8, and there are at most 65,536 ruby entries. Oversized requests return
@@ -515,6 +538,9 @@ enable `serialize_large_number_types_as_bigints(true)` to match the declarations
 The JSON wire schema encodes these fields as integer literals.
 
 ### Reader profiles
+
+The [v1 fixture](../tests/fixtures/contract-v1.json) and [option presets](../tests/fixtures/option-presets.json)
+cover the temporary legacy reader and the evaluation reference.
 
 | Profile | Lookup behavior |
 |---|---|

@@ -716,3 +716,133 @@ fn canonical_records_keep_archive_rows_and_validate_references() {
     assert!(canonical(json!([record(1, 2, 2, 7), record(1, 2, 2, 8)])).is_err());
     assert!(canonical(json!({"snapshot_id": "foreign"})).is_err());
 }
+
+#[test]
+fn v2_selected_and_eager_cards_share_native_order_and_dual_spans() {
+    use tachibana::contract::{LoadSelectedRequest, ResolveRequest};
+    let (_dir, root) = one_dictionary(json!([
+        ["生", "なま", null, "", 0, ["raw"], 1, ""],
+        ["生", "せい", null, "", 0, ["life"], 2, ""]
+    ]));
+    let host = HostEngine::from(Engine::open(&root).unwrap());
+    let session = host.session().unwrap();
+    let other = host.session().unwrap();
+    let cancel = Default::default();
+    let req = ResolveRequest::new(7, "🍡生", 2, CoordinateUnit::Utf16CodeUnits);
+    let result = session.resolve(&req, &cancel).unwrap();
+    assert_eq!(result.words.len(), 2);
+    assert_eq!(result.decision.resolved_position.utf8, 4);
+    assert_eq!(result.decision.highlight.unwrap().utf16, Span::new(2, 3));
+    let eager = session.lookup_cards(&req, &cancel).unwrap();
+    assert_eq!(result.decision, eager.decision);
+    let ids: Vec<_> = result.words.iter().map(|w| w.id.clone()).collect();
+    let mut load = LoadSelectedRequest::new(
+        8,
+        result.resolution_id.clone(),
+        vec![ids[1].clone(), ids[1].clone()],
+    );
+    let subset = session.load_selected(&load, &cancel).unwrap();
+    assert_eq!(subset.cards.len(), 1);
+    assert_eq!(subset.cards[0].card, eager.cards[1]);
+    assert_eq!(subset.cards[0].id, ids[1]);
+    assert_eq!(subset.decision, eager.decision);
+    load.word_ids.push(ids[0].clone());
+    let all = session.load_selected(&load, &cancel).unwrap();
+    assert!(all.cards.iter().map(|x| &x.card).eq(eager.cards.iter()));
+    assert!(
+        result
+            .words
+            .iter()
+            .map(|x| &x.word)
+            .eq(eager.cards.iter().map(|c| &c.word))
+    );
+    assert_eq!(
+        other.load_selected(&load, &cancel).unwrap_err().code,
+        ContractErrorCode::ForeignResolution
+    );
+    assert_eq!(
+        other
+            .release_resolution(&load.resolution_id)
+            .unwrap_err()
+            .code,
+        ContractErrorCode::ForeignResolution
+    );
+    load.word_ids.clear();
+    assert!(
+        session
+            .load_selected(&load, &cancel)
+            .unwrap()
+            .cards
+            .is_empty()
+    );
+    let newer = session.resolve(&req, &cancel).unwrap();
+    load.word_ids.push(newer.words[0].id.clone());
+    assert_eq!(
+        session.load_selected(&load, &cancel).unwrap_err().code,
+        ContractErrorCode::InvalidWordId
+    );
+    for _ in 0..2 {
+        session.release_resolution(&load.resolution_id).unwrap();
+    }
+    assert_eq!(
+        session.load_selected(&load, &cancel).unwrap_err().code,
+        ContractErrorCode::StaleResolution
+    );
+    assert!(session.lookup_cards(&req, &cancel).is_ok());
+}
+
+#[test]
+fn v2_token_only_and_ruby_projections_keep_the_original_highlight() {
+    use tachibana::contract::{ResolveRequest, Ruby};
+    let (_dir, root) = one_dictionary(json!([
+        ["生", "なま", null, "", 0, ["raw"], 1, ""],
+        ["生", "せい", null, "", 0, ["life"], 2, ""]
+    ]));
+    let session = analyzed(&root, Compound);
+    let cancel = Default::default();
+    let req = ResolveRequest::new(1, "国際連合", 3, CoordinateUnit::Utf8Bytes);
+    let token = session.lookup_cards(&req, &cancel).unwrap();
+    assert_eq!(token.decision.outcome, "TokenOnly");
+    assert_eq!(
+        token.decision.highlight,
+        token.decision.token.map(|t| t.span)
+    );
+    assert!(token.cards.is_empty());
+
+    let engine = Engine::open(&root).unwrap();
+    let native = engine.session().unwrap();
+    let host = HostEngine::from(engine).session().unwrap();
+    let mut req = ResolveRequest::new(2, "🍡生", 2, CoordinateUnit::Utf16CodeUnits);
+    req.ruby = vec![Ruby {
+        base: Span::new(2, 3),
+        reading: "せい".into(),
+    }];
+    req.max_words = Some(1);
+    let wire = host.lookup_cards(&req, &cancel).unwrap();
+    let ruby = tachibana::Ruby::new(Utf8Span::new(&req.text, 4..7).unwrap(), "せい");
+    let local = native
+        .at_utf8(&req.text, 4)
+        .with_ruby(&[ruby])
+        .max_words(1)
+        .load_cards()
+        .unwrap();
+    assert_eq!(wire.cards.len(), 1);
+    assert_eq!(wire.cards[0].word.reading, "せい");
+    assert_eq!(
+        wire.cards[0].word.reading,
+        local.first().unwrap().word().reading()
+    );
+    assert_eq!(wire.decision.limits_reached, ["MaxWords"]);
+    let section = &wire.cards[0].sections[0];
+    assert_eq!(
+        section.articles[0].entry,
+        tachibana::contract::EntryRef::from(
+            local.first().unwrap().sections()[0].articles()[0].entry()
+        )
+    );
+    req.ruby[0].base = Span::new(1, 3);
+    assert_eq!(
+        host.resolve(&req, &cancel).unwrap_err().code,
+        ContractErrorCode::InvalidSpan
+    );
+}

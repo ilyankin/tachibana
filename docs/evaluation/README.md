@@ -88,8 +88,10 @@ tree status, input hashes, build mode, and lookup settings.
 
 ### Read the migration report
 
-In `reader-cards-v2`, top-level `variants` still measure the v1 host. The parallel
-`native_v2.variants` run resolves the same profiles and taps, then loads the selected articles.
+In `reader-cards-v2`, the CLI now summarizes `native_v2.variants` by default.
+`native_v2.measured_call` identifies the host v2 operation. Its absence on earlier reports
+means that the timer covered native resolution and loading. Top-level `variants` retain
+the v1 reference for paired comparisons.
 Use `native_v2.versus_host` for paired changes in this run. Each section has its own
 `comparisons` across profiles and `previous` across builds. A report without a schema is
 a v1 baseline. It supports host comparisons only.
@@ -124,11 +126,11 @@ appears as `n/a` in the CLI. Only the primary tap contributes to case scores.
 
 Direct hits exclude linked `FormOf` targets. Use `eval` for link traversal, expanded recall probes
 and document bootstrap estimates. Card latency times the UTF-8 card calls, including labeled
-interior taps. The native timer covers resolution and loading. Each native trace runs in a
-separate session pinned to the same snapshots. The evaluator compares its loaded response
-to the timed result before using the trace for direct and grouped scores. Tracing, conversion
-of native cards to host fields, UTF-16 checks and scoring happen outside the timers. For
-performance measurements use an isolated benchmark to avoid cache effects from extra calls.
+interior taps. The v2 timer covers host resolution, loading, wire conversion and response
+size checks. A separate native session on matching snapshots replays the decision with tracing.
+The evaluator compares both selections and loaded cards before scoring direct and grouped hits.
+Tracing, UTF-16 replay and scoring run outside the timer.
+For performance measurements use an isolated benchmark to avoid cache effects from extra calls.
 
 If a snapshot fails to match, check the archive hash, title and revision. If comparison fails,
 check dataset bytes, dictionary order, frequency, analyzer hash, profiles and tap positions.

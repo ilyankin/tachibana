@@ -11,7 +11,8 @@
 //!   `Utf16CodeUnits`) and return [`DualSpan`] (both UTF-8 byte ranges and
 //!   UTF-16 code-unit ranges) on every hit.
 //! - Every request/response carries a `request_id: u64` for asynchronous UI
-//!   correlation and cooperative out-of-band cancellation via [`HostSession::cancel`].
+//!   correlation. V2 reader calls take an explicit [`crate::CancellationToken`]. Cancellation by
+//!   request ID is limited to legacy operations.
 
 mod analysis;
 mod cancellation;
@@ -29,7 +30,10 @@ mod ruby;
 mod runtime;
 
 /// Version of the serialized contract. Additive fields retain this version; incompatible changes require a new one.
-pub const CONTRACT_SCHEMA_VERSION: u32 = 1;
+pub const CONTRACT_SCHEMA_VERSION: u32 = 2;
+
+mod v2;
+pub use v2::*;
 
 pub use coordinates::{CoordinateUnit, DualOffset, DualSpan, Span, convert_offset, convert_span};
 pub use error::{ContractError, ContractErrorCode, InstallConflict};

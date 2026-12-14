@@ -88,3 +88,29 @@ fn cancel_reaches_a_reader_call_during_its_late_steps() {
     assert_eq!(error.code, ContractErrorCode::Cancelled);
     assert_eq!(error.request_id, Some(REQUEST_ID));
 }
+
+#[test]
+fn v2_cancellation_follows_only_explicit_tokens_even_with_duplicate_ids() {
+    use tachibana::{CancellationToken, contract::ResolveRequest};
+    let dir = tempfile::tempdir().unwrap();
+    Importer::open(dir.path()).unwrap();
+    let host = HostEngine::from(Engine::open(dir.path()).unwrap());
+    let a = host.session().unwrap();
+    let b = host.session().unwrap();
+    let req = ResolveRequest::new(5, "猫", 0, CoordinateUnit::Utf8Bytes);
+    let token = CancellationToken::default();
+    let shared = token.clone();
+    let other = CancellationToken::default();
+    a.lookup_cards(&req, &token).unwrap();
+    token.cancel();
+    for session in [&a, &b] {
+        let error = session.resolve(&req, &shared).unwrap_err();
+        assert_eq!(
+            (error.code, error.request_id),
+            (ContractErrorCode::Cancelled, Some(5))
+        );
+        assert_eq!(session.lookup_cards(&req, &other).unwrap().request_id, 5);
+    }
+    assert!(!host.cancel(5));
+    assert!(b.lookup_cards(&req, &other).is_ok());
+}

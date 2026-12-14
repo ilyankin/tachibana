@@ -79,6 +79,9 @@ pub enum ReportSchema {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct NativeRun {
+    /// Absent on earlier reports that timed native resolution and loading.
+    #[serde(default)]
+    pub measured_call: Option<String>,
     pub variants: BTreeMap<String, Variant>,
     pub comparisons: Vec<Comparison>,
     pub versus_host: Vec<Comparison>,
@@ -362,6 +365,7 @@ fn evaluate_inner(
     Ok(Report {
         schema: ReportSchema::V2,
         native_v2: Some(NativeRun {
+            measured_call: Some("HostSession::lookup_cards".into()),
             comparisons: metrics::compare(&native_variants)?,
             variants: native_variants,
             versus_host,

@@ -1,0 +1,5 @@
+{
+  "tap": {"schema_version":2,"request_id":18446744073709551615,"text":"🍡生","position":2,"unit":"Utf16CodeUnits"},
+  "defaults": {"schema_version":2,"request_id":18446744073709551615,"text":"🍡生","position":2,"unit":"Utf16CodeUnits","context":null,"max_words":null,"ruby":[]},
+  "load": {"schema_version":2,"request_id":7,"resolution_id":{"generation":"00000000-0000-4000-8000-000000000001","sequence":1},"word_ids":[]}
+}

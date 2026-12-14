@@ -161,6 +161,7 @@ impl HostEngine {
 /// thread can abort an in-flight lookup between candidate batches.
 pub struct HostSession {
     session: Mutex<LookupSession>,
+    pub(super) resolutions: super::v2::Registry,
     dictionaries: Vec<DictionaryInfo>,
     cancellations: Arc<CancellationRegistry>,
 }
@@ -178,6 +179,7 @@ impl HostSession {
         let dictionaries = session.dictionaries().map(DictionaryInfo::from).collect();
         Self {
             session: Mutex::new(session),
+            resolutions: Default::default(),
             dictionaries,
             cancellations,
         }
@@ -854,7 +856,7 @@ impl HostSession {
         })
     }
 
-    fn lock_session(&self) -> std::sync::MutexGuard<'_, LookupSession> {
+    pub(super) fn lock_session(&self) -> std::sync::MutexGuard<'_, LookupSession> {
         self.session
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())

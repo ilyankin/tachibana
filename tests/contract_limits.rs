@@ -128,3 +128,81 @@ fn ruby_coordinate_conversion_preserves_unicode_boundaries_and_errors() {
         }
     }
 }
+
+#[test]
+fn v2_limits_reject_bad_inputs_and_never_evict_an_existing_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    Importer::open(dir.path()).unwrap();
+    let session = HostEngine::open(dir.path(), &Default::default())
+        .unwrap()
+        .session()
+        .unwrap();
+    let cancel = Default::default();
+    let mut req = ResolveRequest::new(42, "猫", 0, CoordinateUnit::Utf8Bytes);
+    req.schema_version = 3;
+    let err = session.lookup_cards(&req, &cancel).unwrap_err();
+    assert_eq!(err.code, ContractErrorCode::UnsupportedContractVersion);
+    assert_eq!(err.request_id, Some(42));
+    req.schema_version = 2;
+    req.max_words = Some(0);
+    assert_eq!(
+        session.resolve(&req, &cancel).unwrap_err().code,
+        ContractErrorCode::InvalidLimit
+    );
+    req.max_words = None;
+    req.text = "x".repeat(MAX_LOOKUP_TEXT_BYTES as usize + 1);
+    assert_eq!(
+        session.resolve(&req, &cancel).unwrap_err().code,
+        ContractErrorCode::LimitExceeded
+    );
+    req.text = "猫".into();
+    req.ruby.push(Ruby {
+        base: Span::new(0, 3),
+        reading: "a".repeat(MAX_LOOKUP_RUBY_READING_BYTES as usize + 1),
+    });
+    assert_eq!(
+        session.lookup_cards(&req, &cancel).unwrap_err().code,
+        ContractErrorCode::LimitExceeded
+    );
+    req.ruby.clear();
+    let first = session.resolve(&req, &cancel).unwrap();
+    assert_eq!(first.decision.outcome, "NoMatch");
+    assert!(first.decision.highlight.is_none());
+    let mut batch = LoadSelectedRequest::new(9, first.resolution_id.clone(), vec![]);
+    batch.schema_version = 1;
+    assert_eq!(
+        session.load_selected(&batch, &cancel).unwrap_err().code,
+        ContractErrorCode::UnsupportedContractVersion
+    );
+    batch.schema_version = 2;
+    for _ in 1..MAX_RESOLUTIONS {
+        session.resolve(&req, &cancel).unwrap();
+    }
+    assert_eq!(
+        session.resolve(&req, &cancel).unwrap_err().code,
+        ContractErrorCode::ResolutionCapacity
+    );
+    assert!(
+        session
+            .lookup_cards(&req, &cancel)
+            .unwrap()
+            .cards
+            .is_empty()
+    );
+    assert!(
+        session
+            .load_selected(&batch, &cancel)
+            .unwrap()
+            .cards
+            .is_empty()
+    );
+    session.release_resolution(&first.resolution_id).unwrap();
+    assert_ne!(
+        session.resolve(&req, &cancel).unwrap().resolution_id,
+        first.resolution_id
+    );
+    assert_eq!(
+        session.load_selected(&batch, &cancel).unwrap_err().code,
+        ContractErrorCode::StaleResolution
+    );
+}

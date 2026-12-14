@@ -45,6 +45,22 @@ jobs:
       - if: matrix.profile == 'all' && matrix.os == 'ubuntu-24.04'
         run: python3 -m unittest discover -s scripts/tests
 
+  reader-bindings:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Run Kotlin and Swift against the pinned UniFFI wrapper
+        run: |
+          export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          command -v kotlinc || brew install kotlin
+          export JNA_JAR="$RUNNER_TEMP/jna-5.17.0.jar"
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar -o "$JNA_JAR"
+          bash tests/bindings/check.sh
+
   wasm:
     runs-on: ubuntu-24.04
     steps:

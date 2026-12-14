@@ -380,6 +380,19 @@ fn old_reports_compare_only_host_results_and_new_reports_check_native_inputs() {
     .unwrap();
     let now = serde_json::to_value(&report).unwrap();
     assert_eq!(now["schema"], "reader-cards-v2");
+    assert_eq!(
+        now["native_v2"]["measured_call"],
+        "HostSession::lookup_cards"
+    );
+    let mut task9 = now.clone();
+    task9["native_v2"]
+        .as_object_mut()
+        .unwrap()
+        .remove("measured_call");
+    report
+        .compare_with(&serde_json::from_value(task9).unwrap())
+        .unwrap();
+    assert!(!report.native_v2.as_ref().unwrap().previous.is_empty());
     let mut legacy = now.clone();
     legacy.as_object_mut().unwrap().remove("schema");
     legacy.as_object_mut().unwrap().remove("native_v2");

@@ -30,6 +30,8 @@ impl Reader {
                 cancel.check()?;
                 #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
                 self.article_reads.set(self.article_reads.get() + 1);
+                #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+                super::row_probe::reached(false);
                 let id = EntryId(row.get(0).map_err(Error::storage)?);
                 let source = SourceLocation {
                     bank: row.get(1).map_err(Error::storage)?,

@@ -54,6 +54,8 @@ impl Reader {
                 .map_err(Error::storage)?;
             for row in rows {
                 headers.push(row.map_err(Error::storage)?);
+                #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+                super::row_probe::reached(true);
             }
             cancel.check()?;
         }

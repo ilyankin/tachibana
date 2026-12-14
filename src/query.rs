@@ -76,6 +76,9 @@ fn validate_max_words(max_words: Option<u32>) -> Result<(), Error> {
 /// How a reader tap uses the session's morphological analyzer.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[non_exhaustive]
+#[derive(serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum ContextMode {
     /// Use context when available. Otherwise use the full dictionary-only profile.
     #[default]

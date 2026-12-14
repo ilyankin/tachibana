@@ -20,10 +20,15 @@ pub(super) fn text(text: &str, request_id: u64) -> Result<(), ContractError> {
 }
 
 pub(super) fn reader(request: &ReaderLookupRequest) -> Result<(), ContractError> {
-    text(&request.text, request.request_id)?;
-    limits::ruby(
-        request.ruby.len(),
-        request.ruby.iter().map(|r| r.reading.len()),
-    )
-    .map_err(|err| contract_error(err, request.request_id))
+    tap(&request.text, &request.ruby, request.request_id)
+}
+
+pub(super) fn tap(
+    source: &str,
+    ruby: &[super::Ruby],
+    request_id: u64,
+) -> Result<(), ContractError> {
+    text(source, request_id)?;
+    limits::ruby(ruby.len(), ruby.iter().map(|r| r.reading.len()))
+        .map_err(|err| contract_error(err, request_id))
 }

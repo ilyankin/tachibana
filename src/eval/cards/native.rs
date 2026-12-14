@@ -1,11 +1,13 @@
-//! Measure a native resolution with real card loading, then trace a separate execution.
+//! Measure host v2 including card conversion, then trace a separate execution.
 //! The replay session has its own one-text analyzer cache and cannot prime the timed session.
 use super::{Case, Target, Variant, invalid, metrics, score, summarize_latencies};
 use crate::{
     ContextMode, Engine, JapaneseLookupHit, JapaneseLookupOptions, LimitReason, LookupSession,
     OwnedResolution, TextCoordinateMap,
     contract::{
-        ContractError, DictionaryInfo, DualOffset, ReaderCardsResponse, evaluation::project,
+        ContractError, CoordinateUnit, DictionaryInfo, DualOffset, HostEngine, ReaderCardsResponse,
+        ResolveRequest,
+        evaluation::{matches_decision, measured, project},
     },
 };
 use std::time::Instant;
@@ -108,7 +110,13 @@ pub(super) fn run(
     host: &Variant,
     check_utf16: bool,
 ) -> Result<Variant, ContractError> {
-    let timed = pinned(engine, dictionaries)?;
+    let timed = HostEngine::from(engine.clone()).session()?;
+    if timed.dictionaries() != dictionaries {
+        return Err(crate::Error::InvalidStore(
+            "dictionary snapshots changed during host v2 evaluation".into(),
+        )
+        .into());
+    }
     let diagnostics = pinned(engine, dictionaries)?;
     let options = &host.reader_options;
     let mode = if options.context.rerank {
@@ -125,15 +133,25 @@ pub(super) fn run(
         for prior in &reference.taps {
             let position = prior.position;
             let byte = position.utf8 as usize;
+            let mut request = ResolveRequest::new(
+                times.len() as u64,
+                text,
+                position.utf8,
+                CoordinateUnit::Utf8Bytes,
+            );
+            request.context = Some(mode);
+            let cancel = crate::CancellationToken::default();
             let start = Instant::now();
-            let resolution = timed
-                .at_utf8(text, byte)
-                .context(mode)
-                .resolve_with_options(options)?;
-            let cards = resolution.load_cards()?;
+            // The same host operation backs lookup_cards. Retain the unprojected decision for rank checks.
+            let (wire, selection) = timed.lookup_cards_inner(&request, &cancel, Some(options))?;
             times.push(start.elapsed().as_secs_f64() * 1000.0);
-            let selection = resolution.into_owned();
-            let response = project(&map, position, &cards, selection.context_ranking())?;
+            if !matches_decision(&map, position, &wire.decision, &selection)? {
+                return Err(invalid(
+                    target.case,
+                    "host decision differs from native selection",
+                ));
+            }
+            let response = measured(wire, &selection);
             let trace = diagnostics
                 .at_utf8(text, byte)
                 .context(mode)
@@ -143,6 +161,19 @@ pub(super) fn run(
             let diverged = response != replayed || !same_decision(&selection, observed);
             if check_utf16 {
                 check_coordinates(&diagnostics, options, &map, text, mode, &replayed, observed)?;
+                request.position = position.utf16;
+                request.unit = CoordinateUnit::Utf16CodeUnits;
+                let (other, decision) =
+                    timed.lookup_cards_inner(&request, &cancel, Some(options))?;
+                if !matches_decision(&map, position, &other.decision, observed)?
+                    || !same_decision(&decision, observed)
+                    || measured(other, &decision) != replayed
+                {
+                    return Err(invalid(
+                        target.case,
+                        "host UTF-16 and native replay disagree",
+                    ));
+                }
             }
             let mut tap = score::measure(target, response)?;
             tap.context_status = Some(selection.context_status());

@@ -4,6 +4,7 @@ Run from the repository root with the toolchain in [`rust-toolchain.toml`](../ru
 
 | What to run | Command |
 |---|---|
+| [Host v2 and UniFFI](bindings/check.sh) | `bash tests/bindings/check.sh` on macOS with Swift, JDK 21, Kotlin and `JNA_JAR` set to the JNA 5.17.0 JAR |
 | [Reader explanations](reader_trace.rs) | `cargo test --locked --features eval,uniffi --test it reader_trace::` |
 | [Reader card evaluation](../docs/evaluation/README.md#compare-reader-cards) | `cargo test --locked --features eval --test it card_evaluation::` |
 | [Native reader selection](../src/resolution/reader_resolution.rs) | `cargo test --locked -p tachibana --all-features --lib reader_resolution::` |

@@ -312,7 +312,7 @@ fn serialized_contract_matches_the_shared_v1_fixture() {
     let reader = session.lookup_reader_cards(&request).unwrap();
     let article = &reader.cards[0].sections[0].articles[0];
     let mut actual = json!({
-        "schema_version": CONTRACT_SCHEMA_VERSION,
+        "schema_version": 1,
         "source_row": fixture["source_row"],
         "article": article,
         "reader": reader,
@@ -526,4 +526,71 @@ fn every_field_with_a_serde_default_has_the_same_uniffi_default() {
         };
         assert_eq!(actual, expected, "{at}");
     }
+}
+
+#[test]
+fn v2_requests_pin_versions_widths_defaults_and_codes() {
+    use tachibana::contract::{LoadSelectedRequest, ResolveRequest};
+    let fixture: Value = serde_json::from_str(include_str!("fixtures/contract-v2.json")).unwrap();
+    let codes: Value =
+        serde_json::from_str(include_str!("fixtures/contract-codes-v2.json")).unwrap();
+    assert_eq!(CONTRACT_SCHEMA_VERSION, 2);
+    let input = fixture["tap"].clone();
+    let request: ResolveRequest = serde_json::from_value(input.clone()).unwrap();
+    assert_eq!(
+        request,
+        ResolveRequest::new(u64::MAX, "🍡生", 2, CoordinateUnit::Utf16CodeUnits)
+    );
+    assert_eq!(serialized(request), fixture["defaults"]);
+    for (field, value) in [
+        ("position", json!(4294967296u64)),
+        ("request_id", json!(-1)),
+        ("context", json!("Unknown")),
+        ("options", json!({})),
+    ] {
+        let mut bad = input.clone();
+        bad[field] = value;
+        assert!(serde_json::from_value::<ResolveRequest>(bad).is_err());
+    }
+    let mut invalid = fixture["load"].clone();
+    assert_eq!(
+        serialized(serde_json::from_value::<LoadSelectedRequest>(invalid.clone()).unwrap()),
+        invalid
+    );
+    invalid["text"] = json!("forged");
+    assert!(serde_json::from_value::<LoadSelectedRequest>(invalid).is_err());
+    for name in codes["ContractErrorCode"].as_array().unwrap() {
+        let code: ContractErrorCode = serde_json::from_value(name.clone()).unwrap();
+        assert_eq!(code.as_str(), name.as_str().unwrap());
+    }
+}
+
+#[test]
+fn v2_presets_and_unknown_response_codes_round_trip() {
+    use tachibana::{
+        ContextMode,
+        contract::{ReaderDecision, ResolveRequest},
+    };
+    let presets: Value =
+        serde_json::from_str(include_str!("fixtures/option-presets-v2.json")).unwrap();
+    for (name, context, max_words) in [
+        ("automatic", None, None),
+        ("dictionary_only", Some(ContextMode::Disabled), None),
+        ("required_first", Some(ContextMode::Required), Some(1)),
+    ] {
+        let mut request = ResolveRequest::new(1, "猫", 0, CoordinateUnit::Utf8Bytes);
+        request.context = context;
+        request.max_words = max_words;
+        let value = serialized(request);
+        assert_eq!(
+            json!({"context":value["context"],"max_words":value["max_words"],"ruby":value["ruby"]}),
+            presets[name]
+        );
+    }
+    let future = json!({"resolved_position":{"utf8":4,"utf16":2},"highlight":null,"token":null,
+        "outcome":"FutureOutcome","context_status":"FutureAnalysis","limits_reached":["FutureLimit"]});
+    assert_eq!(
+        serialized(serde_json::from_value::<ReaderDecision>(future.clone()).unwrap()),
+        future
+    );
 }

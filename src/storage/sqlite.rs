@@ -1074,3 +1074,24 @@ impl Reader {
             .map_err(Error::storage)
     }
 }
+
+/// Synchronous test probes at the first row of a batch, isolated from parallel test threads.
+#[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+pub(crate) mod row_probe {
+    use std::cell::RefCell;
+    type Hook = Box<dyn FnOnce()>;
+    thread_local! {
+        static HEADER: RefCell<Option<Hook>>=const {RefCell::new(None)};
+        static BODY: RefCell<Option<Hook>>=const {RefCell::new(None)};
+    }
+    pub(crate) fn on_row(header: bool, hook: impl FnOnce() + 'static) {
+        let slot = if header { &HEADER } else { &BODY };
+        slot.set(Some(Box::new(hook)));
+    }
+    pub(super) fn reached(header: bool) {
+        let slot = if header { &HEADER } else { &BODY };
+        if let Some(hook) = slot.take() {
+            hook();
+        }
+    }
+}

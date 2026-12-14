@@ -656,7 +656,20 @@ fn write_cards_summary(output: &mut impl Write, report: &eval::cards::Report) ->
         report.metadata.dataset_sha256,
         report.excluded_ids.len()
     )?;
-    for (name, variant) in &report.variants {
+    let (variants, previous) = if let Some(native) = &report.native_v2 {
+        writeln!(
+            output,
+            "Measured {}",
+            native
+                .measured_call
+                .as_deref()
+                .unwrap_or("native resolve + load")
+        )?;
+        (&native.variants, &native.previous)
+    } else {
+        (&report.variants, &report.previous)
+    };
+    for (name, variant) in variants {
         writeln!(
             output,
             "{name} | first {:.3} ms | warm p50 {:.3} ms | p95 {:.3} ms",
@@ -703,15 +716,15 @@ fn write_cards_summary(output: &mut impl Write, report: &eval::cards::Report) ->
         for (name, variant) in &native.variants {
             writeln!(
                 output,
-                "{name} native v2 | words@1 {} | cards@1 {} | replay divergences (v1/v2) {}/{}",
-                fraction(variant.overall.word_top_1),
-                fraction(variant.overall.card_top_1),
+                "{name} reference v1 | words@1 {} | cards@1 {} | replay divergences (v1/v2) {}/{}",
+                fraction(report.variants[name].overall.word_top_1),
+                fraction(report.variants[name].overall.card_top_1),
                 report.variants[name].overall.replay_divergences,
                 variant.overall.replay_divergences
             )?;
         }
     }
-    for comparison in &report.previous {
+    for comparison in previous {
         writeln!(
             output,
             "{} {:?} vs previous | cards@1 +{} -{} | negatives +{} -{}",
