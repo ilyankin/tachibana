@@ -19,7 +19,7 @@ pub enum MatchOrigin {
     AuxiliaryLemma,
 }
 
-/// A budget that omitted candidates or entries.
+/// A budget that omitted candidates, entries or displayed words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum LimitReason {
@@ -27,6 +27,47 @@ pub enum LimitReason {
     Lookup(JapaneseLookupLimit),
     /// At least one recovery probe found more rows than it could return.
     LemmaHits,
+    /// The display cap omitted one or more selected words.
+    MaxWords,
+}
+
+/// Ranked dictionary hits before reader grouping and selection, with their retrieval limits.
+#[derive(Debug, Clone)]
+pub struct CandidateSet {
+    pub(crate) hits: Vec<JapaneseLookupHit>,
+    pub(crate) limits: Vec<LimitReason>,
+    pub(crate) status: ContextStatus,
+}
+
+impl CandidateSet {
+    pub(crate) fn new(
+        hits: Vec<JapaneseLookupHit>,
+        limits: Vec<JapaneseLookupLimit>,
+        status: ContextStatus,
+    ) -> Self {
+        Self {
+            hits,
+            limits: limits.into_iter().map(LimitReason::Lookup).collect(),
+            status,
+        }
+    }
+
+    /// Raw ranked hits in retrieval order, including their original source spans.
+    pub fn hits(&self) -> &[JapaneseLookupHit] {
+        &self.hits
+    }
+    /// Budgets that cut candidate generation, retrieval or expansion.
+    pub fn limits_reached(&self) -> &[LimitReason] {
+        &self.limits
+    }
+    /// Whether a budget cut the hit pool.
+    pub fn is_truncated(&self) -> bool {
+        !self.limits.is_empty()
+    }
+    /// Outcome of primary analysis. Whole-text queries always return `Disabled`.
+    pub fn context_status(&self) -> ContextStatus {
+        self.status
+    }
 }
 
 /// One path to a dictionary row, including the original span and the full transformation chain.
@@ -170,7 +211,7 @@ impl OwnedResolution {
     pub fn limits_reached(&self) -> &[LimitReason] {
         &self.limits
     }
-    /// True if a budget cut the search or recovery.
+    /// True if a budget cut the search, recovery or display.
     pub fn is_truncated(&self) -> bool {
         !self.limits.is_empty()
     }
@@ -189,6 +230,15 @@ impl OwnedResolution {
             .zip(selected)
             .filter_map(|(word, keep)| keep.then_some(word))
             .collect())
+    }
+
+    pub(crate) fn limit_words(&mut self, max_words: Option<u32>) {
+        if let Some(max_words) = max_words
+            && self.words.len() > max_words as usize
+        {
+            self.words.truncate(max_words as usize);
+            self.limits.push(LimitReason::MaxWords);
+        }
     }
 
     pub(crate) fn from_groups(
@@ -386,7 +436,7 @@ impl<'s> Resolution<'s> {
     pub fn context_ranking(&self) -> Option<&ContextRanking> {
         self.selection.context_ranking()
     }
-    /// Budgets that cut the search or recovery.
+    /// Budgets that cut the search, recovery or display.
     pub fn limits_reached(&self) -> &[LimitReason] {
         self.selection.limits_reached()
     }

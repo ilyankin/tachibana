@@ -1,8 +1,10 @@
 use crate::{
-    CancellationToken, Cards, ContextMode, Error, LookupSession, Resolution, TextPosition,
-    Utf8Offset, Utf8Span, Utf16Offset,
+    CancellationToken, CandidateSet, Cards, ContextMode, Error, LookupSession, Resolution,
+    TextPosition, Utf8Offset, Utf8Span, Utf16Offset,
     resolution::{TapInput, resolve_tap},
 };
+
+use super::{limits, validate_max_words};
 
 /// A reading annotation over a checked UTF-8 span in the original text.
 #[derive(Debug, Clone)]
@@ -29,14 +31,15 @@ enum Position {
 }
 
 /// A reader tap. Resolving the query reads no article bodies.
-#[must_use = "call resolve or load_cards to run the lookup"]
+#[must_use = "call candidates, resolve or load_cards to run the lookup"]
 #[derive(Debug)]
 pub struct TapQuery<'s, 't> {
     session: &'s LookupSession,
     text: &'t str,
     position: Position,
     mode: ContextMode,
-    ruby: Vec<Ruby>,
+    ruby: Result<Vec<Ruby>, limits::InputLimit>,
+    max_words: Option<u32>,
     cancel: CancellationToken,
 }
 
@@ -66,7 +69,8 @@ impl<'s, 't> TapQuery<'s, 't> {
             text,
             position,
             mode: ContextMode::default(),
-            ruby: Vec::new(),
+            ruby: Ok(Vec::new()),
+            max_words: None,
             cancel: CancellationToken::default(),
         }
     }
@@ -78,7 +82,15 @@ impl<'s, 't> TapQuery<'s, 't> {
     }
     /// Replace all reading annotations for this query.
     pub fn with_ruby(mut self, ruby: &[Ruby]) -> Self {
-        self.ruby = ruby.to_vec();
+        self.ruby =
+            limits::ruby(ruby.len(), ruby.iter().map(|r| r.reading.len())).map(|()| ruby.to_vec());
+        self
+    }
+    /// Cap the number of displayed words after recovery and grouping. Terminals reject zero.
+    ///
+    /// By default, all words found within the retrieval budgets are kept.
+    pub fn max_words(mut self, max_words: u32) -> Self {
+        self.max_words = Some(max_words);
         self
     }
     /// Cancel this query, including articles loaded by its own terminal.
@@ -87,30 +99,51 @@ impl<'s, 't> TapQuery<'s, 't> {
         self
     }
 
-    /// Select words and retain their evidence without loading article bodies.
-    pub fn resolve(self) -> Result<Resolution<'s>, Error> {
+    fn run<T>(&self, query: impl FnOnce(TapInput<'_>) -> Result<T, Error>) -> Result<T, Error> {
+        limits::text(self.text)?;
         let position = match self.position {
             Position::Checked(position) => position,
             Position::Byte(byte) => Utf8Offset::new(self.text, byte)?.into(),
             Position::Unit(unit) => Utf16Offset::new(self.text, unit)?.into(),
         }
         .to_utf8(self.text)?;
+        validate_max_words(self.max_words)?;
+        self.cancel.check()?;
         let ruby = self
             .ruby
+            .as_ref()
+            .map_err(|&bound| Error::from(bound))?
             .iter()
             .map(|r| (r.base, r.reading.as_str()))
             .collect::<Vec<_>>();
-        let selection = resolve_tap(
-            self.session,
-            TapInput {
-                text: self.text,
-                position,
-                ruby: &ruby,
-                mode: self.mode,
-                cancel: &self.cancel,
-            },
-            &mut (),
-        )?;
+        query(TapInput {
+            text: self.text,
+            position,
+            ruby: &ruby,
+            mode: self.mode,
+            cancel: &self.cancel,
+        })
+    }
+
+    /// Retrieve ranked hits before grouping, ruby adjustment or reader filtering.
+    ///
+    /// The terminal validates ruby spans and leaves the hit pool independent of the display cap.
+    pub fn candidates(self) -> Result<CandidateSet, Error> {
+        self.run(|input| {
+            let (_, context, lookup) = input.retrieve(self.session, &mut ())?;
+            Ok(CandidateSet::new(
+                lookup.hits,
+                lookup.limits_reached,
+                context.status(),
+            ))
+        })
+    }
+
+    /// Select words and retain their evidence without loading article bodies.
+    pub fn resolve(self) -> Result<Resolution<'s>, Error> {
+        let mut selection = self.run(|input| resolve_tap(self.session, input, &mut ()))?;
+        selection.limit_words(self.max_words);
+        self.cancel.check()?;
         Ok(Resolution::new(self.session, selection))
     }
 

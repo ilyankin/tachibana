@@ -7,6 +7,8 @@ Run from the repository root with the toolchain in [`rust-toolchain.toml`](../ru
 | [Reader card evaluation](../docs/evaluation/README.md#compare-reader-cards) | `cargo test --locked --features eval --test it card_evaluation::` |
 | [Native reader selection](../src/resolution/reader_resolution.rs) | `cargo test --locked -p tachibana --all-features --lib reader_resolution::` |
 | [Lazy body reads](../src/engine/lazy_body.rs) | `cargo test --locked -p tachibana --all-features --lib lazy_body` |
+| [Query modes and display limits](reader_queries.rs) | `cargo test --locked --features eval,uniffi --test it reader_queries::` |
+| [Query type and lifetime checks](../src/query.rs) | `cargo test --locked -p tachibana --doc` |
 | [Pinned and detached loads](reader_loading.rs) | `cargo test --locked --features eval,uniffi --test it reader_loading::` |
 | [V1 reader snapshots](reader_parity.rs) | `cargo test --locked --features eval,uniffi --test it reader_parity::` |
 | Markdown lookup cases | `cargo test --locked --features eval --test cases` |

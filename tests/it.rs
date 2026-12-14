@@ -38,6 +38,7 @@ mod reader_cards;
 mod reader_loading;
 mod reader_parity;
 mod reader_positions;
+mod reader_queries;
 mod session_meta;
 mod storage_integrity;
 mod term_meta_import;

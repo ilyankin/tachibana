@@ -95,9 +95,12 @@ pub use meta::{
     SourcedPitch, Tag, TermKey, TermMeta,
 };
 pub use model::{Entry, FormOf, Glossary, GlossaryKind, Metadata, SourceLocation, TermEntry};
-pub use query::{Analysis, ContextMode, ContextStatus, Ruby, TapQuery};
+pub use query::limits::{
+    MAX_LOOKUP_RUBY_COUNT, MAX_LOOKUP_RUBY_READING_BYTES, MAX_LOOKUP_TEXT_BYTES,
+};
+pub use query::{Analysis, ContextMode, ContextStatus, MatchMode, Ruby, TapQuery, TextQuery};
 pub use result::{
-    FoundOutcome, LimitReason, LookupOutcome, MatchEvidence, MatchOrigin, MatchedEntry,
-    OwnedResolution, Resolution, ResolvedWord, Word, WordId,
+    CandidateSet, FoundOutcome, LimitReason, LookupOutcome, MatchEvidence, MatchOrigin,
+    MatchedEntry, OwnedResolution, Resolution, ResolvedWord, Word, WordId,
 };
 pub use text::{TextCoordinateMap, TextPosition, Utf8Offset, Utf8Span, Utf16Offset, Utf16Span};

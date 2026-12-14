@@ -64,8 +64,18 @@ fn a_broken_article_fails_the_batch_and_preserves_the_selection() {
         .unwrap();
     assert_eq!(changed, 1);
     let session = Engine::open(dir.path()).unwrap().session().unwrap();
+    let query = || session.search("猫").exact().max_words(1);
+    assert_eq!(query().candidates().unwrap().hits().len(), 2);
+    assert_eq!(query().resolve().unwrap().words().len(), 1);
+    assert_eq!(
+        session.at_utf8("猫", 0).candidates().unwrap().hits().len(),
+        2
+    );
     let result = session.at_utf8("猫", 0).resolve().unwrap();
     assert_eq!(session.article_reads(), 0);
+    // The corrupt second row belongs to a word outside the display cap.
+    assert_eq!(query().load_cards().unwrap().cards().len(), 1);
+    assert_eq!(session.article_reads(), 1);
     let good = result
         .words()
         .iter()

@@ -1,10 +1,74 @@
-//! Context policy and validated analysis shared by native reader queries.
+//! Native queries borrow their input only until a terminal runs.
+//!
+//! Use a typed position with `at`, or name the unit with `at_utf8` or `at_utf16`.
+//!
+//! ```compile_fail,E0277
+//! # fn lookup(session: &tachibana::LookupSession) {
+//! let _ = session.at("生", 0);
+//! # }
+//! ```
+//!
+//! Whole-text search has no tapped token or ruby annotations.
+//!
+//! ```compile_fail,E0599
+//! # fn lookup(session: &tachibana::LookupSession) {
+//! let _ = session.search("生").context(tachibana::ContextMode::Required);
+//! # }
+//! ```
+//!
+//! ```compile_fail,E0599
+//! # fn lookup(session: &tachibana::LookupSession) {
+//! let _ = session.search("生").with_ruby(&[]);
+//! # }
+//! ```
+//!
+//! A ruby base always uses UTF-8 byte offsets, even for a UTF-16 tap.
+//!
+//! ```compile_fail,E0308
+//! let base = tachibana::Utf16Span::new("生", 0..1).unwrap();
+//! let _ = tachibana::Ruby::new(base, "なま");
+//! ```
+//!
+//! Keep the session alive for lazy loading, or detach with `into_owned()`.
+//!
+//! ```compile_fail,E0515
+//! fn lookup(engine: &tachibana::Engine) -> tachibana::Resolution<'_> {
+//!     let session = engine.session().unwrap();
+//!     session.search("生").resolve().unwrap()
+//! }
+//! ```
+//!
+//! Both query builders must be used.
+//!
+//! ```compile_fail
+//! #![deny(unused_must_use)]
+//! # fn lookup(session: &tachibana::LookupSession) {
+//! session.search("生");
+//! # }
+//! ```
+//!
+//! ```compile_fail
+//! #![deny(unused_must_use)]
+//! # fn lookup(session: &tachibana::LookupSession) {
+//! session.at_utf8("生", 0);
+//! # }
+//! ```
 
+pub(crate) mod limits;
 mod tap;
+mod text;
 pub use tap::{Ruby, TapQuery};
+pub use text::{MatchMode, TextQuery};
 
 use crate::{AnalyzedToken, AnalyzedUnit, ContextAnalysis, Error, Utf8Offset};
 use std::sync::Arc;
+
+fn validate_max_words(max_words: Option<u32>) -> Result<(), Error> {
+    match max_words {
+        Some(0) => Err(Error::InvalidLimit),
+        _ => Ok(()),
+    }
+}
 
 /// How a reader tap uses the session's morphological analyzer.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

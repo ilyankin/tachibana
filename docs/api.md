@@ -212,22 +212,44 @@ The CLI flag is `search-at --diverse-spans`. See [ranking code](../src/japanese_
 
 ## Load reader cards in Rust
 
-In the 2.0 working tree, call [`session.at_utf8(text, byte).resolve()?`](../src/query/tap.rs)
-to select words without reading article bodies. Use `at_utf16(text, unit)` for UTF-16 offsets
-or `at(text, position)` for a checked offset. Both units must point to the start of a scalar.
+In the 2.0 working tree, use [`session.search(text)`](../src/query/text.rs) for the entire
+input or [`session.at(text, position)`](../src/query/tap.rs) for a word under a tap.
+Use `at_utf8(text, byte)` or `at_utf16(text, unit)` for an integer offset at the start of a scalar.
+Ruby bases always use UTF-8 spans. Whole-text search skips analysis and reports `ContextStatus::Disabled`.
+
+| Whole-text query | Matches |
+|---|---|
+| `session.search("食べる").exact()` | Exact headword or reading in dictionary order |
+| `session.search("食べました").matching(MatchMode::Inflected)` | Direct matches and standard deinflection |
+| `session.search("ﾈｺ")` | The default extended profile, including normalization and FormOf traversal |
+
+Choose one operation per query. `candidates()?` returns ranked hits before grouping, ruby
+adjustment and lemma recovery. `resolve()?` selects words. Both leave article bodies unread.
+`load_cards()?` selects words and loads their articles under one cancellation token.
 
 ```rust
-fn first_card(session: &tachibana::LookupSession) -> Result<Option<tachibana::Card>, tachibana::Error> {
-    let result = session.at_utf16("🍡食べました", 2).resolve()?;
-    result.first().map(|word| word.load_card()).transpose()
+use tachibana::{Cards, Error, LookupSession, Resolution};
+
+fn search(session: &LookupSession) -> Result<Resolution<'_>, Error> {
+    session.search("食べました").max_words(3).resolve()
+}
+
+fn popup(session: &LookupSession) -> Result<Cards, Error> {
+    session.at_utf16("🍡食べました", 2).max_words(1).load_cards()
 }
 ```
 
+`max_words(n)` keeps the first `n` selected words and all their retained entries.
+Omit it to keep every word within the retrieval budgets. Zero returns `Error::InvalidLimit`.
+A positive cap leaves `candidates()` unchanged. Check `limits_reached()` even on an empty result.
+`LimitReason::MaxWords` means at least one word was omitted. `Lookup(…)` and `LemmaHits` report
+earlier cuts and can coexist with the display limit. Both builders enforce the
+[same input bounds](../src/query/limits.rs) as the [host contract](#host-contract).
+
 [`result.outcome()`](../src/result.rs) distinguishes `Found`, `TokenOnly` and `NoMatch`.
 Use `result.highlight()` for the original selection and `word.span()` for each alternative.
-`result.load_cards()?` loads all words. For a single operation, call `load_cards()?` directly
-on the query. A query's cancellation token covers that operation. For a later load, pass a
-token to `load_card_with_cancellation`, `load_cards_with_cancellation` or
+`result.load_cards()?` loads all words. For a later load, pass a separate
+cancellation token to `load_card_with_cancellation`, `load_cards_with_cancellation` or
 `load_selected_with_cancellation`.
 
 Pass IDs from `word.id()` to [`result.load_selected(&ids)?`](../src/cards.rs).

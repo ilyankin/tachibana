@@ -1,8 +1,10 @@
 //! Reader selection over native hits, before any article bodies are loaded.
 use crate::{
-    Analysis, AnalyzedToken, CancellationToken, ContextMode, ContextPromotion, Error,
-    JapaneseLookupHit, LimitReason, LookupSession, MatchOrigin, OwnedResolution, Utf8Offset,
-    Utf8Span, language::ruby, query::AnalysisEvent,
+    Analysis, AnalyzedToken, CancellationToken, CandidateSet, ContextMode, ContextPromotion, Error,
+    JapaneseLookupHit, JapaneseLookupResults, LimitReason, LookupSession, MatchOrigin,
+    OwnedResolution, Utf8Offset, Utf8Span,
+    language::ruby,
+    query::{AnalysisEvent, ReaderContext},
 };
 
 pub(crate) mod grammar;
@@ -15,6 +17,36 @@ pub(crate) struct TapInput<'a> {
     pub(crate) ruby: &'a [(Utf8Span, &'a str)],
     pub(crate) mode: ContextMode,
     pub(crate) cancel: &'a CancellationToken,
+}
+
+impl<'a> TapInput<'a> {
+    pub(crate) fn retrieve(
+        &self,
+        session: &LookupSession,
+        observer: &mut dyn Observer,
+    ) -> Result<(Vec<ruby::Ruby<'a>>, ReaderContext, JapaneseLookupResults), Error> {
+        // Invalid tap positions take precedence over cancellation and ruby errors.
+        let position = crate::TextPosition::from(self.position).to_utf8(self.text)?;
+        self.cancel.check()?;
+        let bases = self
+            .ruby
+            .iter()
+            .map(|&(span, reading)| {
+                let base = Utf8Span::new(self.text, span.range())?.range();
+                Ok(ruby::Ruby { base, reading })
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        let (context, lookup) = session.reader_candidates(
+            self.text,
+            position,
+            self.mode,
+            self.cancel,
+            &mut |event| observer.analysis(event),
+        )?;
+        observer.hits(&lookup.hits);
+        self.cancel.check()?;
+        Ok((bases, context, lookup))
+    }
 }
 
 /// Stage views borrow the live data. The ordinary path stores no trace.
@@ -225,29 +257,13 @@ pub(crate) fn resolve_tap(
     input: TapInput<'_>,
     observer: &mut dyn Observer,
 ) -> Result<OwnedResolution, Error> {
+    let (bases, context, lookup) = input.retrieve(session, observer)?;
     let TapInput {
         text,
         position,
-        ruby,
-        mode,
         cancel,
+        ..
     } = input;
-    // Invalid tap positions take precedence over cancellation and ruby errors.
-    let position = crate::TextPosition::from(position).to_utf8(text)?;
-    cancel.check()?;
-    let bases = ruby
-        .iter()
-        .map(|&(span, reading)| {
-            let base = Utf8Span::new(text, span.range())?.range();
-            Ok(ruby::Ruby { base, reading })
-        })
-        .collect::<Result<Vec<_>, Error>>()?;
-    let (context, lookup) =
-        session.reader_candidates(text, position, mode, cancel, &mut |event| {
-            observer.analysis(event)
-        })?;
-    observer.hits(&lookup.hits);
-    cancel.check()?;
     let mut groups = apply_ruby(grouped(lookup.hits, MatchOrigin::Direct), text, &bases)?;
     observer.groups(&groups);
     cancel.check()?;
@@ -286,6 +302,17 @@ pub(crate) fn resolve_tap(
     );
     cancel.check()?;
     Ok(result)
+}
+
+pub(crate) fn resolve_text(session: &LookupSession, candidates: CandidateSet) -> OwnedResolution {
+    OwnedResolution::from_groups(
+        grouped(candidates.hits, MatchOrigin::Direct),
+        None,
+        candidates.status,
+        None,
+        candidates.limits,
+        session,
+    )
 }
 
 #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
