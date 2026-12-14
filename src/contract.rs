@@ -17,6 +17,8 @@ mod analysis;
 mod cancellation;
 mod coordinates;
 mod error;
+#[cfg(feature = "eval")]
+pub(crate) mod evaluation;
 #[cfg(feature = "import")]
 mod installer;
 mod limits;

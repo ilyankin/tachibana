@@ -8,6 +8,9 @@ use std::collections::BTreeMap;
 pub struct Metrics {
     pub cases: usize,
     pub coverage_gaps: usize,
+    /// Number of divergent taps, including interior taps.
+    #[serde(default)]
+    pub replay_divergences: usize,
     pub hit_recall: CountAndRate,
     pub grouped_span_miss: CountAndRate,
     pub article_top_1: CountAndRate,
@@ -42,6 +45,7 @@ impl Metrics {
         let case = target.case;
         let tap = &row.taps[0];
         self.cases += 1;
+        self.replay_divergences += row.taps.iter().filter(|tap| tap.replay_diverged).count();
         record(
             &mut self.repeated_article_top_1,
             tap.cards
@@ -82,18 +86,21 @@ impl Metrics {
             self.coverage_gaps += 1;
             return;
         }
-        record(&mut self.hit_recall, tap.hit_found);
-        if tap.hit_found {
-            record(&mut self.grouped_span_miss, tap.word_rank.is_none());
-        }
         record(&mut self.article_top_1, tap.article_rank == Some(1));
         record(&mut self.article_recall, tap.article_rank.is_some());
-        record(&mut self.word_top_1, tap.word_rank == Some(1));
-        record(&mut self.word_recall, tap.word_rank.is_some());
         record(&mut self.card_top_1, tap.card_rank == Some(1));
         record(&mut self.card_top_3, tap.card_rank.is_some_and(|r| r <= 3));
         record(&mut self.card_recall, tap.card_rank.is_some());
         record(&mut self.incorrect_empty, tap.cards.is_empty());
+        if tap.replay_diverged {
+            return;
+        }
+        record(&mut self.hit_recall, tap.hit_found);
+        if tap.hit_found {
+            record(&mut self.grouped_span_miss, tap.word_rank.is_none());
+        }
+        record(&mut self.word_top_1, tap.word_rank == Some(1));
+        record(&mut self.word_recall, tap.word_rank.is_some());
         if tap.word_rank.is_some() {
             record(&mut self.lost, tap.card_rank.is_none());
         } else {
@@ -198,27 +205,8 @@ pub(super) fn paired(
     new: &Variant,
 ) -> Result<Vec<Comparison>, crate::Error> {
     let mut splits = BTreeMap::new();
-    if old.cases.len() != new.cases.len() {
-        return Err(crate::Error::InvalidLookupOptions(
-            "card case counts differ",
-        ));
-    }
+    check_cases(old, new)?;
     for (before, after) in old.cases.iter().zip(&new.cases) {
-        if before.id != after.id
-            || before.split != after.split
-            || before.negative != after.negative
-            || before.in_dictionary != after.in_dictionary
-            || before.taps.is_empty()
-            || before
-                .taps
-                .iter()
-                .map(|t| t.position)
-                .ne(after.taps.iter().map(|t| t.position))
-        {
-            return Err(crate::Error::InvalidLookupOptions(
-                "card cases or taps differ",
-            ));
-        }
         let c = splits.entry(after.split).or_insert_with(|| Comparison {
             baseline: base.to_owned(),
             variant: name.to_owned(),
@@ -264,7 +252,9 @@ pub(super) fn paired(
         }
         if after.in_dictionary {
             c.nonempty.add(id, !a.cards.is_empty(), !b.cards.is_empty());
-            c.hit_recall.add(id, a.hit_found, b.hit_found);
+            if !a.replay_diverged && !b.replay_diverged {
+                c.hit_recall.add(id, a.hit_found, b.hit_found);
+            }
             c.article_top_1
                 .add(id, a.article_rank == Some(1), b.article_rank == Some(1));
             c.all_taps_top_1.add(
@@ -284,4 +274,30 @@ pub(super) fn paired(
         }
     }
     Ok(splits.into_values().collect())
+}
+
+pub(super) fn check_cases(old: &Variant, new: &Variant) -> Result<(), crate::Error> {
+    if old.cases.len() != new.cases.len() {
+        return Err(crate::Error::InvalidLookupOptions(
+            "card case counts differ",
+        ));
+    }
+    for (before, after) in old.cases.iter().zip(&new.cases) {
+        if before.id != after.id
+            || before.split != after.split
+            || before.negative != after.negative
+            || before.in_dictionary != after.in_dictionary
+            || before.taps.is_empty()
+            || before
+                .taps
+                .iter()
+                .map(|t| t.position)
+                .ne(after.taps.iter().map(|t| t.position))
+        {
+            return Err(crate::Error::InvalidLookupOptions(
+                "card cases or taps differ",
+            ));
+        }
+    }
+    Ok(())
 }

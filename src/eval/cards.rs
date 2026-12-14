@@ -2,6 +2,7 @@
 //! cards and check the articles the host actually loads. Keep lookup-only diagnostics separate.
 
 mod metrics;
+mod native;
 mod score;
 
 use super::parity::{canonicalize, write_row};
@@ -67,8 +68,30 @@ impl Default for Options {
     }
 }
 
+#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ReportSchema {
+    #[default]
+    #[serde(rename = "reader-cards-v1")]
+    V1,
+    #[serde(rename = "reader-cards-v2")]
+    V2,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct NativeRun {
+    pub variants: BTreeMap<String, Variant>,
+    pub comparisons: Vec<Comparison>,
+    pub versus_host: Vec<Comparison>,
+    pub previous: Vec<Comparison>,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Report {
+    /// Reports written before native evaluation have no schema field.
+    #[serde(default)]
+    pub schema: ReportSchema,
+    #[serde(default)]
+    pub native_v2: Option<NativeRun>,
     pub metadata: EvalMetadata,
     pub options: Options,
     pub excluded_ids: Vec<String>,
@@ -322,8 +345,28 @@ fn evaluate_inner(
         )?;
         variants.insert(name.to_owned(), variant);
     }
+    let mut native_variants = BTreeMap::new();
+    let mut versus_host = Vec::new();
+    for (name, variant) in &variants {
+        let observed = native::run(
+            engine,
+            &dictionaries,
+            &targets,
+            variant,
+            options.check_utf16,
+        )?;
+        versus_host.extend(metrics::paired(name, name, variant, &observed)?);
+        native_variants.insert(name.clone(), observed);
+    }
     let comparisons = metrics::compare(&variants)?;
     Ok(Report {
+        schema: ReportSchema::V2,
+        native_v2: Some(NativeRun {
+            comparisons: metrics::compare(&native_variants)?,
+            variants: native_variants,
+            versus_host,
+            previous: vec![],
+        }),
         comparisons,
         previous: vec![],
         previous_commit: None,
@@ -364,21 +407,25 @@ fn run(
             if response.resolved_position != position {
                 return Err(invalid(case, "incorrect resolved position"));
             }
+            // The v1 word pass is a separate call. Never combine it with a different timed answer.
+            let replay = session.lookup_reader_cards(&request)?;
+            let diverged = replay != response;
             if check_utf16 {
                 request.unit = CoordinateUnit::Utf16CodeUnits;
                 request.position = position.utf16;
-                if session.lookup_reader_cards(&request)? != response {
+                if session.lookup_reader_cards(&request)? != replay {
                     return Err(invalid(
                         case,
                         &format!("UTF-16 and UTF-8 disagree at byte {byte}"),
                     ));
                 }
             }
+            request.unit = CoordinateUnit::Utf8Bytes;
+            request.position = offset;
+            let grouped = session.lookup_reader(&request)?;
             if let Some(out) = parity.as_deref_mut() {
                 // Capture the actual timed card response. The direct and grouped reads are
                 // separate v1 observations, never a trace of the original execution.
-                request.unit = CoordinateUnit::Utf8Bytes;
-                request.position = offset;
                 let raw = crate::contract::JapaneseLookupAtRequest::new(
                     id,
                     &case.source_text,
@@ -387,7 +434,6 @@ fn run(
                 )
                 .with_options(session.reader_options(profile));
                 let direct = session.lookup_japanese_at(&raw)?;
-                let grouped = session.lookup_reader(&request)?;
                 write_row(
                     out,
                     json!({
@@ -397,12 +443,13 @@ fn run(
                         "reader":canonicalize(json!(response), dictionaries)?,
                     }),
                 )?;
-                let mut tap = score::measure(target, response)?;
-                score::compare_words(target, &grouped.words, &mut tap);
-                taps.push(tap);
-            } else {
-                taps.push(score::measure(target, response)?);
             }
+            let mut tap = score::measure(target, response)?;
+            tap.replay_diverged = diverged;
+            if !diverged {
+                score::compare_words(target, &grouped.words, &mut tap);
+            }
+            taps.push(tap);
         }
         cases.push(Case {
             id: case.id.clone(),
@@ -411,23 +458,6 @@ fn run(
             in_dictionary: case.in_dictionary(),
             taps,
         });
-    }
-    // A separate pass keeps word lookup from priming the timed path for this tap.
-    if parity.is_none() {
-        for (target, case) in targets.iter().zip(&mut cases) {
-            for tap in &mut case.taps {
-                id += 1;
-                let request = ReaderLookupRequest::new(
-                    id,
-                    &target.case.source_text,
-                    tap.position.utf8,
-                    CoordinateUnit::Utf8Bytes,
-                )
-                .with_options(profile.clone());
-                let words = session.lookup_reader(&request)?.words;
-                score::compare_words(target, &words, tap);
-            }
-        }
     }
     let latency = summarize_latencies(times[0], &times[1..]);
     Ok(metrics::summarize(
@@ -458,19 +488,82 @@ impl Report {
                 "card comparisons require identical dictionaries, frequency and analyzer hashes",
             ));
         }
-        if self.variants.keys().ne(old.variants.keys()) {
-            return Err(Error::InvalidLookupOptions("card variants differ"));
+        // Coordinate replay affects verification only, not the reader policy.
+        if self.options.limit != old.options.limit
+            || self.options.word_hits != old.options.word_hits
+            || self.options.without_particle_filter != old.options.without_particle_filter
+            || self.options.normalized_spelling != old.options.normalized_spelling
+        {
+            return Err(Error::InvalidLookupOptions(
+                "card evaluation options differ",
+            ));
         }
-        let mut previous = Vec::new();
-        for (name, new) in &self.variants {
-            let baseline = &old.variants[name];
-            if new.reader_options != baseline.reader_options {
-                return Err(Error::InvalidLookupOptions("card profile settings differ"));
+        let previous = pair_profiles(&old.variants, &self.variants)?;
+        for report in [&*self, old] {
+            if (report.schema == ReportSchema::V2) != report.native_v2.is_some() {
+                return Err(Error::InvalidLookupOptions(
+                    "card report schema and native results disagree",
+                ));
             }
-            previous.extend(metrics::paired(name, name, baseline, new)?);
+            if let Some(native) = &report.native_v2 {
+                check_native(&report.variants, &native.variants)?;
+            }
+        }
+        if let Some(native) = &mut self.native_v2 {
+            native.previous = if let Some(prior) = &old.native_v2 {
+                pair_profiles(&prior.variants, &native.variants)?
+            } else {
+                vec![]
+            };
         }
         self.previous = previous;
         self.previous_commit = old.metadata.sdk_commit.clone();
         Ok(())
     }
+}
+
+fn check_native(
+    host: &BTreeMap<String, Variant>,
+    native: &BTreeMap<String, Variant>,
+) -> Result<(), Error> {
+    if host.keys().ne(native.keys()) {
+        return Err(Error::InvalidLookupOptions("native card variants differ"));
+    }
+    for (name, run) in native {
+        if run.reader_options != host[name].reader_options {
+            return Err(Error::InvalidLookupOptions(
+                "native card profile settings differ",
+            ));
+        }
+        metrics::check_cases(&host[name], run)?;
+        if run
+            .cases
+            .iter()
+            .flat_map(|case| &case.taps)
+            .any(|t| t.resolved_rank != t.card_rank)
+        {
+            return Err(Error::InvalidLookupOptions(
+                "native resolution and card ranks differ",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn pair_profiles(
+    old: &BTreeMap<String, Variant>,
+    current: &BTreeMap<String, Variant>,
+) -> Result<Vec<Comparison>, Error> {
+    if current.keys().ne(old.keys()) {
+        return Err(Error::InvalidLookupOptions("card variants differ"));
+    }
+    let mut previous = Vec::new();
+    for (name, new) in current {
+        let baseline = &old[name];
+        if new.reader_options != baseline.reader_options {
+            return Err(Error::InvalidLookupOptions("card profile settings differ"));
+        }
+        previous.extend(metrics::paired(name, name, baseline, new)?);
+    }
+    Ok(previous)
 }

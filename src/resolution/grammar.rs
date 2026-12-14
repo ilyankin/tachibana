@@ -144,8 +144,19 @@ pub(crate) fn drop_particle_homophones<C: ParticleCandidate>(
     tokens: &[AnalyzedToken],
     expression_first: bool,
 ) {
+    filter_particle_homophones(candidates, text, token, tokens, expression_first, |_, _| {});
+}
+
+pub(super) fn filter_particle_homophones<C: ParticleCandidate>(
+    candidates: &mut Vec<C>,
+    text: &str,
+    token: &AnalyzedToken,
+    tokens: &[AnalyzedToken],
+    expression_first: bool,
+    mut reject: impl FnMut(usize, &C),
+) -> bool {
     if token.oov || !token.is_grammatical() || token.span.start() >= token.span.end() {
-        return;
+        return false;
     }
     let forms = [
         token.surface.as_str(),
@@ -176,12 +187,18 @@ pub(crate) fn drop_particle_homophones<C: ParticleCandidate>(
                 !names_token(candidate) && !explains_particle(candidate, text, token, tokens)
             });
         }
+        spelling > protected
     } else {
         let mut index = 0;
         candidates.retain(|candidate| {
+            let keep = index < protected || explains_particle(candidate, text, token, tokens);
+            if !keep {
+                reject(index, candidate);
+            }
             index += 1;
-            index <= protected || explains_particle(candidate, text, token, tokens)
+            keep
         });
+        false
     }
 }
 

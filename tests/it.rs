@@ -40,6 +40,7 @@ mod reader_loading;
 mod reader_parity;
 mod reader_positions;
 mod reader_queries;
+mod reader_trace;
 mod session_meta;
 mod storage_integrity;
 mod term_meta_import;

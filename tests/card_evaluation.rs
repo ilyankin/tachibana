@@ -88,6 +88,19 @@ fn lemma_recovery_and_token_only_answers_are_scored_after_card_filtering() {
     options.check_utf16 = true;
     let report = evaluate(&engine, &data, &options).unwrap();
     assert_eq!(report.excluded_ids, ["skip"]);
+    let native = &report.native_v2.as_ref().unwrap().variants["reader_contextual"];
+    let recovered = &native.cases[0].taps[0];
+    assert_eq!(recovered.word_rank, None);
+    assert_eq!(recovered.resolved_rank, Some(1));
+    assert_eq!(recovered.resolved_rank, recovered.card_rank);
+    assert!(!recovered.hit_found);
+    assert_eq!(native.overall.recovered.count, 1);
+    assert_eq!(native.overall.token_only.count, 2);
+    assert_eq!(native.overall.replay_divergences, 0);
+    let off_native =
+        &report.native_v2.as_ref().unwrap().variants["reader_contextual_without_particle_filter"];
+    assert_eq!(off_native.overall.false_positive.count, 2);
+    assert_eq!(off_native.overall.sense_top_1.count, 0);
     let current = &report.variants["reader_contextual"];
     let metrics = &current.overall;
     assert_eq!(metrics.card_top_1.count, 1);
@@ -184,6 +197,12 @@ fn grouping_hides_a_shorter_valid_span_without_losing_the_article() {
     assert_eq!(metrics.hit_recall.count, 1);
     assert_eq!(metrics.grouped_span_miss.count, 1);
     assert_eq!(metrics.repeated_article_top_1.count, 1);
+    let native = &result.native_v2.as_ref().unwrap().variants["reader_extended"];
+    assert_eq!(native.overall.repeated_article_top_1.count, 0);
+    assert_eq!(native.overall.hit_recall.count, 1);
+    assert_eq!(native.overall.grouped_span_miss.count, 1);
+    assert_eq!(native.cases[0].taps[0].resolved_rank, None);
+    assert_eq!(native.cases[0].taps[0].cards[0].articles.len(), 1);
     assert_eq!(metrics.word_recall.count, 0);
     assert_eq!(metrics.article_top_1.count, 1);
     assert_eq!(metrics.card_top_1.count, 0);
@@ -268,4 +287,142 @@ fn reader_contrasts_are_tuning_only_and_keep_both_sides_of_homophones() {
             );
         }
     }
+}
+
+#[test]
+fn divergent_replay_never_supplies_a_word_rank_for_the_timed_answer() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tachibana::{AnalyzedToken, ContextAnalyzer, Error, Utf8Span};
+
+    #[derive(Debug)]
+    struct Transient {
+        calls: AtomicUsize,
+        fail_on: usize,
+    }
+    impl ContextAnalyzer for Transient {
+        fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+            if self.calls.fetch_add(1, Ordering::Relaxed) == self.fail_on {
+                return Err(Error::ContextAnalysis("offline".into()));
+            }
+            Ok(vec![
+                AnalyzedToken::new(text, Utf8Span::new(text, 0..text.len())?)
+                    .with_pos(vec!["名詞".into()]),
+            ])
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let snapshot = install(
+        dir.path(),
+        "retry",
+        json!([["猫", "ねこ", "", "", 0, ["cat"], 1, ""]]),
+    );
+    let mut row = case(&snapshot, "cat", "猫", 0);
+    row["domain"] = json!("prose");
+    row["accepted_entries"] = json!([{"bank":1,"row":1,"term":"猫","reading":"ねこ"}]);
+    row["accepted_spans"] = json!([[0, 3]]);
+    let data = dataset(&[row]);
+    // The v1 session caches a successful first analysis. The native timed call has a separate session.
+    for fail_on in [0, 1] {
+        let engine = Engine::open(dir.path().join("store"))
+            .unwrap()
+            .with_context_analyzer(Arc::new(Transient {
+                calls: AtomicUsize::new(0),
+                fail_on,
+            }));
+        let report = evaluate(&engine, &data, &Options::default()).unwrap();
+        let host = &report.variants["reader_contextual"];
+        let native = &report.native_v2.as_ref().unwrap().variants["reader_contextual"];
+        let (changed, stable) = if fail_on == 0 {
+            (host, native)
+        } else {
+            (native, host)
+        };
+        let tap = &changed.cases[0].taps[0];
+        assert!(tap.replay_diverged);
+        assert_eq!(changed.overall.replay_divergences, 1);
+        assert!(tap.token.is_none());
+        assert_eq!(tap.card_rank, Some(1));
+        assert_eq!(tap.word_rank, None);
+        assert_eq!(changed.overall.card_recall.count, 1);
+        assert_eq!(changed.overall.word_recall.total, 0);
+        assert_eq!(changed.overall.hit_recall.total, 0);
+        assert_eq!(changed.overall.recovered.total, 0);
+        assert_eq!(stable.overall.replay_divergences, 0);
+        assert_eq!(stable.cases[0].taps[0].word_rank, Some(1));
+        assert_eq!(native.cases[0].taps[0].resolved_rank, Some(1));
+        assert_eq!(
+            native.cases[0].taps[0].context_status,
+            Some(if fail_on == 1 {
+                tachibana::ContextStatus::Failed
+            } else {
+                tachibana::ContextStatus::Applied
+            })
+        );
+    }
+}
+
+#[test]
+fn old_reports_compare_only_host_results_and_new_reports_check_native_inputs() {
+    use tachibana::eval::cards::Report;
+    let dir = tempfile::tempdir().unwrap();
+    let snapshot = install(
+        dir.path(),
+        "baseline",
+        json!([["猫", "ねこ", "", "", 0, ["cat"], 1, ""]]),
+    );
+    let engine = Engine::open(dir.path().join("store")).unwrap();
+    let mut report = evaluate(
+        &engine,
+        &dataset(&[case(&snapshot, "empty", "犬", 0)]),
+        &Options::default(),
+    )
+    .unwrap();
+    let now = serde_json::to_value(&report).unwrap();
+    assert_eq!(now["schema"], "reader-cards-v2");
+    let mut legacy = now.clone();
+    legacy.as_object_mut().unwrap().remove("schema");
+    legacy.as_object_mut().unwrap().remove("native_v2");
+    let old_tap = legacy["variants"]["reader_extended"]["cases"][0]["taps"][0]
+        .as_object_mut()
+        .unwrap();
+    for key in ["resolved_rank", "replay_diverged", "lemma_hits_exhausted"] {
+        old_tap.remove(key);
+    }
+    let old: Report = serde_json::from_value(legacy).unwrap();
+    report.compare_with(&old).unwrap();
+    assert!(!report.previous.is_empty());
+    assert!(report.native_v2.as_ref().unwrap().previous.is_empty());
+    report
+        .compare_with(&serde_json::from_value(now.clone()).unwrap())
+        .unwrap();
+    assert!(!report.native_v2.as_ref().unwrap().previous.is_empty());
+    for (path, value) in [
+        (
+            "/native_v2/variants/reader_extended/reader_options/limit",
+            json!(7),
+        ),
+        (
+            "/native_v2/variants/reader_extended/cases/0/taps/0/position/utf16",
+            json!(1),
+        ),
+        (
+            "/native_v2/variants/reader_extended/cases/0/taps/0/resolved_rank",
+            json!(2),
+        ),
+        ("/native_v2", Value::Null),
+        ("/options/limit", json!(7)),
+    ] {
+        let mut changed = now.clone();
+        *changed.pointer_mut(path).unwrap() = value;
+        assert!(
+            report
+                .compare_with(&serde_json::from_value(changed).unwrap())
+                .is_err(),
+            "{path}"
+        );
+    }
+    let mut future = now;
+    future["schema"] = json!("reader-cards-v777");
+    assert!(serde_json::from_value::<Report>(future).is_err());
 }

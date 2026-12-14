@@ -699,6 +699,18 @@ fn write_cards_summary(output: &mut impl Write, report: &eval::cards::Report) ->
             )?;
         }
     }
+    if let Some(native) = &report.native_v2 {
+        for (name, variant) in &native.variants {
+            writeln!(
+                output,
+                "{name} native v2 | words@1 {} | cards@1 {} | replay divergences (v1/v2) {}/{}",
+                fraction(variant.overall.word_top_1),
+                fraction(variant.overall.card_top_1),
+                report.variants[name].overall.replay_divergences,
+                variant.overall.replay_divergences
+            )?;
+        }
+    }
     for comparison in &report.previous {
         writeln!(
             output,

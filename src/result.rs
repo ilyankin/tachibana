@@ -1,7 +1,10 @@
 //! A reader decision owns its evidence and keeps article bodies out of the selection.
 use crate::{
     AnalyzedToken, ContextRanking, ContextStatus, EntryRef, Error, JapaneseLookupHit,
-    JapaneseLookupLimit, LookupSession, Utf8Span, engine::SessionIdentity, resolution::Group,
+    JapaneseLookupLimit, LookupSession, Utf8Span,
+    diagnostics::{Reason, Stage, TraceEvent},
+    engine::SessionIdentity,
+    resolution::{Group, Observer},
 };
 use std::{collections::HashMap, sync::Arc};
 
@@ -232,12 +235,48 @@ impl OwnedResolution {
             .collect())
     }
 
-    pub(crate) fn limit_words(&mut self, max_words: Option<u32>) {
+    pub(crate) fn limit_words(&mut self, max_words: Option<u32>, observer: &mut dyn Observer) {
         if let Some(max_words) = max_words
             && self.words.len() > max_words as usize
         {
+            if let Some(trace) = observer.trace() {
+                for (rank, word) in self.words.iter().enumerate().skip(max_words as usize) {
+                    let mut event =
+                        TraceEvent::new(Stage::Filtering, Reason::Limit(LimitReason::MaxWords));
+                    event.candidate = Some(trace.words[rank]);
+                    event.old_rank = Some(rank);
+                    event.old_span = Some(word.span());
+                    event.entries = word
+                        .entries()
+                        .iter()
+                        .map(|entry| entry.entry().clone())
+                        .collect();
+                    trace.push(event);
+                }
+            }
             self.words.truncate(max_words as usize);
             self.limits.push(LimitReason::MaxWords);
+        }
+    }
+
+    pub(crate) fn observe_highlight(&self, observer: &mut dyn Observer) {
+        let Some(trace) = observer.trace() else {
+            return;
+        };
+        if let Some(word) = self.words.first() {
+            let primary = word.primary_evidence();
+            let mut event = TraceEvent::new(Stage::SpanSelection, Reason::HighlightWord);
+            event.candidate = Some(trace.words[0]);
+            event.parents.push(trace.word_groups[0]);
+            event.old_span = Some(primary.span());
+            event.new_span = Some(word.span());
+            event.entries.push(primary.hit().hit.entry.clone());
+            trace.push(event);
+        } else if let Some(token) = self.token() {
+            let mut event = TraceEvent::new(Stage::SpanSelection, Reason::HighlightToken);
+            event.candidate = trace.token;
+            event.new_span = Some(token.span);
+            trace.push(event);
         }
     }
 
@@ -248,6 +287,7 @@ impl OwnedResolution {
         ranking: Option<ContextRanking>,
         limits: Vec<LimitReason>,
         session: &LookupSession,
+        observer: &mut dyn Observer,
     ) -> Self {
         let dictionaries = session.dictionaries().map(|d| &d.snapshot_id);
         let scope = uuid::Uuid::new_v4();
@@ -273,6 +313,30 @@ impl OwnedResolution {
                     }),
                 }),
             };
+            if let (Some(trace), Some(group_trace)) = (observer.trace(), group.trace.as_ref()) {
+                let mut event = TraceEvent::new(
+                    Stage::Grouping,
+                    if index == word.id.index {
+                        Reason::SelectedWord
+                    } else {
+                        Reason::MergedWordEvidence
+                    },
+                );
+                event.parents.push(group_trace.id);
+                event.new_rank = Some(word.id.index);
+                event.old_span = Some(group.span);
+                event.new_span = Some(word.span);
+                event.term = Some(word.term.clone());
+                event.entries = group.hits.iter().map(|hit| hit.hit.entry.clone()).collect();
+                if index == word.id.index {
+                    let id = trace.create(event);
+                    trace.words.push(id);
+                    trace.word_groups.push(group_trace.id);
+                } else {
+                    event.candidate = Some(trace.words[word.id.index]);
+                    trace.push(event);
+                }
+            }
             let start: usize = word.entries.iter().map(|e| e.evidence.len()).sum();
             for (i, hit) in group.hits.into_iter().enumerate() {
                 let evidence = MatchEvidence {
@@ -285,8 +349,32 @@ impl OwnedResolution {
                     .iter_mut()
                     .find(|e| e.entry() == &evidence.hit.hit.entry)
                 {
+                    if let (Some(trace), Some(group_trace)) =
+                        (observer.trace(), group.trace.as_ref())
+                    {
+                        let candidate = group_trace.hits[i];
+                        let mut event =
+                            TraceEvent::new(Stage::Grouping, Reason::RepeatedEntryEvidence);
+                        event.candidate = Some(candidate);
+                        event.parents.push(trace.words[word.id.index]);
+                        event
+                            .parents
+                            .push(trace.entry_evidence[&(word.id.index, entry.entry().clone())]);
+                        event.entries.push(entry.entry().clone());
+                        event.new_rank = Some(evidence.rank());
+                        event.new_span = Some(evidence.span());
+                        trace.push(event);
+                    }
                     entry.evidence.push(evidence);
                 } else {
+                    if let (Some(trace), Some(group_trace)) =
+                        (observer.trace(), group.trace.as_ref())
+                    {
+                        trace.entry_evidence.insert(
+                            (word.id.index, evidence.hit.hit.entry.clone()),
+                            group_trace.hits[i],
+                        );
+                    }
                     word.entries.push(MatchedEntry {
                         evidence: vec![evidence],
                     });

@@ -146,6 +146,7 @@ fn compare(
             mode: ContextMode::Automatic,
             cancel: &CancellationToken::default(),
         },
+        None,
         &mut observed,
     )
     .unwrap();
@@ -441,11 +442,11 @@ fn invalid_tap_precedes_cancellation_and_cancelled_groups_never_reach_recovery()
         cancel: &cancel,
     };
     std::assert_matches!(
-        resolve_tap(&session, input(0), &mut Stop(cancel.clone())),
+        resolve_tap(&session, input(0), None, &mut Stop(cancel.clone())),
         Err(Error::Cancelled)
     );
     std::assert_matches!(
-        resolve_tap(&session, input(text.len()), &mut ()),
+        resolve_tap(&session, input(text.len()), None, &mut ()),
         Err(Error::InvalidPosition { .. })
     );
     assert_eq!(session.article_reads(), 0);
@@ -481,6 +482,7 @@ fn primary_evidence_is_independent_of_dictionary_section_order() {
         None,
         vec![],
         &session,
+        &mut (),
     );
     let word = &result.words()[0];
     assert_ne!(word.entries()[0].entry(), &first);
@@ -515,4 +517,35 @@ fn normalized_headword_preserves_alternative_readings_with_the_preferred_one_fir
             .all(|w| w.primary_evidence().origin() == MatchOrigin::Normalized)
     );
     assert!(!result.is_truncated());
+}
+
+#[test]
+fn ordinary_queries_collect_no_events() {
+    use crate::diagnostics::COLLECTED_EVENTS;
+
+    let (_dir, engine) = dictionary(json!([
+        ["蛾", "が", null, "", 0, ["moth"], 1, ""],
+        ["芽", "が", null, "", 0, ["bud"], 2, ""]
+    ]));
+    let session = engine
+        .with_context_analyzer(Arc::new(Fixed))
+        .session()
+        .unwrap();
+    let before = COLLECTED_EVENTS.get();
+    let tap = || session.at_utf8("時間がある", 6);
+    assert!(!tap().candidates().unwrap().hits().is_empty());
+    assert!(tap().resolve().unwrap().words().is_empty());
+    assert!(tap().load_cards().unwrap().cards().is_empty());
+    let query = || session.search("が");
+    assert!(!query().candidates().unwrap().hits().is_empty());
+    assert!(!query().resolve().unwrap().words().is_empty());
+    assert!(!query().load_cards().unwrap().cards().is_empty());
+    assert_eq!(COLLECTED_EVENTS.get(), before);
+    let tap_trace = tap().explain().unwrap();
+    let text_trace = query().explain().unwrap();
+    assert_eq!(
+        COLLECTED_EVENTS.get() - before,
+        tap_trace.events().len() + text_trace.events().len()
+    );
+    assert_eq!(tap_trace.resolution().highlight().unwrap().range(), 6..9);
 }

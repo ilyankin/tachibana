@@ -36,6 +36,18 @@ impl Card {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Tap {
     pub position: DualOffset,
+    /// An independent observation disagreed with the timed response. Pre-filter scores are unavailable.
+    #[serde(default)]
+    pub replay_diverged: bool,
+    /// Native status of the measured call. The v1 wire format cannot distinguish failed and absent analysis.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_status: Option<crate::ContextStatus>,
+    /// One-based rank in the native selection. Unobserved in the v1 section.
+    #[serde(default)]
+    pub resolved_rank: Option<usize>,
+    /// Native recovery can exhaust a separate budget that the v1 wire format lacks.
+    #[serde(default)]
+    pub lemma_hits_exhausted: bool,
     pub highlight: Option<DualSpan>,
     pub token: Option<TokenInfo>,
     pub context: Option<ContextRanking>,
@@ -65,7 +77,13 @@ impl Target<'_> {
             .contains(&[span.utf8.start as usize, span.utf8.end as usize])
     }
 
-    fn accepts(&self, snapshot: &str, source: &SourceLocation, term: &str, reading: &str) -> bool {
+    pub(super) fn accepts(
+        &self,
+        snapshot: &str,
+        source: &SourceLocation,
+        term: &str,
+        reading: &str,
+    ) -> bool {
         self.snapshot == snapshot
             && self.case.accepted_entries.iter().any(|e| {
                 e.bank == source.bank
@@ -182,6 +200,10 @@ pub(super) fn measure(
     });
     Ok(Tap {
         position: response.resolved_position,
+        replay_diverged: false,
+        context_status: None,
+        resolved_rank: None,
+        lemma_hits_exhausted: false,
         highlight: response.highlight,
         token: response.token,
         context: response.context,

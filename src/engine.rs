@@ -5,9 +5,11 @@ use crate::{
     Analysis, ContextMode, ContextStatus, DictionaryInfo, Entry, EntryRef, Error, FormOfLink,
     FormOfOptions, FormOfResolution, FrequencyDictionary, FrequencyMode, LookupAtOptions,
     LookupAtResults, LookupHit, LookupResults, Metadata, SnapshotId, Utf8Offset,
+    diagnostics::{Reason, Stage, TraceEvent},
     installation::EntryHeader,
-    query::{AnalysisEvent, PreparedAnalysis, ReaderContext},
+    query::{PreparedAnalysis, ReaderContext},
     ranking::RankedHit,
+    resolution::Observer,
     storage::{
         Location, catalog,
         sqlite::{self, Reader},
@@ -429,6 +431,7 @@ impl LookupSession {
 
     /// Select the reader profile once, after primary analysis. The resolver uses the returned
     /// context for token and unit access even if ranking made a secondary spelling probe.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn reader_candidates(
         &self,
         text: &str,
@@ -436,24 +439,51 @@ impl LookupSession {
         mode: ContextMode,
         cancel: &CancellationToken,
         prepared: Option<&PreparedAnalysis>,
-        observe: &mut dyn FnMut(AnalysisEvent),
-    ) -> Result<(ReaderContext, JapaneseLookupResults), Error> {
+        options: Option<&JapaneseLookupOptions>,
+        observer: &mut dyn Observer,
+    ) -> Result<(ReaderContext, JapaneseLookupResults, bool), Error> {
         let position = TextPosition::from(position).to_utf8(text)?;
         let context = self.reader_context(text, mode, cancel, prepared)?;
-        let options = JapaneseLookupOptions::reader(
-            context.status() == ContextStatus::Applied,
-            self.frequency_dictionary().is_some(),
-        );
+        let status = context.status();
+        if let Some(trace) = observer.trace() {
+            trace.push(TraceEvent::new(
+                Stage::Analysis,
+                Reason::PrimaryAnalysis(status),
+            ));
+        }
+        let frequency = self.frequency_dictionary().is_some();
+        let default;
+        let options = match options {
+            Some(options)
+                if status != ContextStatus::Applied
+                    && (options.context.rerank || options.context.filter_katakana_names) =>
+            {
+                // Preserve explicit retrieval budgets when contextual analysis falls back.
+                let fallback = JapaneseLookupOptions::reader(false, frequency);
+                default = JapaneseLookupOptions {
+                    limit: options.limit,
+                    word_hits: options.word_hits,
+                    ..fallback
+                };
+                &default
+            }
+            Some(options) => options,
+            None => {
+                default =
+                    JapaneseLookupOptions::reader(status == ContextStatus::Applied, frequency);
+                &default
+            }
+        };
         let result = crate::japanese_lookup::lookup_analyzed(
             self,
             text,
             Some(position),
-            &options,
+            options,
             cancel,
             context.analysis(),
-            observe,
+            observer,
         )?;
-        Ok((context, result))
+        Ok((context, result, options.context.drop_particle_homophones))
     }
 
     /// Enabled dictionaries pinned in this session, in installation order.

@@ -295,7 +295,17 @@ fn cancellation_stops_before_analysis_and_after_the_callback() {
 #[cfg(all(feature = "import", not(target_family = "wasm")))]
 mod ranking {
     use super::*;
-    use crate::{Engine, Importer, engine::header_batch::install, query::AnalysisEvent};
+    use crate::{
+        Engine, Importer, engine::header_batch::install, query::AnalysisEvent, resolution::Observer,
+    };
+
+    struct Observe<F>(F);
+
+    impl<F: FnMut(AnalysisEvent)> Observer for Observe<F> {
+        fn analysis(&mut self, event: AnalysisEvent) {
+            (self.0)(event);
+        }
+    }
     use serde_json::json;
 
     #[test]
@@ -305,14 +315,15 @@ mod ranking {
         let text = "日本語";
         let position = Utf8Offset::new(text, 6).unwrap();
         let first = session.analyze(text).unwrap();
-        let (context, result) = session
+        let (context, result, _) = session
             .reader_candidates(
                 text,
                 position,
                 ContextMode::Required,
                 &CancellationToken::default(),
                 None,
-                &mut |_| panic!(),
+                None,
+                &mut Observe(|_| panic!()),
             )
             .unwrap();
         assert!(result.hits.is_empty());
@@ -347,14 +358,15 @@ mod ranking {
         let text = "日本語";
         let position = Utf8Offset::new(text, 3).unwrap();
         let lookup = |session: &LookupSession, mode, status| {
-            let (context, result) = session
+            let (context, result, _) = session
                 .reader_candidates(
                     text,
                     position,
                     mode,
                     &CancellationToken::default(),
                     None,
-                    &mut |_| panic!(),
+                    None,
+                    &mut Observe(|_| panic!()),
                 )
                 .unwrap();
             assert_eq!(context.status(), status);
@@ -383,14 +395,15 @@ mod ranking {
             lookup(&attached, ContextMode::Automatic, ContextStatus::Failed)
         );
         assert_eq!(analyzer.calls(), 1);
-        let (context, ranked) = attached
+        let (context, ranked, _) = attached
             .reader_candidates(
                 text,
                 position,
                 ContextMode::Automatic,
                 &CancellationToken::default(),
                 None,
-                &mut |_| panic!(),
+                None,
+                &mut Observe(|_| panic!()),
             )
             .unwrap();
         assert!(ranked.context.is_some());
@@ -451,14 +464,15 @@ mod ranking {
         let text = "夢みてーだ";
         let position = Utf8Offset::new(text, 3).unwrap();
         let mut events = vec![];
-        let (context, result) = session
+        let (context, result, _) = session
             .reader_candidates(
                 text,
                 position,
                 ContextMode::Required,
                 &CancellationToken::default(),
                 None,
-                &mut |event| events.push(event),
+                None,
+                &mut Observe(|event| events.push(event)),
             )
             .unwrap();
         assert_eq!(context.status(), ContextStatus::Applied);

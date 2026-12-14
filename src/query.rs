@@ -88,6 +88,8 @@ pub enum ContextMode {
 
 /// Outcome of primary analysis, independent of dictionary matches and changes in rank.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "eval", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "eval", serde(rename_all = "snake_case"))]
 #[non_exhaustive]
 pub enum ContextStatus {
     /// The caller disabled context.

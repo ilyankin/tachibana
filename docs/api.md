@@ -226,6 +226,7 @@ Ruby bases always use UTF-8 spans. Whole-text search skips analysis and reports 
 Choose one operation per query. `candidates()?` returns ranked hits before grouping, ruby
 adjustment and lemma recovery. `resolve()?` selects words. Both leave article bodies unread.
 `load_cards()?` selects words and loads their articles under one cancellation token.
+Use [`explain()?`](#explain-a-selection) for the selection and its decision history.
 
 ```rust
 use tachibana::{Cards, Error, LookupSession, Resolution};
@@ -283,6 +284,32 @@ primary tokens. The analyzer may then tokenize again on the first contextual tap
 nested units. Both calls must agree on the primary tokens. A failed or cancelled analysis
 can be retried. Without an analyzer, `tokens()` returns `Error::ContextUnavailable` and
 automatic taps still use dictionary lookup. Drop the document to release its index and analysis.
+
+### Explain a selection
+
+Call `explain()?` once on a tap, prepared tap or whole-text query. The
+[`Explanation`](../src/diagnostics.rs) owns the selection and the evidence from that execution.
+A later query can return a different answer if the analyzer recovers from a failure.
+
+```rust
+use tachibana::{Error, LoadedCards, LookupSession};
+
+fn inspect(session: &LookupSession) -> Result<LoadedCards, Error> {
+    let trace = session.at_utf8("来ました", 3).explain()?;
+    for event in trace.events() {
+        println!("{} {:?} {:?}", event.reason.as_str(), event.old_rank, event.new_rank);
+    }
+    let selected = trace.resolution();
+    let ids: Vec<_> = selected.words().iter().take(1).map(|word| word.id()).collect();
+    session.load_selected(selected, &ids)
+}
+```
+
+Inspect `direct_hits()` for ranked retrieval and `pre_filter_groups()` for groups after ruby.
+For example, a polite auxiliary can enter the selection during recovery even when no direct group
+matched its dictionary form. Follow `candidate` and `parents` within the same explanation.
+Event ranks start at zero within a stage. Spans use UTF-8 bytes. Use `reason.as_str()` for stable
+reason codes. Event order and detail may change. Ordinary queries collect no trace.
 
 ## Context ranking
 

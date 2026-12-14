@@ -2,7 +2,7 @@
 
 Run these commands from the repository root. Use `eval` to inspect lookup hits and
 `eval-cards` to measure the popup after grouping, filtering, and lemma recovery.
-Last exercised on macOS with Sudachi on 2026-12-13.
+Last exercised on macOS with Sudachi on 2026-12-14.
 
 Pin the dictionary ZIP, installed snapshot, and any frequency data or analyzer dictionary
 used in the run. Each JSONL case records its source document, text, tap position, acceptable
@@ -80,11 +80,33 @@ tree status, input hashes, build mode, and lookup settings.
    ```
 
 5. Confirm the guard rejects a different hit limit. The following command should fail
-   with `card profile settings differ`. Use matching limits to resume the comparison.
+   with `card evaluation options differ`. Use matching limits to resume the comparison.
 
    ```sh
    run_cards --limit 1 --compare-with "$reports/before.json"
    ```
+
+### Read the migration report
+
+In `reader-cards-v2`, top-level `variants` still measure the v1 host. The parallel
+`native_v2.variants` run resolves the same profiles and taps, then loads the selected articles.
+Use `native_v2.versus_host` for paired changes in this run. Each section has its own
+`comparisons` across profiles and `previous` across builds. A report without a schema is
+a v1 baseline. It supports host comparisons only.
+
+| Tap field | Interpretation |
+|---|---|
+| `hit_found` | A direct hit had both the expected row and its own accepted span. |
+| `word_rank` | Rank after grouping and ruby, before filtering or recovery. |
+| `resolved_rank` | Native rank after selection, matched by retained entry and displayed span. |
+| `card_rank` | Rank matched against the actual loaded articles and displayed span. A mismatch with native `resolved_rank` stops the run. |
+| `replay_diverged` | The untimed replay disagreed with the measured response. Ignore direct and pre-filter fields for this tap. |
+
+Ranks start at one. A missing rank means no match at that stage. The v1 host has no
+`resolved_rank`. Inspect the native `context_status` for failed analysis and
+`lemma_hits_exhausted` for recovery truncation. Filter `cases[].taps` by `replay_diverged`
+to locate discrepancies, including interior taps. The evaluator excludes these observations
+from direct-hit, grouped-word, lost and recovered scores. The measured cards still count.
 
 Use `by_split.held_out` for held-out results. The contrast fixtures contain tuning examples only.
 The [card evaluator](../../src/eval/cards.rs) lists excluded unverified IDs. A zero denominator
@@ -102,8 +124,11 @@ appears as `n/a` in the CLI. Only the primary tap contributes to case scores.
 
 Direct hits exclude linked `FormOf` targets. Use `eval` for link traversal, expanded recall probes
 and document bootstrap estimates. Card latency times the UTF-8 card calls, including labeled
-interior taps. The word pass and UTF-16 replay are outside the timer. Use a separate run without
-replay for performance comparisons. Check memory separately.
+interior taps. The native timer covers resolution and loading. Each native trace runs in a
+separate session pinned to the same snapshots. The evaluator compares its loaded response
+to the timed result before using the trace for direct and grouped scores. Tracing, conversion
+of native cards to host fields, UTF-16 checks and scoring happen outside the timers. For
+performance measurements use an isolated benchmark to avoid cache effects from extra calls.
 
 If a snapshot fails to match, check the archive hash, title and revision. If comparison fails,
 check dataset bytes, dictionary order, frequency, analyzer hash, profiles and tap positions.

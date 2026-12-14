@@ -656,6 +656,15 @@ fn eval_cards_scores_each_annotated_character_but_counts_a_word_once() {
     assert_eq!(json["command"], "eval-cards");
     let file: Value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
     assert_eq!(file, json["result"]);
+    assert_eq!(file["schema"], "reader-cards-v2");
+    let native = &file["native_v2"]["variants"]["reader_extended"];
+    assert_eq!(native["overall"]["replay_divergences"], 0);
+    assert_eq!(native["cases"][0]["taps"].as_array().unwrap().len(), 3);
+    for tap in native["cases"][0]["taps"].as_array().unwrap() {
+        assert_eq!(tap["resolved_rank"], 1);
+        assert_eq!(tap["resolved_rank"], tap["card_rank"]);
+        assert_eq!(tap["replay_diverged"], false);
+    }
     let extended = &file["variants"]["reader_extended"];
     let metrics = &extended["by_split"]["held_out"];
     assert_eq!(metrics["card_top_1"]["count"], 1);

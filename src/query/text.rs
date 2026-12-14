@@ -1,7 +1,8 @@
 use crate::{
     CancellationToken, CandidateSet, Cards, ContextStatus, Error, JapaneseLookupHit,
     JapaneseLookupLimit, JapaneseLookupOptions, LookupSession, Resolution, Utf8Span,
-    resolution::resolve_text,
+    diagnostics::{Explanation, Stage, Trace},
+    resolution::{Observer, resolve_text},
 };
 
 use super::{limits, validate_max_words};
@@ -20,7 +21,7 @@ pub enum MatchMode {
 }
 
 /// A whole-text dictionary query. Resolving the query reads no article bodies.
-#[must_use = "call candidates, resolve or load_cards to run the lookup"]
+#[must_use = "call candidates, resolve, load_cards or explain to run the lookup"]
 #[derive(Debug)]
 pub struct TextQuery<'s, 't> {
     session: &'s LookupSession,
@@ -69,21 +70,38 @@ impl<'s> TextQuery<'s, '_> {
         self
     }
 
-    fn retrieve(&self) -> Result<CandidateSet, Error> {
+    fn retrieve(&self, observer: &mut dyn Observer) -> Result<CandidateSet, Error> {
         limits::text(self.text)?;
         validate_max_words(self.max_words)?;
         self.cancel.check()?;
-        let japanese = |options| {
-            self.session
-                .lookup_japanese(self.text, &options, &self.cancel)
-                .map(|lookup| (lookup.hits, lookup.limits_reached))
+        let japanese = |options, observer: &mut dyn Observer| {
+            crate::japanese_lookup::lookup_analyzed(
+                self.session,
+                self.text,
+                None,
+                &options,
+                &self.cancel,
+                None,
+                observer,
+            )
+            .map(|lookup| (lookup.hits, lookup.limits_reached))
         };
         let (hits, limits) = match self.mode {
-            MatchMode::Exact => self.retrieve_exact()?,
-            MatchMode::Inflected => japanese(JapaneseLookupOptions::default())?,
-            MatchMode::Extended => japanese(JapaneseLookupOptions::extended())?,
+            MatchMode::Exact => {
+                let (hits, limits) = self.retrieve_exact()?;
+                if let Some(trace) = observer.trace() {
+                    trace.direct(&hits);
+                    for &limit in &limits {
+                        trace.limit(Stage::Retrieval, crate::LimitReason::Lookup(limit));
+                    }
+                }
+                (hits, limits)
+            }
+            MatchMode::Inflected => japanese(JapaneseLookupOptions::default(), observer)?,
+            MatchMode::Extended => japanese(JapaneseLookupOptions::extended(), observer)?,
         };
         self.cancel.check()?;
+        observer.hits(&hits);
         Ok(CandidateSet::new(hits, limits, ContextStatus::Disabled))
     }
 
@@ -113,15 +131,28 @@ impl<'s> TextQuery<'s, '_> {
 
     /// Retrieve ranked hits before grouping. The display cap leaves the hit pool intact.
     pub fn candidates(self) -> Result<CandidateSet, Error> {
-        self.retrieve()
+        self.retrieve(&mut ())
     }
 
     /// Group hits into words, retaining evidence without loading article bodies.
     pub fn resolve(self) -> Result<Resolution<'s>, Error> {
-        let mut selection = resolve_text(self.session, self.retrieve()?);
-        selection.limit_words(self.max_words);
+        self.resolve_observed(&mut ())
+    }
+
+    fn resolve_observed(self, observer: &mut dyn Observer) -> Result<Resolution<'s>, Error> {
+        let candidates = self.retrieve(observer)?;
+        let mut selection = resolve_text(self.session, candidates, observer);
+        selection.limit_words(self.max_words, observer);
         self.cancel.check()?;
+        selection.observe_highlight(observer);
         Ok(Resolution::new(self.session, selection))
+    }
+
+    /// Resolve the whole-text query once and return the decision with its trace.
+    pub fn explain(self) -> Result<Explanation, Error> {
+        let mut trace = Trace::default();
+        let selection = self.resolve_observed(&mut trace)?.into_owned();
+        Ok(Explanation::new(selection, trace))
     }
 
     /// Resolve the query and load every selected word in the same operation.

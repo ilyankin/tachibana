@@ -337,7 +337,7 @@ use crate::language::kana::to_hiragana as hiragana;
 pub(crate) struct SpellingProbe<'a> {
     pub(crate) analyzer: &'a dyn ContextAnalyzer,
     pub(crate) cancellation: &'a crate::CancellationToken,
-    pub(crate) observe: &'a mut dyn FnMut(crate::query::AnalysisEvent),
+    pub(crate) observer: &'a mut dyn crate::resolution::Observer,
 }
 
 impl SpellingProbe<'_> {
@@ -351,7 +351,8 @@ impl SpellingProbe<'_> {
                 Ok(tokens)
             }
             Err(Error::ContextAnalysis(_)) => {
-                (self.observe)(crate::query::AnalysisEvent::SpellingFailed);
+                self.observer
+                    .analysis(crate::query::AnalysisEvent::SpellingFailed);
                 Ok(Vec::new())
             }
             Err(error) => Err(error),
@@ -379,24 +380,53 @@ pub(crate) fn rerank(
             &extend_negative(&Context::new(position, tokens, policies)),
         ),
     );
+    use crate::diagnostics::Reason;
+
     let mut fallbacks = Vec::new();
+    let mut remaining_order = analyzer
+        .observer
+        .trace()
+        .map(|_| (0..hits.len()).collect::<Vec<_>>());
     let mut order = confidence_guarded(
         text,
         &candidates,
         &context,
         policies.particle_capture,
         &mut fallbacks,
+        |proposed, fallback| {
+            if let (Some(trace), Some(before)) =
+                (analyzer.observer.trace(), remaining_order.as_mut())
+            {
+                let reason = fallback.map_or(Reason::ContextProposal, Reason::ContextFallback);
+                trace.order(hits, before, proposed, reason);
+                before.copy_from_slice(proposed);
+            }
+        },
     );
     if particle_inside_literal_word(&candidates, &order, &context) {
-        fallbacks.push(ContextFallback::ParticleInsideLiteralWord);
-        order = (0..candidates.len()).collect();
+        let reason = ContextFallback::ParticleInsideLiteralWord;
+        let restored: Vec<_> = (0..candidates.len()).collect();
+        if let Some(trace) = analyzer.observer.trace() {
+            trace.order(hits, &order, &restored, Reason::ContextFallback(reason));
+        }
+        fallbacks.push(reason);
+        order = restored;
     }
     let protection = whole_entry_protection(&candidates, &order, &context);
     if !protection.is_empty() {
+        let restored: Vec<_> = (0..candidates.len()).collect();
+        if let Some(trace) = analyzer.observer.trace() {
+            let mut before = order.as_slice();
+            for &reason in &protection {
+                trace.order(hits, before, &restored, Reason::ContextFallback(reason));
+                before = &restored;
+            }
+        }
         fallbacks.extend(protection);
-        order = (0..candidates.len()).collect();
+        order = restored;
     }
     let mut promotions = Vec::new();
+    let before = analyzer.observer.trace().map(|_| order.clone());
     if expression::prefer_split_comparison(text, &candidates, &context, &mut order, analyzer)?
         || prefer_expression_at_start(
             text,
@@ -413,7 +443,17 @@ pub(crate) fn rerank(
     {
         promotions.push(promotion);
     }
+    if let (Some(trace), Some(before), Some(&promotion)) =
+        (analyzer.observer.trace(), before, promotions.last())
+    {
+        trace.order(hits, &before, &order, Reason::ContextPromotion(promotion));
+    }
+    let before = analyzer.observer.trace().map(|_| order.clone());
     prefer_tapped_adjective(text, position, &candidates, &context, &mut order, analyzer)?;
+    if let (Some(trace), Some(before)) = (analyzer.observer.trace(), before) {
+        trace.order(hits, &before, &order, Reason::TappedAdjective);
+        trace.commit_order(&order);
+    }
     let reordered = order.iter().enumerate().any(|(slot, &index)| slot != index);
     if reordered {
         let mut slots: Vec<_> = hits.drain(..).map(Some).collect();

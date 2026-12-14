@@ -1,7 +1,8 @@
 use crate::{
-    CancellationToken, CandidateSet, Cards, ContextMode, Error, LookupSession, PreparedText,
-    Resolution, TextCoordinateMap, TextPosition, Utf8Offset, Utf8Span,
-    resolution::{TapInput, resolve_tap},
+    CancellationToken, CandidateSet, Cards, ContextMode, Error, JapaneseLookupOptions,
+    LookupSession, PreparedText, Resolution, TextCoordinateMap, TextPosition, Utf8Offset, Utf8Span,
+    diagnostics::{Explanation, Trace},
+    resolution::{Observer, TapInput, resolve_tap},
 };
 
 use super::{limits, validate_max_words};
@@ -44,7 +45,7 @@ impl Position {
 }
 
 /// A reader tap. Resolving the query reads no article bodies.
-#[must_use = "call candidates, resolve or load_cards to run the lookup"]
+#[must_use = "call candidates, resolve, load_cards or explain to run the lookup"]
 #[derive(Debug)]
 pub struct TapQuery<'s, 't> {
     session: &'s LookupSession,
@@ -150,7 +151,7 @@ impl<'s, 't> TapQuery<'s, 't> {
     /// The terminal validates ruby spans and leaves the hit pool independent of the display cap.
     pub fn candidates(self) -> Result<CandidateSet, Error> {
         self.run(|input| {
-            let (_, context, lookup) = input.retrieve(self.session, &mut ())?;
+            let (_, context, lookup, _) = input.retrieve(self.session, None, &mut ())?;
             Ok(CandidateSet::new(
                 lookup.hits,
                 lookup.limits_reached,
@@ -161,10 +162,50 @@ impl<'s, 't> TapQuery<'s, 't> {
 
     /// Select words and retain their evidence without loading article bodies.
     pub fn resolve(self) -> Result<Resolution<'s>, Error> {
-        let mut selection = self.run(|input| resolve_tap(self.session, input, &mut ()))?;
-        selection.limit_words(self.max_words);
+        self.resolve_observed(None, &mut ())
+    }
+
+    fn resolve_observed(
+        self,
+        options: Option<&JapaneseLookupOptions>,
+        observer: &mut dyn Observer,
+    ) -> Result<Resolution<'s>, Error> {
+        let mut selection =
+            self.run(|input| resolve_tap(self.session, input, options, observer))?;
+        selection.limit_words(self.max_words, observer);
         self.cancel.check()?;
+        selection.observe_highlight(observer);
         Ok(Resolution::new(self.session, selection))
+    }
+
+    /// Resolve the tap once and return the decision with its trace.
+    pub fn explain(self) -> Result<Explanation, Error> {
+        self.explain_observed(None)
+    }
+
+    fn explain_observed(
+        self,
+        options: Option<&JapaneseLookupOptions>,
+    ) -> Result<Explanation, Error> {
+        let mut trace = Trace::default();
+        let selection = self.resolve_observed(options, &mut trace)?.into_owned();
+        Ok(Explanation::new(selection, trace))
+    }
+
+    #[cfg(feature = "eval")]
+    pub(crate) fn explain_with_options(
+        self,
+        options: &JapaneseLookupOptions,
+    ) -> Result<Explanation, Error> {
+        self.explain_observed(Some(options))
+    }
+
+    #[cfg(feature = "eval")]
+    pub(crate) fn resolve_with_options(
+        self,
+        options: &JapaneseLookupOptions,
+    ) -> Result<Resolution<'s>, Error> {
+        self.resolve_observed(Some(options), &mut ())
     }
 
     /// Resolve the tap and load every selected word in the same operation.

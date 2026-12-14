@@ -35,6 +35,7 @@ mod cards;
 mod content;
 mod context;
 pub mod contract;
+pub mod diagnostics;
 mod engine;
 mod error;
 // The evaluation harness serves the `eval` command, examples and tests; it changes with the evaluation protocol and

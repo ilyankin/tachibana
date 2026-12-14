@@ -52,13 +52,21 @@ fn reaches_stem(baseline: &Candidate, proposed: &Candidate) -> bool {
 }
 
 /// Context order with the particle repair; `true` when the POS guard vetoed it.
-fn stem_guarded(text: &str, candidates: &[Candidate], context: &Context) -> (Vec<usize>, bool) {
+fn stem_guarded(
+    text: &str,
+    candidates: &[Candidate],
+    context: &Context,
+    observe: &mut impl FnMut(&[usize], Option<ContextFallback>),
+) -> (Vec<usize>, bool) {
     let repaired = repair_particle_boundary(text, context);
     let order = proposal(candidates, &repaired);
+    observe(&order, None);
     if conflicting_shortening(candidates, &order, &repaired)
         && reaches_stem(&candidates[0], &candidates[order[0]])
     {
-        return ((0..candidates.len()).collect(), true);
+        let restored: Vec<_> = (0..candidates.len()).collect();
+        observe(&restored, Some(ContextFallback::InflectionPosConflict));
+        return (restored, true);
     }
     (order, false)
 }
@@ -109,8 +117,9 @@ pub(super) fn confidence_guarded(
     context: &Context,
     particle_capture: bool,
     fallbacks: &mut Vec<ContextFallback>,
+    mut observe: impl FnMut(&[usize], Option<ContextFallback>),
 ) -> Vec<usize> {
-    let (order, vetoed) = stem_guarded(text, candidates, context);
+    let (order, vetoed) = stem_guarded(text, candidates, context, &mut observe);
     if vetoed {
         fallbacks.push(ContextFallback::InflectionPosConflict);
     }
@@ -128,13 +137,18 @@ pub(super) fn confidence_guarded(
     {
         return order;
     }
+    let restored: Vec<_> = (0..candidates.len()).collect();
     if oov {
-        fallbacks.push(ContextFallback::AnalyzerOov);
+        let reason = ContextFallback::AnalyzerOov;
+        observe(&restored, Some(reason));
+        fallbacks.push(reason);
     }
     if normalized_span_changed {
-        fallbacks.push(ContextFallback::UnsupportedNormalizedSpan);
+        let reason = ContextFallback::UnsupportedNormalizedSpan;
+        observe(&restored, Some(reason));
+        fallbacks.push(reason);
     }
-    (0..candidates.len()).collect()
+    restored
 }
 
 /// A normalized hit starting inside a token can swallow both sides of a boundary (チョーしたら

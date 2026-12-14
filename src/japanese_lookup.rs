@@ -2,9 +2,12 @@ use crate::{
     CancellationToken, ContextRanking, DeinflectionStep, Error, FormOfLimit, FormOfOptions,
     FormOfPath, Inflection, InflectionClass, LookupHit, LookupSession, MatchKind,
     NormalizationOptions, NormalizationRule, NormalizationStep, TransformationRanking, Utf8Offset,
-    Utf8Span, context, form_of,
+    Utf8Span, context,
+    diagnostics::{Reason, Stage, Trace, TraceEvent},
+    form_of,
     language::{cost, deinflect, japanese},
     ranking::RankedHit,
+    resolution::Observer,
     storage::filter::{FxHashMap, FxHashSet},
 };
 use serde::{Deserialize, Serialize};
@@ -468,7 +471,7 @@ pub(crate) fn lookup(
         options,
         cancellation,
         analysis.as_ref(),
-        &mut |_| {},
+        &mut (),
     )
 }
 
@@ -588,7 +591,7 @@ pub(crate) fn lookup_analyzed(
     options: &JapaneseLookupOptions,
     cancellation: &CancellationToken,
     analysis: Option<&crate::Analysis>,
-    observe: &mut dyn FnMut(crate::query::AnalysisEvent),
+    observer: &mut dyn Observer,
 ) -> Result<JapaneseLookupResults, Error> {
     let limit = options.limit as usize;
     let max_word_chars = options.max_word_chars as usize;
@@ -682,11 +685,18 @@ pub(crate) fn lookup_analyzed(
         if let Some(analysis) = analysis {
             let names = context::katakana_name_spans(analysis);
             candidates.retain(|candidate| {
-                !names.contains(&candidate.span)
+                let keep = !names.contains(&candidate.span)
                     || !candidate
                         .normalizations
                         .iter()
-                        .any(|step| step.rule == crate::NormalizationRule::KatakanaToHiragana)
+                        .any(|step| step.rule == crate::NormalizationRule::KatakanaToHiragana);
+                if !keep && let Some(trace) = observer.trace() {
+                    let mut event = TraceEvent::new(Stage::Filtering, Reason::RejectedKatakanaName);
+                    event.old_span = Some(candidate.span);
+                    event.term = Some(candidate.word.clone());
+                    trace.create(event);
+                }
+                keep
             });
             result.stats.katakana_name_candidates_filtered = result
                 .stats
@@ -744,6 +754,7 @@ pub(crate) fn lookup_analyzed(
             cancellation,
             &mut form_of_budget,
             &mut result,
+            observer.trace(),
         )?;
     } else {
         let mut cached: FxHashMap<(&str, Option<InflectionClass>), Vec<LookupHit>> =
@@ -789,6 +800,22 @@ pub(crate) fn lookup_analyzed(
                             }),
                     );
                 if overflow {
+                    if let Some(trace) = observer.trace() {
+                        for (rank, hit) in found.iter().enumerate().skip(remaining) {
+                            let omitted = JapaneseLookupHit {
+                                hit: hit.clone(),
+                                span: candidate.span,
+                                normalizations: candidate.normalizations.clone(),
+                                transformations: candidate.steps.clone(),
+                                form_of: Vec::new(),
+                            };
+                            trace.omitted(
+                                &omitted,
+                                Some(limit - remaining + rank),
+                                crate::LimitReason::Lookup(JapaneseLookupLimit::Results),
+                            );
+                        }
+                    }
                     result.limits_reached.push(JapaneseLookupLimit::Results);
                     break 'batches;
                 }
@@ -823,6 +850,12 @@ pub(crate) fn lookup_analyzed(
             });
         }
     }
+    if let Some(trace) = observer.trace() {
+        trace.direct(&result.hits);
+        for &limit in &result.limits_reached {
+            trace.limit(Stage::Retrieval, crate::LimitReason::Lookup(limit));
+        }
+    }
     if let (true, Some(position)) = (options.context.rerank, position) {
         cancellation.check()?;
         if let (Some(analysis), Some(analyzer)) = (analysis, session.context_analyzer()) {
@@ -840,14 +873,36 @@ pub(crate) fn lookup_analyzed(
                 &mut context::SpellingProbe {
                     analyzer,
                     cancellation,
-                    observe,
+                    observer,
                 },
             )?;
             if !units.is_empty() {
-                if promote_units(&units, Some(position), &mut result.hits) {
+                let mut trace_order = observer.trace().map(|_| {
+                    let remaining = (0..result.hits.len()).collect::<Vec<_>>();
+                    (remaining, Vec::new())
+                });
+                let snapshot = trace_order.as_ref().map(|_| result.hits.clone());
+                if promote_units(&units, Some(position), &mut result.hits, |index| {
+                    if let Some((remaining, front)) = trace_order.as_mut() {
+                        front.push(remaining.remove(index));
+                    }
+                }) {
                     ranking
                         .promotions
                         .push(crate::ContextPromotion::NestedUnitsAtTap);
+                }
+                if let (Some(trace), Some((remaining, mut order)), Some(snapshot)) =
+                    (observer.trace(), trace_order, snapshot)
+                {
+                    order.extend(remaining);
+                    let identity = (0..order.len()).collect::<Vec<_>>();
+                    trace.order(
+                        &snapshot,
+                        &identity,
+                        &order,
+                        Reason::ContextPromotion(crate::ContextPromotion::NestedUnitsAtTap),
+                    );
+                    trace.commit_order(&order);
                 }
                 ranking.reordered = before
                     .iter()
@@ -873,6 +928,7 @@ fn lookup_ranked(
     cancellation: &CancellationToken,
     form_of_budget: &mut form_of::FormOfBudget,
     result: &mut JapaneseLookupResults,
+    mut trace: Option<&mut Trace>,
 ) -> Result<(), Error> {
     let limit = options.limit as usize;
     let max_candidates = options.max_candidates as usize;
@@ -1045,8 +1101,20 @@ fn lookup_ranked(
         // Once resolved, keep the best ranked trace of each article in this source span before spending the limit.
         // Stable sorting preserves rule order when alternative traces have equal rank.
         let mut seen = FxHashSet::default();
+        let mut rank = 0;
         group.retain(|item| {
-            seen.insert((item.0.hit.entry.snapshot().clone(), item.0.hit.entry.id()))
+            let retained =
+                seen.insert((item.0.hit.entry.snapshot().clone(), item.0.hit.entry.id()));
+            if let Some(trace) = trace.as_deref_mut() {
+                let reason = if options.ranking.uses_frequency() {
+                    Reason::FrequencyRanking
+                } else {
+                    Reason::LexicalRanking
+                };
+                trace.ranked(&item.0, rank, reason, retained);
+            }
+            rank += 1;
+            retained
         });
         preserve_auxiliary_alternative(group);
         group.reverse();
@@ -1064,7 +1132,8 @@ fn lookup_ranked(
     if options.morphology.auxiliary {
         demote_polite_prefix(text, position, &groups, &mut positions);
     }
-    if positions.len() > limit {
+    let hit_limit = positions.len() > limit;
+    if hit_limit {
         result.limits_reached.push(JapaneseLookupLimit::Results);
     }
     // Reserve one hit per supported unit before homophones spend the hit limit. A word that starts at the tap and is
@@ -1147,9 +1216,27 @@ fn lookup_ranked(
         promote_final_particle_tail(text, position.get(), &mut result.hits);
     }
     if options.word_hits > 0
-        && add_word_hits(&mut result.hits, &mut groups, options.word_hits as usize)
+        && add_word_hits(
+            &mut result.hits,
+            &mut groups,
+            options.word_hits as usize,
+            trace.as_deref_mut(),
+        )
     {
         result.limits_reached.push(JapaneseLookupLimit::WordHits);
+    }
+    if hit_limit && let Some(trace) = trace {
+        let mut leftover = groups.into_iter().collect::<Vec<_>>();
+        leftover.sort_unstable_by_key(|(span, _)| *span);
+        for (_, group) in leftover {
+            for (hit, ..) in group.into_iter().rev() {
+                trace.omitted(
+                    &hit,
+                    None,
+                    crate::LimitReason::Lookup(JapaneseLookupLimit::Results),
+                );
+            }
+        }
     }
     Ok(())
 }
@@ -1162,8 +1249,10 @@ fn add_word_hits<S, D, F>(
     hits: &mut Vec<JapaneseLookupHit>,
     groups: &mut SpanGroups<S, D, F>,
     per_word: usize,
+    mut trace: Option<&mut Trace>,
 ) -> bool {
     struct Word {
+        first: usize,
         span: (Utf8Offset, Utf8Offset),
         term: String,
         reading: String,
@@ -1172,7 +1261,7 @@ fn add_word_hits<S, D, F>(
         count: usize,
     }
     let mut words: Vec<Word> = Vec::new();
-    for hit in hits.iter() {
+    for (first, hit) in hits.iter().enumerate() {
         let span = (hit.span.start(), hit.span.end());
         let snapshot = hit.hit.entry.snapshot().as_str();
         let word = words.iter_mut().find(|word| {
@@ -1186,6 +1275,7 @@ fn add_word_hits<S, D, F>(
                 }
             }
             None => words.push(Word {
+                first,
                 span,
                 term: hit.hit.term.clone(),
                 reading: hit.hit.reading.clone(),
@@ -1234,12 +1324,25 @@ fn add_word_hits<S, D, F>(
         candidates.sort_by_key(|&(rank, _)| rank);
         let room = per_word.saturating_sub(word.count);
         left_out |= candidates.len() > room;
+        if let Some(trace) = trace.as_deref_mut() {
+            for &(_, index) in candidates.iter().skip(room) {
+                trace.omitted(
+                    &group[index].0,
+                    None,
+                    crate::LimitReason::Lookup(JapaneseLookupLimit::WordHits),
+                );
+            }
+        }
         candidates.truncate(room);
         // The chosen hits join the result best first; what is not taken keeps its place.
         let mut chosen: Vec<usize> = candidates.into_iter().map(|(_, index)| index).collect();
         chosen.sort_unstable_by(|a, b| b.cmp(a));
         for index in chosen {
-            added.push(group.remove(index).0);
+            let hit = group.remove(index).0;
+            if let Some(trace) = trace.as_deref_mut() {
+                trace.expands(&hit, &hits[word.first], hits.len() + added.len());
+            }
+            added.push(hit);
             word.count += 1;
         }
     }
@@ -1329,6 +1432,7 @@ fn promote_units(
     units: &[Utf8Span],
     tap: Option<Utf8Offset>,
     hits: &mut Vec<JapaneseLookupHit>,
+    mut remove: impl FnMut(usize),
 ) -> bool {
     let mut front = Vec::new();
     let mut moved = false;
@@ -1336,6 +1440,7 @@ fn promote_units(
     while index < hits.len() {
         if outranks_units(units, tap, hits[index].span.start(), hits[index].span.end()) {
             moved |= index != front.len();
+            remove(index);
             front.push(hits.remove(index));
         } else {
             index += 1;
@@ -1344,6 +1449,7 @@ fn promote_units(
     for span in units {
         if let Some(index) = hits.iter().position(|hit| hit.span == *span) {
             moved |= index > 0;
+            remove(index);
             front.push(hits.remove(index));
         }
     }
