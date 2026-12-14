@@ -1,19 +1,22 @@
 use serde_json::{Value, json};
 use std::io::Cursor;
 use tachibana::{
-    ContextFallback, ContextPolicies, ContextPromotion, DictionaryKind, FormOfLimit, Inflection,
-    InflectionClass, JapaneseLookupLimit, JapaneseRanking, LookupAtLimit, MatchKind,
-    MorphologyGroups, NormalizationOptions, NormalizationRule, TransformationRanking,
+    ContextMode, DictionaryKind,
     contract::{
         AnalyzeTextRequest, AnalyzeTextResponse, Article, ArticleRequest, CONTRACT_SCHEMA_VERSION,
         ContractError, ContractErrorCode, CoordinateUnit, EntryRef, ExactLookupRequest,
         FormOfRequest, HostEngine, HostEngineOptions, HostFrequency, HostInstaller, ImportJob,
-        ImportPhase, JapaneseLookupAtRequest, JapaneseLookupRequest, LookupAtRequest,
-        MetadataRequest, ReaderCardsResponse, ReaderLookupOptions, ReaderLookupProfile,
-        ReaderLookupRequest, ResourceRequest, Ruby, Span, TokenInfo,
+        ImportPhase, JapaneseLookupAtRequest, JapaneseLookupRequest, LoadSelectedRequest,
+        LookupAtRequest, MetadataRequest, ReaderDecision, ResolveRequest, ResourceRequest, Ruby,
+        Span, TokenInfo,
+    },
+    search::{
+        ContextFallback, ContextPolicies, ContextPromotion, FormOfLimit, FormOfOptions, Inflection,
+        InflectionClass, JapaneseLookupLimit, JapaneseLookupOptions, JapaneseRanking,
+        LookupAtLimit, LookupAtOptions, MatchKind, MorphologyGroups, NormalizationOptions,
+        NormalizationRule, TransformationRanking,
     },
 };
-use tachibana::{FormOfOptions, JapaneseLookupOptions, LookupAtOptions};
 
 #[test]
 fn serialized_codes_are_explicit_and_match_the_v1_contract() {
@@ -53,7 +56,6 @@ fn serialized_codes_are_explicit_and_match_the_v1_contract() {
     }
     variants!(CoordinateUnit: Utf8Bytes, Utf16CodeUnits);
     variants!(ContextPromotion: DictionaryExpressionAtStart, NestedUnitsAtTap, ParticleBeforeSplitPair);
-    variants!(ReaderLookupProfile: Automatic, Extended, Contextual, Recall);
     variants!(JapaneseRanking: SourceOrder, Lexical, Frequency, FrequencyGuarded);
     variants!(TransformationRanking: PathLength, WeightedTieBreak);
     variants!(MatchKind: Term, Reading, Both);
@@ -109,22 +111,6 @@ fn contract_inputs() -> Value {
         options.word_hits = 8;
         options
     };
-    let reader = {
-        let mut config = ReaderLookupOptions::default();
-        config.profile = ReaderLookupProfile::Contextual;
-        config.limit = 24;
-        config.word_hits = Some(8);
-        config.filter_katakana_names = Some(true);
-        config.transformation_ranking = Some(TransformationRanking::WeightedTieBreak);
-        config.nested_units = Some(true);
-        config.reading_ranking = Some(true);
-        config.normalized_spelling = Some(true);
-        config.particle_pairs = Some(true);
-        config.kana_expressions = Some(true);
-        config.final_particle_pairs = Some(true);
-        config.particle_capture = Some(true);
-        config
-    };
     json!({
         "requests": {
             "AnalyzeTextRequest": serialized(AnalyzeTextRequest::new(7, "🍡猫")),
@@ -132,10 +118,6 @@ fn contract_inputs() -> Value {
             "LookupAtRequest": serialized(LookupAtRequest::new(7, "🍡猫", 2, CoordinateUnit::Utf16CodeUnits)),
             "JapaneseLookupRequest": serialized(JapaneseLookupRequest::new(7, "猫").with_options(japanese)),
             "JapaneseLookupAtRequest": serialized(JapaneseLookupAtRequest::new(7, "🍡猫", 4, CoordinateUnit::Utf8Bytes)),
-            "ReaderLookupRequest": serialized(ReaderLookupRequest::new(7, "🍡猫", 2, CoordinateUnit::Utf16CodeUnits).with_ruby(vec![Ruby {
-                    base: Span::new(2, 3),
-                    reading: "ねこ".into(),
-                }])),
             "FormOfRequest": serialized(FormOfRequest::new(7, entry.clone())),
             "ArticleRequest": serialized(ArticleRequest::new(7, entry.clone())),
             "ResourceRequest": serialized(ResourceRequest::new(7, entry.snapshot_id.clone(), "cat.png")),
@@ -145,8 +127,6 @@ fn contract_inputs() -> Value {
             "LookupAtOptions": serialized(LookupAtOptions::default()),
             "FormOfOptions": serialized(FormOfOptions::default()),
             "JapaneseLookupOptions": serialized(JapaneseLookupOptions::default()),
-            "ReaderLookupOptions": serialized(ReaderLookupOptions::default()),
-            "ReaderLookupOptionsCustom": serialized(reader),
             "HostEngineOptions": serialized(HostEngineOptions::default()),
             "HostEngineOptionsCustom": serialized({ let mut config = HostEngineOptions::default(); config.frequency = HostFrequency::Installed {
                     preferred: Some("00000000-0000-4000-8000-000000000001".into()),
@@ -165,16 +145,8 @@ fn contract_inputs() -> Value {
 }
 
 #[test]
-fn older_requests_tokens_and_reader_responses_keep_their_additive_defaults() {
+fn older_requests_and_tokens_keep_their_additive_defaults() {
     let fixture: Value = serde_json::from_str(include_str!("fixtures/contract-v1.json")).unwrap();
-    let mut request = fixture["inputs"]["requests"]["ReaderLookupRequest"].clone();
-    request.as_object_mut().unwrap().remove("ruby");
-    assert!(
-        serde_json::from_value::<ReaderLookupRequest>(request)
-            .unwrap()
-            .ruby
-            .is_empty()
-    );
     let mut token = fixture["inputs"]["token_info"].clone();
     token.as_object_mut().unwrap().remove("reading");
     assert!(
@@ -183,27 +155,18 @@ fn older_requests_tokens_and_reader_responses_keep_their_additive_defaults() {
             .reading
             .is_empty()
     );
-    let reader: ReaderCardsResponse = serde_json::from_value(fixture["reader"].clone()).unwrap();
-    assert!(reader.token.is_none());
-    assert!(
-        serde_json::to_value(&reader)
-            .unwrap()
-            .get("tokens")
-            .is_none()
-    );
     let token: TokenInfo = serde_json::from_value(fixture["inputs"]["token_info"].clone()).unwrap();
-    let mut with_token = reader;
-    with_token.token = Some(token);
-    let encoded = serialized(with_token);
-    assert_eq!(encoded["token"], fixture["inputs"]["token_info"]);
-    assert_eq!(
-        serde_json::from_value::<ReaderLookupOptions>(json!({})).unwrap(),
-        ReaderLookupOptions::default()
-    );
+    assert_eq!(serialized(token), fixture["inputs"]["token_info"]);
+    let tap = ResolveRequest::new(7, "🍡猫", 2, CoordinateUnit::Utf16CodeUnits);
+    let mut raw = serde_json::to_value(&tap).unwrap();
+    raw.as_object_mut().unwrap().remove("ruby");
+    raw.as_object_mut().unwrap().remove("context");
+    raw.as_object_mut().unwrap().remove("max_words");
+    assert_eq!(serde_json::from_value::<ResolveRequest>(raw).unwrap(), tap);
 }
 
 #[test]
-fn reader_policy_is_configurable_without_changing_existing_defaults() {
+fn v2_reader_context_and_display_cap_are_enforced_without_changing_defaults() {
     let temporary = tempfile::tempdir().unwrap();
     let archive = temporary.path().join("dictionary.zip");
     super::common::write_zip(
@@ -213,7 +176,7 @@ fn reader_policy_is_configurable_without_changing_existing_defaults() {
             "term_bank_1.json",
             serde_json::to_vec(&json!([
                 ["猫", "ねこ", "", "", 0, ["cat"], 1, ""],
-                ["猫", "ねこ", "", "", 0, ["another article"], 2, ""]
+                ["猫", "みょう", "", "", 0, ["archaic"], 2, ""]
             ]))
             .unwrap(),
         )],
@@ -232,57 +195,36 @@ fn reader_policy_is_configurable_without_changing_existing_defaults() {
         .unwrap()
         .session()
         .unwrap();
-    let request = ReaderLookupRequest::new(1, "🍡猫".to_owned(), 2, CoordinateUnit::Utf16CodeUnits);
-    let legacy = session.lookup_reader_cards(&request).unwrap();
-    let defaults = session
-        .lookup_reader_cards(&request.clone().with_options(ReaderLookupOptions::default()))
-        .unwrap();
-    assert_eq!(legacy, defaults);
-    let config: ReaderLookupOptions = serde_json::from_value(json!({"limit": 1})).unwrap();
-    assert_eq!(config.profile, ReaderLookupProfile::Automatic);
-    let limited = session
-        .lookup_reader_cards(&request.clone().with_options(config.clone()))
-        .unwrap();
-    assert_eq!(limited.cards[0].word.hits.len(), 1);
-    assert!(!limited.limits_reached.is_empty());
-    assert_eq!(limited.highlight, legacy.highlight);
-    let contextual = {
-        let mut config = ReaderLookupOptions::default();
-        config.profile = ReaderLookupProfile::Contextual;
-        config.limit = 16;
-        config
-    };
+    let cancel = tachibana::CancellationToken::default();
+    let request = ResolveRequest::new(1, "🍡猫", 2, CoordinateUnit::Utf16CodeUnits);
+    let default_cards = session.lookup_cards(&request, &cancel).unwrap();
+    assert_eq!(default_cards.cards.len(), 2);
+    assert_eq!(default_cards.decision.context_status, "Unavailable");
+
+    let mut capped = request.clone();
+    capped.max_words = Some(1);
+    let limited = session.lookup_cards(&capped, &cancel).unwrap();
+    assert_eq!(limited.cards.len(), 1);
+    assert_eq!(limited.decision.limits_reached, vec!["MaxWords"]);
+    assert_eq!(limited.decision.highlight, default_cards.decision.highlight);
+
+    let mut required = request.clone();
+    required.context = Some(ContextMode::Required);
     assert_eq!(
-        session
-            .lookup_reader_cards(&request.clone().with_options(contextual.clone()))
-            .unwrap_err()
-            .code,
-        ContractErrorCode::InvalidLookupOptions
+        session.lookup_cards(&required, &cancel).unwrap_err().code,
+        ContractErrorCode::ContextAnalysis
     );
-    let invalid = {
-        let mut config = ReaderLookupOptions::default();
-        config.limit = 0;
-        config
-    };
+
+    let mut invalid = request;
+    invalid.max_words = Some(0);
     assert_eq!(
-        session
-            .lookup_reader(&request.clone().with_options(invalid.clone()))
-            .unwrap_err()
-            .code,
+        session.resolve(&invalid, &cancel).unwrap_err().code,
         ContractErrorCode::InvalidLimit
     );
-    let recall = {
-        let mut config = ReaderLookupOptions::default();
-        config.profile = ReaderLookupProfile::Recall;
-        config.limit = 1;
-        config
-    };
-    assert!(!session.reader_options(&recall).context.rerank);
-    assert_eq!(session.reader_options(&recall).limit, 1);
 }
 
 #[test]
-fn serialized_contract_matches_the_shared_v1_fixture() {
+fn serialized_contract_preserves_shared_v1_inputs_and_exact_article_scores() {
     let fixture: Value = serde_json::from_str(include_str!("fixtures/contract-v1.json")).unwrap();
     let temporary = tempfile::tempdir().unwrap();
     let archive = temporary.path().join("dictionary.zip");
@@ -308,17 +250,19 @@ fn serialized_contract_matches_the_shared_v1_fixture() {
         .unwrap()
         .session()
         .unwrap();
-    let request = ReaderLookupRequest::new(7, "🍡猫".to_owned(), 2, CoordinateUnit::Utf16CodeUnits);
-    let reader = session.lookup_reader_cards(&request).unwrap();
-    let article = &reader.cards[0].sections[0].articles[0];
-    let mut actual = json!({
-        "schema_version": 1,
-        "source_row": fixture["source_row"],
-        "article": article,
-        "reader": reader,
-        "error": ContractError::new(ContractErrorCode::InvalidPosition, "invalid UTF-16 position", Some(7)),
-        "inputs": contract_inputs(),
-    });
+    let request = ResolveRequest::new(7, "🍡猫", 2, CoordinateUnit::Utf16CodeUnits);
+    let cards = session
+        .lookup_cards(&request, &tachibana::CancellationToken::default())
+        .unwrap();
+    let article = &cards.cards[0].sections[0].articles[0];
+    let mut actual_article = serde_json::to_value(article).unwrap();
+    let mut actual_inputs = contract_inputs();
+    let actual_error = serde_json::to_value(ContractError::new(
+        ContractErrorCode::InvalidPosition,
+        "invalid UTF-16 position",
+        Some(7),
+    ))
+    .unwrap();
     fn replace_ids(value: &mut Value, dictionary: &str, snapshot: &str) {
         match value {
             Value::String(text) if text == dictionary => {
@@ -337,11 +281,48 @@ fn serialized_contract_matches_the_shared_v1_fixture() {
         }
     }
     let info = &session.dictionaries()[0];
-    replace_ids(&mut actual, &info.dictionary_id, &info.snapshot_id);
-    assert_eq!(actual, fixture);
-    let article: Article = serde_json::from_value(actual["article"].clone()).unwrap();
+    replace_ids(&mut actual_article, &info.dictionary_id, &info.snapshot_id);
+    replace_ids(&mut actual_inputs, &info.dictionary_id, &info.snapshot_id);
+    assert_eq!(actual_article, fixture["article"]);
+    assert_eq!(actual_error, fixture["error"]);
+    // Compare all surviving shared v1 inputs against the frozen fixture.
+    for (section, key) in [
+        ("requests", "AnalyzeTextRequest"),
+        ("requests", "ExactLookupRequest"),
+        ("requests", "LookupAtRequest"),
+        ("requests", "JapaneseLookupRequest"),
+        ("requests", "JapaneseLookupAtRequest"),
+        ("requests", "FormOfRequest"),
+        ("requests", "ArticleRequest"),
+        ("requests", "ResourceRequest"),
+        ("requests", "MetadataRequest"),
+        ("options", "LookupAtOptions"),
+        ("options", "FormOfOptions"),
+        ("options", "JapaneseLookupOptions"),
+        ("options", "HostEngineOptions"),
+        ("options", "HostEngineOptionsCustom"),
+    ] {
+        assert_eq!(
+            actual_inputs[section][key], fixture["inputs"][section][key],
+            "{section}.{key}"
+        );
+    }
+    assert_eq!(
+        actual_inputs["analyze_text_response"],
+        fixture["inputs"]["analyze_text_response"]
+    );
+    assert_eq!(actual_inputs["token_info"], fixture["inputs"]["token_info"]);
+    let article: Article = serde_json::from_value(actual_article).unwrap();
     assert_eq!(article.score, "9007199254740993");
-    let _: ReaderCardsResponse = serde_json::from_value(actual["reader"].clone()).unwrap();
+    assert_eq!(cards.cards[0].word.span.utf16, Span::new(2, 3));
+    assert_eq!(
+        serde_json::to_value(Ruby {
+            base: Span::new(2, 3),
+            reading: "ねこ".into(),
+        })
+        .unwrap(),
+        fixture["inputs"]["requests"]["ReaderLookupRequest"]["ruby"][0]
+    );
 }
 
 /// A field of a `uniffi::Record` in `src/`: the serde attributes of its record and its own, and its UniFFI default.
@@ -417,10 +398,9 @@ fn uniffi_record_fields() -> Vec<RecordField> {
 
 /// UniFFI 0.33 has no default value for an enum field: `uniffi(default)` fails the Kotlin and Swift generators. A new
 /// enum field of an input record is `Option<…>` with `None` for the default instead.
-const ENUM_FIELDS_WITHOUT_UNIFFI_DEFAULT: [(&str, &str); 4] = [
+const ENUM_FIELDS_WITHOUT_UNIFFI_DEFAULT: [(&str, &str); 3] = [
     ("JapaneseLookupOptions", "ranking"),
     ("JapaneseLookupOptions", "transformation_ranking"),
-    ("ReaderLookupOptions", "profile"),
     ("HostEngineOptions", "frequency"),
 ];
 
@@ -476,10 +456,6 @@ fn every_field_with_a_serde_default_has_the_same_uniffi_default() {
             "LookupAtOptions",
             serde_json::to_value(LookupAtOptions::default()),
         ),
-        (
-            "ReaderLookupOptions",
-            serde_json::to_value(ReaderLookupOptions::default()),
-        ),
     ]
     .map(|(name, value)| (name, value.unwrap()))
     .into();
@@ -530,7 +506,6 @@ fn every_field_with_a_serde_default_has_the_same_uniffi_default() {
 
 #[test]
 fn v2_requests_pin_versions_widths_defaults_and_codes() {
-    use tachibana::contract::{LoadSelectedRequest, ResolveRequest};
     let fixture: Value = serde_json::from_str(include_str!("fixtures/contract-v2.json")).unwrap();
     let codes: Value =
         serde_json::from_str(include_str!("fixtures/contract-codes-v2.json")).unwrap();
@@ -567,10 +542,6 @@ fn v2_requests_pin_versions_widths_defaults_and_codes() {
 
 #[test]
 fn v2_presets_and_unknown_response_codes_round_trip() {
-    use tachibana::{
-        ContextMode,
-        contract::{ReaderDecision, ResolveRequest},
-    };
     let presets: Value =
         serde_json::from_str(include_str!("fixtures/option-presets-v2.json")).unwrap();
     for (name, context, max_words) in [

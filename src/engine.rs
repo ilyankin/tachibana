@@ -613,7 +613,7 @@ impl LookupSession {
     /// `JapaneseRanking::SourceOrder` retains the original path/row ordering.
     ///
     /// ```no_run
-    /// use tachibana::{CancellationToken, Engine, JapaneseLookupOptions, Utf8Offset};
+    /// use tachibana::{CancellationToken, Engine, Utf8Offset, search::JapaneseLookupOptions};
     /// # fn main() -> Result<(), tachibana::Error> {
     /// let session = Engine::open("data/dictionaries")?.session()?;
     /// let cancel = CancellationToken::default();
@@ -742,7 +742,7 @@ impl LookupSession {
     /// Exact and text-position lookups do not implicitly invoke this operation.
     ///
     /// ```no_run
-    /// use tachibana::{CancellationToken, Engine, FormOfOptions, FormOfOutcome};
+    /// use tachibana::{CancellationToken, Engine, search::{FormOfOptions, FormOfOutcome}};
     /// # fn main() -> Result<(), tachibana::Error> {
     /// let session = Engine::open("data/dictionaries")?.session()?;
     /// let cancel = CancellationToken::default();
@@ -806,7 +806,7 @@ impl LookupSession {
     /// for normalization and deinflection or [`Self::resolve_form_of`] to follow dictionary links.
     ///
     /// ```no_run
-    /// use tachibana::{CancellationToken, Engine, LookupAtOptions, Utf8Span};
+    /// use tachibana::{CancellationToken, Engine, Utf8Span, search::LookupAtOptions};
     /// # fn main() -> Result<(), tachibana::Error> {
     /// let session = Engine::open("data/dictionaries")?.session()?;
     /// let cancel = CancellationToken::default();

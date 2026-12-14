@@ -1,6 +1,6 @@
 //! Work bounds checked before coordinate indexing, ruby conversion or text cloning.
 
-use super::{ContractError, ContractErrorCode, ReaderLookupRequest};
+use super::{ContractError, ContractErrorCode};
 use crate::query::limits::{self, InputLimit};
 
 pub use crate::query::limits::{
@@ -17,10 +17,6 @@ fn contract_error(InputLimit { what, limit }: InputLimit, request_id: u64) -> Co
 
 pub(super) fn text(text: &str, request_id: u64) -> Result<(), ContractError> {
     limits::text(text).map_err(|err| contract_error(err, request_id))
-}
-
-pub(super) fn reader(request: &ReaderLookupRequest) -> Result<(), ContractError> {
-    tap(&request.text, &request.ruby, request.request_id)
 }
 
 pub(super) fn tap(

@@ -4,8 +4,10 @@ use crate::{
     AnalyzedToken, CancellationToken, ContextStatus, Error, LimitReason, LookupSession,
     OwnedResolution, Resolution, ResolvedWord, Utf8Span, Word, WordId,
 };
+#[cfg(test)]
+pub(crate) use presentation::RULE;
+pub(crate) use presentation::token_tags;
 pub use presentation::{Article, Card, Section};
-pub(crate) use presentation::{RULE, token_tags};
 use std::collections::HashMap;
 
 /// Owned cards with the original decision's highlight and analysis, even for an empty subset.

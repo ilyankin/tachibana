@@ -7,11 +7,11 @@
 use std::{path::PathBuf, sync::Arc, time::Instant};
 
 use serde_json::json;
-use tachibana::JapaneseLookupOptions;
 use tachibana::{
     Engine, FrequencyDictionary, FrequencySource,
     contract::{CoordinateUnit, HostEngine, JapaneseLookupAtRequest},
     eval::load_dataset_jsonl,
+    search::JapaneseLookupOptions,
 };
 
 /// `reader_extended` and `reader_contextual` are the current reader profiles. The `_baseline` variants hold the
@@ -30,7 +30,7 @@ const VARIANTS: [&str; 10] = [
 ];
 
 fn options(variant: &str, frequency: bool) -> Result<JapaneseLookupOptions, String> {
-    use tachibana::TransformationRanking::WeightedTieBreak;
+    use tachibana::search::TransformationRanking::WeightedTieBreak;
     let context = variant.starts_with("reader_contextual");
     if matches!(variant, "reader_extended" | "reader_contextual") {
         return Ok(tachibana::eval::presets::reader(context, frequency));

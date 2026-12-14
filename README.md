@@ -18,14 +18,15 @@ Tap **食** in 食べました:
 ```
 
 [Use from Rust](#use-from-rust) · [Use from the browser (npm)](#use-from-the-browser-npm) ·
-[CLI quickstart](#cli-quickstart) · [Kotlin and Swift](https://github.com/ilyankin/tachibana/blob/v1.1.0/docs/api.md#host-contract)
+[CLI quickstart](#cli-quickstart) · [Kotlin and Swift](docs/api.md#host-contract) ·
+[Migrating to 2.0](docs/migration-v2.md)
 
 ## Use from Rust
 
 From your Cargo project, add Tachibana with Rust 1.100 or newer.
 
 ```sh
-cargo add tachibana@1.1.0
+cargo add tachibana@2.0.0
 ```
 
 Save a [Jitendex for Yomitan](https://jitendex.org/pages/downloads.html) ZIP as
@@ -34,27 +35,23 @@ into `data/dictionaries` and print `食べる [たべる]`. For subsequent looku
 open the existing installation with `Engine::open`.
 
 ```rust,no_run
-use tachibana::{CancellationToken, Engine, ImportOptions, Importer, JapaneseLookupOptions, Utf8Offset};
+use tachibana::{Engine, ImportOptions, Importer};
 
 fn main() -> Result<(), tachibana::Error> {
     let store = "data/dictionaries";
     Importer::open(store)?.import_file("dictionary.zip", &ImportOptions::default())?;
     let session = Engine::open(store)?.session()?;
-    let text = "食べました。";
-    let found = session.lookup_japanese_at(
-        text,
-        Utf8Offset::new(text, 0)?,
-        &JapaneseLookupOptions::default(),
-        &CancellationToken::default(),
-    )?;
+    let popup = session.at_utf16("食べました。", 0).load_cards()?;
 
-    if let Some(hit) = found.hits.first() {
-        let entry = session.load_article(&hit.hit.entry)?;
-        println!("{} [{}]", entry.term(), entry.reading());
+    if let Some(card) = popup.first() {
+        println!("{} [{}]", card.word().term(), card.word().reading());
     }
     Ok(())
 }
 ```
+
+See [`examples/`](examples/) for lazy loading, prepared passages, morphology, custom analyzers,
+multiple dictionaries, and decision diagnostics.
 
 ## Use from the browser (npm)
 
@@ -71,22 +68,23 @@ import { Tachibana } from "@ilyankin/tachibana";
 const db = await Tachibana.open();
 await db.install(zipFile);
 
-const result = await db.lookupReaderCards({ text: "食べました", position: 0 });
+const result = await db.lookupCards({ text: "食べました", position: 0 });
 console.log(result.cards[0]?.word.term); // "食べる"
 ```
 
-See the [`@ilyankin/tachibana` README](https://github.com/ilyankin/tachibana/blob/main/packages/tachibana/README.md)
-for Vite setup, multi-tab events, installed frequency ranking, and chunked Sudachi OPFS caching.
+See the [`@ilyankin/tachibana` README](packages/tachibana/README.md)
+for lazy `resolve`/`loadSelected`/`releaseResolution` loading, Vite setup, multi-tab events,
+installed frequency ranking, and chunked Sudachi OPFS caching.
 
 ## CLI quickstart
 
 Download the prebuilt `tachibana` archive for your platform from
-[GitHub Releases](https://github.com/ilyankin/tachibana/releases/tag/v1.1.0) (includes
+[GitHub Releases](https://github.com/ilyankin/tachibana/releases) (includes
 Sudachi context ranking; no Rust toolchain required). Or install from source with
-[Rust 1.100.0](https://github.com/ilyankin/tachibana/blob/v1.1.0/rust-toolchain.toml):
+[Rust 1.100.0](rust-toolchain.toml):
 
 ```sh
-cargo install --git https://github.com/ilyankin/tachibana --tag v1.1.0 --locked --features sudachi tachibana-cli
+cargo install --git https://github.com/ilyankin/tachibana --tag v2.0.0 --locked --features sudachi tachibana-cli
 ```
 
 Download the **Jitendex for Yomitan** ZIP from the [Jitendex downloads page](https://jitendex.org/pages/downloads.html)
@@ -94,25 +92,26 @@ and save it as `data/jitendex-yomitan.zip` (any Yomitan v3 ZIP with an entry for
 
 ```sh
 tachibana import data/jitendex-yomitan.zip data/readme-demo
-tachibana --quiet search-at data/readme-demo 0 '食べました。'
+tachibana --quiet reader data/readme-demo 0 '食べました。'
 ```
 
-The first command creates a SQLite installation in `data/readme-demo`. The second looks up
-the word at UTF-8 byte offset `0` using that installation. See the [CLI reference](https://github.com/ilyankin/tachibana/blob/v1.1.0/docs/cli.md)
-for JSON output and [context ranking](https://github.com/ilyankin/tachibana/blob/v1.1.0/docs/api.md#context-ranking) for Sudachi setup.
+The first command creates a SQLite installation in `data/readme-demo`. The second resolves and
+loads reader cards at UTF-8 byte offset `0` using that installation. See the
+[CLI reference](docs/cli.md) for JSON output and `--explain`, and
+[context ranking](docs/api.md#context-ranking) for Sudachi setup.
 
 ## Documentation
 
 | Topic | Guide |
 |---|---|
-| Lookup, Cargo features, bindings | [API](https://github.com/ilyankin/tachibana/blob/v1.1.0/docs/api.md) |
-| Installations and snapshots | [Storage](https://github.com/ilyankin/tachibana/blob/v1.1.0/docs/storage.md) |
-| WebAssembly and browser npm package | [`@ilyankin/tachibana`](https://github.com/ilyankin/tachibana/blob/main/packages/tachibana/README.md), [Platforms](https://github.com/ilyankin/tachibana/blob/main/docs/platforms.md) |
-| Tests and lookup quality | [Tests and CI](https://github.com/ilyankin/tachibana/blob/v1.1.0/tests/README.md), [Evaluation](https://github.com/ilyankin/tachibana/blob/v1.1.0/docs/evaluation/README.md) |
-| Contributing | [AGENTS.md](https://github.com/ilyankin/tachibana/blob/v1.1.0/AGENTS.md), [Engine rules](https://github.com/ilyankin/tachibana/blob/v1.1.0/docs/engine-principles.md), [Architecture decisions](https://github.com/ilyankin/tachibana/blob/v1.1.0/docs/decisions/README.md) |
-| Sudachi | [Adapter crate](https://github.com/ilyankin/tachibana/tree/v1.1.0/crates/tachibana-sudachi), [Vendored source and patches](https://github.com/ilyankin/tachibana/blob/v1.1.0/third_party/sudachi-rs/README.md) |
+| Lookup, Cargo features, bindings | [API](docs/api.md), [Migration to 2.0](docs/migration-v2.md) |
+| Installations and snapshots | [Storage](docs/storage.md) |
+| WebAssembly and browser npm package | [`@ilyankin/tachibana`](packages/tachibana/README.md), [Platforms](docs/platforms.md) |
+| Tests and lookup quality | [Tests and CI](tests/README.md), [Evaluation](docs/evaluation/README.md) |
+| Contributing | [AGENTS.md](AGENTS.md), [Engine rules](docs/engine-principles.md), [Architecture decisions](docs/decisions/README.md) |
+| Sudachi | [Adapter crate](crates/tachibana-sudachi), [Vendored source and patches](third_party/sudachi-rs/README.md) |
 
 ## License
 
-Tachibana is available under [MIT](https://github.com/ilyankin/tachibana/blob/v1.1.0/LICENSE-MIT) or [Apache-2.0](https://github.com/ilyankin/tachibana/blob/v1.1.0/LICENSE-APACHE).
-See the [third-party notices](https://github.com/ilyankin/tachibana/blob/v1.1.0/THIRD_PARTY_NOTICES.md) and [Jitendex dictionary terms](https://jitendex.org/pages/legal.html).
+Tachibana is available under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
+See the [third-party notices](THIRD_PARTY_NOTICES.md) and [Jitendex dictionary terms](https://jitendex.org/pages/legal.html).

@@ -137,16 +137,6 @@ pub(crate) fn allows_auxiliary_pos<'a>(tags: impl Iterator<Item = &'a str>) -> b
 
 /// Keep a promoted expression first. With a dictionary spelling, demote only conflicting candidates above it.
 /// Without one, discard homophones and keep the analyzer token available to the host when nothing remains.
-pub(crate) fn drop_particle_homophones<C: ParticleCandidate>(
-    candidates: &mut Vec<C>,
-    text: &str,
-    token: &AnalyzedToken,
-    tokens: &[AnalyzedToken],
-    expression_first: bool,
-) {
-    filter_particle_homophones(candidates, text, token, tokens, expression_first, |_, _| {});
-}
-
 pub(super) fn filter_particle_homophones<C: ParticleCandidate>(
     candidates: &mut Vec<C>,
     text: &str,

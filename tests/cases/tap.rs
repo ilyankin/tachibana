@@ -6,8 +6,8 @@ use libtest_mimic::Trial;
 use std::sync::Arc;
 use tachibana::CancellationToken;
 use tachibana::{
-    AnalyzedToken, ContextAnalyzer, ContextPromotion, Engine, Error, JapaneseLookupHit,
-    JapaneseLookupOptions, Utf8Offset,
+    AnalyzedToken, ContextAnalyzer, Engine, Error, Utf8Offset,
+    search::{ContextPromotion, JapaneseLookupHit, JapaneseLookupOptions},
 };
 
 #[derive(Debug)]

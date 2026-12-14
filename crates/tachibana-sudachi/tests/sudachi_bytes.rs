@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tachibana::CancellationToken;
 use tachibana::{
-    AnalysisMode, ContextAnalyzer, Engine, Error, ImportOptions, Importer, JapaneseLookupOptions,
-    Utf8Offset,
+    AnalysisMode, ContextAnalyzer, Engine, Error, ImportOptions, Importer, Utf8Offset,
+    search::JapaneseLookupOptions,
 };
 use tachibana_sudachi::SudachiAnalyzer;
 

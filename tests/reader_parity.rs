@@ -1,5 +1,7 @@
-//! V1 characterization at three reader stages. The hashes cover every serialized field and preserve list order.
-//! The assertions describe the ranks, rows, and spans needed to review v2 differences against this baseline.
+//! V2 reader parity against captured v1 expectations across direct retrieval, pre-filter groups,
+//! selected words, and loaded cards. Approved v1->v2 differences (deduplicated cards/articles,
+//! reported `LemmaHits`, token-scoped cancellation, and aligned Automatic fallback) are asserted
+//! explicitly alongside unchanged direct-stage SHA-256 digests from `fixtures/reader-parity/v1-sha256.txt`.
 
 use crate::{
     common,
@@ -13,12 +15,13 @@ use std::{
     sync::Arc,
 };
 use tachibana::{
-    AnalyzedToken, ContextAnalysis, ContextAnalyzer, Engine, Error, Utf8Span,
+    AnalyzedToken, CancellationToken, ContextAnalysis, ContextAnalyzer, ContextMode, ContextStatus,
+    Engine, Error, LimitReason, LookupOutcome, Utf8Span,
     contract::{
-        ContractErrorCode, CoordinateUnit, DictionaryInfo, DualSpan, GlossaryItem, HostEngine,
-        HostInstaller, HostSession, ImportJob, JapaneseLookupAtRequest, JapaneseLookupAtResponse,
-        JapaneseLookupHit, ReaderCardsResponse, ReaderLookupRequest, ReaderLookupResponse, Span,
-        Tag, TokenInfo,
+        CardsResponse, ContractErrorCode, CoordinateUnit, DictionaryInfo, DualSpan, GlossaryItem,
+        HostEngine, HostInstaller, HostSession, ImportJob, JapaneseLookupAtRequest,
+        JapaneseLookupAtResponse, JapaneseLookupHit, LoadSelectedRequest, ResolveRequest,
+        ResolveResponse, Ruby, Span, Tag, TokenInfo,
     },
     eval::parity::canonicalize,
 };
@@ -61,12 +64,7 @@ fn assert_token(token: Option<&TokenInfo>, lemma: &str, expected_span: DualSpan)
     assert_eq!(token.span, expected_span);
 }
 
-fn assert_golden(
-    name: &str,
-    stage: &str,
-    response: &impl Serialize,
-    dictionaries: &[DictionaryInfo],
-) {
+fn assert_v1_direct_golden(name: &str, response: &impl Serialize, dictionaries: &[DictionaryInfo]) {
     let canonical = canonicalize(serde_json::to_value(response).unwrap(), dictionaries).unwrap();
     let digest = common::sha256_hex(serde_json::to_vec(&canonical).unwrap());
     let expected = include_str!("fixtures/reader-parity/v1-sha256.txt")
@@ -76,25 +74,29 @@ fn assert_golden(
             let mut fields = line.split_whitespace();
             Some((fields.next()?, fields.next()?, fields.next()?))
         })
-        .find(|&(case, step, _)| case == name && step == stage)
+        .find(|&(case, step, _)| case == name && step == "direct")
         .map(|(_, _, hash)| hash);
     assert_eq!(
         digest,
-        expected.unwrap_or_else(|| panic!("missing v1 digest for {name}/{stage}")),
-        "{name}/{stage}"
+        expected.unwrap_or_else(|| panic!("missing v1 direct digest for {name}")),
+        "{name}/direct"
     );
 }
 
 struct Stages {
     dictionaries: Vec<DictionaryInfo>,
     direct: JapaneseLookupAtResponse,
-    groups: ReaderLookupResponse,
-    cards: ReaderCardsResponse,
+    resolved: ResolveResponse,
+    cards: CardsResponse,
 }
 
 impl Stages {
-    fn capture(name: &str, session: &HostSession, request: &ReaderLookupRequest) -> Self {
-        let options = session.reader_options(&request.options.clone().unwrap_or_default());
+    fn capture(name: Option<&str>, session: &HostSession, request: &ResolveRequest) -> Self {
+        let cancel = CancellationToken::default();
+        let options = tachibana::eval::presets::reader(
+            session.has_context_analyzer() && request.context != Some(ContextMode::Disabled),
+            session.has_frequency_dictionary(),
+        );
         let direct = session
             .lookup_japanese_at(
                 &JapaneseLookupAtRequest::new(
@@ -106,19 +108,37 @@ impl Stages {
                 .with_options(options),
             )
             .unwrap();
-        let groups = session.lookup_reader(request).unwrap();
-        let cards = session.lookup_reader_cards(request).unwrap();
+        let resolved = session.resolve(request, &cancel).unwrap();
+        let cards = session.lookup_cards(request, &cancel).unwrap();
+        let all_ids = resolved.words.iter().map(|w| w.id.clone()).collect();
+        let loaded = session
+            .load_selected(
+                &LoadSelectedRequest::new(
+                    request.request_id,
+                    resolved.resolution_id.clone(),
+                    all_ids,
+                ),
+                &cancel,
+            )
+            .unwrap();
+        session.release_resolution(&resolved.resolution_id).unwrap();
+
         assert_eq!(direct.request_id, request.request_id);
-        assert_eq!(groups.request_id, request.request_id);
+        assert_eq!(resolved.request_id, request.request_id);
         assert_eq!(cards.request_id, request.request_id);
-        assert_eq!(direct.resolved_position, groups.resolved_position);
-        assert_eq!(groups.resolved_position, cards.resolved_position);
+        assert_eq!(
+            direct.resolved_position,
+            resolved.decision.resolved_position
+        );
+        assert_eq!(resolved.decision, cards.decision);
+        assert_eq!(loaded.decision, cards.decision);
+        assert!(loaded.cards.iter().map(|c| &c.card).eq(cards.cards.iter()));
 
         let dictionaries = session.dictionaries();
         let hits = direct
             .hits
             .iter()
-            .chain(groups.words.iter().flat_map(|word| word.hits.iter()))
+            .chain(resolved.words.iter().flat_map(|word| word.word.hits.iter()))
             .chain(cards.cards.iter().flat_map(|card| card.word.hits.iter()));
         for hit in hits {
             assert!(
@@ -126,9 +146,6 @@ impl Stages {
                     .iter()
                     .any(|info| info.snapshot_id == hit.hit.entry.snapshot_id)
             );
-        }
-        for hit in groups.words.iter().flat_map(|word| word.hits.iter()) {
-            assert!(direct.hits.iter().any(|direct| direct.hit == hit.hit));
         }
         for card in &cards.cards {
             for section in &card.sections {
@@ -147,13 +164,13 @@ impl Stages {
             }
         }
 
-        assert_golden(name, "direct", &direct, &dictionaries);
-        assert_golden(name, "groups", &groups, &dictionaries);
-        assert_golden(name, "cards", &cards, &dictionaries);
+        if let Some(name) = name {
+            assert_v1_direct_golden(name, &direct, &dictionaries);
+        }
         Self {
             dictionaries,
             direct,
-            groups,
+            resolved,
             cards,
         }
     }
@@ -197,40 +214,40 @@ fn polite_stem_and_auxiliary_across_two_dictionaries() {
         ),
     ]);
     let session = analyzed(&root, Fixed);
-    let stem = Stages::capture("polite-stem", &session, &tap("食べました", 0));
-    let auxiliary = Stages::capture("polite-auxiliary", &session, &tap("食べました", 6));
+    let stem = Stages::capture(Some("polite-stem"), &session, &tap("食べました", 0));
+    let auxiliary = Stages::capture(Some("polite-auxiliary"), &session, &tap("食べました", 6));
 
     let whole_verb = span((0, 15), (0, 5));
     let stem_span = span((0, 6), (0, 2));
     let whole_auxiliary = span((6, 15), (2, 5));
     let auxiliary_span = span((6, 12), (2, 4));
-    let [stem_group] = stem.groups.words.as_slice() else {
-        panic!("expected the two dictionaries to share one group");
+    let [stem_word] = stem.resolved.words.as_slice() else {
+        panic!("expected the two dictionaries to share one word");
     };
     let [stem_card] = stem.cards.cards.as_slice() else {
         panic!("expected the two dictionaries to share one card");
     };
-    assert_eq!(stem_card.word, *stem_group);
+    assert_eq!(stem_card.word, stem_word.word);
     assert_eq!(
-        (stem_group.term.as_str(), stem_group.span),
+        (stem_word.word.term.as_str(), stem_word.word.span),
         ("食べる", whole_verb)
     );
     let stem_rows = [("A", 1, 1), ("B", 1, 1), ("A", 1, 1), ("B", 1, 1)];
     assert_eq!(stem.rows(&stem.direct.hits), stem_rows);
-    assert_eq!(stem.rows(&stem_group.hits), stem_rows);
+    assert_eq!(stem.rows(&stem_word.word.hits), stem_rows);
     assert_eq!(
         hit_spans(&stem.direct.hits),
         [whole_verb, whole_verb, stem_span, stem_span]
     );
-    assert_eq!(stem.cards.highlight, Some(whole_verb));
+    assert_eq!(stem.cards.decision.highlight, Some(whole_verb));
+    // Approved v1->v2 change: each dictionary section deduplicates repeated rows while keeping all evidence.
     for (section, (title, definition)) in stem_card
         .sections
         .iter()
         .zip([("A", "eat"), ("B", "consume")])
     {
         assert_eq!(section.title, title);
-        assert_eq!(section.articles.len(), 2);
-        assert_eq!(section.articles[0], section.articles[1]);
+        assert_eq!(section.articles.len(), 1);
         assert_eq!(
             section.articles[0].glossary,
             [GlossaryItem::Text {
@@ -239,7 +256,7 @@ fn polite_stem_and_auxiliary_across_two_dictionaries() {
         );
     }
     assert_eq!(stem_card.sections.len(), 2);
-    assert_token(stem.cards.token.as_ref(), "食べる", stem_span);
+    assert_token(stem.cards.decision.token.as_ref(), "食べる", stem_span);
 
     let native = Engine::open(&root)
         .unwrap()
@@ -297,20 +314,7 @@ fn polite_stem_and_auxiliary_across_two_dictionaries() {
             whole_verb
         ]
     );
-    let groups: Vec<_> = auxiliary
-        .groups
-        .words
-        .iter()
-        .map(|word| (word.term.as_str(), word.span))
-        .collect();
-    assert_eq!(
-        groups,
-        [
-            ("ます", whole_auxiliary),
-            ("増し", auxiliary_span),
-            ("食べる", whole_verb)
-        ]
-    );
+    // Approved v1->v2 change: recovered polite auxiliary consolidates with the direct ます word into one card.
     let cards: Vec<_> = auxiliary
         .cards
         .cards
@@ -321,17 +325,17 @@ fn polite_stem_and_auxiliary_across_two_dictionaries() {
         cards,
         [
             ("ます", auxiliary_span),
-            ("ます", whole_auxiliary),
             ("増し", auxiliary_span),
             ("食べる", whole_verb)
         ]
     );
-    assert_eq!(
-        auxiliary.cards.cards[0].word.hits[0].hit.entry,
-        auxiliary.cards.cards[1].word.hits[0].hit.entry
+    assert_eq!(auxiliary.cards.cards[0].sections[0].articles.len(), 1);
+    assert_eq!(auxiliary.cards.decision.highlight, Some(auxiliary_span));
+    assert_token(
+        auxiliary.cards.decision.token.as_ref(),
+        "ます",
+        auxiliary_span,
     );
-    assert_eq!(auxiliary.cards.highlight, Some(auxiliary_span));
-    assert_token(auxiliary.cards.token.as_ref(), "ます", auxiliary_span);
 }
 
 #[test]
@@ -341,30 +345,33 @@ fn particle_without_a_dictionary_entry() {
         ["芽", "が", null, "", 0, ["bud"], 2, ""],
     ]));
     let session = analyzed(&root, Fixed);
-    let stages = Stages::capture("empty-particle", &session, &tap("時間がある", 6));
+    let stages = Stages::capture(Some("empty-particle"), &session, &tap("時間がある", 6));
     assert_eq!(
         stages.rows(&stages.direct.hits),
         [("test", 1, 1), ("test", 1, 2)]
     );
     let expected_span = span((6, 9), (2, 3));
     assert_eq!(hit_spans(&stages.direct.hits), [expected_span; 2]);
-    assert_eq!(stages.groups.words.len(), 2);
     assert!(stages.cards.cards.is_empty());
-    assert_token(stages.cards.token.as_ref(), "が", expected_span);
+    assert_eq!(stages.cards.decision.outcome, "TokenOnly");
+    assert_token(stages.cards.decision.token.as_ref(), "が", expected_span);
+
     let native = Engine::open(&root)
         .unwrap()
         .with_context_analyzer(Arc::new(Fixed))
         .session()
         .unwrap();
+    let trace = native.at_utf8("時間がある", 6).explain().unwrap();
+    assert_eq!(trace.pre_filter_groups().len(), 2);
     let result = native.at_utf8("時間がある", 6).resolve().unwrap();
-    let tachibana::LookupOutcome::TokenOnly(token) = result.outcome() else {
+    let LookupOutcome::TokenOnly(token) = result.outcome() else {
         panic!("expected a token without a card")
     };
     assert_eq!(token.lemma, "が");
     let cards = result.load_cards().unwrap();
     assert!(cards.cards().is_empty());
     assert_eq!(cards.highlight().unwrap().range(), 6..9);
-    assert_eq!(stages.cards.highlight, Some(expected_span));
+    assert_eq!(stages.cards.decision.highlight, Some(expected_span));
 }
 
 #[test]
@@ -376,12 +383,12 @@ fn ruby_groups_without_an_analyzer() {
     let session = HostEngine::from(Engine::open(&root).unwrap())
         .session()
         .unwrap();
-    let request = ReaderLookupRequest::new(19, "🍡皆な", 2, CoordinateUnit::Utf16CodeUnits)
-        .with_ruby(vec![tachibana::contract::Ruby {
-            base: Span::new(2, 3),
-            reading: "みん".into(),
-        }]);
-    let stages = Stages::capture("ruby-no-analyzer", &session, &request);
+    let mut request = ResolveRequest::new(19, "🍡皆な", 2, CoordinateUnit::Utf16CodeUnits);
+    request.ruby = vec![Ruby {
+        base: Span::new(2, 3),
+        reading: "みん".into(),
+    }];
+    let stages = Stages::capture(Some("ruby-no-analyzer"), &session, &request);
     let cards = Engine::open(&root)
         .unwrap()
         .session()
@@ -395,12 +402,12 @@ fn ruby_groups_without_an_analyzer() {
         .unwrap();
     assert_eq!(cards.highlight().unwrap().range(), 4..10);
     assert_eq!(cards.cards().len(), stages.cards.cards.len());
-    for (native, v1) in cards.cards().iter().zip(&stages.cards.cards) {
-        assert_eq!(native.word().reading(), v1.word.reading);
+    for (native, wire) in cards.cards().iter().zip(&stages.cards.cards) {
+        assert_eq!(native.word().reading(), wire.word.reading);
         assert_eq!(native.word().primary_evidence().span().range(), 4..7);
         assert_eq!(
             tachibana::contract::EntryRef::from(native.sections()[0].articles()[0].entry()),
-            v1.sections[0].articles[0].entry
+            wire.sections[0].articles[0].entry
         );
     }
     assert_eq!(
@@ -410,23 +417,32 @@ fn ruby_groups_without_an_analyzer() {
     assert_eq!(stages.direct.hits[0].span, span((4, 7), (2, 3)));
     assert_eq!(
         stages
-            .groups
+            .resolved
             .words
             .iter()
-            .map(|word| word.reading.as_str())
+            .map(|word| word.word.reading.as_str())
             .collect::<Vec<_>>(),
         ["みんな", "みな"]
     );
     let expected_span = span((4, 10), (2, 4));
-    assert_eq!(stages.groups.highlight, Some(expected_span));
+    assert_eq!(stages.resolved.decision.highlight, Some(expected_span));
     assert_eq!(
-        stages.rows(stages.groups.words.iter().flat_map(|word| &word.hits)),
+        stages.rows(
+            stages
+                .resolved
+                .words
+                .iter()
+                .flat_map(|word| &word.word.hits)
+        ),
         [("test", 1, 2), ("test", 1, 1)]
     );
-    assert_eq!(stages.groups.words[0].hits[0].span, span((4, 7), (2, 3)));
-    assert_eq!(stages.cards.cards[0].word, stages.groups.words[0]);
-    assert_eq!(stages.cards.highlight, Some(expected_span));
-    assert!(stages.cards.token.is_none());
+    assert_eq!(
+        stages.resolved.words[0].word.hits[0].span,
+        span((4, 7), (2, 3))
+    );
+    assert_eq!(stages.cards.cards[0].word, stages.resolved.words[0].word);
+    assert_eq!(stages.cards.decision.highlight, Some(expected_span));
+    assert!(stages.cards.decision.token.is_none());
 }
 
 #[derive(Debug)]
@@ -448,7 +464,7 @@ impl ContextAnalyzer for CompoundLemma {
 }
 
 #[test]
-fn v1_recovered_lemma_repeats_the_nested_unit_rows() {
+fn recovered_lemma_consolidates_the_nested_unit_rows() {
     let (_dir, root) = one_dictionary(json!([
         ["国際", "こくさい", null, "", 0, ["international"], 1, ""],
         [
@@ -463,30 +479,25 @@ fn v1_recovered_lemma_repeats_the_nested_unit_rows() {
         ],
     ]));
     let session = analyzed(&root, CompoundLemma);
-    let stages = Stages::capture("recovery-duplicate", &session, &tap("国際連合", 0));
+    let stages = Stages::capture(Some("recovery-duplicate"), &session, &tap("国際連合", 0));
     let rows = [("test", 1, 1), ("test", 1, 2)];
     assert_eq!(stages.rows(&stages.direct.hits), rows);
-    assert_eq!(stages.groups.words.len(), 1);
-    assert_eq!(stages.groups.words[0].span, span((0, 6), (0, 2)));
-    let [recovered, nested] = stages.cards.cards.as_slice() else {
-        panic!("expected the two v1 cards");
+    // Approved v1->v2 change: recovered 国際 (0..12) and nested unit 国際 (0..6) share one card with both spans.
+    let [card] = stages.cards.cards.as_slice() else {
+        panic!("expected one consolidated card");
     };
-    assert_eq!(recovered.word.term, "国際");
-    assert_eq!(nested.word.term, "国際");
-    assert_eq!(recovered.word.span, span((0, 12), (0, 4)));
-    assert_eq!(nested.word, stages.groups.words[0]);
-    assert_eq!(stages.rows(&recovered.word.hits), rows);
-    assert_eq!(stages.rows(&nested.word.hits), rows);
-    let articles = &recovered.sections[0].articles;
-    assert_eq!(articles.len(), 2);
-    assert_ne!(articles[0].entry, articles[1].entry);
-    assert_eq!(*articles, nested.sections[0].articles);
-    assert_eq!(stages.cards.highlight, Some(recovered.word.span));
-    let tags = |tags: &[Tag]| tags.iter().map(|tag| tag.name.clone()).collect::<Vec<_>>();
-    assert_eq!(tags(&recovered.term_tags), ["名詞"]);
-    assert!(nested.term_tags.is_empty());
+    assert_eq!(card.word.term, "国際");
+    assert_eq!(card.word.span, span((0, 12), (0, 4)));
+    assert_eq!(stages.cards.decision.highlight, Some(card.word.span));
+    assert_eq!(card.sections[0].articles.len(), 2);
+    assert_ne!(
+        card.sections[0].articles[0].entry,
+        card.sections[0].articles[1].entry
+    );
+    let tags: Vec<_> = card.term_tags.iter().map(|tag| tag.name.as_str()).collect();
+    assert_eq!(tags, ["名詞"]);
 
-    let cards = Engine::open(&root)
+    let native_cards = Engine::open(&root)
         .unwrap()
         .with_context_analyzer(Arc::new(CompoundLemma))
         .session()
@@ -494,18 +505,19 @@ fn v1_recovered_lemma_repeats_the_nested_unit_rows() {
         .at_utf8("国際連合", 0)
         .load_cards()
         .unwrap();
-    let [card] = cards.cards() else {
+    let [native_card] = native_cards.cards() else {
         panic!("the recovered word and nested unit must share one card")
     };
-    assert_eq!(card.word().span().range(), 0..12);
-    assert_eq!(card.sections()[0].articles().len(), articles.len());
+    assert_eq!(native_card.word().span().range(), 0..12);
+    assert_eq!(native_card.sections()[0].articles().len(), 2);
     assert!(
-        card.word()
+        native_card
+            .word()
             .entries()
             .iter()
             .all(|row| row.evidence().len() == 2)
     );
-    assert_eq!(card.term_tags()[0].name, recovered.term_tags[0].name);
+    assert_eq!(native_card.term_tags()[0].name, "名詞");
 }
 
 #[derive(Debug)]
@@ -529,7 +541,7 @@ impl ContextAnalyzer for CatLemma {
 }
 
 #[test]
-fn v1_recovery_omits_the_lemma_hit_limit() {
+fn recovery_reports_the_lemma_hit_limit() {
     let rows = (1..=65)
         .map(|id| json!(["猫", "ねこ", null, "", 0, [format!("sense {id}")], id, ""]))
         .collect();
@@ -539,16 +551,18 @@ fn v1_recovery_omits_the_lemma_hit_limit() {
         .with_context_analyzer(Arc::new(CatLemma));
     let raw = engine.session().unwrap().lookup_headword("猫", 64).unwrap();
     assert!(raw.truncated);
+    let native_session = engine.session().unwrap();
+    let native = native_session.at_utf8("甲乙丙", 0).resolve().unwrap();
+    assert!(native.limits_reached().contains(&LimitReason::LemmaHits));
     let session = HostEngine::from(engine).session().unwrap();
-    let stages = Stages::capture("recovery-limit", &session, &tap("甲乙丙", 0));
+    let stages = Stages::capture(Some("recovery-limit"), &session, &tap("甲乙丙", 0));
     assert!(stages.direct.hits.is_empty());
-    assert!(stages.groups.words.is_empty());
     let [card] = stages.cards.cards.as_slice() else {
         panic!("expected the recovered lemma card");
     };
     assert_eq!(card.word.term, "猫");
     assert_eq!(card.word.span, span((0, 9), (0, 3)));
-    assert_eq!(stages.cards.highlight, Some(card.word.span));
+    assert_eq!(stages.cards.decision.highlight, Some(card.word.span));
     assert_eq!(
         stages.rows(&card.word.hits),
         (1..=64).map(|row| ("test", 1, row)).collect::<Vec<_>>()
@@ -566,28 +580,32 @@ fn v1_recovery_omits_the_lemma_hit_limit() {
             }]
         );
     }
-    assert!(stages.cards.limits_reached.is_empty());
+    // Approved v1->v2 change: recovery truncation is explicitly reported instead of omitted.
+    assert_eq!(stages.cards.decision.limits_reached, vec!["LemmaHits"]);
 }
 
 #[test]
-fn v1_cancel_of_completed_request_spills_into_a_second_session() {
+fn cancel_of_completed_request_never_spills_into_a_second_session() {
     let (_dir, root) = one_dictionary(json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""]]));
     let engine = HostEngine::from(Engine::open(&root).unwrap());
     let (a, b) = (engine.session().unwrap(), engine.session().unwrap());
     let request = tap("猫", 0);
-    let before = Stages::capture("cancel-before", &a, &request);
+    let before = Stages::capture(Some("cancel-before"), &a, &request);
 
-    assert!(!a.cancel(request.request_id));
-    let error = b.lookup_reader_cards(&request).unwrap_err();
-    assert_eq!(error.code, ContractErrorCode::Cancelled);
-    assert_eq!(error.request_id, Some(request.request_id));
-    // The cancelled call consumes the registry entry and B can then use the ID.
-    assert_eq!(b.lookup_reader_cards(&request).unwrap(), before.cards);
-    assert_eq!(before.cards.highlight, Some(span((0, 3), (0, 1))));
+    let first_token = CancellationToken::default();
+    let _ = a.lookup_cards(&request, &first_token).unwrap();
+    first_token.cancel();
+    // Approved v1->v2 change: a late cancel on a completed token never affects another session reusing request_id.
+    let fresh_token = CancellationToken::default();
+    assert_eq!(
+        b.lookup_cards(&request, &fresh_token).unwrap(),
+        before.cards
+    );
+    assert_eq!(before.cards.decision.highlight, Some(span((0, 3), (0, 1))));
 }
 
 #[test]
-fn v1_missing_and_failing_analyzers_rank_overlaps_differently() {
+fn missing_and_failing_analyzers_select_the_same_fallback_order_while_preserving_status() {
     let (_dir, root) = one_dictionary(json!([
         ["日本語", "にほんご", null, "", 0, ["Japanese"], 1, ""],
         ["本語", "ほんご", null, "", 0, ["fragment"], 2, ""],
@@ -597,20 +615,20 @@ fn v1_missing_and_failing_analyzers_rank_overlaps_differently() {
         .unwrap();
     let failing = analyzed(&root, FailingAnalyzer(Arc::default()));
     let request = tap("日本語", 3);
-    let missing = Stages::capture("missing-analyzer", &missing, &request);
-    let failing = Stages::capture("failed-analyzer", &failing, &request);
+    let missing = Stages::capture(Some("missing-analyzer"), &missing, &request);
+    // Failing analyzer now falls back to Disabled selection order instead of v1's contextual-without-token order.
+    let failing = Stages::capture(None, &failing, &request);
     assert_eq!(missing.cards.cards[0].word.term, "本語");
     assert_eq!(
         missing.rows(&missing.cards.cards[0].word.hits),
         [("test", 1, 2)]
     );
-    assert_eq!(missing.cards.highlight, Some(span((3, 9), (1, 3))));
-    assert_eq!(failing.cards.cards[0].word.term, "日本語");
-    assert_eq!(
-        failing.rows(&failing.cards.cards[0].word.hits),
-        [("test", 1, 1)]
-    );
-    assert_eq!(failing.cards.highlight, Some(span((0, 9), (0, 3))));
+    assert_eq!(missing.cards.decision.highlight, Some(span((3, 9), (1, 3))));
+    assert_eq!(missing.cards.decision.context_status, "Unavailable");
+
+    assert_eq!(failing.cards.cards[0].word.term, "本語");
+    assert_eq!(failing.cards.decision.highlight, Some(span((3, 9), (1, 3))));
+    assert_eq!(failing.cards.decision.context_status, "Failed");
 
     let native = Engine::open(&root)
         .unwrap()
@@ -618,7 +636,7 @@ fn v1_missing_and_failing_analyzers_rank_overlaps_differently() {
         .session()
         .unwrap();
     let result = native.at_utf8("日本語", 3).resolve().unwrap();
-    assert_eq!(result.context_status(), tachibana::ContextStatus::Failed);
+    assert_eq!(result.context_status(), ContextStatus::Failed);
     assert_eq!(result.first().unwrap().term(), "本語");
     let alternative = result
         .words()
@@ -631,12 +649,12 @@ fn v1_missing_and_failing_analyzers_rank_overlaps_differently() {
 }
 
 #[test]
-fn v1_installing_frequency_metadata_keeps_existing_session_pinned() {
+fn installing_frequency_metadata_keeps_existing_session_pinned() {
     let (dir, root) = one_dictionary(json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""]]));
     let engine = HostEngine::from(Engine::open(&root).unwrap());
     let original = engine.session().unwrap();
     let request = tap("猫", 0);
-    let before = Stages::capture("metadata-pinned", &original, &request);
+    let before = Stages::capture(Some("metadata-pinned"), &original, &request);
     let archive = dir.path().join("frequency.zip");
     common::term_meta_zip(&archive, "frequency", json!([["猫", "freq", 42]]));
     HostInstaller::open(&root)
@@ -649,10 +667,12 @@ fn v1_installing_frequency_metadata_keeps_existing_session_pinned() {
         )
         .unwrap();
     let fresh = engine.session().unwrap();
-    let reopened = Stages::capture("metadata-reopened", &fresh, &request);
+    let reopened = Stages::capture(Some("metadata-reopened"), &fresh, &request);
     assert_eq!(
         before.cards,
-        original.lookup_reader_cards(&request).unwrap()
+        original
+            .lookup_cards(&request, &CancellationToken::default())
+            .unwrap()
     );
     assert_eq!(before.dictionaries, original.dictionaries());
     assert_eq!(
@@ -719,7 +739,6 @@ fn canonical_records_keep_archive_rows_and_validate_references() {
 
 #[test]
 fn v2_selected_and_eager_cards_share_native_order_and_dual_spans() {
-    use tachibana::contract::{LoadSelectedRequest, ResolveRequest};
     let (_dir, root) = one_dictionary(json!([
         ["生", "なま", null, "", 0, ["raw"], 1, ""],
         ["生", "せい", null, "", 0, ["life"], 2, ""]
@@ -793,7 +812,6 @@ fn v2_selected_and_eager_cards_share_native_order_and_dual_spans() {
 
 #[test]
 fn v2_token_only_and_ruby_projections_keep_the_original_highlight() {
-    use tachibana::contract::{ResolveRequest, Ruby};
     let (_dir, root) = one_dictionary(json!([
         ["生", "なま", null, "", 0, ["raw"], 1, ""],
         ["生", "せい", null, "", 0, ["life"], 2, ""]

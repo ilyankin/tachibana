@@ -3,10 +3,12 @@ use std::assert_matches;
 use std::{fs::File, io::Write, path::Path};
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, Error, FormOfOptions, FormOfOutcome, ImportOptions, Importer, Inflection,
-    InflectionClass, JapaneseLookupLimit, JapaneseLookupOptions, JapaneseLookupResults,
-    JapaneseRanking, LookupAtOptions, LookupSession, MatchKind, NormalizationOptions,
-    TransformationRanking, Utf8Offset,
+    Engine, Error, ImportOptions, Importer, LookupSession, Utf8Offset,
+    search::{
+        FormOfOptions, FormOfOutcome, Inflection, InflectionClass, JapaneseLookupLimit,
+        JapaneseLookupOptions, JapaneseLookupResults, JapaneseRanking, LookupAtOptions, MatchKind,
+        NormalizationOptions, TransformationRanking,
+    },
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -1466,7 +1468,7 @@ fn a_form_at_a_tap_after_an_emoji_keeps_its_span() {
 
 #[test]
 fn every_class_is_found_again_by_its_dictionary_rule() {
-    use tachibana::InflectionClass;
+    use tachibana::search::InflectionClass;
     for class in InflectionClass::ALL {
         assert_eq!(
             InflectionClass::from_dictionary_rule(class.dictionary_rule()),
@@ -1630,7 +1632,7 @@ fn zuru_tag_filter_precedes_limit() {
 
 #[test]
 fn polite_prefix_stripping_resolves_inflections_and_respects_lexicalized_words() {
-    use tachibana::{NormalizationOptions, NormalizationRule};
+    use tachibana::search::{NormalizationOptions, NormalizationRule};
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(
@@ -1786,7 +1788,7 @@ fn emphatic_sokuon_and_middle_dot_never_displace_direct_or_inflected_hits() {
 
 #[test]
 fn tapped_lookup_normalizes_fullwidth_ascii_kanji_numerals_and_trailing_sokuon() {
-    use tachibana::NormalizationRule;
+    use tachibana::search::NormalizationRule;
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(

@@ -1,6 +1,6 @@
 # 0006. Share a versioned host contract
 
-Active. Consolidates decisions 0006, 0035, and 0053.
+Superseded by [0011. Separate native reader queries from host contract v2](0011-host-contract-v2.md). Consolidates decisions 0006, 0035, and 0053.
 
 ## Context
 

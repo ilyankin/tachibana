@@ -5,7 +5,10 @@ use crate::{Store, cases, forms::chain, tables};
 use libtest_mimic::Trial;
 use std::sync::Arc;
 use tachibana::CancellationToken;
-use tachibana::{Engine, JapaneseLookupOptions, JapaneseRanking};
+use tachibana::{
+    Engine,
+    search::{JapaneseLookupOptions, JapaneseRanking},
+};
 
 /// «Query | By frequency | With guard | Guarded steps | Also listed».
 fn ranked(store: &Store, row: &cases::Row) -> Result<(), String> {
@@ -30,7 +33,7 @@ fn ranked(store: &Store, row: &cases::Row) -> Result<(), String> {
     {
         return Err(format!("{}: {also} is missing from the results", row.at));
     }
-    let first = |hits: &[tachibana::JapaneseLookupHit]| {
+    let first = |hits: &[tachibana::search::JapaneseLookupHit]| {
         hits.first()
             .map_or("—".to_owned(), |hit| hit.hit.term.clone())
     };

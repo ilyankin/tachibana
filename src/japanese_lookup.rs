@@ -109,6 +109,8 @@ pub struct ContextPolicies {
     pub reading_ranking: bool,
     /// Experimental. Break ties between whole-token homophones using the analyzer's normalized spelling.
     /// A spelling can be ambiguous even with the right reading (ぶどう can mean 武道 or 葡萄).
+    #[cfg(feature = "eval")]
+    #[doc(hidden)]
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub normalized_spelling: bool,
     /// Promote two-character particle-or-auxiliary expressions (`ので`, `のだ`, `だが`, `かも`) that UniDic reads as a
@@ -129,6 +131,8 @@ pub struct ContextPolicies {
     /// `かな`, `に` + `は` for `には`), ahead of homophones such as `課`.
     ///
     /// Pairs of `particle_pairs` and pairs at the start of a clause (`では、`) keep the base order. Experimental.
+    #[cfg(feature = "eval")]
+    #[doc(hidden)]
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub split_pairs: bool,
     /// Promote exact `かな`, `よね`, `かよ`, and `かね` matches when tapping the first of two adjacent final particles.
@@ -152,6 +156,30 @@ pub struct ContextPolicies {
     /// Enabled in the `contextual` reader profile.
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub drop_particle_homophones: bool,
+}
+
+impl ContextPolicies {
+    pub(crate) fn normalized_spelling(&self) -> bool {
+        #[cfg(feature = "eval")]
+        {
+            self.normalized_spelling
+        }
+        #[cfg(not(feature = "eval"))]
+        {
+            false
+        }
+    }
+
+    pub(crate) fn split_pairs(&self) -> bool {
+        #[cfg(feature = "eval")]
+        {
+            self.split_pairs
+        }
+        #[cfg(not(feature = "eval"))]
+        {
+            false
+        }
+    }
 }
 
 /// Options of the Japanese morphological pipeline. The same type is the serialized contract option; a missing field
@@ -262,9 +290,11 @@ impl JapaneseLookupOptions {
                 filter_katakana_names: true,
                 nested_units: true,
                 reading_ranking: true,
+                #[cfg(feature = "eval")]
                 normalized_spelling: false,
                 particle_pairs: true,
                 kana_expressions: true,
+                #[cfg(feature = "eval")]
                 split_pairs: false,
                 final_particle_pairs: true,
                 particle_capture: true,
@@ -537,7 +567,7 @@ fn validate_options(
             "reading ranking requires context ranking",
         ),
         (
-            options.context.normalized_spelling,
+            options.context.normalized_spelling(),
             "normalized spelling requires context ranking",
         ),
         (
@@ -549,7 +579,7 @@ fn validate_options(
             "kana expressions require context ranking",
         ),
         (
-            options.context.split_pairs,
+            options.context.split_pairs(),
             "split pairs require context ranking",
         ),
         (

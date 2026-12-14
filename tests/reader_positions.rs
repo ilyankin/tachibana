@@ -1,8 +1,8 @@
 use std::assert_matches;
 
 use tachibana::{
-    CancellationToken, Engine, Error, Importer, LookupAtOptions, TextPosition, Utf8Offset,
-    Utf8Span, Utf16Offset, Utf16Span,
+    CancellationToken, Engine, Error, Importer, TextPosition, Utf8Offset, Utf8Span, Utf16Offset,
+    Utf16Span, search::LookupAtOptions,
 };
 
 #[test]
@@ -44,7 +44,7 @@ fn both_lookup_paths_select_the_second_cat_in_either_unit() {
             .lookup_japanese_at(
                 text,
                 tap,
-                &tachibana::JapaneseLookupOptions::default(),
+                &tachibana::search::JapaneseLookupOptions::default(),
                 &cancel,
             )
             .unwrap();

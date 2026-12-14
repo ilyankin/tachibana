@@ -5,11 +5,9 @@ use crate::common;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tachibana::{
-    AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, Utf8Span,
-    contract::{
-        CoordinateUnit, HostEngine, HostSession, ReaderCardsResponse, ReaderLookupOptions,
-        ReaderLookupProfile, ReaderLookupRequest,
-    },
+    AnalyzedToken, CancellationToken, ContextAnalyzer, ContextMode, Engine, Error, ImportOptions,
+    Importer, Utf8Span,
+    contract::{CardsResponse, CoordinateUnit, HostEngine, HostSession, ResolveRequest},
 };
 
 /// Fixed analyses: each text is cut into the given (surface, lemma, first two POS levels).
@@ -171,17 +169,19 @@ fn tagged_session(rows: Value, tags: Value) -> (tempfile::TempDir, HostSession) 
     (directory, HostEngine::from(engine).session().unwrap())
 }
 
-fn tap(session: &HostSession, text: &str, utf16: u32, drop: bool) -> ReaderCardsResponse {
-    let mut options = ReaderLookupOptions::default();
-    options.profile = ReaderLookupProfile::Contextual;
-    options.drop_particle_homophones = Some(drop);
-    let request = ReaderLookupRequest::new(1, text, utf16, CoordinateUnit::Utf16CodeUnits);
+fn tap(session: &HostSession, text: &str, utf16: u32, drop: bool) -> CardsResponse {
+    let mut request = ResolveRequest::new(1, text, utf16, CoordinateUnit::Utf16CodeUnits);
+    request.context = Some(if drop {
+        ContextMode::Required
+    } else {
+        ContextMode::Disabled
+    });
     session
-        .lookup_reader_cards(&request.with_options(options))
+        .lookup_cards(&request, &CancellationToken::default())
         .unwrap()
 }
 
-fn terms(response: &ReaderCardsResponse) -> Vec<&str> {
+fn terms(response: &CardsResponse) -> Vec<&str> {
     response
         .cards
         .iter()
@@ -197,10 +197,14 @@ fn a_particle_without_an_entry_shows_no_homophones() {
     let dropped = tap(&session, "時間がある", 2, true);
     assert!(dropped.cards.is_empty(), "{:?}", terms(&dropped));
     let token = dropped
+        .decision
         .token
         .expect("the analyzer token names the particle");
     assert_eq!(token.lemma, "が");
-    let highlight = dropped.highlight.expect("the token is highlighted");
+    let highlight = dropped
+        .decision
+        .highlight
+        .expect("the token is highlighted");
     assert_eq!((highlight.utf16.start, highlight.utf16.end), (2, 3));
 }
 
@@ -302,7 +306,7 @@ fn polite_auxiliaries_recover_the_lemma_despite_covering_homophones() {
         let names = terms(&response);
         assert_eq!(names.first(), Some(&lemma), "{text}");
         assert_eq!(names.iter().filter(|&&name| name == lemma).count(), 1);
-        let span = response.highlight.unwrap().utf16;
+        let span = response.decision.highlight.unwrap().utf16;
         assert_eq!((span.start, span.end), (1, 3));
         assert_eq!(response.cards[0].sections[0].articles[0].term, lemma);
         assert!(!terms(&tap(&session, text, 1, false)).contains(&lemma));
@@ -315,7 +319,7 @@ fn a_literal_fragment_of_the_next_token_cannot_outrank_the_particle() {
     let response = tap(&session, "トムはいつも", 2, true);
     assert_eq!(terms(&response)[0], "は");
     assert!(terms(&response).contains(&"はい"));
-    assert_eq!(response.highlight.unwrap().utf16.end, 3);
+    assert_eq!(response.decision.highlight.unwrap().utf16.end, 3);
 }
 
 #[test]
@@ -335,7 +339,10 @@ fn a_particles_own_inflection_or_stretch_still_names_it() {
     for (text, expected) in [("ね～", "ね"), ("なかった", "ない")] {
         let response = tap(&session, text, 0, true);
         assert_eq!(terms(&response)[0], expected);
-        assert_eq!(response.highlight.unwrap().utf8.end as usize, text.len());
+        assert_eq!(
+            response.decision.highlight.unwrap().utf8.end as usize,
+            text.len()
+        );
     }
 }
 
@@ -351,7 +358,7 @@ fn a_dictionary_pos_takes_precedence_over_a_matching_polite_lemma() {
         );
         let response = tap(&session, "来ました", 1, true);
         assert_eq!(terms(&response).contains(&"ます"), expected, "{tag}");
-        assert_eq!(response.token.unwrap().lemma, "ます");
+        assert_eq!(response.decision.token.unwrap().lemma, "ます");
     }
 }
 
@@ -382,6 +389,9 @@ fn a_negative_adjective_can_complete_a_copula() {
     for text in ["じゃない", "じゃなかった"] {
         let response = tap(&session, text, 0, true);
         assert_eq!(terms(&response).first(), Some(&"じゃない"));
-        assert_eq!(response.highlight.unwrap().utf8.end as usize, text.len());
+        assert_eq!(
+            response.decision.highlight.unwrap().utf8.end as usize,
+            text.len()
+        );
     }
 }

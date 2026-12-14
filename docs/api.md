@@ -31,9 +31,9 @@ WebAssembly dependencies.
 
 | Interface | Versioning |
 |---|---|
-| Rust library | The documented public Rust API and supported Cargo features follow [Cargo SemVer](https://doc.rust-lang.org/cargo/reference/semver.html) from `1.0.0`. The `eval` feature serves repository tooling and can change between releases. |
-| Host bindings | Keep the serialized contract version for additive changes. Increment `CONTRACT_SCHEMA_VERSION` for incompatible wire changes. The UniFFI and TypeScript integrations follow the public host contract and their documented representations. |
-| Dictionary installations | SQLite has a separate schema version. If it differs from the version supported by the engine, reimport the source ZIPs into a fresh directory. See [installation errors](storage.md#open-or-verify-an-installation). |
+| Rust library | The documented public Rust API and supported Cargo features follow [Cargo SemVer](https://doc.rust-lang.org/cargo/reference/semver.html) from `2.0.0`. Core reader types live at the crate root; low-level retrieval options and hits live in `tachibana::search`; transport DTOs live in `tachibana::contract`; decision events live in `tachibana::diagnostics`. The `eval` feature serves repository tooling and can change between releases. |
+| Host bindings | `CONTRACT_SCHEMA_VERSION` is `2`. Keep the serialized contract version for additive changes and increment it for incompatible wire changes. See [decision 0011](decisions/0011-host-contract-v2.md) and [the 2.0 migration guide](migration-v2.md). |
+| Dictionary installations | SQLite has a separate schema version (`SCHEMA_VERSION`, unchanged between 1.x and 2.0). If it differs from the version supported by the engine, reimport the source ZIPs into a fresh directory. See [installation errors](storage.md#open-or-verify-an-installation). |
 
 ## Sessions and exact lookup
 
@@ -53,7 +53,7 @@ The limit must be positive. Check `truncated` for omitted matches. See
 [`LookupSession`](../src/engine.rs) and [exact lookup](../src/lookup.rs).
 
 ```rust,no_run
-use tachibana::{CancellationToken, Engine, LookupAtOptions, Utf8Span};
+use tachibana::{CancellationToken, Engine, Utf8Span, search::LookupAtOptions};
 
 fn main() -> Result<(), tachibana::Error> {
     let session = Engine::open("data/dictionaries")?.session()?;
@@ -96,7 +96,7 @@ span, normalization and inflection steps, and any requested FormOf paths. The ma
 kind describes the final lookup key. Article bodies load separately.
 
 ```rust,no_run
-use tachibana::{CancellationToken, Engine, JapaneseLookupOptions, Utf8Offset};
+use tachibana::{CancellationToken, Engine, Utf8Offset, search::JapaneseLookupOptions};
 
 fn main() -> Result<(), tachibana::Error> {
     let session = Engine::open("data/dictionaries")?.session()?;
@@ -162,7 +162,7 @@ branches stay distinct. Cycle detection applies to each path. Each step includes
 the source link, its zero-based ordinal, source rules, and target header.
 
 ```rust,no_run
-use tachibana::{CancellationToken, Engine, FormOfOptions, FormOfOutcome};
+use tachibana::{CancellationToken, Engine, search::{FormOfOptions, FormOfOutcome}};
 
 fn main() -> Result<(), tachibana::Error> {
     let session = Engine::open("data/dictionaries")?.session()?;
@@ -212,7 +212,7 @@ The CLI flag is `search-at --diverse-spans`. See [ranking code](../src/japanese_
 
 ## Load reader cards in Rust
 
-In the 2.0 working tree, use [`session.search(text)`](../src/query/text.rs) for the entire
+Use [`session.search(text)`](../src/query/text.rs) for the entire
 input or [`session.at(text, position)`](../src/query/tap.rs) for a word under a tap.
 Use `at_utf8(text, byte)` or `at_utf16(text, unit)` for an integer offset at the start of a scalar.
 Ruby bases always use UTF-8 spans. Whole-text search skips analysis and reports `ContextStatus::Disabled`.
@@ -328,7 +328,7 @@ The result reports `katakana_name_candidates_filtered`.
 
 ### Inspect tokens in native Rust
 
-In the 2.0 working tree, call [`session.analyze(text)?`](../src/engine.rs) to get a validated
+Call [`session.analyze(text)?`](../src/engine.rs) to get a validated
 [`Analysis`](../src/query.rs). Use `tokens()` for the primary stream and `units()` for optional
 nested splits. `token_at(position)` takes a `Utf8Offset` in the original text. It can return
 punctuation and unknown words. Gaps, zero-width insertions and the end of the text have no token.
@@ -340,7 +340,7 @@ Cloning an analysis shares its data, which stays valid when the session analyzes
 
 Use [`context(ContextMode::Required)`](../src/query/tap.rs) to require analysis or
 `Disabled` to skip it. The default `Automatic` preserves the failure or absence in
-`context_status()` and selects words as in `Disabled`. The v1 host retains its reader profiles.
+`context_status()` and selects words as in `Disabled`.
 
 ### Attach Sudachi
 
@@ -350,15 +350,15 @@ When using Git, take `tachibana` from the same Git tag or revision so Cargo reso
 
 ```toml
 [dependencies]
-tachibana = { git = "https://github.com/ilyankin/tachibana", tag = "v1.1.0" }
-tachibana-sudachi = { git = "https://github.com/ilyankin/tachibana", tag = "v1.1.0" }
+tachibana = { git = "https://github.com/ilyankin/tachibana", tag = "v2.0.0" }
+tachibana-sudachi = { git = "https://github.com/ilyankin/tachibana", tag = "v2.0.0" }
 ```
 
 If another dependency pulls `tachibana` from crates.io, unify it with `[patch.crates-io]`:
 
 ```toml
 [patch.crates-io]
-tachibana = { git = "https://github.com/ilyankin/tachibana", tag = "v1.1.0" }
+tachibana = { git = "https://github.com/ilyankin/tachibana", tag = "v2.0.0" }
 ```
 
 Supply a Sudachi system dictionary through `SudachiAnalyzer::open` or
@@ -369,7 +369,8 @@ The crate builds the [vendored Sudachi](../third_party/sudachi-rs/README.md).
 
 ```rust,no_run
 use tachibana::{
-    CancellationToken, Engine, FrequencyDictionary, FrequencySource, JapaneseLookupOptions, Utf8Offset,
+    CancellationToken, Engine, FrequencyDictionary, FrequencySource, Utf8Offset,
+    search::JapaneseLookupOptions,
 };
 use tachibana_sudachi::SudachiAnalyzer;
 use std::sync::Arc;
@@ -423,7 +424,8 @@ apply frequency to SQL row selection before its limit. Both require a profile.
 
 ```rust,no_run
 use tachibana::{
-    CancellationToken, Engine, FrequencyDictionary, FrequencySource, JapaneseLookupOptions, JapaneseRanking,
+    CancellationToken, Engine, FrequencyDictionary, FrequencySource,
+    search::{JapaneseLookupOptions, JapaneseRanking},
 };
 use std::sync::Arc;
 
@@ -521,12 +523,13 @@ A single oversized word fails as a unit.
   1 MiB UTF-8, and there are at most 65,536 ruby entries. Oversized requests return
   `LimitExceeded` before allocating the coordinate map.
 - Errors carry `code`, `message`, and `request_id`. Read enum wire names from
-  `as_str()` or Serde. Clients must accept unfamiliar response enum values in
-  schema v1. `GlossaryItem` and `FormOfOutcome` use a `type` discriminator.
+  `as_str()` or Serde. Clients must preserve unfamiliar response strings (`outcome`,
+  `context_status`, `origins`, `limits_reached`) in schema v2. `GlossaryItem` and `FormOfOutcome`
+  use a `type` discriminator.
 - Build Rust options from defaults or a profile, then set fields.
   `#[non_exhaustive]` permits new fields. Serde and UniFFI share input defaults.
-  The required enum fields are `ranking`, `transformation_ranking`,
-  `ReaderLookupOptions.profile`, and `HostEngineOptions.frequency`.
+  The required enum fields are `JapaneseLookupOptions.ranking`,
+  `JapaneseLookupOptions.transformation_ranking`, and `HostEngineOptions.frequency`.
 - `Article::score` is the exact number as a string. `score_f64` is approximate.
   Article content is in `glossary`. Frequency, pitch, and IPA use `MetaSource`.
 
@@ -537,77 +540,28 @@ DTOs crossing the WASM boundary. For collections serialized with `serde_wasm_bin
 enable `serialize_large_number_types_as_bigints(true)` to match the declarations.
 The JSON wire schema encodes these fields as integer literals.
 
-### Reader profiles
-
-The [v1 fixture](../tests/fixtures/contract-v1.json) and [option presets](../tests/fixtures/option-presets.json)
-cover the temporary legacy reader and the evaluation reference.
-
-| Profile | Lookup behavior |
-|---|---|
-| `Automatic` | Use context with an analyzer and extended morphology otherwise. |
-| `Extended` | Use extended morphology without context ranking. |
-| `Contextual` | Require an analyzer and apply context policies. |
-| `Recall` | Keep morphological paths in source order. Context and extra word hits are off by default. |
-
-Outside `Recall`, reader profiles use `FrequencyGuarded` and diversify spans when
-frequencies are available. Otherwise they use `Lexical`. Configure installed frequencies with
-`HostFrequency::Installed { preferred, mode }` in `HostEngineOptions.frequency`.
-The default is `Off`. Check `HostSession::has_frequency_dictionary()`. Attach the
-analyzer with `HostEngine::with_context_analyzer` or pass a configured Rust engine
-through `HostEngine::from`. A direct Japanese lookup with `context.rerank` and no
-analyzer, or `FrequencyGuarded` and no frequency profile, returns `InvalidLookupOptions`.
-
-The default reader request selects up to 16 hits before grouping. The engine can
-then add hits from dictionaries without a selected hit for that word and span.
-The default per-word budget is 16, including hits already selected. The engine takes
-each eligible dictionary's best hit before its second hit and keeps the initial
-order. Set `word_hits = Some(0)` to disable additions or `None` to follow the
-profile. The response marks `WordHits` when the budget excludes eligible hits.
-
-The contextual profile enables katakana person-name filtering, nested units,
-reading ranking, particle pairs, kana expressions, particle capture, and dropping
-particle homophones.
-It also brings exact `かな` and `よね` matches to the front when tapping the
-first of two adjacent final particles. Articles in the card follow the normal
-dictionary order. See the [final-particle evaluation](evaluation/horizon-3/final-particle-pair-v1/README.md).
-The non-Recall reader profiles use `WeightedTieBreak`. The Rust default Japanese
-lookup leaves these policies off. Reader request overrides are optional and follow the
-profile when absent. See the [profile experiments](evaluation/horizon-3/promotion.md)
-and the [evaluation guide](evaluation/README.md).
-
-### Reader results
+### Reader operations and host results
 
 | Call | Returns |
 |---|---|
-| `lookup_reader` | Words grouped by term and reading. `highlight` follows the first word. Fetch articles separately with `articles`. |
-| `lookup_reader_cards` | Cards with articles grouped by dictionary, term tags, frequencies, pitch, and IPA. |
-| `analyze_text` | All tokens, readings, and spans in both units. Returns an empty list without an analyzer and `ContextAnalysis` on analyzer failure. |
+| `resolve(&ResolveRequest, &CancellationToken)` | `ResolveResponse`: `resolution_id`, `decision` (`highlight`, `token`, `outcome`, `context_status`, `limits_reached`), and selected `words` without loading article bodies. |
+| `load_selected(&LoadSelectedRequest, &CancellationToken)` | `LoadedCardsResponse`: requested cards in original selection order, preserving `decision.highlight` even for an empty subset. |
+| `release_resolution(&ResolutionId)` | Idempotent release on the owning session. |
+| `lookup_cards(&ResolveRequest, &CancellationToken)` | `CardsResponse`: eager one-call resolution and card loading without reserving a handle. |
+| `analyze_text(&AnalyzeTextRequest)` | `AnalyzeTextResponse`: all tokens, readings, and spans in both units. Empty without an analyzer; `ContextAnalysis` on failure. |
 
-Pass book ruby in the request. A match supported by the ruby ranks ahead of a
-conflicting reading. The span can include okurigana following the ruby base.
-For example, ruby `みん` over `皆` followed by `な` can support the reading `みんな`.
+Configure installed frequencies with `HostFrequency::Installed { preferred, mode }` in
+`HostEngineOptions.frequency` (default `Off`). Check `HostSession::has_frequency_dictionary()`
+and `HostSession::has_context_analyzer()`. Attach the analyzer with
+`HostEngine::with_context_analyzer` or pass a configured Rust engine through `HostEngine::from`.
 
-Dictionary tag metadata comes from the dictionary's `tag_bank`. Identical term
-tag names and categories merge with the lowest order and highest score. Definition
-tags are resolved by name once per dictionary section. Unknown tags keep their
-names with empty metadata. The host chooses styles and localized labels.
-
-For context-enabled cards, the engine drops transformed-only matches on certain
-function words. If no card covers the analyzer token, it can place the analyzer's
-lemma or normalized form first and retain card fragments that match nested A/B units.
-Only full-token cards get analyzer tags, and dictionary categories take precedence.
-`token` reports the analyzer's span, lemma, UniDic tags, and OOV status even when
-no dictionary card matched. With no cards, the token span can supply the highlight.
-Analyzer failure still allows dictionary cards with an empty `token`.
-
-A tap on a particle or an auxiliary that no installed dictionary lists returns no
-cards under `Contextual` (`drop_particle_homophones`): the cards would be homophones
-such as `蛾` for `が`. `highlight` and `token` still name the word, so show the
-token's `lemma`, `reading`, and part-of-speech `tags` instead of an empty result.
-Set `drop_particle_homophones = Some(false)` to keep the homophones. See the
-[evaluation](evaluation/horizon-3/particle-homophones/README.md).
-`Extended` and `Recall` skip tap analysis. `analyze_text` can reuse the same analysis
-as a tap. See the [reader implementation](../src/contract/reader.rs).
+Pass book ruby in `ResolveRequest::ruby`. A match supported by ruby ranks ahead of a conflicting
+reading and may extend the displayed span over okurigana while preserving original evidence bounds.
+Dictionary tag metadata comes from each dictionary's `tag_bank`; identical term tag names and
+categories merge with lowest order and highest score, and definition tags resolve once per section.
+With context enabled, grammatical tokens absent from installed dictionaries return `outcome = "TokenOnly"`
+with no cards while `decision.token` and `decision.highlight` identify the word. See
+[the 2.0 migration guide](migration-v2.md) for upgrading from v1 reader calls and Kotlin/Swift snippets.
 
 ## Source data
 

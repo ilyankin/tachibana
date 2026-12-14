@@ -2,7 +2,7 @@ use super::*;
 use crate::{
     AnalysisMode, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Engine, Importer,
     TextCoordinateMap,
-    contract::{self, CoordinateUnit, HostEngine, ReaderLookupRequest, Span},
+    contract::{self, CoordinateUnit, HostEngine, LoadSelectedRequest, ResolveRequest, Span},
     engine::header_batch::install,
 };
 use serde_json::{Value, json};
@@ -125,8 +125,7 @@ impl Observer for Capture {
     }
 }
 
-// Compare against the eager oracle in a separate session. Collapse only repeated word and section keys.
-// Every v1 hit must still appear in v2, including repeats of the same row and span.
+// Compare native selection and card loading against the v2 host eager and selected paths in a separate session.
 fn compare(
     engine: &Engine,
     text: &str,
@@ -152,7 +151,6 @@ fn compare(
     .unwrap();
     assert_eq!(session.article_reads(), 0);
     let map = TextCoordinateMap::new(text);
-    let dto = |hit: &JapaneseLookupHit| contract::convert_japanese_hit(&map, hit, None).unwrap();
     let dual = |span: Utf8Span| {
         contract::convert_span(
             text,
@@ -162,103 +160,59 @@ fn compare(
         .unwrap()
     };
     let host = HostEngine::from(engine.clone()).session().unwrap();
-    let request = ReaderLookupRequest::new(1, text, offset as u32, CoordinateUnit::Utf8Bytes)
-        .with_ruby(
-            ruby.iter()
-                .map(|&(base, reading)| contract::Ruby {
-                    base: dual(base).utf8,
-                    reading: reading.into(),
-                })
-                .collect(),
-        );
-    let before = host.lookup_reader(&request).unwrap();
-    let after = host.lookup_reader_cards(&request).unwrap();
-    assert_eq!(result.highlight().map(dual), after.highlight);
+    let mut request = ResolveRequest::new(1, text, offset as u32, CoordinateUnit::Utf8Bytes);
+    request.ruby = ruby
+        .iter()
+        .map(|&(base, reading)| contract::Ruby {
+            base: dual(base).utf8,
+            reading: reading.into(),
+        })
+        .collect();
+    let cancel = CancellationToken::default();
+    let resolved = host.resolve(&request, &cancel).unwrap();
+    let eager = host.lookup_cards(&request, &cancel).unwrap();
+    let all_ids = resolved.words.iter().map(|w| w.id.clone()).collect();
+    let loaded = host
+        .load_selected(
+            &LoadSelectedRequest::new(2, resolved.resolution_id.clone(), all_ids),
+            &cancel,
+        )
+        .unwrap();
+    host.release_resolution(&resolved.resolution_id).unwrap();
+    assert_eq!(resolved.decision, eager.decision);
+    assert_eq!(loaded.decision, eager.decision);
+    assert_eq!(
+        loaded.cards.iter().map(|c| &c.card).collect::<Vec<_>>(),
+        eager.cards.iter().collect::<Vec<_>>()
+    );
+    assert_eq!(result.highlight().map(dual), eager.decision.highlight);
     assert_eq!(
         result.token().map(|t| (dual(t.span), &t.lemma, t.oov)),
-        after.token.as_ref().map(|t| (t.span, &t.lemma, t.oov))
+        eager
+            .decision
+            .token
+            .as_ref()
+            .map(|t| (t.span, &t.lemma, t.oov))
     );
     assert_eq!(
         result
             .token()
             .map(|t| crate::language::kana::to_hiragana(&t.reading).into_owned()),
-        after.token.as_ref().map(|t| t.reading.clone())
+        eager.decision.token.as_ref().map(|t| t.reading.clone())
     );
-    assert_eq!(result.context_ranking(), after.context.as_ref());
-    assert_eq!(
-        result
-            .limits_reached()
-            .iter()
-            .filter_map(|l| match l {
-                LimitReason::Lookup(reason) => Some(*reason),
-                _ => None,
-            })
-            .collect::<Vec<_>>(),
-        after.limits_reached
-    );
-    assert_eq!(observed.groups.len(), before.words.len());
-    for ((term, reading, span, hits), word) in observed.groups.iter().zip(&before.words) {
-        assert_eq!(
-            (term, reading, dual(*span)),
-            (&word.term, &word.reading, word.span)
-        );
-        assert_eq!(hits.iter().map(dto).collect::<Vec<_>>(), word.hits);
-    }
-    // Independent multiset check including transformations and FormOf paths.
-    let mut pool: Vec<_> = observed.hits.iter().map(dto).collect();
-    for hit in before.words.iter().flat_map(|w| &w.hits) {
+    assert_eq!(result.words().len(), eager.cards.len());
+    // Independent multiset check: pre-filter groups partition the observed direct hits.
+    let mut pool = observed.hits.clone();
+    for hit in observed.groups.iter().flat_map(|(_, _, _, hits)| hits) {
         let index = pool
             .iter()
-            .position(|h| h == hit)
+            .position(|h| {
+                h.hit.entry == hit.hit.entry && h.hit.source == hit.hit.source && h.span == hit.span
+            })
             .expect("group introduced a hit");
         pool.swap_remove(index);
     }
     assert!(pool.is_empty());
-    let mut expected = Vec::new();
-    for card in &after.cards {
-        let key = (&card.word.term, &card.word.reading);
-        if !expected.contains(&key) {
-            expected.push(key);
-        }
-    }
-    assert_eq!(result.words().len(), expected.len());
-    for (word, (term, reading)) in result.words().iter().zip(expected) {
-        assert_eq!(
-            (word.term(), word.reading()),
-            (term.as_str(), reading.as_str())
-        );
-        let cards: Vec<_> = after
-            .cards
-            .iter()
-            .filter(|c| c.word.term == *term && c.word.reading == *reading)
-            .collect();
-        assert_eq!(dual(word.span()), cards[0].word.span);
-        let hits: Vec<_> = cards.iter().flat_map(|c| &c.word.hits).collect();
-        let mut evidence: Vec<_> = word.entries().iter().flat_map(|e| e.evidence()).collect();
-        evidence.sort_by_key(|e| e.rank());
-        assert_eq!(dto(word.primary_evidence().hit()), *hits[0]);
-        assert_eq!(
-            evidence.iter().map(|e| dto(e.hit())).collect::<Vec<_>>(),
-            hits.into_iter().cloned().collect::<Vec<_>>()
-        );
-        let mut entries = vec![];
-        for article in cards
-            .iter()
-            .flat_map(|c| &c.sections)
-            .flat_map(|s| &s.articles)
-        {
-            if !entries.contains(&article.entry) {
-                entries.push(article.entry.clone());
-            }
-        }
-        assert_eq!(
-            word.entries()
-                .iter()
-                .map(|e| contract::EntryRef::from(e.entry()))
-                .collect::<Vec<_>>(),
-            entries
-        );
-    }
     let cards = crate::Resolution::new(&session, result.clone())
         .load_cards()
         .unwrap();
@@ -272,7 +226,18 @@ fn compare(
             .map(|c| c.word_id())
             .eq(result.words().iter().map(|w| w.id()))
     );
-    contract::card_parity::compare_cards(&cards, &after, dual);
+    for (native_card, wire_card) in cards.cards().iter().zip(&eager.cards) {
+        let word = native_card.word();
+        assert_eq!(word.term(), wire_card.word.term);
+        assert_eq!(word.reading(), wire_card.word.reading);
+        assert_eq!(dual(word.span()), wire_card.word.span);
+        assert_eq!(native_card.sections().len(), wire_card.sections.len());
+        let expected_wire = contract::v2_project::card(
+            native_card,
+            contract::v2_project::word(&map, word).unwrap().0,
+        );
+        assert_eq!(&expected_wire, wire_card);
+    }
     result
 }
 

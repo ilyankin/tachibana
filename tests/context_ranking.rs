@@ -3,10 +3,13 @@ use std::assert_matches;
 use std::{fs::File, io::Write, path::Path, sync::Arc};
 use tachibana::CancellationToken;
 use tachibana::{
-    AnalyzedToken, ContextAnalyzer, ContextFallback, ContextPolicies, ContextPromotion, Engine,
-    Error, ImportOptions, Importer, JapaneseLookupOptions, LookupSession, NormalizationOptions,
+    AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, LookupSession,
     Utf8Offset, Utf8Span,
     contract::{CoordinateUnit, HostEngine, JapaneseLookupAtRequest},
+    search::{
+        ContextFallback, ContextPolicies, ContextPromotion, JapaneseLookupOptions,
+        NormalizationOptions,
+    },
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -607,7 +610,7 @@ fn case_particle_de_leads_inside_a_clause() {
     let rain = ("雨", "雨", "名詞", "普通名詞");
     let go = ("行く", "行く", "動詞", "一般");
     let mut options = JapaneseLookupOptions::contextual();
-    options.ranking = tachibana::JapaneseRanking::Lexical;
+    options.ranking = tachibana::search::JapaneseRanking::Lexical;
     let lookup = |text: &str, rows: &[(&str, &str, &str, &str)], tap| {
         let session = Engine::open(&root)
             .unwrap()
@@ -1282,7 +1285,7 @@ fn normalized_tap(
     rows: serde_json::Value,
     position: usize,
     particle_capture: bool,
-) -> tachibana::JapaneseLookupResults {
+) -> tachibana::search::JapaneseLookupResults {
     let tokens = crate::common::cases::tokens(text, analysis).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let session = Engine::open(install_rows(dir.path(), rows))
@@ -1438,7 +1441,7 @@ fn normalized_spelling_is_an_explicit_tie_breaker_for_homophones() {
 
 #[test]
 fn colloquial_similarity_and_desire_have_distinct_heads_and_traces() {
-    use tachibana::Inflection;
+    use tachibana::search::Inflection;
     let dir = tempfile::tempdir().unwrap();
     let store = install_rows(
         dir.path(),
@@ -1629,7 +1632,7 @@ fn a_classical_stem_reading_cannot_outrank_the_confirmed_modern_verb() {
     assert_eq!(result.hits[0].hit.term, "為る");
     assert_eq!(
         result.hits[0].transformations[0].inflection,
-        tachibana::Inflection::Obligation
+        tachibana::search::Inflection::Obligation
     );
 }
 

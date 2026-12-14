@@ -4,7 +4,10 @@ use crate::{Store, cases, tables};
 use libtest_mimic::Trial;
 use std::sync::Arc;
 use tachibana::CancellationToken;
-use tachibana::{Engine, JapaneseLookupHit, JapaneseLookupOptions, JapaneseRanking, LookupSession};
+use tachibana::{
+    Engine, LookupSession,
+    search::{JapaneseLookupHit, JapaneseLookupOptions, JapaneseRanking},
+};
 
 /// Steps from the dictionary form outward, as the tables write them: `Causative → Passive → Past`.
 pub(crate) fn chain(hit: &JapaneseLookupHit) -> String {

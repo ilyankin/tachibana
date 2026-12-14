@@ -17,7 +17,7 @@ For `wasm32-unknown-unknown` Rust crates, use Tachibana with default features di
 
 ```toml
 [target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
-tachibana = { version = "1.0", default-features = false, features = ["import"] }
+tachibana = { version = "2.0", default-features = false, features = ["import"] }
 sqlite-wasm-rs = { version = "0.6", features = ["wasm-bindgen"] }
 sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
 ```

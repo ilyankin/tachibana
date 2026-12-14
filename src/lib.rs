@@ -1,4 +1,4 @@
-//! Source-preserving Yomitan import, exact lookup and bounded Japanese deinflection.
+//! Offline Japanese dictionary engine: Yomitan import, immutable SQLite snapshots, and reader lookup.
 //!
 //! ```no_run
 //! use tachibana::Engine;
@@ -7,15 +7,15 @@
 //! // Install once; subsequent processes only need Engine::open and a session.
 //! # #[cfg(feature = "import")]
 //! # {
-//! use tachibana::{Importer, ImportOptions};
+//! use tachibana::{ImportOptions, Importer};
 //! Importer::open("data/dictionaries")?.import_file(
 //!     "dictionary.zip", &ImportOptions::default(),
 //! )?;
 //! # }
 //! let session = Engine::open("data/dictionaries")?.session()?;
-//! for hit in session.lookup_exact("食べる", 20)?.hits {
-//!     let entry = session.load_article(&hit.entry)?;
-//!     println!("{} [{}]: {:?}", entry.term(), entry.reading(), entry.meanings());
+//! let popup = session.at_utf16("日本語を習っている。", 4).load_cards()?;
+//! if let Some(card) = popup.first() {
+//!     println!("{} [{}]", card.word().term(), card.word().reading());
 //! }
 //! # Ok(())
 //! # }
@@ -60,37 +60,23 @@ mod query;
 mod ranking;
 mod resolution;
 mod result;
+pub mod search;
 mod storage;
 mod text;
 
 #[cfg(feature = "import")]
 pub use archive::YomitanArchive;
 pub use cards::{Article, Card, Cards, LoadedCards, Section};
-pub use context::{
-    AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, ContextFallback,
-    ContextPromotion, ContextRanking,
-};
+pub use context::{AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer};
 pub use engine::{Engine, FrequencySource, LookupSession};
 pub use error::{AlreadyInstalled, Error, ZipError};
-pub use form_of::{
-    FormOfLimit, FormOfLink, FormOfOptions, FormOfOutcome, FormOfPath, FormOfResolution, FormOfStep,
-};
 pub use frequency::{FrequencyDictionary, FrequencyInfo, FrequencyMode};
 #[cfg(feature = "import")]
 pub use importer::{Importer, InstalledDictionary};
 pub use installation::{
     CancellationToken, DictionaryId, DictionaryInfo, DictionaryKind, EntryId, EntryRef, FileStore,
-    HostStore, ImportLimits, ImportOptions, ImportPhase, ImportProgress, LookupHit, LookupResults,
-    MatchKind, SnapshotId,
+    HostStore, ImportLimits, ImportOptions, ImportPhase, ImportProgress, SnapshotId,
 };
-pub use japanese_lookup::{
-    ContextPolicies, JapaneseLookupHit, JapaneseLookupLimit, JapaneseLookupOptions,
-    JapaneseLookupResults, JapaneseLookupStats, JapaneseRanking, MorphologyGroups,
-};
-pub use language::cost::TransformationRanking;
-pub use language::deinflect::{DeinflectionStep, Inflection, InflectionClass};
-pub use language::normalize::{NormalizationOptions, NormalizationRule, NormalizationStep};
-pub use lookup::{LookupAtHit, LookupAtLimit, LookupAtOptions, LookupAtResults};
 pub use meta::{
     FrequencyValue, MetaSource, Pitch, PitchAccent, PitchPosition, SourcedFrequency, SourcedIpa,
     SourcedPitch, Tag, TermKey, TermMeta,
@@ -107,3 +93,5 @@ pub use result::{
     MatchedEntry, OwnedResolution, Resolution, ResolvedWord, Word, WordId,
 };
 pub use text::{TextCoordinateMap, TextPosition, Utf8Offset, Utf8Span, Utf16Offset, Utf16Span};
+
+pub(crate) use search::*;

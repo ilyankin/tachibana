@@ -7,17 +7,18 @@ use std::{
 };
 
 use serde_json::{Value, json};
-use tachibana::{CancellationToken, JapaneseLookupOptions};
+use tachibana::{CancellationToken, search::JapaneseLookupOptions};
 use tachibana::{
-    DictionaryId, Engine, Error, ImportOptions, Importer, Inflection, InflectionClass, MatchKind,
-    NormalizationRule, TextCoordinateMap, Utf8Offset, Utf8Span, Utf16Offset, Utf16Span,
+    DictionaryId, Engine, Error, ImportOptions, Importer, TextCoordinateMap, Utf8Offset, Utf8Span,
+    Utf16Offset, Utf16Span,
     contract::{
         ArticleRequest, ContractError, ContractErrorCode, CoordinateUnit, DualOffset, DualSpan,
         EntryRef, ExactLookupRequest, FormOfOutcome, FormOfRequest, GlossaryItem, HostEngine,
         HostEngineOptions, HostSession, JapaneseLookupAtRequest, JapaneseLookupAtResponse,
         JapaneseLookupRequest, JapaneseLookupResponse, LookupAtRequest, MetadataRequest,
-        ReaderLookupRequest, ResourceRequest, Ruby, Span, convert_offset, convert_span,
+        ResolveRequest, ResourceRequest, Ruby, Span, convert_offset, convert_span,
     },
+    search::{Inflection, InflectionClass, MatchKind, NormalizationRule},
 };
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
@@ -99,7 +100,7 @@ fn host_contract_exposes_span_diversification_and_defaults_missing_new_fields_to
     assert_eq!(response.hits[1].hit.term, "猫");
     assert_eq!(response.hits[1].span.utf8, Span::new(7, 13));
     assert_eq!(response.hits[1].span.utf16, Span::new(3, 5));
-    options.normalization = Some(tachibana::NormalizationOptions::default());
+    options.normalization = Some(tachibana::search::NormalizationOptions::default());
     let mut legacy = serde_json::to_value(&options).unwrap();
     legacy.as_object_mut().unwrap().remove("diversify_spans");
     legacy["normalization"]
@@ -152,7 +153,7 @@ fn guarded_ranking_requires_an_attached_frequency_prior() {
     );
     let request = JapaneseLookupRequest::new(7, "みる".to_owned()).with_options({
         let mut options = JapaneseLookupOptions::default();
-        options.ranking = tachibana::JapaneseRanking::FrequencyGuarded;
+        options.ranking = tachibana::search::JapaneseRanking::FrequencyGuarded;
         options
     });
 
@@ -197,14 +198,8 @@ fn guarded_ranking_requires_an_attached_frequency_prior() {
         terms(session.lookup_japanese(&request).unwrap()),
         ["見る", "看る"]
     );
-    assert_eq!(
-        plain.reader_options(&Default::default()),
-        tachibana::eval::presets::reader(false, false)
-    );
-    assert_eq!(
-        session.reader_options(&Default::default()),
-        tachibana::eval::presets::reader(false, true)
-    );
+    assert!(!plain.has_frequency_dictionary());
+    assert!(session.has_frequency_dictionary());
 }
 
 /// A reader tap groups the hits of one headword and reading into one card, across dictionaries, in the order the
@@ -228,25 +223,31 @@ fn reader_tap_groups_hits_into_cards_and_highlights_the_first_card() {
         .session()
         .unwrap();
     let text = "🍡日本へ行く。";
+    let cancel = tachibana::CancellationToken::default();
     let tap = session
-        .lookup_reader(&ReaderLookupRequest::new(
-            3,
-            text.to_owned(),
-            2,
-            CoordinateUnit::Utf16CodeUnits,
-        ))
+        .resolve(
+            &ResolveRequest::new(3, text, 2, CoordinateUnit::Utf16CodeUnits),
+            &cancel,
+        )
         .unwrap();
+    session.release_resolution(&tap.resolution_id).unwrap();
     let lookup = session
         .lookup_japanese_at(
             &JapaneseLookupAtRequest::new(3, text.to_owned(), 2, CoordinateUnit::Utf16CodeUnits)
-                .with_options(session.reader_options(&Default::default())),
+                .with_options(tachibana::eval::presets::reader(false, false)),
         )
         .unwrap();
 
     let cards: Vec<(&str, &str, usize)> = tap
         .words
         .iter()
-        .map(|word| (word.term.as_str(), word.reading.as_str(), word.hits.len()))
+        .map(|w| {
+            (
+                w.word.term.as_str(),
+                w.word.reading.as_str(),
+                w.word.hits.len(),
+            )
+        })
         .collect();
     assert_eq!(
         cards,
@@ -256,7 +257,8 @@ fn reader_tap_groups_hits_into_cards_and_highlights_the_first_card() {
             ("日", "ひ", 1)
         ]
     );
-    for word in &tap.words {
+    for selected in &tap.words {
+        let word = &selected.word;
         assert!(
             word.hits
                 .iter()
@@ -274,26 +276,22 @@ fn reader_tap_groups_hits_into_cards_and_highlights_the_first_card() {
             .unwrap()
     };
     regrouped.sort_by_key(|found| first_index(&found.hit.term, &found.hit.reading));
-    let flattened: Vec<_> = tap
-        .words
-        .iter()
-        .flat_map(|word| word.hits.clone())
-        .collect();
+    let flattened: Vec<_> = tap.words.iter().flat_map(|w| w.word.hits.clone()).collect();
     assert_eq!(flattened, regrouped);
-    assert_eq!(tap.highlight, Some(lookup.hits[0].span));
-    assert_eq!(tap.highlight.unwrap().utf16, Span::new(2, 4));
-    assert_eq!(tap.resolved_position, lookup.resolved_position);
+    assert_eq!(tap.decision.highlight, Some(lookup.hits[0].span));
+    assert_eq!(tap.decision.highlight.unwrap().utf16, Span::new(2, 4));
+    assert_eq!(tap.decision.resolved_position, lookup.resolved_position);
 
     let nothing = session
-        .lookup_reader(&ReaderLookupRequest::new(
-            4,
-            "。".to_owned(),
-            0,
-            CoordinateUnit::Utf16CodeUnits,
-        ))
+        .resolve(
+            &ResolveRequest::new(4, "。", 0, CoordinateUnit::Utf16CodeUnits),
+            &cancel,
+        )
         .unwrap();
+    session.release_resolution(&nothing.resolution_id).unwrap();
     assert!(nothing.words.is_empty());
-    assert_eq!(nothing.highlight, None);
+    assert_eq!(nothing.decision.highlight, None);
+    assert_eq!(nothing.decision.outcome, "NoMatch");
 }
 
 /// Book ruby overrides default ranking when it selects a reading: `皆` with ruby `みん` followed by `な` puts
@@ -315,22 +313,19 @@ fn reader_tap_puts_the_card_the_ruby_confirms_first_and_covers_its_okurigana() {
         .unwrap()
         .session()
         .unwrap();
+    let cancel = tachibana::CancellationToken::default();
     let tap = |ruby: Vec<Ruby>| {
-        session.lookup_reader(
-            &ReaderLookupRequest::new(
-                5,
-                "🍡皆なの前".to_owned(),
-                2,
-                CoordinateUnit::Utf16CodeUnits,
-            )
-            .with_ruby(ruby),
-        )
+        let mut request = ResolveRequest::new(5, "🍡皆なの前", 2, CoordinateUnit::Utf16CodeUnits);
+        request.ruby = ruby;
+        let resolved = session.resolve(&request, &cancel)?;
+        session.release_resolution(&resolved.resolution_id)?;
+        Ok::<_, tachibana::contract::ContractError>(resolved)
     };
-    let cards = |response: &tachibana::contract::ReaderLookupResponse| -> Vec<String> {
+    let cards = |response: &tachibana::contract::ResolveResponse| -> Vec<String> {
         response
             .words
             .iter()
-            .map(|word| format!("{}【{}】", word.term, word.reading))
+            .map(|w| format!("{}【{}】", w.word.term, w.word.reading))
             .collect()
     };
     let minna = |reading: &str| Ruby {
@@ -340,19 +335,19 @@ fn reader_tap_puts_the_card_the_ruby_confirms_first_and_covers_its_okurigana() {
 
     let plain = tap(Vec::new()).unwrap();
     assert_eq!(cards(&plain), ["皆【みな】", "皆【みんな】"]);
-    assert_eq!(plain.highlight.unwrap().utf16, Span::new(2, 3));
+    assert_eq!(plain.decision.highlight.unwrap().utf16, Span::new(2, 3));
 
     let ruby = tap(vec![minna("みん")]).unwrap();
     assert_eq!(cards(&ruby), ["皆【みんな】", "皆【みな】"]);
-    let highlight = ruby.highlight.unwrap();
+    let highlight = ruby.decision.highlight.unwrap();
     assert_eq!(highlight.utf16, Span::new(2, 4));
     assert_eq!(highlight.utf8, Span::new(4, 10));
-    assert_eq!(ruby.words[1].span.utf16, Span::new(2, 3));
+    assert_eq!(ruby.words[1].word.span.utf16, Span::new(2, 3));
 
     // Ruby that agrees with the order the engine chose changes nothing but the span.
     let mina = tap(vec![minna("み")]).unwrap();
     assert_eq!(cards(&mina), ["皆【みな】", "皆【みんな】"]);
-    assert_eq!(mina.highlight.unwrap().utf16, Span::new(2, 4));
+    assert_eq!(mina.decision.highlight.unwrap().utf16, Span::new(2, 4));
 
     let error = tap(vec![Ruby {
         base: Span::new(1, 3),
@@ -367,7 +362,7 @@ fn reader_tap_puts_the_card_the_ruby_confirms_first_and_covers_its_okurigana() {
 /// dictionary is; without a frequency dictionary the ranking stays lexical.
 #[test]
 fn reader_options_follow_the_attached_context_analyzer_and_frequency_dictionary() {
-    use tachibana::JapaneseRanking::{FrequencyGuarded, Lexical};
+    use tachibana::search::JapaneseRanking::{FrequencyGuarded, Lexical};
     let extended = JapaneseLookupOptions::extended;
     let contextual = JapaneseLookupOptions::contextual;
     for (context, frequency, profile, ranking, diversify_spans) in [
@@ -384,7 +379,8 @@ fn reader_options_follow_the_attached_context_analyzer_and_frequency_dictionary(
                 options.word_hits = 16;
                 options.ranking = ranking;
                 options.diversify_spans = diversify_spans;
-                options.transformation_ranking = tachibana::TransformationRanking::WeightedTieBreak;
+                options.transformation_ranking =
+                    tachibana::search::TransformationRanking::WeightedTieBreak;
                 options
             },
             "context {context}, frequency {frequency}"

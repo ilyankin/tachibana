@@ -168,7 +168,7 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
             "{name}"
         );
         assert_eq!(
-            options.transformation_ranking != tachibana::TransformationRanking::PathLength,
+            options.transformation_ranking != tachibana::search::TransformationRanking::PathLength,
             profile || name.contains("weighted"),
             "{name}"
         );

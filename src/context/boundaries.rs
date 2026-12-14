@@ -27,7 +27,7 @@ impl<'t> Context<'t> {
         policies: &crate::ContextPolicies,
     ) -> Self {
         let reading_ranking = policies.reading_ranking;
-        let normalized_spelling = policies.normalized_spelling;
+        let normalized_spelling = policies.normalized_spelling();
         let tap = position.get();
         let Some(target) = tokens
             .iter()

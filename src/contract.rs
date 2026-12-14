@@ -18,15 +18,12 @@ mod analysis;
 mod cancellation;
 mod coordinates;
 mod error;
-#[cfg(feature = "eval")]
-pub(crate) mod evaluation;
 #[cfg(feature = "import")]
 mod installer;
 mod limits;
 mod model;
 mod reader;
 mod requests;
-mod ruby;
 mod runtime;
 
 /// Version of the serialized contract. Additive fields retain this version; incompatible changes require a new one.
@@ -48,9 +45,7 @@ pub use model::{
     Pitch, PitchAccent, SourceLocation, Tag, TermMeta,
 };
 pub use reader::{
-    AnalyzeTextRequest, AnalyzeTextResponse, ReaderCard, ReaderCardsResponse, ReaderLookupOptions,
-    ReaderLookupProfile, ReaderLookupRequest, ReaderLookupResponse, ReaderSection, ReaderWord,
-    Ruby, TokenInfo,
+    AnalyzeTextRequest, AnalyzeTextResponse, ReaderCard, ReaderSection, ReaderWord, Ruby, TokenInfo,
 };
 pub use requests::{
     ArticleRequest, ArticleResponse, ArticlesRequest, ArticlesResponse, ExactLookupRequest,
@@ -61,8 +56,12 @@ pub use requests::{
 };
 pub use runtime::{HostEngine, HostEngineOptions, HostFrequency, HostSession};
 
-#[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+#[cfg(feature = "eval")]
+pub(crate) use coordinates::map_dual_span;
+#[cfg(feature = "eval")]
 pub(crate) use runtime::convert_japanese_hit;
-
-#[cfg(all(test, feature = "import", not(target_family = "wasm")))]
-pub(crate) mod card_parity;
+#[cfg(any(
+    feature = "eval",
+    all(test, feature = "import", not(target_family = "wasm"))
+))]
+pub(crate) use v2::project as v2_project;

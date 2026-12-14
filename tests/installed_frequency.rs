@@ -4,9 +4,9 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, FrequencyDictionary, FrequencyMode, ImportOptions, Importer, JapaneseLookupOptions,
-    JapaneseRanking,
+    Engine, FrequencyDictionary, FrequencyMode, ImportOptions, Importer,
     contract::{HostEngine, HostInstaller},
+    search::{JapaneseLookupOptions, JapaneseRanking},
 };
 
 fn install(
@@ -419,7 +419,7 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
         .unwrap();
         assert!(host.has_frequency_dictionary());
         let request = tachibana::contract::JapaneseLookupRequest::new(1, "生").with_options({
-            let mut options = tachibana::JapaneseLookupOptions::default();
+            let mut options = tachibana::search::JapaneseLookupOptions::default();
             options.ranking = JapaneseRanking::Frequency;
             options
         });
@@ -465,10 +465,18 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
     );
     let undirected = HostEngine::from(engine.clone()).session().unwrap();
     assert!(!undirected.has_frequency_dictionary());
-    assert_eq!(
-        undirected.reader_options(&Default::default()).ranking,
-        JapaneseRanking::Lexical
-    );
+    let cards = undirected
+        .lookup_cards(
+            &tachibana::contract::ResolveRequest::new(
+                1,
+                "生",
+                0,
+                tachibana::contract::CoordinateUnit::Utf8Bytes,
+            ),
+            &tachibana::CancellationToken::default(),
+        )
+        .unwrap();
+    assert_eq!(cards.cards[0].word.reading, "せい");
 }
 
 #[test]

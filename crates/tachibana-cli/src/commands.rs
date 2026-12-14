@@ -12,10 +12,14 @@ use std::{
 };
 use tachibana::{
     AnalyzedToken, CancellationToken, ContextAnalysis, ContextAnalyzer, ContextMode, Engine,
-    FrequencyDictionary, FrequencySource, ImportOptions, Importer, JapaneseLookupStats,
-    JapaneseRanking, NormalizationOptions, Utf8Span, contract::*, diagnostics, eval,
+    FrequencyDictionary, FrequencySource, ImportOptions, Importer, Utf8Span,
+    contract::*,
+    diagnostics, eval,
+    search::{
+        FormOfOptions, JapaneseLookupOptions, JapaneseLookupStats, JapaneseRanking,
+        NormalizationOptions, TransformationRanking,
+    },
 };
-use tachibana::{FormOfOptions, JapaneseLookupOptions};
 
 #[derive(Serialize)]
 #[serde(tag = "command", content = "result", rename_all = "kebab-case")]
@@ -650,9 +654,9 @@ fn search_session(
         options.context.filter_katakana_names = config.filter_katakana_names;
         options.context.nested_units = config.nested_context;
         options.transformation_ranking = if config.weighted_costs {
-            tachibana::TransformationRanking::WeightedTieBreak
+            TransformationRanking::WeightedTieBreak
         } else {
-            tachibana::TransformationRanking::PathLength
+            TransformationRanking::PathLength
         };
         options
     };

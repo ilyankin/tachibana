@@ -7,7 +7,7 @@ Download a prebuilt archive from
 support; verify with `SHA256SUMS.txt`), or install from Git with Rust 1.100 or newer:
 
 ```sh
-cargo install --git https://github.com/ilyankin/tachibana --tag v1.1.0 --locked --features sudachi tachibana-cli
+cargo install --git https://github.com/ilyankin/tachibana --tag v2.0.0 --locked --features sudachi tachibana-cli
 ```
 
 From a local checkout, replace `tachibana` below with
@@ -41,12 +41,17 @@ or surrogate pair is invalid.
 
 ## Reader cards and Sudachi
 
-`tachibana reader <store> <offset> <text>` calls `lookup_reader_cards`. Use
-`--profile automatic|extended|contextual|recall` to choose a profile, `--limit` to cap
-hits, `--word-hits 0` to disable extra hits, and `--ruby START..END=READING` to pass book
-ruby. Supply `--context <system.dic>` for analyzer-backed ranking and the response
-`token`. The policy flags in `reader --help` accept `true` or `false` and otherwise
-follow the profile. JSON puts the contract response in `result.response` beside `result.text`.
+`tachibana reader <store> <offset> <text>` calls `HostSession::lookup_cards` (host contract v2).
+Use `--context-mode automatic|disabled|required` to control morphological analysis, `--max-words <N>`
+to cap displayed words after grouping and recovery, `--ruby START..END=READING` to pass book ruby,
+and `--explain` to attach native stage-by-stage diagnostics (`tachibana::diagnostics::Explanation`).
+Supply `--context <system.dic>` for analyzer-backed ranking and `decision.token`.
+JSON output puts the `CardsResponse` in `result.response` beside `result.text`, `result.budgets`
+(`word_cap`, `word_cap_reached`, `retrieval_limits_reached`), and optional `result.diagnostics`.
+
+In `eval-cards`, `--limit` and `--word-hits` control pre-grouping retrieval hit budgets rather than
+display word caps. `eval-cards` emits `reader-cards-v3` and accepts `reader-cards-v1`,
+`reader-cards-v2`, and `reader-cards-v3` reports in `--compare-with`.
 
 Use `--frequency <zip>` to load frequency data. In `search`, `search-at`, `reader`,
 and `eval`, `--frequency-mode rank|occurrence` overrides the ZIP's `frequencyMode`.

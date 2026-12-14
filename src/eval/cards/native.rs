@@ -2,15 +2,17 @@
 //! The replay session has its own one-text analyzer cache and cannot prime the timed session.
 use super::{Case, Target, Variant, invalid, metrics, score, summarize_latencies};
 use crate::{
-    ContextMode, Engine, JapaneseLookupHit, JapaneseLookupOptions, LimitReason, LookupSession,
-    OwnedResolution, TextCoordinateMap,
+    ContextMode, Engine, JapaneseLookupHit, JapaneseLookupOptions, LookupSession, OwnedResolution,
+    TextCoordinateMap,
     contract::{
-        ContractError, CoordinateUnit, DictionaryInfo, DualOffset, HostEngine, ReaderCardsResponse,
-        ResolveRequest,
-        evaluation::{matches_decision, measured, project},
+        CardsResponse, ContractError, CoordinateUnit, DictionaryInfo, DualOffset, HostEngine,
+        ReaderCard, ReaderWord, ResolveRequest, convert_japanese_hit, convert_offset,
+        map_dual_span, v2_project,
     },
+    eval::parity::{canonicalize, write_row},
 };
-use std::time::Instant;
+use serde_json::json;
+use std::{io::Write, time::Instant};
 
 fn pinned(
     engine: &Engine,
@@ -63,8 +65,7 @@ impl Target<'_> {
     }
 }
 
-// The v1 projection omits native context status, recovery limits and evidence origins.
-// Compare those separately and ignore the fresh resolution-scoped word IDs.
+// Compare full native decision metadata, ignoring fresh resolution-scoped word IDs.
 fn same_decision(a: &OwnedResolution, b: &OwnedResolution) -> bool {
     a.context_status() == b.context_status()
         && a.limits_reached() == b.limits_reached()
@@ -88,27 +89,37 @@ fn same_decision(a: &OwnedResolution, b: &OwnedResolution) -> bool {
         })
 }
 
-fn replay(
+fn replay_cards(
     session: &LookupSession,
     map: &TextCoordinateMap,
-    position: DualOffset,
     selection: &OwnedResolution,
-) -> Result<ReaderCardsResponse, ContractError> {
+) -> Result<Vec<ReaderCard>, ContractError> {
     let ids = selection
         .words()
         .iter()
         .map(|word| word.id())
         .collect::<Vec<_>>();
-    let cards = session.load_selected(selection, &ids)?;
-    project(map, position, &cards, selection.context_ranking())
+    let loaded = session.load_selected(selection, &ids)?;
+    loaded
+        .cards()
+        .iter()
+        .map(|card| {
+            Ok(v2_project::card(
+                card,
+                v2_project::word(map, card.word())?.0,
+            ))
+        })
+        .collect()
 }
 
 pub(super) fn run(
     engine: &Engine,
     dictionaries: &[DictionaryInfo],
     targets: &[Target],
-    host: &Variant,
+    profile_name: &str,
+    options: &JapaneseLookupOptions,
     check_utf16: bool,
+    parity: &mut Option<&mut dyn Write>,
 ) -> Result<Variant, ContractError> {
     let timed = HostEngine::from(engine.clone()).session()?;
     if timed.dictionaries() != dictionaries {
@@ -118,7 +129,6 @@ pub(super) fn run(
         .into());
     }
     let diagnostics = pinned(engine, dictionaries)?;
-    let options = &host.reader_options;
     let mode = if options.context.rerank {
         ContextMode::Automatic
     } else {
@@ -126,48 +136,60 @@ pub(super) fn run(
     };
     let mut times = Vec::new();
     let mut cases = Vec::with_capacity(targets.len());
-    for (target, reference) in targets.iter().zip(&host.cases) {
+    let mut id = 0u64;
+    for target in targets {
         let text = &target.case.source_text;
         let map = TextCoordinateMap::new(text);
-        let mut taps = Vec::with_capacity(reference.taps.len());
-        for prior in &reference.taps {
-            let position = prior.position;
-            let byte = position.utf8 as usize;
-            let mut request = ResolveRequest::new(
-                times.len() as u64,
-                text,
-                position.utf8,
-                CoordinateUnit::Utf8Bytes,
-            );
+        let mut taps = Vec::with_capacity(target.positions.len());
+        for &byte in &target.positions {
+            id += 1;
+            let offset =
+                u32::try_from(byte).map_err(|_| invalid(target.case, "tap exceeds host range"))?;
+            let position = convert_offset(text, offset, CoordinateUnit::Utf8Bytes)?;
+            let mut request = ResolveRequest::new(id, text, offset, CoordinateUnit::Utf8Bytes);
             request.context = Some(mode);
             let cancel = crate::CancellationToken::default();
             let start = Instant::now();
             // The same host operation backs lookup_cards. Retain the unprojected decision for rank checks.
             let (wire, selection) = timed.lookup_cards_inner(&request, &cancel, Some(options))?;
             times.push(start.elapsed().as_secs_f64() * 1000.0);
-            if !matches_decision(&map, position, &wire.decision, &selection)? {
+            if wire.decision.resolved_position != position {
+                return Err(invalid(target.case, "incorrect resolved position"));
+            }
+            if wire.decision != v2_project::decision(&map, position, &selection)? {
                 return Err(invalid(
                     target.case,
                     "host decision differs from native selection",
                 ));
             }
-            let response = measured(wire, &selection);
             let trace = diagnostics
                 .at_utf8(text, byte)
                 .context(mode)
                 .explain_with_options(options)?;
             let observed = trace.resolution();
-            let replayed = replay(&diagnostics, &map, position, observed)?;
-            let diverged = response != replayed || !same_decision(&selection, observed);
+            let replayed_decision = v2_project::decision(&map, position, observed)?;
+            let replayed_cards = replay_cards(&diagnostics, &map, observed)?;
+            let diverged = wire.decision != replayed_decision
+                || wire.cards != replayed_cards
+                || !same_decision(&selection, observed);
             if check_utf16 {
-                check_coordinates(&diagnostics, options, &map, text, mode, &replayed, observed)?;
+                check_coordinates(
+                    &diagnostics,
+                    options,
+                    &map,
+                    text,
+                    position,
+                    mode,
+                    &replayed_cards,
+                    observed,
+                )?;
                 request.position = position.utf16;
                 request.unit = CoordinateUnit::Utf16CodeUnits;
                 let (other, decision) =
                     timed.lookup_cards_inner(&request, &cancel, Some(options))?;
-                if !matches_decision(&map, position, &other.decision, observed)?
+                if other.decision != replayed_decision
+                    || other.cards != replayed_cards
                     || !same_decision(&decision, observed)
-                    || measured(other, &decision) != replayed
                 {
                     return Err(invalid(
                         target.case,
@@ -175,8 +197,19 @@ pub(super) fn run(
                     ));
                 }
             }
-            let mut tap = score::measure(target, response)?;
-            tap.context_status = Some(selection.context_status());
+            if let Some(out) = parity.as_deref_mut() {
+                write_parity_row(
+                    out,
+                    profile_name,
+                    &target.case.id,
+                    offset,
+                    &map,
+                    &trace,
+                    &wire,
+                    dictionaries,
+                )?;
+            }
+            let mut tap = score::measure(target, wire, &selection)?;
             tap.resolved_rank = target.resolved_rank(&selection);
             if tap.resolved_rank != tap.card_rank {
                 return Err(invalid(
@@ -184,7 +217,6 @@ pub(super) fn run(
                     &format!("native selection and loaded card ranks disagree at byte {byte}"),
                 ));
             }
-            tap.lemma_hits_exhausted = selection.limits_reached().contains(&LimitReason::LemmaHits);
             tap.replay_diverged = diverged;
             if !diverged {
                 tap.hit_found = trace
@@ -204,10 +236,10 @@ pub(super) fn run(
             taps.push(tap);
         }
         cases.push(Case {
-            id: reference.id.clone(),
-            split: reference.split,
-            negative: reference.negative,
-            in_dictionary: reference.in_dictionary,
+            id: target.case.id.clone(),
+            split: target.case.split,
+            negative: target.case.is_negative(),
+            in_dictionary: target.case.in_dictionary(),
             taps,
         });
     }
@@ -219,22 +251,70 @@ pub(super) fn run(
     ))
 }
 
+#[allow(clippy::too_many_arguments)]
+fn write_parity_row(
+    out: &mut dyn Write,
+    profile: &str,
+    case_id: &str,
+    byte: u32,
+    map: &TextCoordinateMap,
+    trace: &crate::diagnostics::Explanation,
+    wire: &CardsResponse,
+    dictionaries: &[DictionaryInfo],
+) -> Result<(), ContractError> {
+    let direct_hits = trace
+        .direct_hits()
+        .iter()
+        .map(|h| convert_japanese_hit(map, h, None))
+        .collect::<Result<Vec<_>, _>>()?;
+    let grouped_words = trace
+        .pre_filter_groups()
+        .iter()
+        .map(|group| {
+            let hits = group
+                .hits()
+                .iter()
+                .map(|h| convert_japanese_hit(map, h, None))
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(ReaderWord {
+                term: group.term().to_owned(),
+                reading: group.reading().to_owned(),
+                span: map_dual_span(map, group.span(), None)?,
+                hits,
+            })
+        })
+        .collect::<Result<Vec<_>, ContractError>>()?;
+    write_row(
+        out,
+        json!({
+            "profile": profile,
+            "case": case_id,
+            "byte": byte,
+            "direct": canonicalize(json!({"hits": direct_hits}), dictionaries)?,
+            "grouped": canonicalize(json!({"words": grouped_words}), dictionaries)?,
+            "reader": canonicalize(json!(wire), dictionaries)?,
+        }),
+    )?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
 fn check_coordinates(
     session: &LookupSession,
     options: &JapaneseLookupOptions,
     map: &TextCoordinateMap,
     text: &str,
+    position: DualOffset,
     mode: ContextMode,
-    response: &ReaderCardsResponse,
+    expected_cards: &[ReaderCard],
     observed: &OwnedResolution,
 ) -> Result<(), ContractError> {
-    let position = response.resolved_position;
     let other = session
         .at_utf16(text, position.utf16 as usize)
         .context(mode)
         .resolve_with_options(options)?
         .into_owned();
-    if !same_decision(&other, observed) || replay(session, map, position, &other)? != *response {
+    if !same_decision(&other, observed) || replay_cards(session, map, &other)? != expected_cards {
         return Err(crate::Error::InvalidStore(format!(
             "native UTF-16 and UTF-8 disagree at byte {}",
             position.utf8

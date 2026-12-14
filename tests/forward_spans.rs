@@ -7,7 +7,7 @@ use serde_json::json;
 use std::{fs::File, io::Write, path::Path};
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, ImportOptions, Importer, JapaneseLookupOptions, LookupSession, Utf8Offset,
+    Engine, ImportOptions, Importer, LookupSession, Utf8Offset, search::JapaneseLookupOptions,
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 

@@ -25,6 +25,8 @@ pub struct NormalizationOptions {
     /// Candidate sorting ranks span length ahead of conversion rules, so short hiragana captures (`ないん` ->
     /// `ナイン`) can outrank literal shorter hits (`ない`). Leaving `hiragana_to_katakana` on by default preserves
     /// katakana-headed entries while allowing callers to filter short spans (e.g. 4 in evaluation). Disabled by default.
+    #[cfg(feature = "eval")]
+    #[doc(hidden)]
     #[serde(default)]
     #[cfg_attr(feature = "uniffi", uniffi(default = 0))]
     pub hiragana_to_katakana_min_chars: u32,
@@ -62,6 +64,7 @@ impl Default for NormalizationOptions {
             combining_voicing: true,
             katakana_to_hiragana: true,
             hiragana_to_katakana: true,
+            #[cfg(feature = "eval")]
             hiragana_to_katakana_min_chars: 0,
             iteration_marks: true,
             prolonged_sound: true,
@@ -70,6 +73,19 @@ impl Default for NormalizationOptions {
             nfkc: true,
             kanji_variants: true,
             variation_selectors: true,
+        }
+    }
+}
+
+impl NormalizationOptions {
+    pub(crate) fn hiragana_to_katakana_min_chars(&self) -> u32 {
+        #[cfg(feature = "eval")]
+        {
+            self.hiragana_to_katakana_min_chars
+        }
+        #[cfg(not(feature = "eval"))]
+        {
+            0
         }
     }
 }
@@ -615,7 +631,7 @@ pub(crate) fn expand(
             if steps
                 .iter()
                 .any(|s| s.rule == NormalizationRule::KatakanaToHiragana)
-                || current.chars().count() < options.hiragana_to_katakana_min_chars as usize
+                || current.chars().count() < options.hiragana_to_katakana_min_chars() as usize
             {
                 continue;
             }

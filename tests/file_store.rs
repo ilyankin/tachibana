@@ -346,14 +346,18 @@ fn the_host_engine_taps_an_installation_in_the_store() {
     let engine = HostEngine::open_store(host.clone(), &HostEngineOptions::default()).unwrap();
     let session = engine.session().unwrap();
     let response = session
-        .lookup_reader(&tachibana::contract::ReaderLookupRequest::new(
-            1,
-            "語2です",
-            0,
-            tachibana::contract::CoordinateUnit::Utf8Bytes,
-        ))
+        .resolve(
+            &tachibana::contract::ResolveRequest::new(
+                1,
+                "語2です",
+                0,
+                tachibana::contract::CoordinateUnit::Utf8Bytes,
+            ),
+            &tachibana::CancellationToken::default(),
+        )
         .unwrap();
-    assert_eq!(response.words[0].term, "語2");
+    session.release_resolution(&response.resolution_id).unwrap();
+    assert_eq!(response.words[0].word.term, "語2");
 }
 
 #[test]

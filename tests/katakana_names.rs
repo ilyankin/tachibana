@@ -7,11 +7,10 @@ use std::sync::{
 };
 use tachibana::CancellationToken;
 use tachibana::{
-    AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, JapaneseLookupOptions,
-    JapaneseRanking, NormalizationOptions, Utf8Offset, Utf8Span,
-    contract::{
-        CoordinateUnit, HostEngine, ReaderLookupOptions, ReaderLookupProfile, ReaderLookupRequest,
-    },
+    AnalyzedToken, ContextAnalyzer, ContextMode, Engine, Error, ImportOptions, Importer,
+    Utf8Offset, Utf8Span,
+    contract::{CoordinateUnit, HostEngine, JapaneseLookupAtRequest, ResolveRequest},
+    search::{JapaneseLookupOptions, JapaneseRanking, NormalizationOptions},
 };
 
 #[derive(Debug)]
@@ -238,87 +237,62 @@ fn a_place_name_interpretation_does_not_remove_a_stylistic_verb() {
 }
 
 #[test]
-fn reader_config_follows_the_profile_can_turn_the_filter_off_and_recall_preserves_all_paths() {
+fn reader_filters_katakana_names_with_context_and_recall_preserves_all_paths() {
     let (_directory, engine) = setup(json!([["富む", "とむ", null, "v5", 0, ["rich"], 1, ""]]));
     let session = HostEngine::from(engine.with_context_analyzer(Arc::new(Token::name("トム"))))
         .session()
         .unwrap();
-    let request = ReaderLookupRequest::new(1, "🙂トム", 2, CoordinateUnit::Utf16CodeUnits);
-    let old_config: ReaderLookupOptions =
-        serde_json::from_value(json!({"profile": "Contextual", "limit": 16})).unwrap();
-    // The contextual profile enables the katakana-name filter by default, so an unset config still filters names.
-    assert_eq!(old_config.filter_katakana_names, None);
-    assert!(
-        session
-            .lookup_reader(&request.clone().with_options(old_config.clone()))
-            .unwrap()
-            .words
-            .is_empty()
-    );
-    let off = {
-        let mut config = old_config.clone();
-        config.filter_katakana_names = Some(false);
-        config
-    };
-    assert!(
-        !session
-            .lookup_reader(&request.clone().with_options(off.clone()))
-            .unwrap()
-            .words
-            .is_empty()
-    );
-    let config = {
-        let mut config = old_config;
-        config.filter_katakana_names = Some(true);
-        config
-    };
-    assert!(
-        session
-            .lookup_reader(&request.clone().with_options(config.clone()))
-            .unwrap()
-            .words
-            .is_empty()
-    );
-    let recall = {
-        let mut config = config;
-        config.profile = ReaderLookupProfile::Recall;
-        config
-    };
-    assert!(
-        !session
-            .reader_options(&recall)
-            .context
-            .filter_katakana_names
-    );
-    assert!(
-        !session
-            .lookup_reader(&request.clone().with_options(recall.clone()))
-            .unwrap()
-            .words
-            .is_empty()
-    );
+    let cancel = CancellationToken::default();
+    let request = ResolveRequest::new(1, "🙂トム", 2, CoordinateUnit::Utf16CodeUnits);
+    // Automatic context filters katakana person names by default.
+    let automatic = session.resolve(&request, &cancel).unwrap();
+    session
+        .release_resolution(&automatic.resolution_id)
+        .unwrap();
+    assert!(automatic.words.is_empty());
+
+    // Disabling context skips the analyzer and retains the folded hit.
+    let mut disabled = request.clone();
+    disabled.context = Some(ContextMode::Disabled);
+    let plain = session.resolve(&disabled, &cancel).unwrap();
+    session.release_resolution(&plain.resolution_id).unwrap();
+    assert_eq!(plain.words[0].word.term, "富む");
+
+    // Low-level Recall keeps filter_katakana_names off and preserves all paths.
+    let recall_opts = JapaneseLookupOptions::recall();
+    assert!(!recall_opts.context.filter_katakana_names);
+    let recall = session
+        .lookup_japanese_at(
+            &JapaneseLookupAtRequest::new(2, "🙂トム", 2, CoordinateUnit::Utf16CodeUnits)
+                .with_options(recall_opts),
+        )
+        .unwrap();
+    assert!(!recall.hits.is_empty());
 }
 
 #[test]
-fn extended_reader_cards_can_filter_katakana_names_with_an_analyzer() {
+fn extended_search_can_filter_katakana_names_with_an_analyzer() {
     let (_directory, engine) = setup(json!([["富む", "とむ", null, "v5", 0, ["rich"], 1, ""]]));
     let session = HostEngine::from(engine.with_context_analyzer(Arc::new(Token::name("トム"))))
         .session()
         .unwrap();
-    let request = ReaderLookupRequest::new(1, "トム", 0, CoordinateUnit::Utf16CodeUnits);
-    let mut options = ReaderLookupOptions::default();
-    options.profile = ReaderLookupProfile::Extended;
+    let mut options = JapaneseLookupOptions::extended();
     let unfiltered = session
-        .lookup_reader_cards(&request.clone().with_options(options.clone()))
+        .lookup_japanese_at(
+            &JapaneseLookupAtRequest::new(1, "トム", 0, CoordinateUnit::Utf16CodeUnits)
+                .with_options(options.clone()),
+        )
         .unwrap();
-    assert_eq!(unfiltered.cards[0].word.term, "富む");
+    assert_eq!(unfiltered.hits[0].hit.term, "富む");
 
-    options.filter_katakana_names = Some(true);
+    options.context.filter_katakana_names = true;
     let filtered = session
-        .lookup_reader_cards(&request.with_options(options))
+        .lookup_japanese_at(
+            &JapaneseLookupAtRequest::new(2, "トム", 0, CoordinateUnit::Utf16CodeUnits)
+                .with_options(options),
+        )
         .unwrap();
-    assert!(filtered.cards.is_empty());
-    assert!(filtered.token.is_none());
+    assert!(filtered.hits.is_empty());
 }
 
 #[test]

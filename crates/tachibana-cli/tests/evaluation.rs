@@ -656,16 +656,16 @@ fn eval_cards_scores_each_annotated_character_but_counts_a_word_once() {
     assert_eq!(json["command"], "eval-cards");
     let file: Value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
     assert_eq!(file, json["result"]);
-    assert_eq!(file["schema"], "reader-cards-v2");
-    let native = &file["native_v2"]["variants"]["reader_extended"];
-    assert_eq!(native["overall"]["replay_divergences"], 0);
-    assert_eq!(native["cases"][0]["taps"].as_array().unwrap().len(), 3);
-    for tap in native["cases"][0]["taps"].as_array().unwrap() {
+    assert_eq!(file["schema"], "reader-cards-v3");
+    assert_eq!(file["measured_call"], "HostSession::lookup_cards");
+    let extended = &file["variants"]["reader_extended"];
+    assert_eq!(extended["overall"]["replay_divergences"], 0);
+    assert_eq!(extended["cases"][0]["taps"].as_array().unwrap().len(), 3);
+    for tap in extended["cases"][0]["taps"].as_array().unwrap() {
         assert_eq!(tap["resolved_rank"], 1);
         assert_eq!(tap["resolved_rank"], tap["card_rank"]);
         assert_eq!(tap["replay_diverged"], false);
     }
-    let extended = &file["variants"]["reader_extended"];
     let metrics = &extended["by_split"]["held_out"];
     assert_eq!(metrics["card_top_1"]["count"], 1);
     assert_eq!(metrics["card_top_1"]["total"], 1);
@@ -710,6 +710,7 @@ fn eval_cards_scores_each_annotated_character_but_counts_a_word_once() {
             .unwrap()
     };
     let mut prior = file.clone();
+    prior["variants"]["reader_extended"]["cases"][0]["taps"][0]["resolved_rank"] = json!(2);
     prior["variants"]["reader_extended"]["cases"][0]["taps"][0]["card_rank"] = json!(2);
     std::fs::write(&report, prior.to_string()).unwrap();
     let compared = compare();
@@ -846,13 +847,12 @@ fn eval_cards_distinguishes_hit_budgets_and_matches_mixed_unicode_v2_host() {
     );
     let json: Value = serde_json::from_slice(&out.stdout).unwrap();
     let result = &json["result"];
-    assert_eq!(result["schema"], "reader-cards-v2");
+    assert_eq!(result["schema"], "reader-cards-v3");
+    assert_eq!(result["measured_call"], "HostSession::lookup_cards");
     assert_eq!(result["options"]["limit"], 16);
     assert_eq!(result["options"]["without_particle_filter"], false);
     assert_eq!(result["options"]["normalized_spelling"], false);
-    let native = &result["native_v2"];
-    assert_eq!(native["measured_call"], "HostSession::lookup_cards");
-    let tap = &native["variants"]["reader_extended"]["cases"][0]["taps"][0];
+    let tap = &result["variants"]["reader_extended"]["cases"][0]["taps"][0];
     assert_eq!(tap["position"]["utf8"], 4);
     assert_eq!(tap["position"]["utf16"], 2);
     assert_eq!(tap["resolved_rank"], 1);

@@ -9,8 +9,8 @@ use std::{
 use tachibana::CancellationToken;
 use tachibana::{
     Engine, Error, FrequencyDictionary, FrequencyMode, ImportOptions, Importer,
-    JapaneseLookupLimit, JapaneseLookupOptions, JapaneseRanking,
     contract::{HostEngine, HostInstaller, JapaneseLookupRequest},
+    search::{JapaneseLookupLimit, JapaneseLookupOptions, JapaneseRanking},
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 

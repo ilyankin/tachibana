@@ -21,7 +21,8 @@ The [SQLite reader](../src/storage/sqlite/headers.rs) selects the source locatio
 reading, rules and tag names from `entries`. It looks up only the referenced categories in
 the same snapshot's `tags` table. An unknown name keeps its place with no category.
 Both queries use existing primary keys. Reading headers requires no access to `bodies`
-and no schema migration.
+and no schema migration. Tachibana 2.0 keeps the same SQLite `SCHEMA_VERSION` as 1.x;
+existing dictionary installations open without reimport.
 
 ## Open or verify an installation
 

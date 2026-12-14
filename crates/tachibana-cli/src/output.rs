@@ -6,7 +6,7 @@ use super::{
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::io::{self, Write};
-use tachibana::{JapaneseLookupLimit, TermEntry, contract::*, eval};
+use tachibana::{TermEntry, contract::*, eval, search::JapaneseLookupLimit};
 
 #[derive(Serialize)]
 struct JsonOutput<'a> {
@@ -687,15 +687,15 @@ fn write_cards_summary(output: &mut impl Write, report: &eval::cards::Report) ->
         report.metadata.dataset_sha256,
         report.excluded_ids.len()
     )?;
+    if let Some(measured) = report.measured_call.as_deref().or_else(|| {
+        report
+            .native_v2
+            .as_ref()
+            .and_then(|n| n.measured_call.as_deref())
+    }) {
+        writeln!(output, "Measured {measured}")?;
+    }
     let (variants, previous) = if let Some(native) = &report.native_v2 {
-        writeln!(
-            output,
-            "Measured {}",
-            native
-                .measured_call
-                .as_deref()
-                .unwrap_or("native resolve + load")
-        )?;
         (&native.variants, &native.previous)
     } else {
         (&report.variants, &report.previous)

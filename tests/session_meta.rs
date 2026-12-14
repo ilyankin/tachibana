@@ -246,7 +246,10 @@ fn dictionaries_without_metadata_and_tags_return_empty_results() {
 
 #[test]
 fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
-    use tachibana::contract::{CoordinateUnit, ReaderLookupRequest};
+    use tachibana::{
+        CancellationToken,
+        contract::{CoordinateUnit, ResolveRequest},
+    };
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     let dictionary = |name: &str, definition_tags: &str, term_tags: &str| {
@@ -318,12 +321,10 @@ fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
         .unwrap();
 
     let response = session(&root)
-        .lookup_reader_cards(&ReaderLookupRequest::new(
-            7,
-            "白熊が",
-            0,
-            CoordinateUnit::Utf8Bytes,
-        ))
+        .lookup_cards(
+            &ResolveRequest::new(7, "白熊が", 0, CoordinateUnit::Utf8Bytes),
+            &CancellationToken::default(),
+        )
         .unwrap();
     assert_eq!(response.request_id, 7);
     let card = &response.cards[0];
@@ -331,7 +332,7 @@ fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
         (card.word.term.as_str(), card.word.reading.as_str()),
         ("白熊", "しろくま")
     );
-    assert_eq!(response.highlight, Some(card.word.span));
+    assert_eq!(response.decision.highlight, Some(card.word.span));
     let titles: Vec<&str> = card
         .sections
         .iter()
@@ -359,7 +360,10 @@ fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
 
 #[test]
 fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
-    use tachibana::contract::{CoordinateUnit, ReaderLookupRequest};
+    use tachibana::{
+        CancellationToken,
+        contract::{CoordinateUnit, ResolveRequest},
+    };
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     let zip = dir.path().join("a.zip");
@@ -374,12 +378,10 @@ fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
     );
     install(&root, &zip);
     let response = session(&root)
-        .lookup_reader_cards(&ReaderLookupRequest::new(
-            1,
-            "橋",
-            0,
-            CoordinateUnit::Utf16CodeUnits,
-        ))
+        .lookup_cards(
+            &ResolveRequest::new(1, "橋", 0, CoordinateUnit::Utf16CodeUnits),
+            &CancellationToken::default(),
+        )
         .unwrap();
     let card = &response.cards[0];
     assert_eq!(card.word.hits.len(), 2);
@@ -405,7 +407,10 @@ fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
 
 #[test]
 fn reader_cards_interleave_multiple_dictionaries_and_prevent_starvation() {
-    use tachibana::contract::{CoordinateUnit, ReaderLookupRequest};
+    use tachibana::{
+        CancellationToken,
+        contract::{CoordinateUnit, ResolveRequest},
+    };
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     let zip_a = dir.path().join("dict_a.zip");
@@ -475,12 +480,15 @@ fn reader_cards_interleave_multiple_dictionaries_and_prevent_starvation() {
         .unwrap();
 
     let response = session(&root)
-        .lookup_reader_cards(&ReaderLookupRequest::new(
-            1,
-            "きょう一日なんぎしたけれど",
-            3,
-            CoordinateUnit::Utf16CodeUnits,
-        ))
+        .lookup_cards(
+            &ResolveRequest::new(
+                1,
+                "きょう一日なんぎしたけれど",
+                3,
+                CoordinateUnit::Utf16CodeUnits,
+            ),
+            &CancellationToken::default(),
+        )
         .unwrap();
 
     // Find the card for (一日, いちにち)

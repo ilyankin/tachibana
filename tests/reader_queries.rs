@@ -4,7 +4,8 @@ use serde_json::{Value, json};
 use std::{assert_matches, sync::Arc};
 use tachibana::{
     AnalyzedToken, CancellationToken, ContextAnalyzer, ContextMode, ContextStatus, Engine, Error,
-    JapaneseLookupLimit, JapaneseLookupOptions, LimitReason, MatchMode, Ruby, Utf8Span,
+    LimitReason, MatchMode, Ruby, Utf8Span,
+    search::{JapaneseLookupLimit, JapaneseLookupOptions},
 };
 
 fn fixture(dictionaries: &[(&str, Value, Value)]) -> (tempfile::TempDir, Engine) {

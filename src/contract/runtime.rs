@@ -2,35 +2,29 @@
 
 use super::{
     AnalyzeTextRequest, AnalyzeTextResponse, Article, ArticleRequest, ArticleResponse,
-    ArticlesRequest, ArticlesResponse, ContractError, CoordinateUnit, DictionaryInfo, DualSpan,
-    EntryRef, ExactLookupRequest, ExactLookupResponse, FormOfPath, FormOfRequest, FormOfResponse,
+    ArticlesRequest, ArticlesResponse, ContractError, CoordinateUnit, DictionaryInfo, EntryRef,
+    ExactLookupRequest, ExactLookupResponse, FormOfPath, FormOfRequest, FormOfResponse,
     JapaneseLookupAtRequest, JapaneseLookupAtResponse, JapaneseLookupHit, JapaneseLookupRequest,
     JapaneseLookupResponse, LookupAtHit, LookupAtRequest, LookupAtResponse, LookupHit, Metadata,
-    MetadataRequest, MetadataResponse, ReaderCard, ReaderCardsResponse, ReaderLookupOptions,
-    ReaderLookupRequest, ReaderLookupResponse, ReaderWord, ResourceRequest, ResourceResponse, Tag,
-    TagsRequest, TagsResponse, TermMeta, TermMetaRequest, TermMetaResponse, analysis, limits,
+    MetadataRequest, MetadataResponse, ResourceRequest, ResourceResponse, Tag, TagsRequest,
+    TagsResponse, TermMeta, TermMetaRequest, TermMetaResponse, analysis, limits,
 };
 use super::{
     cancellation::{CancellationRegistry, RequestRegistration},
-    coordinates::{checked_u32_offset, map_dual_span, map_span, resolve_tap_position},
-    reader::reader_card,
+    coordinates::{checked_u32_offset, map_dual_span, resolve_tap_position},
 };
 use crate as native;
 use crate::{
-    AnalyzedToken, CancellationToken, ContextAnalyzer, ContextPromotion, Engine, Error,
-    FrequencyMode, FrequencySource, JapaneseLookupOptions, LookupSession, SnapshotId, TermKey,
-    TextCoordinateMap, TextPosition, Utf8Span,
+    CancellationToken, ContextAnalyzer, Engine, Error, FrequencyMode, FrequencySource,
+    JapaneseLookupOptions, LookupSession, SnapshotId, TermKey, TextCoordinateMap, TextPosition,
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
     fmt,
     path::Path,
     str::FromStr,
     sync::{Arc, Mutex},
 };
-
-use crate::resolution::LEMMA_LOOKUP_HITS;
 
 /// Which frequency dictionary of the installation ranks lookups.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -198,16 +192,6 @@ impl HostSession {
     /// Whether a context analyzer is attached to this pinned session.
     pub fn has_context_analyzer(&self) -> bool {
         self.lock_session().context_analyzer().is_some()
-    }
-
-    /// The options of a reader tap in this session: `options` resolved against the attached context analyzer and
-    /// frequency dictionary.
-    pub fn reader_options(&self, options: &ReaderLookupOptions) -> JapaneseLookupOptions {
-        let session = self.lock_session();
-        options.resolve(
-            session.context_analyzer().is_some(),
-            session.frequency_dictionary().is_some(),
-        )
     }
 
     /// Cancels an in-flight or upcoming request by its `request_id` without waiting
@@ -394,128 +378,6 @@ impl HostSession {
         })
     }
 
-    /// A tap in the reader with the request's options: the hits grouped into cards by headword and reading, and the
-    /// span of the first card to highlight.
-    pub fn lookup_reader(
-        &self,
-        request: &ReaderLookupRequest,
-    ) -> Result<ReaderLookupResponse, ContractError> {
-        limits::reader(request)?;
-        let map = TextCoordinateMap::new(&request.text);
-        let call = self.call(request.request_id)?;
-        let options = self.reader_options(&request.options.clone().unwrap_or_default());
-        self.reader_words(&call, request, &options, &map)
-    }
-
-    /// The cards' words of a reader tap: the hits of the position lookup grouped by headword and reading, in the
-    /// order of the ruby of the request.
-    fn reader_words(
-        &self,
-        call: &Call,
-        request: &ReaderLookupRequest,
-        options: &JapaneseLookupOptions,
-        map: &TextCoordinateMap,
-    ) -> Result<ReaderLookupResponse, ContractError> {
-        let ruby = request
-            .ruby
-            .iter()
-            .map(|ruby| {
-                map_span(map, ruby.base, request.unit, request.request_id)
-                    .map(|base| (base, ruby.reading.as_str()))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let response = self.japanese_at(
-            call,
-            &request.text,
-            (request.position, request.unit),
-            options,
-            map,
-        )?;
-        ReaderLookupResponse::from_lookup(response, &request.text, &ruby)
-    }
-
-    /// A tap in the reader with its cards built: [`Self::lookup_reader`], then the articles of every hit, the
-    /// metadata of every card and the tags of every dictionary involved. A reader shows the result as it is; the two
-    /// phases stay available for hosts that load articles on demand.
-    pub fn lookup_reader_cards(
-        &self,
-        request: &ReaderLookupRequest,
-    ) -> Result<ReaderCardsResponse, ContractError> {
-        limits::reader(request)?;
-        let map = TextCoordinateMap::new(&request.text);
-        // One registration for the whole call: a cancellation that arrives during any step stops the next ones.
-        let call = self.call(request.request_id)?;
-        let options = self.reader_options(&request.options.clone().unwrap_or_default());
-        let found = self.reader_words(&call, request, &options, &map)?;
-        let request_id = request.request_id;
-        // The analyzer shapes the cards only when the profile ranks by context: `Extended` and `Recall` keep the
-        // cards of the dictionaries as the search found them.
-        let with_analyzer = options.context.rerank && found.context.is_some();
-        let mut highlight = found.highlight;
-        let mut token_info = None;
-        // Only the contextual profile uses the analyzer's word; the other profiles keep the dictionaries' cards and
-        // leave `token` empty, so they do not analyze the text at all.
-        let tapped = if with_analyzer {
-            self.tapped_token(&call, request, &map)?
-        } else {
-            None
-        };
-        let expression_first = found.context.as_ref().is_some_and(|ranking| {
-            ranking
-                .promotions
-                .contains(&ContextPromotion::DictionaryExpressionAtStart)
-        });
-        let polite = tapped.as_ref().filter(|t| {
-            options.context.drop_particle_homophones
-                && !expression_first
-                && !t.oov
-                && t.is_polite_stem()
-        });
-        let mut cards = self.cards_for(&call, found.words, polite)?;
-        if let Some(ref token) = tapped {
-            let span = map_dual_span(&map, token.span, Some(request_id))?;
-            if !token.oov {
-                analysis::drop_inflected_cards(&mut cards, token);
-                if polite.is_none() && !analysis::covers_token(&cards, token) {
-                    // No card spans the analyzer's word. The cards for its normalized form or lemma lead; after
-                    // them come the fragments of the token that the analyzer also sees as units.
-                    let units = self.nested_unit_spans(&call, request, token)?;
-                    analysis::keep_unit_fragments(&mut cards, &units);
-                    let mut own = self.cards_for_lemma(&call, token, span)?;
-                    own.append(&mut cards);
-                    cards = own;
-                }
-                if options.context.drop_particle_homophones && token.is_grammatical() {
-                    let analyzed = self.analysis(&call, request)?;
-                    let tokens = analyzed.as_ref().map_or(&[][..], native::Analysis::tokens);
-                    analysis::drop_particle_homophones(
-                        &mut cards,
-                        &request.text,
-                        token,
-                        tokens,
-                        expression_first,
-                    );
-                    if let Some(auxiliary) = polite {
-                        self.prefer_auxiliary_lemma(&call, auxiliary, span, &mut cards)?;
-                    }
-                }
-                analysis::add_tags(&mut cards, token);
-                highlight = cards.first().map(|card| card.word.span);
-            }
-            highlight = highlight.or(Some(span));
-            token_info = Some(analysis::info(token, span));
-        }
-        Ok(ReaderCardsResponse {
-            request_id: found.request_id,
-            resolved_position: found.resolved_position,
-            highlight,
-            cards,
-            limits_reached: found.limits_reached,
-            context: found.context,
-            token: token_info,
-        })
-    }
-
     /// The tokens of `request.text` with their readings. The analysis is the one a tap of the same text uses, so a
     /// reader that taps and then asks for the tokens analyzes once. An analyzer failure is an error here, because the
     /// caller asked for the tokens themselves: an empty list means the session has no analyzer.
@@ -556,214 +418,6 @@ impl HostSession {
             request_id: request.request_id,
             tokens,
         })
-    }
-
-    /// The analysis of `request.text`, the same cached one as [`Self::tapped_token`] uses; `None` when it fails.
-    fn analysis(
-        &self,
-        call: &Call,
-        request: &ReaderLookupRequest,
-    ) -> Result<Option<native::Analysis>, ContractError> {
-        self.run(call, |session, _| {
-            session.analyze_text(&request.text, false)
-        })
-    }
-
-    /// The analyzer's token under the tap. `None` without an analyzer, when the analysis fails, when the tap is outside
-    /// every token and on a symbol.
-    fn tapped_token(
-        &self,
-        call: &Call,
-        request: &ReaderLookupRequest,
-        map: &TextCoordinateMap,
-    ) -> Result<Option<AnalyzedToken>, ContractError> {
-        let Some(analysis) = self.run(call, |session, _| {
-            session.analyze_text(&request.text, false)
-        })?
-        else {
-            return Ok(None);
-        };
-        let (tap, _) = resolve_tap_position(
-            map,
-            request.position,
-            request.unit,
-            Some(request.request_id),
-        )?;
-        Ok(analysis
-            .token_at(tap)
-            .filter(|token| analysis::has_word(token))
-            .cloned())
-    }
-
-    /// The spans of the analyzer's nested A and B units inside `token`; empty for an analyzer without units.
-    fn nested_unit_spans(
-        &self,
-        call: &Call,
-        request: &ReaderLookupRequest,
-        token: &AnalyzedToken,
-    ) -> Result<Vec<Utf8Span>, ContractError> {
-        let analysis = self.run(call, |session, _| session.analyze_text(&request.text, true))?;
-        Ok(analysis
-            .iter()
-            .flat_map(native::Analysis::units)
-            .filter(|unit| unit.parent == token.span)
-            .flat_map(|unit| unit.tokens.iter().map(|part| part.span))
-            .collect())
-    }
-
-    /// A covering homophone blocks ordinary lemma recovery. Even a literal stem like まし may name a
-    /// different entry. Prefer the auxiliary on the original span and reuse its card when already present.
-    fn prefer_auxiliary_lemma(
-        &self,
-        call: &Call,
-        token: &AnalyzedToken,
-        span: DualSpan,
-        cards: &mut Vec<ReaderCard>,
-    ) -> Result<(), ContractError> {
-        if let Some(index) = cards
-            .iter()
-            .position(|c| c.word.term == token.lemma && c.word.span == span)
-        {
-            cards[..=index].rotate_right(1);
-        } else {
-            let mut lemma =
-                self.cards_for_exact_term(call, &token.lemma, &token.lemma, span, Some(token))?;
-            if !lemma.is_empty() {
-                lemma.append(cards);
-                *cards = lemma;
-            }
-        }
-        Ok(())
-    }
-
-    /// The cards of the dictionaries for the analyzer's normalized form or lemma of the token, whichever of them
-    /// differs from the surface and has an entry; the highlight is the token.
-    fn cards_for_lemma(
-        &self,
-        call: &Call,
-        token: &AnalyzedToken,
-        span: DualSpan,
-    ) -> Result<Vec<ReaderCard>, ContractError> {
-        let reading = analysis::form_reading(token);
-        let mut terms = Vec::new();
-        for term in [&token.normalized, &token.lemma] {
-            if !term.is_empty() && *term != token.surface && !terms.contains(&term) {
-                terms.push(term);
-            }
-        }
-        for term in terms {
-            let cards = self.cards_for_exact_term(call, term, &reading, span, None)?;
-            if !cards.is_empty() {
-                return Ok(cards);
-            }
-        }
-        Ok(Vec::new())
-    }
-
-    /// One card per reading of the entries whose headword is exactly `term`, the reading `preferred_reading` first.
-    fn cards_for_exact_term(
-        &self,
-        call: &Call,
-        term: &str,
-        preferred_reading: &str,
-        span: DualSpan,
-        auxiliary: Option<&AnalyzedToken>,
-    ) -> Result<Vec<ReaderCard>, ContractError> {
-        let hits = self.run(call, |session, _| {
-            session.lookup_headword(term, LEMMA_LOOKUP_HITS)
-        })?;
-        let hits: Vec<LookupHit> = hits.hits.iter().map(LookupHit::from).collect();
-        let mut readings: Vec<&str> = Vec::new();
-        for hit in &hits {
-            if !readings.contains(&hit.reading.as_str()) {
-                readings.push(&hit.reading);
-            }
-        }
-        // Stable: the readings keep the order of the hits, the preferred one moves to the front.
-        readings.sort_by_key(|reading| *reading != preferred_reading);
-        if readings.is_empty() {
-            return Ok(Vec::new());
-        }
-        let words: Vec<ReaderWord> = readings
-            .into_iter()
-            .map(|reading| ReaderWord {
-                term: term.to_owned(),
-                reading: reading.to_owned(),
-                span,
-                hits: hits
-                    .iter()
-                    .filter(|hit| hit.reading == reading)
-                    .map(|hit| JapaneseLookupHit {
-                        hit: hit.clone(),
-                        span,
-                        normalizations: Vec::new(),
-                        transformations: Vec::new(),
-                        form_of: Vec::new(),
-                    })
-                    .collect(),
-            })
-            .collect();
-        self.cards_for(call, words, auxiliary)
-    }
-
-    /// The cards of `words`: the articles of their hits, the tag banks of the dictionaries involved and the metadata
-    /// of each word, read under one lock.
-    fn cards_for(
-        &self,
-        call: &Call,
-        words: Vec<ReaderWord>,
-        auxiliary: Option<&AnalyzedToken>,
-    ) -> Result<Vec<ReaderCard>, ContractError> {
-        let references: Vec<EntryRef> = words
-            .iter()
-            .flat_map(|word| word.hits.iter().map(|hit| hit.hit.entry.clone()))
-            .collect();
-        let keys: Vec<TermKey> = words
-            .iter()
-            .map(|word| TermKey {
-                term: word.term.clone(),
-                reading: word.reading.clone(),
-            })
-            .collect();
-        let (articles, meta, banks) = self.run_contract(call, |session, call| {
-            let articles = load_articles(session, call, &references)?;
-            let meta = term_meta(session, call, &keys)?;
-            let mut banks: HashMap<String, Vec<Tag>> = HashMap::new();
-            for reference in &references {
-                if !banks.contains_key(&reference.snapshot_id) {
-                    let bank = snapshot_tags(session, call, &reference.snapshot_id)?;
-                    banks.insert(reference.snapshot_id.clone(), bank);
-                }
-            }
-            Ok((articles, meta, banks))
-        })?;
-        let articles: HashMap<EntryRef, Article> = articles
-            .into_iter()
-            .map(|article| (article.entry.clone(), article))
-            .collect();
-        Ok(words
-            .into_iter()
-            .zip(meta)
-            .filter_map(|(mut word, meta)| {
-                // Filter before grouping so a mixed headword never inherits a rejected article's hits or tags.
-                if auxiliary.is_some_and(|token| word.term == token.lemma) {
-                    word.hits.retain(|hit| {
-                        let entry = &hit.hit.entry;
-                        analysis::allows_auxiliary(&articles[entry], &banks[&entry.snapshot_id])
-                    });
-                    if word.hits.is_empty() {
-                        return None;
-                    }
-                }
-                Some(reader_card(
-                    &self.dictionaries,
-                    word,
-                    meta,
-                    &articles,
-                    &banks,
-                ))
-            })
-            .collect())
     }
 
     /// Traverses outgoing `FormOf` links from `request.entry` within configured budgets.

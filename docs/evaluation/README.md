@@ -86,15 +86,12 @@ tree status, input hashes, build mode, and lookup settings.
    run_cards --limit 1 --compare-with "$reports/before.json"
    ```
 
-### Read the migration report
+### Read the card report
 
-In `reader-cards-v2`, the CLI now summarizes `native_v2.variants` by default.
-`native_v2.measured_call` identifies the host v2 operation. Its absence on earlier reports
-means that the timer covered native resolution and loading. Top-level `variants` retain
-the v1 reference for paired comparisons.
-Use `native_v2.versus_host` for paired changes in this run. Each section has its own
-`comparisons` across profiles and `previous` across builds. A report without a schema is
-a v1 baseline. It supports host comparisons only.
+In `reader-cards-v3`, `eval-cards` runs only the v2 host (`measured_call: "HostSession::lookup_cards"`)
+and stores its results directly in top-level `variants`, `comparisons`, and `previous`.
+`--compare-with` still reads legacy `reader-cards-v1` (no `schema` field) and `reader-cards-v2`
+migration reports (pairing against `native_v2.variants` when present).
 
 | Tap field | Interpretation |
 |---|---|
@@ -154,11 +151,12 @@ Exit 0 means identical records. Exit 1 lists differences by profile, case, UTF-8
 Exit 2 means the comparison failed. Discard partial output and check the manifests, digests and tap order.
 A missing `before` or `after` field means the value was added or removed. JSON null is a value.
 
-Each line contains a SHA-256 digest, a tab and compact JSON. The first line pins the inputs, resolved
-profiles and expected tap count. Each tap preserves ordered arrays from direct lookup, grouped words
-and final cards. Dictionary slots follow manifest order. Bank and row identify entries within each slot.
-Request IDs are omitted. The three v1 calls share a session and run separately. Extra reads can warm
-caches, so collect performance numbers in a separate run without capture or replay.
+Each line contains a SHA-256 digest, a tab and compact JSON. The first line (`schema: "reader-parity-v2"`)
+pins the inputs, resolved profiles and expected tap count. Each tap preserves ordered arrays from
+direct lookup (`direct.hits`), pre-filter groups (`grouped.words`), and final v2 cards (`reader`).
+Dictionary slots follow manifest order. Bank and row identify entries within each slot.
+Request IDs are omitted. Extra reads can warm caches, so collect performance numbers in a separate
+run without capture or replay.
 
 ## Record a run
 

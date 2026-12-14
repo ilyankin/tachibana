@@ -36,6 +36,12 @@ jobs:
       - if: matrix.profile == 'all' && matrix.os == 'ubuntu-24.04'
         run: cargo fmt --all -- --check
       - run: cargo check --all-targets --locked ${{ matrix.args }}
+      - if: matrix.profile == 'reader'
+        run: cargo check --locked -p tachibana --examples --no-default-features
+      - if: matrix.profile == 'all' && matrix.os == 'ubuntu-24.04'
+        run: |
+          cargo check --locked -p tachibana --examples --all-features
+          cargo test --locked --features eval,uniffi --test it contract_compatibility::
       - run: cargo clippy --all-targets --locked ${{ matrix.args }} -- -D warnings
       - run: cargo test --locked ${{ matrix.args }}
       - if: matrix.profile == 'all' && matrix.os == 'ubuntu-24.04'

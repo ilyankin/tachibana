@@ -9,8 +9,9 @@ use std::{
 };
 use tachibana::{
     CancellationToken, Engine, Error, ImportLimits, ImportOptions, ImportPhase, Importer,
-    MatchKind, YomitanArchive,
+    YomitanArchive,
     contract::{ContractError, ContractErrorCode},
+    search::MatchKind,
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 

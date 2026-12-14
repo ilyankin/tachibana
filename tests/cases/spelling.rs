@@ -10,8 +10,11 @@ use libtest_mimic::Trial;
 use std::sync::Arc;
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, JapaneseLookupHit, JapaneseLookupOptions, JapaneseRanking, LookupSession,
-    NormalizationOptions, NormalizationRule,
+    Engine, LookupSession,
+    search::{
+        JapaneseLookupHit, JapaneseLookupOptions, JapaneseRanking, NormalizationOptions,
+        NormalizationRule,
+    },
 };
 
 /// Normalization steps in order, as the tables write them: `HalfwidthKatakana → KatakanaToHiragana`.

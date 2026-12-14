@@ -4,6 +4,8 @@ Run from the repository root with the toolchain in [`rust-toolchain.toml`](../ru
 
 | What to run | Command |
 |---|---|
+| [Examples (all features)](../examples/) | `cargo check --locked -p tachibana --examples --all-features` |
+| [Examples (reader-only)](../examples/) | `cargo check --locked -p tachibana --examples --no-default-features` |
 | [Host v2 and UniFFI](bindings/check.sh) | `bash tests/bindings/check.sh` on macOS with Swift, JDK 21, Kotlin and `JNA_JAR` set to the JNA 5.17.0 JAR |
 | [Reader explanations](reader_trace.rs) | `cargo test --locked --features eval,uniffi --test it reader_trace::` |
 | [Reader card evaluation](../docs/evaluation/README.md#compare-reader-cards) | `cargo test --locked --features eval --test it card_evaluation::` |
@@ -54,22 +56,20 @@ so schema and split tests run without external dictionaries.
 
 ## Compare reader selection with v1
 
-Run the selection, lazy loading and snapshot suites above. The [v1 snapshots](fixtures/reader-parity/v1-sha256.txt)
-preserve duplicate articles and the missing lemma limit. Keep those observations when
-changing [native selection](../src/resolution.rs).
+Run the selection, lazy loading and parity suites above. The [v1 snapshots](fixtures/reader-parity/v1-sha256.txt)
+preserve direct-lookup digests and v1 baseline history. `tests/reader_parity.rs` verifies those
+direct digests alongside v2 selection, deduplicated cards, `LemmaHits` reporting, token-scoped
+cancellation, and `Automatic` fallback parity.
 
-The native tests compare hits and ruby-adjusted groups before filtering, then check word
-order, highlight, token bounds, limits and evidence against v1 cards from a separate session.
-For 国際連合, each 国際 row keeps both the recovered span and the nested unit span.
-For やってみてーな。, both みる rows survive. A match can move to a different
-dictionary section without losing its original rank. The native session must read zero
-article bodies during selection.
+The native tests in `src/resolution/reader_resolution.rs` compare native selection and card loading
+against both eager (`HostSession::lookup_cards`) and lazy (`resolve` + `load_selected`) host v2
+calls in a separate session. For 国際連合, each 国際 row keeps both the recovered span and the
+nested unit span on one consolidated card. For やってみてーな。, both みる rows survive. A match can
+move to a different dictionary section without losing its original rank. The native session must
+read zero article bodies during selection.
 
-[Card comparison](../src/contract/card_parity.rs) checks articles, section order, tags and
-metadata after merging repeated rows. For 食べました, the two dictionaries each contribute
-one article with two matches. For 日本語, loading just the longer alternative keeps the
-original highlight on 本語. The [body counter](../src/engine/lazy_body.rs) checks duplicate
-IDs, invalid references, damaged bodies and retries independently of response equality.
+The [body counter](../src/engine/lazy_body.rs) checks duplicate IDs, invalid references, damaged
+bodies and retries independently of response equality.
 
 ## Markdown cases
 

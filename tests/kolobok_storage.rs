@@ -6,8 +6,8 @@ use std::{
 };
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, FormOfOptions, FormOfOutcome, ImportOptions, Importer, JapaneseLookupOptions,
-    NormalizationOptions, Utf8Offset,
+    Engine, ImportOptions, Importer, Utf8Offset,
+    search::{FormOfOptions, FormOfOutcome, JapaneseLookupOptions, NormalizationOptions},
 };
 use zip::ZipArchive;
 

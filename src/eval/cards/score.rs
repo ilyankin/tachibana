@@ -2,9 +2,9 @@
 //! does not by itself put that article in a section of the popup.
 use super::{Target, invalid};
 use crate::{
-    ContextRanking, JapaneseLookupLimit,
+    ContextRanking, JapaneseLookupLimit, LimitReason, OwnedResolution,
     contract::{
-        ContractError, CoordinateUnit, DualOffset, DualSpan, ReaderCardsResponse, ReaderWord,
+        CardsResponse, ContractError, CoordinateUnit, DualOffset, DualSpan, ReaderWord,
         SourceLocation, TokenInfo, convert_span,
     },
 };
@@ -39,13 +39,13 @@ pub struct Tap {
     /// An independent observation disagreed with the timed response. Pre-filter scores are unavailable.
     #[serde(default)]
     pub replay_diverged: bool,
-    /// Native status of the measured call. The v1 wire format cannot distinguish failed and absent analysis.
+    /// Native status of the measured call.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_status: Option<crate::ContextStatus>,
-    /// One-based rank in the native selection. Unobserved in the v1 section.
+    /// One-based rank in the native selection. Unobserved in legacy v1 reports.
     #[serde(default)]
     pub resolved_rank: Option<usize>,
-    /// Native recovery can exhaust a separate budget that the v1 wire format lacks.
+    /// Native recovery can exhaust a separate budget.
     #[serde(default)]
     pub lemma_hits_exhausted: bool,
     pub highlight: Option<DualSpan>,
@@ -99,6 +99,7 @@ impl Target<'_> {
         }
         Ok(())
     }
+
     fn forbidden(&self, word: &ReaderWord) -> bool {
         let case = self.case;
         let span = [word.span.utf8.start as usize, word.span.utf8.end as usize];
@@ -117,31 +118,18 @@ impl Target<'_> {
     }
 }
 
-pub(super) fn compare_words(target: &Target, words: &[ReaderWord], tap: &mut Tap) {
-    tap.first_word = words.first().map(|w| w.term.clone());
-    for (index, word) in words.iter().enumerate() {
-        for found in &word.hits {
-            let hit = &found.hit;
-            if target.accepts(&hit.entry.snapshot_id, &hit.source, &hit.term, &hit.reading) {
-                tap.hit_found |= target.span(found.span);
-                if target.span(word.span) {
-                    tap.word_rank.get_or_insert(index + 1);
-                }
-            }
-        }
-    }
-}
-
 pub(super) fn measure(
     target: &Target,
-    response: ReaderCardsResponse,
+    response: CardsResponse,
+    selection: &OwnedResolution,
 ) -> Result<Tap, ContractError> {
     let case = target.case;
     let labels = &case.card_labels;
-    if let Some(span) = response.highlight {
+    let decision = response.decision;
+    if let Some(span) = decision.highlight {
         target.check_span(span)?;
     }
-    if let Some(token) = &response.token {
+    if let Some(token) = &decision.token {
         target.check_span(token.span)?;
     }
     let mut forbidden_hit = false;
@@ -192,22 +180,30 @@ pub(super) fn measure(
         });
     }
     let span_exact = cards.first().is_some_and(|card| target.span(card.span));
-    let highlight_exact = response.highlight.is_some_and(|span| target.span(span));
+    let highlight_exact = decision.highlight.is_some_and(|span| target.span(span));
     let spelling_correct = (!labels.preferred_spellings.is_empty()).then(|| {
         cards
             .first()
             .is_some_and(|card| labels.preferred_spellings.contains(&card.term))
     });
+    let limits_reached = selection
+        .limits_reached()
+        .iter()
+        .filter_map(|limit| match limit {
+            LimitReason::Lookup(l) => Some(*l),
+            LimitReason::LemmaHits | LimitReason::MaxWords => None,
+        })
+        .collect();
     Ok(Tap {
-        position: response.resolved_position,
+        position: decision.resolved_position,
         replay_diverged: false,
-        context_status: None,
+        context_status: Some(selection.context_status()),
         resolved_rank: None,
-        lemma_hits_exhausted: false,
-        highlight: response.highlight,
-        token: response.token,
-        context: response.context,
-        limits_reached: response.limits_reached,
+        lemma_hits_exhausted: selection.limits_reached().contains(&LimitReason::LemmaHits),
+        highlight: decision.highlight,
+        token: decision.token,
+        context: selection.context_ranking().cloned(),
+        limits_reached,
         first_word: None,
         word_rank: None,
         hit_found: false,

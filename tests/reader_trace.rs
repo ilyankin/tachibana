@@ -9,9 +9,10 @@ use std::{
     },
 };
 use tachibana::{
-    AnalyzedToken, Cards, ContextAnalyzer, ContextFallback, ContextStatus, Engine, Error,
-    JapaneseLookupLimit, LimitReason, MatchMode, MatchOrigin, OwnedResolution, Ruby, Utf8Span,
+    AnalyzedToken, Cards, ContextAnalyzer, ContextStatus, Engine, Error, LimitReason, MatchMode,
+    MatchOrigin, OwnedResolution, Ruby, Utf8Span,
     diagnostics::{Explanation, Reason, Stage},
+    search::{ContextFallback, JapaneseLookupLimit},
 };
 
 fn fixture(dictionaries: &[(&str, Value, Value)]) -> (tempfile::TempDir, Engine) {

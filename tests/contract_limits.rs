@@ -1,4 +1,4 @@
-use tachibana::{Importer, contract::*};
+use tachibana::{CancellationToken, Importer, contract::*};
 
 #[test]
 fn every_text_lookup_rejects_oversized_requests_with_their_request_id() {
@@ -36,12 +36,10 @@ fn every_text_lookup_rejects_oversized_requests_with_their_request_id() {
             ))
             .unwrap_err(),
         session
-            .lookup_reader(&ReaderLookupRequest::new(
-                12,
-                text,
-                0,
-                CoordinateUnit::Utf8Bytes,
-            ))
+            .resolve(
+                &ResolveRequest::new(12, text, 0, CoordinateUnit::Utf8Bytes),
+                &CancellationToken::default(),
+            )
             .unwrap_err(),
     ];
     for error in errors {
@@ -68,30 +66,33 @@ fn ruby_limits_apply_before_conversion_and_accept_the_exact_bounds() {
     .unwrap()
     .session()
     .unwrap();
-    let mut request =
-        ReaderLookupRequest::new(42, "猫", 0, CoordinateUnit::Utf8Bytes).with_ruby(vec![
-            Ruby {
-                base: Span::new(0, 0),
-                reading: String::new()
-            };
-            MAX_LOOKUP_RUBY_COUNT as usize
-        ]);
-    session.lookup_reader(&request).unwrap();
+    let cancel = CancellationToken::default();
+    let mut request = ResolveRequest::new(42, "猫", 0, CoordinateUnit::Utf8Bytes);
+    request.ruby = vec![
+        Ruby {
+            base: Span::new(0, 0),
+            reading: String::new(),
+        };
+        MAX_LOOKUP_RUBY_COUNT as usize
+    ];
+    let resolved = session.resolve(&request, &cancel).unwrap();
+    session.release_resolution(&resolved.resolution_id).unwrap();
     request.ruby.push(Ruby {
         base: Span::new(1, 2),
         reading: String::new(),
     });
-    let error = session.lookup_reader(&request).unwrap_err();
+    let error = session.resolve(&request, &cancel).unwrap_err();
     assert_eq!(error.code, ContractErrorCode::LimitExceeded);
     assert_eq!(error.request_id, Some(42));
     request.ruby = vec![Ruby {
         base: Span::new(0, 0),
         reading: "a".repeat(MAX_LOOKUP_RUBY_READING_BYTES as usize),
     }];
-    session.lookup_reader(&request).unwrap();
+    let resolved = session.resolve(&request, &cancel).unwrap();
+    session.release_resolution(&resolved.resolution_id).unwrap();
     request.ruby[0].reading.push('a');
     assert_eq!(
-        session.lookup_reader(&request).unwrap_err().code,
+        session.resolve(&request, &cancel).unwrap_err().code,
         ContractErrorCode::LimitExceeded
     );
 }
@@ -107,6 +108,7 @@ fn ruby_coordinate_conversion_preserves_unicode_boundaries_and_errors() {
     .unwrap()
     .session()
     .unwrap();
+    let cancel = CancellationToken::default();
     for (unit, valid, invalid) in [
         (CoordinateUnit::Utf8Bytes, Span::new(4, 7), Span::new(1, 4)),
         (
@@ -115,14 +117,15 @@ fn ruby_coordinate_conversion_preserves_unicode_boundaries_and_errors() {
             Span::new(1, 2),
         ),
     ] {
-        let mut request = ReaderLookupRequest::new(17, "🍡猫", 0, unit).with_ruby(vec![Ruby {
+        let mut request = ResolveRequest::new(17, "🍡猫", 0, unit);
+        request.ruby = vec![Ruby {
             base: valid,
             reading: "ねこ".into(),
-        }]);
-        session.lookup_reader(&request).unwrap();
+        }];
+        session.lookup_cards(&request, &cancel).unwrap();
         for base in [invalid, Span::new(100, 101), Span::new(3, 2)] {
             request.ruby[0].base = base;
-            let error = session.lookup_reader(&request).unwrap_err();
+            let error = session.lookup_cards(&request, &cancel).unwrap_err();
             assert_eq!(error.code, ContractErrorCode::InvalidSpan);
             assert_eq!(error.request_id, Some(17));
         }

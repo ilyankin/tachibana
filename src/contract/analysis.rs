@@ -1,116 +1,9 @@
-//! What the analyzer adds to a reader tap, with or without a dictionary entry for the word: its tags on the cards
-//! that cover the token, and the [`TokenInfo`] of the token. Nothing here is needed for a tap to work: without
-//! an analyzer the response has no token and the cards carry the dictionaries' tags alone. The tags and the token keep
-//! the analyzer's own names (UniDic), a host labels them in its language.
+//! Conversion of native analyzer tokens into contract [`TokenInfo`] records.
 
-use std::ops::Range;
+use super::{DualSpan, Tag, TokenInfo};
+use crate::{AnalyzedToken, cards::token_tags, language::kana};
 
-use super::{Article, DualSpan, ReaderCard, Tag, TokenInfo, reader::merge_tags};
-use crate::{
-    AnalyzedToken, Utf8Span,
-    cards::{RULE, token_tags},
-    language::kana,
-    resolution::grammar::{self, PART_OF_SPEECH, ParticleCandidate, ParticleHit},
-};
-
-pub(super) use grammar::{drop_particle_homophones, form_reading};
-
-/// Punctuation, symbols and blanks have no word to show.
-pub(super) fn has_word(token: &AnalyzedToken) -> bool {
-    token.has_word()
-}
-
-/// On a closed-class token drops the cards that exist only as an inflected form (これ is not 凝る in the potential).
-pub(super) fn drop_inflected_cards(cards: &mut Vec<ReaderCard>, token: &AnalyzedToken) {
-    if token.is_closed_class() {
-        cards.retain(|card| {
-            card.word
-                .hits
-                .iter()
-                .any(|hit| hit.transformations.is_empty())
-        });
-    }
-}
-
-impl ParticleCandidate for ReaderCard {
-    fn utf8_range(&self) -> Range<usize> {
-        let span = &self.word.span.utf8;
-        span.start as usize..span.end as usize
-    }
-
-    fn term(&self) -> &str {
-        &self.word.term
-    }
-
-    fn hits(&self) -> impl Iterator<Item = ParticleHit<'_>> {
-        self.word.hits.iter().map(|hit| ParticleHit {
-            term: &hit.hit.term,
-            transformations: &hit.transformations,
-            has_normalizations: !hit.normalizations.is_empty(),
-        })
-    }
-}
-
-pub(super) fn allows_auxiliary(article: &Article, bank: &[Tag]) -> bool {
-    if article.definition_tags.is_empty() && article.term_tags.is_empty() {
-        return true;
-    }
-    grammar::allows_auxiliary_pos(
-        bank.iter()
-            .filter(|tag| {
-                tag.category == PART_OF_SPEECH
-                    && (article.definition_tags.contains(&tag.name)
-                        || article.term_tags.contains(&tag.name))
-            })
-            .map(|tag| tag.name.as_str()),
-    )
-}
-
-/// Some card spans the whole token. When none does, every card is a fragment of the token ([`keep_unit_fragments`]
-/// decides which fragments stay).
-pub(super) fn covers_token(cards: &[ReaderCard], token: &AnalyzedToken) -> bool {
-    cards.iter().any(|card| covers(card, token))
-}
-
-fn covers(card: &ReaderCard, token: &AnalyzedToken) -> bool {
-    card.word.span.utf8.start as usize <= token.span.start().get()
-        && card.word.span.utf8.end as usize >= token.span.end().get()
-}
-
-/// Keeps the fragment cards that are a unit of the token in the analyzer's finer split (国際 of 国際連合) and drops
-/// the others, which only share their first characters with the token (こ of これ, 恋 of こいつ). `units` are the
-/// spans of the nested A and B units inside the token.
-pub(super) fn keep_unit_fragments(cards: &mut Vec<ReaderCard>, units: &[Utf8Span]) {
-    cards.retain(|card| {
-        units.iter().any(|unit| {
-            card.word.span.utf8.start as usize == unit.start().get()
-                && card.word.span.utf8.end as usize == unit.end().get()
-        })
-    });
-}
-
-/// The analyzer's tags on the cards that span the whole token, merged by name and category. A fragment of the token
-/// is another word and gets none. A category the dictionary already fills on the card is the dictionary's alone (its
-/// part of speech is `v5`, not 動詞), and the conjugation form is left to the chain of forms of the hits.
-pub(super) fn add_tags(cards: &mut [ReaderCard], token: &AnalyzedToken) {
-    let tags = tags(token);
-    for card in cards.iter_mut().filter(|card| covers(card, token)) {
-        let fresh: Vec<Tag> = tags
-            .iter()
-            .filter(|tag| {
-                tag.category != RULE
-                    && !card
-                        .term_tags
-                        .iter()
-                        .any(|known| known.category == tag.category)
-            })
-            .cloned()
-            .collect();
-        merge_tags(&mut card.term_tags, fresh);
-    }
-}
-
-/// The analyzer's word under the tap.
+/// The analyzer's word under a tap or inside a text analysis response.
 pub(super) fn info(token: &AnalyzedToken, span: DualSpan) -> TokenInfo {
     TokenInfo {
         span,
@@ -128,6 +21,7 @@ fn tags(token: &AnalyzedToken) -> Vec<Tag> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Utf8Span, cards::RULE, resolution::grammar::PART_OF_SPEECH};
 
     const NAME: &str = "name";
 

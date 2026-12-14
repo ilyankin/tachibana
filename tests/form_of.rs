@@ -3,8 +3,10 @@ use std::assert_matches;
 use std::{fs::File, io::Write, path::Path};
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, Error, FormOfLimit, FormOfOptions, FormOfOutcome, FormOfResolution, ImportOptions,
-    Importer, LookupAtOptions, LookupSession, MatchKind, Utf8Offset,
+    Engine, Error, ImportOptions, Importer, LookupSession, Utf8Offset,
+    search::{
+        FormOfLimit, FormOfOptions, FormOfOutcome, FormOfResolution, LookupAtOptions, MatchKind,
+    },
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -607,7 +609,7 @@ fn contested_form_of_hit_inherits_target_score_over_homophone_in_ranked_lookup()
     let session = Engine::open(&root).unwrap().session().unwrap();
     let cancel = CancellationToken::default();
 
-    let mut with_form_of = tachibana::JapaneseLookupOptions::default();
+    let mut with_form_of = tachibana::search::JapaneseLookupOptions::default();
     with_form_of.form_of = Some(FormOfOptions::default());
     let ranked = session
         .lookup_japanese("喰べる", &with_form_of, &cancel)
@@ -615,7 +617,7 @@ fn contested_form_of_hit_inherits_target_score_over_homophone_in_ranked_lookup()
     assert_eq!(ranked.hits[0].hit.source.row, 1);
     assert_eq!(ranked.hits[0].form_of[0].steps[0].target.term, "食べる");
 
-    let mut without_form_of = tachibana::JapaneseLookupOptions::default();
+    let mut without_form_of = tachibana::search::JapaneseLookupOptions::default();
     without_form_of.form_of = None;
     let unlinked = session
         .lookup_japanese("喰べる", &without_form_of, &cancel)
@@ -650,7 +652,7 @@ fn contested_form_of_ranking_respects_link_and_target_budgets() {
     );
     let session = Engine::open(&root).unwrap().session().unwrap();
     let cancel = CancellationToken::default();
-    let mut options = tachibana::JapaneseLookupOptions::extended();
+    let mut options = tachibana::search::JapaneseLookupOptions::extended();
     let mut budget = FormOfOptions::default();
     budget.max_links = 1;
     budget.max_targets = 1;
@@ -675,12 +677,12 @@ fn contested_form_of_ranking_respects_link_and_target_budgets() {
     assert!(
         bounded
             .limits_reached
-            .contains(&tachibana::JapaneseLookupLimit::FormOfLinks)
+            .contains(&tachibana::search::JapaneseLookupLimit::FormOfLinks)
     );
     assert!(
         bounded
             .limits_reached
-            .contains(&tachibana::JapaneseLookupLimit::FormOfTargets)
+            .contains(&tachibana::search::JapaneseLookupLimit::FormOfTargets)
     );
 
     options.form_of.as_mut().unwrap().max_targets = 2;

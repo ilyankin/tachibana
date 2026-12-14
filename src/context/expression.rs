@@ -681,7 +681,7 @@ pub(super) fn prefer_particle_pair(
     order: &mut [usize],
     policies: &crate::ContextPolicies,
 ) -> Option<ContextPromotion> {
-    if !(policies.particle_pairs || policies.final_particle_pairs || policies.split_pairs) {
+    if !(policies.particle_pairs || policies.final_particle_pairs || policies.split_pairs()) {
         return None;
     }
     let index = context.target_index()?;
@@ -720,7 +720,7 @@ pub(super) fn prefer_particle_pair(
         && surface == "では"
         && joined == first
         && is_case_particle_de(context.tokens, index))
-        || (policies.split_pairs && !PARTICLE_PAIRS.contains(&surface))
+        || (policies.split_pairs() && !PARTICLE_PAIRS.contains(&surface))
     {
         (
             word?,

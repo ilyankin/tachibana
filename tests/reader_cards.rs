@@ -6,14 +6,14 @@ use crate::common;
 use serde_json::{Value, json};
 use std::{path::Path, sync::Arc};
 use tachibana::{
-    AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Engine, Error,
-    JapaneseLookupOptions, Utf8Span,
+    AnalysisMode, AnalyzedToken, AnalyzedUnit, CancellationToken, ContextAnalysis, ContextAnalyzer,
+    ContextMode, Engine, Error, Utf8Span,
     contract::{
-        AnalyzeTextRequest, ContractErrorCode, CoordinateUnit, HostEngine, HostInstaller,
-        HostSession, ImportJob, JapaneseLookupAtRequest, MAX_LOOKUP_TEXT_BYTES, ReaderCard,
-        ReaderCardsResponse, ReaderLookupOptions, ReaderLookupProfile, ReaderLookupRequest, Ruby,
-        Span, Tag,
+        AnalyzeTextRequest, CardsResponse, ContractErrorCode, CoordinateUnit, HostEngine,
+        HostInstaller, HostSession, ImportJob, JapaneseLookupAtRequest, MAX_LOOKUP_TEXT_BYTES,
+        ReaderCard, ResolveRequest, Ruby, Span, Tag,
     },
+    search::{JapaneseLookupLimit, JapaneseLookupOptions},
 };
 
 /// The readings of the tokens `analyze_text` returns for `text`, in order.
@@ -51,8 +51,20 @@ pub(super) fn install(root: &Path, dictionaries: &[(&str, Value, Value)]) {
     }
 }
 
-pub(super) fn tap(text: &str, position: u32) -> ReaderLookupRequest {
-    ReaderLookupRequest::new(1, text, position, CoordinateUnit::Utf8Bytes)
+pub(super) fn tap(text: &str, position: u32) -> ResolveRequest {
+    ResolveRequest::new(1, text, position, CoordinateUnit::Utf8Bytes)
+}
+
+fn tap_with_context(text: &str, position: u32, context: ContextMode) -> ResolveRequest {
+    let mut request = tap(text, position);
+    request.context = Some(context);
+    request
+}
+
+fn lookup_cards(session: &HostSession, request: &ResolveRequest) -> CardsResponse {
+    session
+        .lookup_cards(request, &CancellationToken::default())
+        .unwrap()
 }
 
 /// Tokens as `(surface, lemma, normalized, reading, first level of the part of speech)`.
@@ -107,7 +119,7 @@ fn tags(card: &ReaderCard) -> Vec<(&str, &str, i64, i64)> {
         .collect()
 }
 
-fn terms(response: &ReaderCardsResponse) -> Vec<(&str, &str)> {
+fn terms(response: &CardsResponse) -> Vec<(&str, &str)> {
     response
         .cards
         .iter()
@@ -147,8 +159,8 @@ fn variation_selectors_stay_in_reader_highlights_in_both_coordinate_units() {
                 ),
             ] {
                 let request =
-                    ReaderLookupRequest::new(11, text.clone(), position.try_into().unwrap(), unit);
-                let response = session.lookup_reader_cards(&request).unwrap();
+                    ResolveRequest::new(11, text.clone(), position.try_into().unwrap(), unit);
+                let response = lookup_cards(&session, &request);
                 let word = &response.cards[0].word;
                 assert_eq!(word.term, "食べる", "{selector:?}, {unit:?}, {position}");
                 assert_eq!(
@@ -159,7 +171,7 @@ fn variation_selectors_stay_in_reader_highlights_in_both_coordinate_units() {
                     word.span.utf16,
                     Span::new(2, (2 + surface.encode_utf16().count()).try_into().unwrap())
                 );
-                assert_eq!(response.highlight, Some(word.span));
+                assert_eq!(response.decision.highlight, Some(word.span));
             }
         }
     }
@@ -187,12 +199,12 @@ fn empty_ruby_bases_are_ignored_without_stalling_the_reader() {
             (CoordinateUnit::Utf8Bytes, 4, 7, 13),
             (CoordinateUnit::Utf16CodeUnits, 2, 3, 5),
         ] {
-            let mut request =
-                ReaderLookupRequest::new(10, "🍡猫です", cat_start, unit).with_ruby(vec![Ruby {
-                    base: Span::new(cat_start, cat_end),
-                    reading: "ねこ".into(),
-                }]);
-            let expected = session.lookup_reader_cards(&request).unwrap();
+            let mut request = ResolveRequest::new(10, "🍡猫です", cat_start, unit);
+            request.ruby = vec![Ruby {
+                base: Span::new(cat_start, cat_end),
+                reading: "ねこ".into(),
+            }];
+            let expected = lookup_cards(&session, &request);
             // An empty base before a later nonempty base used to keep `at` fixed forever.
             for at in [0, cat_start, cat_end, end] {
                 request.ruby.insert(
@@ -203,11 +215,11 @@ fn empty_ruby_bases_are_ignored_without_stalling_the_reader() {
                     },
                 );
             }
-            assert_eq!(session.lookup_reader_cards(&request).unwrap(), expected);
+            assert_eq!(lookup_cards(&session, &request), expected);
             request.ruby.retain(|ruby| ruby.base.is_empty());
-            let empty_only = session.lookup_reader_cards(&request).unwrap();
+            let empty_only = lookup_cards(&session, &request);
             request.ruby.clear();
-            assert_eq!(empty_only, session.lookup_reader_cards(&request).unwrap());
+            assert_eq!(empty_only, lookup_cards(&session, &request));
         }
         send.send(()).unwrap();
     });
@@ -229,7 +241,7 @@ impl ContextAnalyzer for FailingAnalyzer {
 }
 
 #[test]
-fn sentence_analysis_failure_preserves_dictionary_cards_in_every_profile() {
+fn sentence_analysis_failure_preserves_dictionary_cards_under_automatic_and_fails_required() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     install(
@@ -249,39 +261,43 @@ fn sentence_analysis_failure_preserves_dictionary_cards_in_every_profile() {
         .unwrap()
         .with_context_analyzer(Arc::new(FailingAnalyzer(calls.clone())));
     let failing = HostEngine::from(engine).session().unwrap();
-    let request = tap("猫です", 0);
-    for profile in [
-        ReaderLookupProfile::Extended,
-        ReaderLookupProfile::Recall,
-        ReaderLookupProfile::Automatic,
-        ReaderLookupProfile::Contextual,
-    ] {
-        let config = {
-            let mut config = ReaderLookupOptions::default();
-            config.profile = profile;
-            config
-        };
-        let expected = plain
-            .lookup_reader_cards(&request.clone().with_options({
-                let mut config = ReaderLookupOptions::default();
-                config.profile = if profile == ReaderLookupProfile::Contextual {
-                    ReaderLookupProfile::Extended
-                } else {
-                    profile
-                };
-                config
-            }))
-            .unwrap();
-        assert!(!expected.cards.is_empty());
-        assert_eq!(
-            failing
-                .lookup_reader_cards(&request.clone().with_options(config.clone()))
-                .unwrap(),
-            expected
-        );
-    }
-    // `Extended` and `Recall` keep the dictionaries' cards and never call the analyzer; the other two ask once each,
-    // and a failure is not cached.
+    let cancel = CancellationToken::default();
+
+    let disabled_expected = lookup_cards(
+        &plain,
+        &tap_with_context("猫です", 0, ContextMode::Disabled),
+    );
+    assert!(!disabled_expected.cards.is_empty());
+
+    // Disabled never calls the analyzer.
+    let disabled = lookup_cards(
+        &failing,
+        &tap_with_context("猫です", 0, ContextMode::Disabled),
+    );
+    assert_eq!(disabled, disabled_expected);
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+    // Automatic calls the analyzer, records Failed status, and keeps Disabled card selection.
+    let auto = lookup_cards(
+        &failing,
+        &tap_with_context("猫です", 0, ContextMode::Automatic),
+    );
+    assert_eq!(auto.cards, disabled_expected.cards);
+    assert_eq!(
+        auto.decision.highlight,
+        disabled_expected.decision.highlight
+    );
+    assert_eq!(auto.decision.context_status, "Failed");
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+
+    // Required retries the uncached failure and surfaces ContextAnalysis.
+    let err = failing
+        .lookup_cards(
+            &tap_with_context("猫です", 0, ContextMode::Required),
+            &cancel,
+        )
+        .unwrap_err();
+    assert_eq!(err.code, ContractErrorCode::ContextAnalysis);
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
 }
 
@@ -358,15 +374,8 @@ fn a_tap_and_the_tokens_of_the_same_text_analyze_it_once() {
     )
     .session()
     .unwrap();
-    let contextual = {
-        let mut config = ReaderLookupOptions::default();
-        config.profile = ReaderLookupProfile::Contextual;
-        config
-    };
-    let tapped = session
-        .lookup_reader_cards(&tap("猫", 0).clone().with_options(contextual.clone()))
-        .unwrap();
-    assert!(tapped.token.is_some());
+    let tapped = lookup_cards(&session, &tap_with_context("猫", 0, ContextMode::Required));
+    assert!(tapped.decision.token.is_some());
     let tokens = session
         .analyze_text(&AnalyzeTextRequest::new(2, "猫".to_owned()))
         .unwrap()
@@ -376,7 +385,7 @@ fn a_tap_and_the_tokens_of_the_same_text_analyze_it_once() {
 }
 
 #[test]
-fn analyze_text_gives_sentence_readings_whatever_the_profile_and_missing_readings_stay_empty() {
+fn analyze_text_gives_sentence_readings_whatever_the_mode_and_missing_readings_stay_empty() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     install(
@@ -394,25 +403,23 @@ fn analyze_text_gives_sentence_readings_whatever_the_profile_and_missing_reading
             ("です", "です", "です", "デス", "助動詞"),
         ]),
     );
-    for profile in [
-        ReaderLookupProfile::Extended,
-        ReaderLookupProfile::Recall,
-        ReaderLookupProfile::Contextual,
+    for mode in [
+        ContextMode::Disabled,
+        ContextMode::Automatic,
+        ContextMode::Required,
     ] {
-        let response = session
-            .lookup_reader_cards(&tap("猫です", 0).clone().with_options({
-                let mut config = ReaderLookupOptions::default();
-                config.profile = profile;
-                config
-            }))
-            .unwrap();
+        let response = lookup_cards(&session, &tap_with_context("猫です", 0, mode));
         assert_eq!(
-            response.token.as_ref().map(|token| token.reading.as_str()),
-            (profile == ReaderLookupProfile::Contextual).then_some("")
+            response
+                .decision
+                .token
+                .as_ref()
+                .map(|token| token.reading.as_str()),
+            (mode != ContextMode::Disabled).then_some("")
         );
         assert_eq!(terms(&response), [("猫", "ねこ")]);
     }
-    // The tokens are a call of their own, whatever profile the taps use.
+    // The tokens are a call of their own, whatever mode the taps use.
     assert_eq!(readings(&session, "猫です"), ["", "です"]);
 }
 
@@ -438,12 +445,11 @@ fn tags_keep_their_names_and_take_everything_else_from_the_bank() {
             ),
         ],
     );
-    let response = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
         .unwrap()
         .session()
-        .unwrap()
-        .lookup_reader_cards(&tap("猫", 0))
         .unwrap();
+    let response = lookup_cards(&session, &tap("猫", 0));
     // P is one tag with the lowest order and the highest score of the two banks; a name no bank has stays as it is.
     assert_eq!(
         tags(&response.cards[0]),
@@ -481,12 +487,11 @@ fn a_section_defines_each_definition_tag_of_its_articles_once_from_its_own_bank(
             ),
         ],
     );
-    let response = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
         .unwrap()
         .session()
-        .unwrap()
-        .lookup_reader_cards(&tap("猫", 0))
         .unwrap();
+    let response = lookup_cards(&session, &tap("猫", 0));
     let sections = &response.cards[0].sections;
     assert_eq!(sections.len(), 2);
     // Each name once, in the order of first use; a name the bank lacks keeps empty fields; the bank of the section
@@ -534,31 +539,44 @@ fn a_word_keeps_the_entries_of_every_dictionary_when_the_hit_limit_is_spent() {
             ),
         ],
     );
-    let config = {
-        let mut config = ReaderLookupOptions::default();
-        config.limit = 2;
-        config
-    };
-    let response = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
         .unwrap()
         .session()
-        .unwrap()
-        .lookup_reader_cards(&tap("はし", 0).clone().with_options(config.clone()))
         .unwrap();
+    let mut options = tachibana::eval::presets::reader(false, false);
+    options.limit = 2;
+    let request =
+        JapaneseLookupAtRequest::new(1, "はし", 0, CoordinateUnit::Utf8Bytes).with_options(options);
+    let response = session.lookup_japanese_at(&request).unwrap();
     // The limit chose the bridge and the chopsticks of A; the bridge of B joins the bridge it belongs to.
-    assert_eq!(terms(&response), [("橋", "はし"), ("箸", "はし")]);
-    // The bridge of B fits the budget of its word, so nothing was left out of it.
+    assert_eq!(
+        response
+            .hits
+            .iter()
+            .map(|h| (h.hit.term.as_str(), h.hit.reading.as_str()))
+            .collect::<Vec<_>>(),
+        [("橋", "はし"), ("箸", "はし"), ("橋", "はし")]
+    );
     assert!(
         !response
             .limits_reached
-            .contains(&tachibana::JapaneseLookupLimit::WordHits)
+            .contains(&JapaneseLookupLimit::WordHits)
     );
-    let titles: Vec<&str> = response.cards[0]
-        .sections
+    let dictionaries = session.dictionaries();
+    let bridge_dicts: Vec<&str> = response
+        .hits
         .iter()
-        .map(|section| section.title.as_str())
+        .filter(|h| h.hit.term == "橋")
+        .map(|h| {
+            dictionaries
+                .iter()
+                .find(|d| d.snapshot_id == h.hit.entry.snapshot_id)
+                .unwrap()
+                .title
+                .as_str()
+        })
         .collect();
-    assert_eq!(titles, ["A", "B"]);
+    assert_eq!(bridge_dicts, ["A", "B"]);
 }
 
 fn token_tags(tags: &[Tag]) -> Vec<(&str, &str, i64)> {
@@ -586,15 +604,15 @@ fn a_token_no_dictionary_has_gets_no_card_but_the_word_of_the_analyzer() {
             ("が", "が", "が", "ガ", "助詞"),
         ]),
     );
-    let response = session.lookup_reader_cards(&tap("犬が", 0)).unwrap();
+    let response = lookup_cards(&session, &tap("犬が", 0));
     assert!(response.cards.is_empty());
-    let token = response.token.unwrap();
+    let token = response.decision.token.unwrap();
     assert_eq!(token.lemma, "犬");
     assert!(!token.oov);
     assert_eq!(token.span.utf8.end, 3);
     assert_eq!(token_tags(&token.tags), [("名詞", "partOfSpeech", 0)]);
     // With no card, the word of the analyzer is what to highlight.
-    assert_eq!(response.highlight, Some(token.span));
+    assert_eq!(response.decision.highlight, Some(token.span));
 }
 
 #[test]
@@ -609,13 +627,12 @@ fn without_an_analyzer_the_response_has_no_token_and_the_cards_have_the_tags_of_
             json!([]),
         )],
     );
-    let response = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
         .unwrap()
         .session()
-        .unwrap()
-        .lookup_reader_cards(&tap("猫です", 0))
         .unwrap();
-    assert_eq!(response.token, None);
+    let response = lookup_cards(&session, &tap("猫です", 0));
+    assert_eq!(response.decision.token, None);
     assert_eq!(terms(&response), [("猫", "ねこ")]);
     assert_eq!(tags(&response.cards[0]), [("P", "", 0, 0)]);
 }
@@ -655,11 +672,8 @@ fn the_categories_the_dictionary_fills_stay_its_own_and_the_form_is_left_to_the_
     let engine = Engine::open(&root)
         .unwrap()
         .with_context_analyzer(Arc::new(Negative));
-    let response = HostEngine::from(engine)
-        .session()
-        .unwrap()
-        .lookup_reader_cards(&tap("買わなかった", 0))
-        .unwrap();
+    let session = HostEngine::from(engine).session().unwrap();
+    let response = lookup_cards(&session, &tap("買わなかった", 0));
     assert_eq!(terms(&response), [("買う", "かう")]);
     // The dictionary has a part of speech (v5), so 動詞 and 五段 do not join it, and the form 未然形 is the business of
     // the hit's chain of forms.
@@ -669,7 +683,7 @@ fn the_categories_the_dictionary_fills_stay_its_own_and_the_form_is_left_to_the_
     );
     assert!(!response.cards[0].word.hits[0].transformations.is_empty());
     // The token has them all.
-    let token = response.token.unwrap();
+    let token = response.decision.token.unwrap();
     assert_eq!(token.lemma, "買う");
     assert_eq!(
         token_tags(&token.tags),
@@ -716,12 +730,12 @@ fn homophones_of_the_normalized_form_do_not_hide_its_headword() {
         &root,
         Tokens(vec![("ニャンコ", "ニャンコ", "猫", "ネコ", "名詞")]),
     );
-    let response = session.lookup_reader_cards(&tap("ニャンコ", 0)).unwrap();
+    let response = lookup_cards(&session, &tap("ニャンコ", 0));
     assert_eq!(terms(&response), [("猫", "ねこ")]);
 }
 
 #[test]
-fn the_extended_and_recall_profiles_keep_the_cards_of_the_dictionaries_and_give_no_token() {
+fn disabled_context_keeps_the_cards_of_the_dictionaries_and_gives_no_token() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     install(
@@ -739,19 +753,13 @@ fn the_extended_and_recall_profiles_keep_the_cards_of_the_dictionaries_and_give_
             ("は", "は", "は", "ワ", "助詞"),
         ]),
     );
-    // The default profile drops 子, the first character of これ, and has the token (see the test above).
-    for profile in [ReaderLookupProfile::Extended, ReaderLookupProfile::Recall] {
-        let config = {
-            let mut config = ReaderLookupOptions::default();
-            config.profile = profile;
-            config
-        };
-        let response = session
-            .lookup_reader_cards(&tap("これは", 0).clone().with_options(config.clone()))
-            .unwrap();
-        assert_eq!(terms(&response), [("子", "こ")], "{profile:?}");
-        assert_eq!(response.token, None, "{profile:?}");
-    }
+    let response = lookup_cards(
+        &session,
+        &tap_with_context("これは", 0, ContextMode::Disabled),
+    );
+    assert_eq!(terms(&response), [("子", "こ")]);
+    assert_eq!(response.decision.token, None);
+    assert_eq!(response.decision.context_status, "Disabled");
 }
 
 #[test]
@@ -792,72 +800,56 @@ fn a_dictionary_with_many_entries_of_a_word_does_not_use_the_extra_hits_of_the_o
             ),
         ],
     );
-    let config = {
-        let mut config = ReaderLookupOptions::default();
-        config.limit = 1;
-        config
-    };
-    let lookup = |config: &ReaderLookupOptions| {
-        HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
-            .unwrap()
-            .session()
-            .unwrap()
-            .lookup_reader_cards(&tap("一日", 0).clone().with_options(config.clone()))
-            .unwrap()
-    };
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
+        .session()
+        .unwrap();
+    let dictionaries = session.dictionaries();
+    let mut options = tachibana::eval::presets::reader(false, false);
+    options.limit = 1;
+    let request = JapaneseLookupAtRequest::new(1, "一日", 0, CoordinateUnit::Utf8Bytes)
+        .with_options(options.clone());
     // The limit chose the entry of A. The budget of the word (16 hits) leaves 15 for B and C, which have 23 between
-    // them. The hits go by rank within their dictionary, so C keeps all its three entries and B the first twelve, in
-    // the order of the search.
-    let response = lookup(&config);
-    // B and C have 23 hits for 15 places: the response says that some were left out.
-    assert!(!response.limits_reached.is_empty());
+    // them. The hits go by rank within their dictionary, so C keeps all its three entries and B the first twelve.
+    let response = session.lookup_japanese_at(&request).unwrap();
     assert!(
         response
             .limits_reached
-            .contains(&tachibana::JapaneseLookupLimit::WordHits)
+            .contains(&JapaneseLookupLimit::WordHits)
     );
-    let glosses = |response: &ReaderCardsResponse| -> Vec<(String, Vec<String>)> {
-        response.cards[0]
-            .sections
-            .iter()
-            .map(|section| {
-                let texts = section
-                    .articles
-                    .iter()
-                    .map(|article| match &article.glossary[0] {
-                        tachibana::contract::GlossaryItem::Text { text } => text.clone(),
-                        other => panic!("{other:?}"),
-                    })
-                    .collect();
-                (section.title.clone(), texts)
-            })
-            .collect()
+    let by_dict = |hits: &[tachibana::contract::JapaneseLookupHit]| {
+        let mut counts = std::collections::BTreeMap::<&str, usize>::new();
+        for hit in hits {
+            let title = dictionaries
+                .iter()
+                .find(|d| d.snapshot_id == hit.hit.entry.snapshot_id)
+                .unwrap()
+                .title
+                .as_str();
+            *counts.entry(title).or_default() += 1;
+        }
+        counts
     };
-    let expected_b: Vec<String> = (1..=12).map(|index| format!("b{index}")).collect();
     assert_eq!(
-        glosses(&response),
-        [
-            ("A".to_owned(), vec!["a".to_owned()]),
-            ("B".to_owned(), expected_b),
-            (
-                "C".to_owned(),
-                vec!["c1".to_owned(), "c2".to_owned(), "c3".to_owned()]
-            ),
-        ]
+        by_dict(&response.hits),
+        std::collections::BTreeMap::from([("A", 1), ("B", 12), ("C", 3)])
     );
-    // A host that wants only the hits of the limit turns the extra hits off.
-    let config = {
-        let mut config = ReaderLookupOptions::default();
-        config.limit = 1;
-        config.word_hits = Some(0);
-        config
-    };
-    let response = lookup(&config);
-    assert_eq!(glosses(&response), [("A".to_owned(), vec!["a".to_owned()])]);
+    // Turning extra word hits off keeps only the primary hit from A.
+    options.word_hits = 0;
+    let no_extra = session
+        .lookup_japanese_at(
+            &JapaneseLookupAtRequest::new(2, "一日", 0, CoordinateUnit::Utf8Bytes)
+                .with_options(options),
+        )
+        .unwrap();
+    assert_eq!(
+        by_dict(&no_extra.hits),
+        std::collections::BTreeMap::from([("A", 1)])
+    );
     assert!(
-        !response
+        !no_extra
             .limits_reached
-            .contains(&tachibana::JapaneseLookupLimit::WordHits)
+            .contains(&JapaneseLookupLimit::WordHits)
     );
 }
 
@@ -895,14 +887,11 @@ fn any_inflected_form_of_the_analyzer_is_a_tag_of_the_token() {
     let engine = Engine::open(&root)
         .unwrap()
         .with_context_analyzer(Arc::new(Stem));
-    let response = HostEngine::from(engine)
-        .session()
-        .unwrap()
-        .lookup_reader_cards(&tap("高さ", 0))
-        .unwrap();
+    let session = HostEngine::from(engine).session().unwrap();
+    let response = lookup_cards(&session, &tap("高さ", 0));
     // The form is the analyzer's own name for it, whichever it is; no list of forms limits it.
     assert_eq!(
-        token_tags(&response.token.unwrap().tags),
+        token_tags(&response.decision.token.unwrap().tags),
         [("形容詞", "partOfSpeech", 0), ("語幹", "rule", 2)]
     );
 }
@@ -919,17 +908,16 @@ fn reading_ranking_without_context_ranking_is_refused() {
             json!([]),
         )],
     );
-    let config = {
-        let mut config = ReaderLookupOptions::default();
-        config.profile = ReaderLookupProfile::Extended;
-        config.reading_ranking = Some(true);
-        config
-    };
+    let mut options = JapaneseLookupOptions::extended();
+    options.context.reading_ranking = true;
     let error = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
         .unwrap()
         .session()
         .unwrap()
-        .lookup_reader_cards(&tap("猫", 0).clone().with_options(config.clone()))
+        .lookup_japanese_at(
+            &JapaneseLookupAtRequest::new(1, "猫", 0, CoordinateUnit::Utf8Bytes)
+                .with_options(options),
+        )
         .unwrap_err();
     assert_eq!(error.code.as_str(), "InvalidLookupOptions");
 }
@@ -946,17 +934,16 @@ fn particle_pairs_without_context_ranking_is_refused() {
             json!([]),
         )],
     );
-    let config = {
-        let mut config = ReaderLookupOptions::default();
-        config.profile = ReaderLookupProfile::Extended;
-        config.particle_pairs = Some(true);
-        config
-    };
+    let mut options = JapaneseLookupOptions::extended();
+    options.context.particle_pairs = true;
     let error = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
         .unwrap()
         .session()
         .unwrap()
-        .lookup_reader_cards(&tap("猫", 0).clone().with_options(config.clone()))
+        .lookup_japanese_at(
+            &JapaneseLookupAtRequest::new(1, "猫", 0, CoordinateUnit::Utf8Bytes)
+                .with_options(options),
+        )
         .unwrap_err();
     assert_eq!(error.code.as_str(), "InvalidLookupOptions");
 }
@@ -994,14 +981,11 @@ fn a_word_in_the_attributive_form_is_not_given_a_conjugation_form() {
     let engine = Engine::open(&root)
         .unwrap()
         .with_context_analyzer(Arc::new(Attributive));
-    let response = HostEngine::from(engine)
-        .session()
-        .unwrap()
-        .lookup_reader_cards(&tap("食べる人", 0))
-        .unwrap();
+    let session = HostEngine::from(engine).session().unwrap();
+    let response = lookup_cards(&session, &tap("食べる人", 0));
     // 連体形 is spelled as the dictionary form, so only the part of speech and the class are tags.
     assert_eq!(
-        token_tags(&response.token.unwrap().tags),
+        token_tags(&response.decision.token.unwrap().tags),
         [("動詞", "partOfSpeech", 0), ("一段", "partOfSpeech", 1)]
     );
 }
@@ -1025,7 +1009,7 @@ fn cards_that_cover_the_token_stay_and_take_its_part_of_speech() {
             ("です", "です", "です", "デス", "助動詞"),
         ]),
     );
-    let response = session.lookup_reader_cards(&tap("猫です", 0)).unwrap();
+    let response = lookup_cards(&session, &tap("猫です", 0));
     assert_eq!(terms(&response), [("猫", "ねこ")]);
     // Every token carries its own reading for a sentence furigana.
     assert_eq!(readings(&session, "猫です"), ["ねこ", "です"]);
@@ -1055,13 +1039,13 @@ fn cards_for_a_part_of_the_token_go_and_the_word_of_the_analyzer_is_what_is_left
             ("は", "は", "は", "ワ", "助詞"),
         ]),
     );
-    let response = session.lookup_reader_cards(&tap("これは", 0)).unwrap();
+    let response = lookup_cards(&session, &tap("これは", 0));
     // 子 is only the first character of これ.
     assert!(response.cards.is_empty());
-    let token = response.token.unwrap();
+    let token = response.decision.token.unwrap();
     assert_eq!(token.lemma, "これ");
     assert_eq!(token_tags(&token.tags), [("代名詞", "partOfSpeech", 0)]);
-    assert_eq!(response.highlight, Some(token.span));
+    assert_eq!(response.decision.highlight, Some(token.span));
     assert_eq!(token.span.utf8.end, 6);
 }
 
@@ -1085,11 +1069,14 @@ fn the_normalized_form_of_a_token_gets_a_card_for_each_reading() {
         &root,
         Tokens(vec![("ニャンコ", "ニャンコ", "猫", "ネコ", "名詞")]),
     );
-    let response = session.lookup_reader_cards(&tap("ニャンコ", 0)).unwrap();
+    let response = lookup_cards(&session, &tap("ニャンコ", 0));
     // The reading of the analyzer goes first; the other reading of the headword has its own card, with its own hits.
     assert_eq!(terms(&response), [("猫", "ねこ"), ("猫", "みょう")]);
     assert!(response.cards.iter().all(|card| card.word.hits.len() == 1));
-    assert_eq!(response.highlight, Some(response.cards[0].word.span));
+    assert_eq!(
+        response.decision.highlight,
+        Some(response.cards[0].word.span)
+    );
     assert_eq!(response.cards[0].word.span.utf8.end, 12);
     assert_eq!(tags(&response.cards[1]), [("名詞", "partOfSpeech", 0, 0)]);
 }
@@ -1148,13 +1135,16 @@ fn a_fragment_that_is_a_unit_of_the_token_stays_and_has_no_tags_of_the_token() {
         .unwrap()
         .with_context_analyzer(Arc::new(Compound));
     let session = HostEngine::from(engine).session().unwrap();
-    let response = session.lookup_reader_cards(&tap("国際連合", 0)).unwrap();
+    let response = lookup_cards(&session, &tap("国際連合", 0));
     // 国際 is a unit of 国際連合 and stays; 国 is only the first character of the token and goes.
     assert_eq!(terms(&response), [("国際", "こくさい")]);
-    assert_eq!(response.highlight, Some(response.cards[0].word.span));
+    assert_eq!(
+        response.decision.highlight,
+        Some(response.cards[0].word.span)
+    );
     // The tags of the token are the tags of the whole token, not of a fragment; they are in the token.
     assert!(response.cards[0].term_tags.is_empty());
-    let token = response.token.unwrap();
+    let token = response.decision.token.unwrap();
     assert_eq!(token.lemma, "国際連合");
     assert_eq!(token.span.utf8.end, 12);
     assert_eq!(token_tags(&token.tags), [("名詞", "partOfSpeech", 0)]);
@@ -1177,25 +1167,29 @@ fn many_ruby_bases_preserve_reader_results_in_both_coordinate_units() {
         .session()
         .unwrap();
     let text = format!("🍡{}", "猫".repeat(60_000));
+    let cancel = CancellationToken::default();
     for (unit, offset, width) in [
         (CoordinateUnit::Utf8Bytes, 4, 3),
         (CoordinateUnit::Utf16CodeUnits, 2, 1),
     ] {
-        let mut request =
-            ReaderLookupRequest::new(82, text.clone(), offset, unit).with_ruby(vec![Ruby {
-                base: Span::new(offset, offset + width),
-                reading: "ねこ".into(),
-            }]);
-        let expected = session.lookup_reader(&request).unwrap();
+        let mut request = ResolveRequest::new(82, text.clone(), offset, unit);
+        request.ruby = vec![Ruby {
+            base: Span::new(offset, offset + width),
+            reading: "ねこ".into(),
+        }];
+        let expected = session.resolve(&request, &cancel).unwrap();
+        session.release_resolution(&expected.resolution_id).unwrap();
         request.ruby = (0..16_000)
             .map(|i| Ruby {
                 base: Span::new(offset + i * width, offset + (i + 1) * width),
                 reading: "ねこ".into(),
             })
             .collect();
-        let actual = session.lookup_reader(&request).unwrap();
-        assert_eq!(actual, expected);
-        assert_eq!(actual.words[0].term, "猫");
+        let actual = session.resolve(&request, &cancel).unwrap();
+        session.release_resolution(&actual.resolution_id).unwrap();
+        assert_eq!(actual.decision, expected.decision);
+        assert_eq!(actual.words[0].word, expected.words[0].word);
+        assert_eq!(actual.words[0].word.term, "猫");
     }
 }
 
@@ -1221,18 +1215,16 @@ fn extended_promotes_full_katakana_word_and_preserves_remaining_order() {
         .unwrap()
         .session()
         .unwrap();
+    let cancel = CancellationToken::default();
+    let request = tap_with_context("プランが", "プ".len() as u32, ContextMode::Disabled);
+    let resolved = session.resolve(&request, &cancel).unwrap();
+    session.release_resolution(&resolved.resolution_id).unwrap();
+    let cards = lookup_cards(&session, &request);
 
-    let mut extended = ReaderLookupOptions::default();
-    extended.profile = ReaderLookupProfile::Extended;
-    let request = tap("プランが", "プ".len() as u32).with_options(extended);
-
-    let reader = session.lookup_reader(&request).unwrap();
-    let cards = session.lookup_reader_cards(&request).unwrap();
-
-    let word_terms: Vec<_> = reader
+    let word_terms: Vec<_> = resolved
         .words
         .iter()
-        .map(|word| (word.term.as_str(), word.reading.as_str()))
+        .map(|word| (word.word.term.as_str(), word.word.reading.as_str()))
         .collect();
     assert_eq!(
         word_terms,
@@ -1245,21 +1237,30 @@ fn extended_promotes_full_katakana_word_and_preserves_remaining_order() {
         ]
     );
     assert_eq!(terms(&cards), word_terms);
-    assert_eq!(reader.highlight, Some(reader.words[0].span));
-    assert_eq!(cards.highlight, reader.highlight);
-    let highlight = reader.highlight.unwrap();
+    assert_eq!(
+        resolved.decision.highlight,
+        Some(resolved.words[0].word.span)
+    );
+    assert_eq!(cards.decision.highlight, resolved.decision.highlight);
+    let highlight = resolved.decision.highlight.unwrap();
     assert_eq!(
         (highlight.utf8.start, highlight.utf8.end),
         (0, "プラン".len() as u32)
     );
     assert_eq!((highlight.utf16.start, highlight.utf16.end), (0, 3));
 
-    let mut recall = ReaderLookupOptions::default();
-    recall.profile = ReaderLookupProfile::Recall;
-    let recall_response = session
-        .lookup_reader(&tap("プランが", "プ".len() as u32).with_options(recall))
+    let recall = session
+        .lookup_japanese_at(
+            &JapaneseLookupAtRequest::new(
+                2,
+                "プランが",
+                "プ".len() as u32,
+                CoordinateUnit::Utf8Bytes,
+            )
+            .with_options(JapaneseLookupOptions::recall()),
+        )
         .unwrap();
-    assert_eq!(recall_response.words[0].term, "プラン");
+    assert_eq!(recall.hits[0].hit.term, "プラン");
 }
 
 #[test]
@@ -1281,35 +1282,37 @@ fn extended_promotes_literal_word_over_particle_capturing_folded_hit() {
         .unwrap()
         .session()
         .unwrap();
+    let cancel = CancellationToken::default();
+    let request = tap_with_context("あると", 0, ContextMode::Disabled);
+    let resolved = session.resolve(&request, &cancel).unwrap();
+    session.release_resolution(&resolved.resolution_id).unwrap();
+    let cards = lookup_cards(&session, &request);
 
-    let mut extended = ReaderLookupOptions::default();
-    extended.profile = ReaderLookupProfile::Extended;
-    let request = tap("あると", 0).with_options(extended);
-
-    let reader = session.lookup_reader(&request).unwrap();
-    let cards = session.lookup_reader_cards(&request).unwrap();
-
-    assert_eq!(reader.words[0].term, "ある");
+    assert_eq!(resolved.words[0].word.term, "ある");
     assert_eq!(terms(&cards), [("ある", "ある"), ("アルト", "アルト")]);
-    assert_eq!(reader.highlight, Some(reader.words[0].span));
-    assert_eq!(cards.highlight, reader.highlight);
-    let highlight = reader.highlight.unwrap();
+    assert_eq!(
+        resolved.decision.highlight,
+        Some(resolved.words[0].word.span)
+    );
+    assert_eq!(cards.decision.highlight, resolved.decision.highlight);
+    let highlight = resolved.decision.highlight.unwrap();
     assert_eq!(
         (highlight.utf8.start, highlight.utf8.end),
         (0, "ある".len() as u32)
     );
     assert_eq!((highlight.utf16.start, highlight.utf16.end), (0, 2));
 
-    let mut recall = ReaderLookupOptions::default();
-    recall.profile = ReaderLookupProfile::Recall;
-    let recall_response = session
-        .lookup_reader(&tap("あると", 0).with_options(recall))
+    let recall = session
+        .lookup_japanese_at(
+            &JapaneseLookupAtRequest::new(2, "あると", 0, CoordinateUnit::Utf8Bytes)
+                .with_options(JapaneseLookupOptions::recall()),
+        )
         .unwrap();
-    assert_eq!(recall_response.words[0].term, "アルト");
+    assert_eq!(recall.hits[0].hit.term, "アルト");
 
     // Direct lookup_japanese_at with Extended options applies the same promotion.
     let mut at_request =
-        JapaneseLookupAtRequest::new(2, "あると".to_owned(), 0, CoordinateUnit::Utf8Bytes);
+        JapaneseLookupAtRequest::new(3, "あると".to_owned(), 0, CoordinateUnit::Utf8Bytes);
     at_request.options = JapaneseLookupOptions::extended();
     let at_response = session.lookup_japanese_at(&at_request).unwrap();
     assert_eq!(at_response.hits[0].hit.term, "ある");
@@ -1334,13 +1337,13 @@ fn extended_promotes_full_katakana_word_without_short_fragment_entry() {
         .unwrap()
         .session()
         .unwrap();
-
-    let mut extended = ReaderLookupOptions::default();
-    extended.profile = ReaderLookupProfile::Extended;
-    let request = tap("プランが", "プ".len() as u32).with_options(extended);
-    let reader = session.lookup_reader(&request).unwrap();
-    assert_eq!(reader.words[0].term, "プラン");
-    assert_eq!(reader.words[1].term, "蘭画");
+    let request = tap_with_context("プランが", "プ".len() as u32, ContextMode::Disabled);
+    let resolved = session
+        .resolve(&request, &CancellationToken::default())
+        .unwrap();
+    session.release_resolution(&resolved.resolution_id).unwrap();
+    assert_eq!(resolved.words[0].word.term, "プラン");
+    assert_eq!(resolved.words[1].word.term, "蘭画");
 
     let mut at_request = JapaneseLookupAtRequest::new(
         2,
@@ -1416,59 +1419,69 @@ fn extended_promotes_nested_compound_verb_and_skips_ordinary_inflections() {
         .unwrap()
         .session()
         .unwrap();
-
-    let mut extended = ReaderLookupOptions::default();
-    extended.profile = ReaderLookupProfile::Extended;
+    let cancel = CancellationToken::default();
 
     // Nested DirectionalToward compound expression wins over the deeper base-verb chain.
-    let compound_req = tap("出て来ていた", 0).with_options(extended.clone());
-    let reader = session.lookup_reader(&compound_req).unwrap();
-    let cards = session.lookup_reader_cards(&compound_req).unwrap();
-    assert_eq!(reader.words[0].term, "出て来る");
-    assert_eq!(reader.words[1].term, "出る");
+    let compound_req = tap_with_context("出て来ていた", 0, ContextMode::Disabled);
+    let resolved = session.resolve(&compound_req, &cancel).unwrap();
+    session.release_resolution(&resolved.resolution_id).unwrap();
+    let cards = lookup_cards(&session, &compound_req);
+    assert_eq!(resolved.words[0].word.term, "出て来る");
+    assert_eq!(resolved.words[1].word.term, "出る");
     assert_eq!(cards.cards[0].word.term, "出て来る");
-    assert_eq!(reader.highlight, Some(reader.words[0].span));
-    assert_eq!(cards.highlight, reader.highlight);
+    assert_eq!(
+        resolved.decision.highlight,
+        Some(resolved.words[0].word.span)
+    );
+    assert_eq!(cards.decision.highlight, resolved.decision.highlight);
 
     // Literal kanji homophone must not override a deinflected verb on a kana-only surface.
-    let homophone_req = tap("きやすい", 0).with_options(extended.clone());
-    let homophone = session.lookup_reader(&homophone_req).unwrap();
-    assert_eq!(homophone.words[0].term, "来る");
+    let homophone = lookup_cards(
+        &session,
+        &tap_with_context("きやすい", 0, ContextMode::Disabled),
+    );
+    assert_eq!(homophone.cards[0].word.term, "来る");
 
     // Ordinary Causative inflection keeps the base verb first.
-    let causative_req = tap("笑わせよう", 0).with_options(extended.clone());
-    let causative = session.lookup_reader(&causative_req).unwrap();
-    assert_eq!(causative.words[0].term, "笑う");
+    let causative = lookup_cards(
+        &session,
+        &tap_with_context("笑わせよう", 0, ContextMode::Disabled),
+    );
+    assert_eq!(causative.cards[0].word.term, "笑う");
 
     // Suppletive potential できる -> する promotes 出来る (both inflected and literal), while regular
     // potential forms (話せる -> 話す) keep the base verb first.
-    let dekiru_inflected = session
-        .lookup_reader(&tap("できなかった", 0).with_options(extended.clone()))
-        .unwrap();
-    assert_eq!(dekiru_inflected.words[0].term, "出来る");
-    assert_eq!(dekiru_inflected.words[1].term, "する");
+    let dekiru_inflected = lookup_cards(
+        &session,
+        &tap_with_context("できなかった", 0, ContextMode::Disabled),
+    );
+    assert_eq!(dekiru_inflected.cards[0].word.term, "出来る");
+    assert_eq!(dekiru_inflected.cards[1].word.term, "する");
 
-    let dekiru_literal = session
-        .lookup_reader(&tap("できる", 0).with_options(extended.clone()))
-        .unwrap();
-    assert_eq!(dekiru_literal.words[0].term, "出来る");
+    let dekiru_literal = lookup_cards(
+        &session,
+        &tap_with_context("できる", 0, ContextMode::Disabled),
+    );
+    assert_eq!(dekiru_literal.cards[0].word.term, "出来る");
 
-    let regular_potential = session
-        .lookup_reader(&tap("話せない", 0).with_options(extended))
-        .unwrap();
-    assert_eq!(regular_potential.words[0].term, "話す");
+    let regular_potential = lookup_cards(
+        &session,
+        &tap_with_context("話せない", 0, ContextMode::Disabled),
+    );
+    assert_eq!(regular_potential.cards[0].word.term, "話す");
 
     // Recall uses source order (shorter deinflection path first) without extended promotion.
-    let mut recall = ReaderLookupOptions::default();
-    recall.profile = ReaderLookupProfile::Recall;
-    let recall_response = session
-        .lookup_reader(&tap("出て来ていた", 0).with_options(recall))
+    let recall = session
+        .lookup_japanese_at(
+            &JapaneseLookupAtRequest::new(2, "出て来ていた", 0, CoordinateUnit::Utf8Bytes)
+                .with_options(JapaneseLookupOptions::recall()),
+        )
         .unwrap();
-    assert_eq!(recall_response.words[0].term, "出て来る");
+    assert_eq!(recall.hits[0].hit.term, "出て来る");
 
     // Direct lookup_japanese_at with Extended options applies the same nested compound promotion.
     let mut at_request =
-        JapaneseLookupAtRequest::new(2, "出て来ていた".to_owned(), 0, CoordinateUnit::Utf8Bytes);
+        JapaneseLookupAtRequest::new(3, "出て来ていた".to_owned(), 0, CoordinateUnit::Utf8Bytes);
     at_request.options = JapaneseLookupOptions::extended();
     let at_response = session.lookup_japanese_at(&at_request).unwrap();
     assert_eq!(at_response.hits[0].hit.term, "出て来る");
@@ -1497,45 +1510,53 @@ fn extended_promotes_local_particle_on_second_tap_of_final_particle_pair() {
         .session()
         .unwrap();
 
-    let mut extended = ReaderLookupOptions::default();
-    extended.profile = ReaderLookupProfile::Extended;
-
     // Second tap on な in かな？ promotes local な; first tap on か keeps かな.
-    let second_kana = session
-        .lookup_reader(&tap("かな？", "か".len() as u32).with_options(extended.clone()))
-        .unwrap();
-    assert_eq!(second_kana.words[0].term, "な");
-    assert_eq!(second_kana.words[1].term, "かな");
+    let second_kana = lookup_cards(
+        &session,
+        &tap_with_context("かな？", "か".len() as u32, ContextMode::Disabled),
+    );
+    assert_eq!(second_kana.cards[0].word.term, "な");
+    assert_eq!(second_kana.cards[1].word.term, "かな");
 
-    let first_kana = session
-        .lookup_reader(&tap("かな？", 0).with_options(extended.clone()))
-        .unwrap();
-    assert_eq!(first_kana.words[0].term, "かな");
+    let first_kana = lookup_cards(
+        &session,
+        &tap_with_context("かな？", 0, ContextMode::Disabled),
+    );
+    assert_eq!(first_kana.cards[0].word.term, "かな");
 
     // Quoted かなと思っ and だよね。 also promote the local particle on the final char.
-    let quoted_kana = session
-        .lookup_reader(&tap("かなと思う", "か".len() as u32).with_options(extended.clone()))
-        .unwrap();
-    assert_eq!(quoted_kana.words[0].term, "な");
+    let quoted_kana = lookup_cards(
+        &session,
+        &tap_with_context("かなと思う", "か".len() as u32, ContextMode::Disabled),
+    );
+    assert_eq!(quoted_kana.cards[0].word.term, "な");
 
-    let dayone = session
-        .lookup_reader(&tap("だよね。", "だよ".len() as u32).with_options(extended.clone()))
-        .unwrap();
-    assert_eq!(dayone.words[0].term, "ね");
+    let dayone = lookup_cards(
+        &session,
+        &tap_with_context("だよね。", "だよ".len() as u32, ContextMode::Disabled),
+    );
+    assert_eq!(dayone.cards[0].word.term, "ね");
 
     // A lexical word ending in かな (さかな。) keeps the full word.
-    let fish = session
-        .lookup_reader(&tap("さかな。", "さか".len() as u32).with_options(extended))
-        .unwrap();
-    assert_eq!(fish.words[0].term, "さかな");
+    let fish = lookup_cards(
+        &session,
+        &tap_with_context("さかな。", "さか".len() as u32, ContextMode::Disabled),
+    );
+    assert_eq!(fish.cards[0].word.term, "さかな");
 
     // Recall keeps the enclosing pair without extended promotion.
-    let mut recall = ReaderLookupOptions::default();
-    recall.profile = ReaderLookupProfile::Recall;
-    let recall_response = session
-        .lookup_reader(&tap("かな？", "か".len() as u32).with_options(recall))
+    let recall = session
+        .lookup_japanese_at(
+            &JapaneseLookupAtRequest::new(
+                2,
+                "かな？",
+                "か".len() as u32,
+                CoordinateUnit::Utf8Bytes,
+            )
+            .with_options(JapaneseLookupOptions::recall()),
+        )
         .unwrap();
-    assert_eq!(recall_response.words[0].term, "かな");
+    assert_eq!(recall.hits[0].hit.term, "かな");
 }
 
 #[test]
@@ -1560,7 +1581,8 @@ fn extended_promotions_keep_added_word_hits_after_the_selected_hits() {
             ),
         ],
     );
-    let session = HostEngine::from(Engine::open(&root).unwrap())
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
         .session()
         .unwrap();
     let mut request =
@@ -1600,7 +1622,8 @@ fn extended_does_not_treat_particle_homophones_as_particles() {
             json!([]),
         )],
     );
-    let session = HostEngine::from(Engine::open(&root).unwrap())
+    let session = HostEngine::open(&root, &tachibana::contract::HostEngineOptions::default())
+        .unwrap()
         .session()
         .unwrap();
     for (text, tap, term) in [

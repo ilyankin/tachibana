@@ -14,10 +14,10 @@ use std::{fmt, io, io::Cursor, sync::Arc};
 use sqlite_wasm_rs::{WasmOsCallback, vfs::VfsFilesManager};
 use sqlite_wasm_vfs::sahpool::{self, OpfsSAHPoolCfgBuilder, OpfsSAHPoolUtil};
 use tachibana::{
-    FileStore, HostStore,
+    CancellationToken, FileStore, HostStore,
     contract::{
         CoordinateUnit, HostEngine, HostEngineOptions, HostInstaller, ImportJob, ImportRequest,
-        ReaderLookupRequest,
+        ResolveRequest,
     },
 };
 use wasm_bindgen::prelude::*;
@@ -103,11 +103,11 @@ impl Dictionaries {
         // A real worker keeps the session between taps and opens a new one after an install or a delete.
         let engine = HostEngine::open_store(self.store.clone(), &HostEngineOptions::default())
             .map_err(error)?;
-        let request = ReaderLookupRequest::new(0, text, position, CoordinateUnit::Utf16CodeUnits);
+        let request = ResolveRequest::new(0, text, position, CoordinateUnit::Utf16CodeUnits);
         let cards = engine
             .session()
             .map_err(error)?
-            .lookup_reader_cards(&request)
+            .lookup_cards(&request, &CancellationToken::default())
             .map_err(error)?;
         Ok(serde_wasm_bindgen::to_value(&cards)?)
     }

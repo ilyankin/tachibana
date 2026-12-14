@@ -5,7 +5,8 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet};
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, ImportOptions, Importer, InflectionClass, JapaneseLookupOptions, Utf8Offset,
+    Engine, ImportOptions, Importer, Utf8Offset,
+    search::{InflectionClass, JapaneseLookupOptions},
 };
 
 const FORMS: &str = include_str!("../third_party/j-unimorph/paradigms.tsv");

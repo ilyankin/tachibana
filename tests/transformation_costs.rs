@@ -2,8 +2,11 @@ use crate::common;
 use serde_json::{Value, json};
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, ImportOptions, Importer, Inflection, JapaneseLookupLimit, JapaneseLookupOptions,
-    JapaneseRanking, MatchKind, NormalizationOptions, TransformationRanking, Utf8Offset,
+    Engine, ImportOptions, Importer, Utf8Offset,
+    search::{
+        Inflection, JapaneseLookupLimit, JapaneseLookupOptions, JapaneseRanking, MatchKind,
+        NormalizationOptions, TransformationRanking,
+    },
 };
 
 fn setup(rows: Value) -> (tempfile::TempDir, tachibana::LookupSession) {

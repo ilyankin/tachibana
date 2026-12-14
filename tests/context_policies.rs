@@ -8,7 +8,7 @@ use std::sync::{
 use tachibana::CancellationToken;
 use tachibana::{
     AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Engine, Error,
-    ImportOptions, Importer, JapaneseLookupOptions, Utf8Offset, Utf8Span,
+    ImportOptions, Importer, Utf8Offset, Utf8Span, search::JapaneseLookupOptions,
 };
 
 fn setup(rows: Value) -> (tempfile::TempDir, Engine) {
@@ -97,12 +97,15 @@ fn zero_width_nested_tokens_do_not_fail_search_or_supply_tapped_spans() {
             .session()
             .unwrap();
         for position in [0, 3] {
-            host.lookup_reader_cards(&tachibana::contract::ReaderLookupRequest::new(
-                7,
-                text,
-                position,
-                tachibana::contract::CoordinateUnit::Utf8Bytes,
-            ))
+            host.lookup_cards(
+                &tachibana::contract::ResolveRequest::new(
+                    7,
+                    text,
+                    position,
+                    tachibana::contract::CoordinateUnit::Utf8Bytes,
+                ),
+                &CancellationToken::default(),
+            )
             .unwrap();
         }
     }
@@ -263,30 +266,25 @@ fn nested_components_and_whole_word_survive_small_hit_limits_and_repeated_taps()
     let host = tachibana::contract::HostEngine::from(engine)
         .session()
         .unwrap();
-    let config = {
-        let mut config = tachibana::contract::ReaderLookupOptions::default();
-        config.nested_units = Some(true);
-        config.limit = 2;
-        config
-    };
-    let request = tachibana::contract::ReaderLookupRequest::new(
+    let mut request = tachibana::contract::ResolveRequest::new(
         1,
         text,
         4,
         tachibana::contract::CoordinateUnit::Utf16CodeUnits,
     );
+    request.max_words = Some(2);
     let response = host
-        .lookup_reader(&request.clone().with_options(config.clone()))
+        .resolve(&request, &CancellationToken::default())
         .unwrap();
     assert_eq!(
         response
             .words
             .iter()
-            .map(|word| word.term.as_str())
+            .map(|word| word.word.term.as_str())
             .collect::<Vec<_>>(),
         ["公務", "国家公務員"]
     );
-    assert_eq!(response.highlight.unwrap().utf8.start, 10);
+    assert_eq!(response.decision.highlight.unwrap().utf8.start, 10);
 }
 
 #[test]

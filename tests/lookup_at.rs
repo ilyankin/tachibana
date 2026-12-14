@@ -3,8 +3,8 @@ use std::assert_matches;
 use std::{fs::File, io::Write, path::Path};
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, Error, ImportOptions, Importer, LookupAtLimit, LookupAtOptions, LookupSession,
-    MatchKind, Utf8Offset, Utf8Span,
+    Engine, Error, ImportOptions, Importer, LookupSession, Utf8Offset, Utf8Span,
+    search::{LookupAtLimit, LookupAtOptions, MatchKind},
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -48,7 +48,7 @@ fn install(root: &Path, terms: &[(&str, &str)]) -> tachibana::DictionaryInfo {
         .unwrap()
 }
 
-fn lookup(session: &LookupSession, text: &str, byte: usize) -> tachibana::LookupAtResults {
+fn lookup(session: &LookupSession, text: &str, byte: usize) -> tachibana::search::LookupAtResults {
     session
         .lookup_at(
             text,
