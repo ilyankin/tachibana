@@ -59,7 +59,7 @@ impl EntryId {
 }
 
 /// Reference to a single dictionary entry within a specific snapshot.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct EntryRef {
     pub(crate) snapshot: SnapshotId,
     pub(crate) entry: EntryId,
@@ -74,6 +74,24 @@ impl EntryRef {
     pub fn id(&self) -> EntryId {
         self.entry
     }
+}
+
+/// Selection data from the pinned snapshot. The key in the batch identifies the entry.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct EntryHeader {
+    pub(crate) term: String,
+    pub(crate) reading: String,
+    pub(crate) source: SourceLocation,
+    pub(crate) rules: Vec<String>,
+    pub(crate) definition_tags: Vec<HeaderTag>,
+    pub(crate) term_tags: Vec<HeaderTag>,
+}
+
+/// A name absent from this snapshot's tag bank has no category.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct HeaderTag {
+    pub(crate) name: String,
+    pub(crate) category: Option<Arc<str>>,
 }
 
 /// Indexed field of a dictionary entry that matched a lookup query.

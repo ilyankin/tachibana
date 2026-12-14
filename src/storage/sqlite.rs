@@ -19,6 +19,8 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::Arc;
 
+mod headers;
+
 pub(crate) const FILE: &str = "dictionary.sqlite3";
 
 /// `metadata.bodies_codec` of the zstd frames in `bodies.json`.
@@ -382,6 +384,8 @@ pub(crate) struct Reader {
     /// Keeps the file in a store while the connection reads it.
     _pin: Option<SnapshotPin>,
     bodies: std::sync::Mutex<super::codec::Decompressor>,
+    #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+    article_reads: std::cell::Cell<usize>,
     filter: super::filter::TermFilter,
     meta_filter: super::filter::TermFilter,
     pub info: DictionaryInfo,
@@ -559,6 +563,8 @@ impl Reader {
             connection,
             _pin: pin,
             bodies,
+            #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+            article_reads: std::cell::Cell::new(0),
             filter,
             meta_filter,
             info,
@@ -920,6 +926,8 @@ impl Reader {
     }
 
     pub(crate) fn article(&self, reference: &EntryRef) -> Result<Entry, Error> {
+        #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+        self.article_reads.set(self.article_reads.get() + 1);
         let (bank, row) = self
             .connection
             .prepare_cached("SELECT bank,row FROM entries WHERE id=?1")
@@ -944,6 +952,11 @@ impl Reader {
         let source = SourceLocation { bank, row };
         let record: TermEntry = serde_json::from_slice(&json?).map_err(json_error)?;
         Ok(Entry::new(source, record))
+    }
+
+    #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+    pub(crate) fn article_reads(&self) -> usize {
+        self.article_reads.get()
     }
 
     pub(crate) fn verify_integrity(&self) -> Result<(), Error> {

@@ -10,6 +10,19 @@
 Snapshots store entry headers, article bodies, FormOf links, and resources separately.
 Keep the catalog's SQLite `-wal` and `-shm` files under SQLite's control.
 
+## Read headers in a pinned session
+
+The internal [header batch](../src/engine.rs) groups references by snapshot and fetches each
+entry ID once. The caller retains the original order and any repeated matches. A foreign
+snapshot returns `SnapshotUnavailable`. A missing row returns `EntryNotFound`. Either error
+or cancellation discards the entire batch.
+
+The [SQLite reader](../src/storage/sqlite/headers.rs) selects the source location, term,
+reading, rules and tag names from `entries`. It looks up only the referenced categories in
+the same snapshot's `tags` table. An unknown name keeps its place with no category.
+Both queries use existing primary keys. Reading headers requires no access to `bodies`
+and no schema migration.
+
 ## Open or verify an installation
 
 `Importer::open` creates `.snapshots.lock` before catalog publication. The reader opens

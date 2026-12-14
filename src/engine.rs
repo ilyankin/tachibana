@@ -9,6 +9,7 @@ use crate::{
     DictionaryInfo, Entry, EntryRef, Error, FormOfLink, FormOfOptions, FormOfResolution,
     FrequencyDictionary, FrequencyMode, LookupAtOptions, LookupAtResults, LookupHit, LookupResults,
     Metadata, SnapshotId,
+    installation::EntryHeader,
     ranking::RankedHit,
     storage::{
         Location, catalog,
@@ -19,6 +20,7 @@ use crate::{
 use rusqlite::TransactionBehavior;
 use serde_json::value::RawValue;
 use std::cell::RefCell;
+use std::collections::{HashMap, HashSet, hash_map::Entry as MapEntry};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -511,6 +513,67 @@ impl LookupSession {
         crate::japanese_lookup::lookup(self, text, Some(position), options, cancellation)
     }
 
+    /// Fetch selection data once per distinct reference, without reading article bodies.
+    /// Validate each snapshot before issuing SQL. Callers keep their own ranking and multiplicity.
+    #[cfg_attr(
+        not(all(test, feature = "import", not(target_family = "wasm"))),
+        expect(
+            dead_code,
+            reason = "The native resolver will consume these headers in Task 5"
+        )
+    )]
+    pub(crate) fn entry_headers(
+        &self,
+        refs: &[EntryRef],
+        cancel: &CancellationToken,
+    ) -> Result<HashMap<EntryRef, EntryHeader>, Error> {
+        cancel.check()?;
+        if refs.is_empty() {
+            return Ok(HashMap::new());
+        }
+
+        let mut seen = HashSet::new();
+        let mut batches = HashMap::new();
+        for reference in refs {
+            cancel.check()?;
+            if !seen.insert(reference) {
+                continue;
+            }
+            let snapshot = reference.snapshot();
+            let (_, ids) = match batches.entry(snapshot) {
+                MapEntry::Occupied(batch) => batch.into_mut(),
+                MapEntry::Vacant(slot) => slot.insert((self.reader(snapshot)?, Vec::new())),
+            };
+            ids.push(reference.id());
+        }
+
+        let mut headers = HashMap::with_capacity(seen.len());
+        for (snapshot, (reader, ids)) in batches {
+            for (entry, header) in reader.entry_headers(&ids, cancel)? {
+                headers.insert(
+                    EntryRef {
+                        snapshot: snapshot.clone(),
+                        entry,
+                    },
+                    header,
+                );
+            }
+        }
+        cancel.check()?;
+        if headers.len() != seen.len() {
+            // Report the first missing input regardless of the snapshot query order.
+            if let Some(missing) = refs.iter().find(|r| !headers.contains_key(*r)) {
+                return Err(Error::EntryNotFound(missing.clone()));
+            }
+        }
+        Ok(headers)
+    }
+
+    #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+    pub(crate) fn article_reads(&self) -> usize {
+        self.readers.iter().map(Reader::article_reads).sum()
+    }
+
     /// Loads and decompresses the full article for `reference` from its pinned snapshot.
     /// Returns [`Error::SnapshotUnavailable`] if the snapshot is not in this session, or [`Error::EntryNotFound`]
     /// if the entry does not exist.
@@ -690,3 +753,6 @@ fn checked_limit(limit: u32) -> Result<usize, Error> {
         .map(|_| limit as usize)
         .ok_or(Error::InvalidLimit)
 }
+
+#[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+pub(crate) mod header_batch;
