@@ -166,7 +166,7 @@ describes the Tatoeba reference slice.
 ```sh
 for build in base new; do
   "./reader_taps-$build" data/kolobok "$corpus" "$dic" "$frequency" digest
-  "./reader_taps-$build" data/kolobok "$corpus" "$dic" "$frequency" --cards digest
+  "./reader_taps-$build" data/kolobok "$corpus" "$dic" "$frequency" --words digest
 done
 ```
 

@@ -18,14 +18,14 @@ use tachibana::{
 use tachibana_sudachi::SudachiAnalyzer;
 
 const USAGE: &str = "usage: reader_taps <installation> <corpus.txt> <system.dic> <frequency.zip> \
-[--cards] [--context automatic|disabled|required] [--profile contextual|extended] \
+[--words] [--context automatic|disabled|required] [--profile contextual|extended] \
 [--max-words N] [--lines N] [--all-chars] digest|dump|time <seconds>";
 
 struct Taps {
     session: HostSession,
     context: ContextMode,
     max_words: Option<u32>,
-    cards: bool,
+    words: bool,
     taps: Vec<(String, u32)>,
 }
 
@@ -45,7 +45,7 @@ impl Taps {
     ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
         let request = self.request(id, tap);
         let cancel = CancellationToken::default();
-        Ok(if self.cards {
+        Ok(if self.words {
             serde_json::to_vec(&self.session.lookup_words(&request, &cancel)?)?
         } else {
             let resolved = self.session.resolve(&request, &cancel)?;
@@ -59,7 +59,7 @@ impl Taps {
     fn lookup(&self, id: u64, tap: &(String, u32)) -> Result<(), Box<dyn std::error::Error>> {
         let request = self.request(id, tap);
         let cancel = CancellationToken::default();
-        if self.cards {
+        if self.words {
             std::hint::black_box(self.session.lookup_words(&request, &cancel)?);
         } else {
             let resolved = self.session.resolve(&request, &cancel)?;
@@ -72,13 +72,13 @@ impl Taps {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut positional = Vec::new();
-    let (mut cards, mut context, mut lines) = (false, ContextMode::Automatic, 3000);
+    let (mut words, mut context, mut lines) = (false, ContextMode::Automatic, 3000);
     let mut max_words = None;
     let mut all_chars = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--cards" => cards = true,
+            "--words" => words = true,
             "--all-chars" => all_chars = true,
             "--context" => {
                 context = match args.next().as_deref() {
@@ -133,7 +133,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         session: HostEngine::from(engine).session()?,
         context,
         max_words,
-        cards,
+        words,
         taps,
     };
     let mut out = std::io::stdout().lock();
