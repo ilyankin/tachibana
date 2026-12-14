@@ -6,6 +6,8 @@ Run from the repository root with the toolchain in [`rust-toolchain.toml`](../ru
 |---|---|
 | [Reader card evaluation](../docs/evaluation/README.md#compare-reader-cards) | `cargo test --locked --features eval --test it card_evaluation::` |
 | [Native reader selection](../src/resolution/reader_resolution.rs) | `cargo test --locked -p tachibana --all-features --lib reader_resolution::` |
+| [Lazy body reads](../src/engine/lazy_body.rs) | `cargo test --locked -p tachibana --all-features --lib lazy_body` |
+| [Pinned and detached loads](reader_loading.rs) | `cargo test --locked --features eval,uniffi --test it reader_loading::` |
 | [V1 reader snapshots](reader_parity.rs) | `cargo test --locked --features eval,uniffi --test it reader_parity::` |
 | Markdown lookup cases | `cargo test --locked --features eval --test cases` |
 | One case by input | `cargo test --locked --features eval --test cases -- 食べなかった` |
@@ -46,7 +48,7 @@ so schema and split tests run without external dictionaries.
 
 ## Compare reader selection with v1
 
-Run both reader suites above. The [v1 snapshots](fixtures/reader-parity/v1-sha256.txt)
+Run the selection, lazy loading and snapshot suites above. The [v1 snapshots](fixtures/reader-parity/v1-sha256.txt)
 preserve duplicate articles and the missing lemma limit. Keep those observations when
 changing [native selection](../src/resolution.rs).
 
@@ -56,6 +58,12 @@ For 国際連合, each 国際 row keeps both the recovered span and the nested u
 For やってみてーな。, both みる rows survive. A match can move to a different
 dictionary section without losing its original rank. The native session must read zero
 article bodies during selection.
+
+[Card comparison](../src/contract/card_parity.rs) checks articles, section order, tags and
+metadata after merging repeated rows. For 食べました, the two dictionaries each contribute
+one article with two matches. For 日本語, loading just the longer alternative keeps the
+original highlight on 本語. The [body counter](../src/engine/lazy_body.rs) checks duplicate
+IDs, invalid references, damaged bodies and retries independently of response equality.
 
 ## Markdown cases
 

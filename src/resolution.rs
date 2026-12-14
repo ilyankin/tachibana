@@ -220,13 +220,6 @@ impl Selection<'_> {
     }
 }
 
-#[cfg_attr(
-    not(all(test, feature = "import", not(target_family = "wasm"))),
-    expect(
-        dead_code,
-        reason = "Task 6 exposes this native selection through TapQuery"
-    )
-)]
 pub(crate) fn resolve_tap(
     session: &LookupSession,
     input: TapInput<'_>,
@@ -289,7 +282,7 @@ pub(crate) fn resolve_tap(
         context.status(),
         lookup.context,
         selection.limits,
-        session.dictionaries().map(|d| &d.snapshot_id),
+        session,
     );
     cancel.check()?;
     Ok(result)

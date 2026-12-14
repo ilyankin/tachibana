@@ -257,6 +257,20 @@ fn compare(
             entries
         );
     }
+    let cards = crate::Resolution::new(&session, result.clone())
+        .load_cards()
+        .unwrap();
+    assert_eq!(cards.highlight(), result.highlight());
+    assert_eq!(cards.context_status(), result.context_status());
+    assert_eq!(cards.limits_reached(), result.limits_reached());
+    assert!(
+        cards
+            .cards()
+            .iter()
+            .map(|c| c.word_id())
+            .eq(result.words().iter().map(|w| w.id()))
+    );
+    contract::card_parity::compare_cards(&cards, &after, dual);
     result
 }
 
@@ -464,7 +478,7 @@ fn primary_evidence_is_independent_of_dictionary_section_order() {
         crate::ContextStatus::Disabled,
         None,
         vec![],
-        session.dictionaries().map(|d| &d.snapshot_id),
+        &session,
     );
     let word = &result.words()[0];
     assert_ne!(word.entries()[0].entry(), &first);

@@ -19,7 +19,14 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::Arc;
 
+mod articles;
 mod headers;
+
+// Stay below SQLite's historical default of 999 bound variables.
+#[cfg(not(test))]
+const BATCH_LIMIT: usize = 512;
+#[cfg(test)]
+const BATCH_LIMIT: usize = 2;
 
 pub(crate) const FILE: &str = "dictionary.sqlite3";
 

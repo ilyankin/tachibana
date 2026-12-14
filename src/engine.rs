@@ -198,7 +198,32 @@ impl Engine {
             readers.push(reader);
         }
         transaction.commit().map_err(Error::storage)?;
+        // Detached decisions keep only the presentation inputs, without connections or snapshot pins.
+        let identity = Arc::new(SessionIdentity {
+            dictionaries: readers
+                .iter()
+                .map(|reader| {
+                    let info = &reader.info;
+                    (
+                        info.dictionary_id.clone(),
+                        info.snapshot_id.clone(),
+                        info.title.clone(),
+                    )
+                })
+                .collect(),
+            installed: match &self.frequency {
+                Some(FrequencySource::Installed { preferred, mode }) => {
+                    Some((preferred.clone(), *mode))
+                }
+                _ => None,
+            },
+            frequency: frequency.as_ref().map(|profile| {
+                let info = profile.info();
+                (info.source_sha256.clone(), info.mode)
+            }),
+        });
         Ok(LookupSession {
+            identity,
             readers,
             frequency,
             context: self.context.clone(),
@@ -275,12 +300,20 @@ impl Engine {
 /// sync::<tachibana::LookupSession>();
 /// ```
 pub struct LookupSession {
+    pub(crate) identity: Arc<SessionIdentity>,
     readers: Vec<Reader>,
     frequency: Option<Arc<FrequencyDictionary>>,
     context: Option<Arc<dyn ContextAnalyzer>>,
     /// Interior mutability without a lock: a session holds SQLite connections, which are `!Sync`, so it is
     /// confined to one thread at a time anyway (`HostSession` serializes access with its own mutex).
     analysis_cache: RefCell<Option<(String, bool, Analysis)>>,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct SessionIdentity {
+    dictionaries: Vec<(DictionaryId, SnapshotId, String)>,
+    installed: Option<(Option<DictionaryId>, Option<FrequencyMode>)>,
+    frequency: Option<(String, FrequencyMode)>,
 }
 
 impl std::fmt::Debug for LookupSession {
@@ -578,6 +611,27 @@ impl LookupSession {
         refs: &[EntryRef],
         cancel: &CancellationToken,
     ) -> Result<HashMap<EntryRef, EntryHeader>, Error> {
+        self.read_entries(refs, cancel, Reader::entry_headers)
+    }
+
+    pub(crate) fn articles(
+        &self,
+        refs: &[EntryRef],
+        cancel: &CancellationToken,
+    ) -> Result<HashMap<EntryRef, Arc<Entry>>, Error> {
+        self.read_entries(refs, cancel, Reader::articles)
+    }
+
+    fn read_entries<T>(
+        &self,
+        refs: &[EntryRef],
+        cancel: &CancellationToken,
+        read: impl Fn(
+            &Reader,
+            &[crate::EntryId],
+            &CancellationToken,
+        ) -> Result<Vec<(crate::EntryId, T)>, Error>,
+    ) -> Result<HashMap<EntryRef, T>, Error> {
         cancel.check()?;
         if refs.is_empty() {
             return Ok(HashMap::new());
@@ -598,26 +652,26 @@ impl LookupSession {
             ids.push(reference.id());
         }
 
-        let mut headers = HashMap::with_capacity(seen.len());
+        let mut records = HashMap::with_capacity(seen.len());
         for (snapshot, (reader, ids)) in batches {
-            for (entry, header) in reader.entry_headers(&ids, cancel)? {
-                headers.insert(
+            for (entry, record) in read(reader, &ids, cancel)? {
+                records.insert(
                     EntryRef {
                         snapshot: snapshot.clone(),
                         entry,
                     },
-                    header,
+                    record,
                 );
             }
         }
         cancel.check()?;
-        if headers.len() != seen.len() {
+        if records.len() != seen.len() {
             // Report the first missing input regardless of the snapshot query order.
-            if let Some(missing) = refs.iter().find(|r| !headers.contains_key(*r)) {
+            if let Some(missing) = refs.iter().find(|r| !records.contains_key(*r)) {
                 return Err(Error::EntryNotFound(missing.clone()));
             }
         }
-        Ok(headers)
+        Ok(records)
     }
 
     #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
@@ -729,48 +783,49 @@ impl LookupSession {
     /// Frequency, pitch and IPA rows for each key, in key order. Dictionaries without metadata contribute nothing.
     pub fn term_meta(&self, keys: &[TermKey]) -> Result<Vec<TermMeta>, Error> {
         keys.iter()
-            .map(|TermKey { term, reading }| {
-                let mut found = TermMeta::default();
-                for reader in &self.readers {
-                    let source = MetaSource {
-                        dictionary_id: reader.info.dictionary_id.clone(),
-                        snapshot_id: reader.info.snapshot_id.clone(),
-                        title: reader.info.title.clone(),
-                    };
-                    for (mode, row_reading, data) in reader.term_meta_rows(term)? {
-                        if !meta::reading_matches(&row_reading, reading) {
-                            continue;
-                        }
-                        let data: Box<RawValue> = serde_json::from_str(&data)
-                            .map_err(|error| Error::InvalidStore(error.to_string()))?;
-                        let corrupt = |message: String| {
-                            Error::InvalidStore(format!("term_meta row of {term}: {message}"))
-                        };
-                        match mode.as_str() {
-                            "freq" => found.frequencies.push(SourcedFrequency {
-                                source: source.clone(),
-                                value: meta::parse_frequency(&data).map_err(corrupt)?,
-                            }),
-                            "pitch" => found.pitches.push(SourcedPitch {
-                                source: source.clone(),
-                                pitch: meta::parse_pitch(&data).map_err(corrupt)?,
-                            }),
-                            "ipa" => {
-                                let (reading, transcriptions) =
-                                    meta::parse_ipa(&data).map_err(corrupt)?;
-                                found.ipa.push(SourcedIpa {
-                                    source: source.clone(),
-                                    reading,
-                                    transcriptions,
-                                });
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                Ok(found)
-            })
+            .map(|key| self.metadata_for(&key.term, &key.reading))
             .collect()
+    }
+
+    pub(crate) fn metadata_for(&self, term: &str, reading: &str) -> Result<TermMeta, Error> {
+        let mut found = TermMeta::default();
+        for reader in &self.readers {
+            let source = MetaSource {
+                dictionary_id: reader.info.dictionary_id.clone(),
+                snapshot_id: reader.info.snapshot_id.clone(),
+                title: reader.info.title.clone(),
+            };
+            for (mode, row_reading, data) in reader.term_meta_rows(term)? {
+                if !meta::reading_matches(&row_reading, reading) {
+                    continue;
+                }
+                let data: Box<RawValue> = serde_json::from_str(&data)
+                    .map_err(|error| Error::InvalidStore(error.to_string()))?;
+                let corrupt = |message: String| {
+                    Error::InvalidStore(format!("term_meta row of {term}: {message}"))
+                };
+                match mode.as_str() {
+                    "freq" => found.frequencies.push(SourcedFrequency {
+                        source: source.clone(),
+                        value: meta::parse_frequency(&data).map_err(corrupt)?,
+                    }),
+                    "pitch" => found.pitches.push(SourcedPitch {
+                        source: source.clone(),
+                        pitch: meta::parse_pitch(&data).map_err(corrupt)?,
+                    }),
+                    "ipa" => {
+                        let (reading, transcriptions) = meta::parse_ipa(&data).map_err(corrupt)?;
+                        found.ipa.push(SourcedIpa {
+                            source: source.clone(),
+                            reading,
+                            transcriptions,
+                        });
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(found)
     }
 
     /// Rows of the snapshot's `tag_bank`; empty when it had none.
@@ -810,3 +865,6 @@ pub(crate) mod header_batch;
 
 #[cfg(test)]
 mod reader_context;
+
+#[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+mod lazy_body;

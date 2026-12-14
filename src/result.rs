@@ -1,9 +1,9 @@
 //! A reader decision owns its evidence and keeps article bodies out of the selection.
 use crate::{
-    AnalyzedToken, ContextRanking, ContextStatus, EntryRef, JapaneseLookupHit, JapaneseLookupLimit,
-    SnapshotId, Utf8Span, resolution::Group,
+    AnalyzedToken, ContextRanking, ContextStatus, EntryRef, Error, JapaneseLookupHit,
+    JapaneseLookupLimit, LookupSession, Utf8Span, engine::SessionIdentity, resolution::Group,
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Arc};
 
 /// Stage that produced a retained match.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,9 +73,20 @@ impl MatchedEntry {
     }
 }
 
+/// Identifies a word only within its original resolution and detached copies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct WordId {
+    scope: uuid::Uuid,
+    index: usize,
+}
+
 /// One selected headword and reading. Its entries are in dictionary section order.
 #[derive(Debug, Clone)]
-pub struct ResolvedWord {
+pub struct ResolvedWord(Arc<WordData>);
+
+#[derive(Debug)]
+struct WordData {
+    id: WordId,
     term: String,
     reading: String,
     span: Utf8Span,
@@ -84,25 +95,31 @@ pub struct ResolvedWord {
 }
 
 impl ResolvedWord {
+    /// The ID accepted by a selective load of this decision.
+    pub fn id(&self) -> WordId {
+        self.0.id
+    }
+
     /// Dictionary headword.
     pub fn term(&self) -> &str {
-        &self.term
+        &self.0.term
     }
     /// Dictionary reading.
     pub fn reading(&self) -> &str {
-        &self.reading
+        &self.0.reading
     }
     /// Displayed span, including any confirmed okurigana.
     pub fn span(&self) -> Utf8Span {
-        self.span
+        self.0.span
     }
     /// Distinct rows, stable within each dictionary.
     pub fn entries(&self) -> &[MatchedEntry] {
-        &self.entries
+        &self.0.entries
     }
     /// The leading match, independent of section order.
     pub fn primary_evidence(&self) -> &MatchEvidence {
-        self.entries
+        self.0
+            .entries
             .iter()
             .map(|entry| &entry.evidence[0])
             .min_by_key(|e| e.rank)
@@ -110,15 +127,16 @@ impl ResolvedWord {
     }
     /// Whether token annotations may fill missing dictionary tag categories.
     pub fn uses_token_tags(&self) -> bool {
-        self.uses_token_tags
+        self.0.uses_token_tags
     }
 }
 
 /// An owned reader decision. The result contains references and evidence without loaded articles.
 #[derive(Debug, Clone)]
 pub struct OwnedResolution {
+    pub(crate) identity: Arc<SessionIdentity>,
     words: Vec<ResolvedWord>,
-    token: Option<AnalyzedToken>,
+    token: Option<Arc<AnalyzedToken>>,
     status: ContextStatus,
     ranking: Option<ContextRanking>,
     limits: Vec<LimitReason>,
@@ -131,7 +149,7 @@ impl OwnedResolution {
     }
     /// The analyzer's word at the tap, including out-of-vocabulary words.
     pub fn token(&self) -> Option<&AnalyzedToken> {
-        self.token.as_ref()
+        self.token.as_deref()
     }
     /// The leading word's displayed span, or the token if no dictionary word survived.
     pub fn highlight(&self) -> Option<Utf8Span> {
@@ -157,23 +175,43 @@ impl OwnedResolution {
         !self.limits.is_empty()
     }
 
-    pub(crate) fn from_groups<'a>(
+    pub(crate) fn selected(&self, ids: &[WordId]) -> Result<Vec<&ResolvedWord>, Error> {
+        let mut selected = vec![false; self.words.len()];
+        for id in ids {
+            if self.words.get(id.index).map(ResolvedWord::id) != Some(*id) {
+                return Err(Error::InvalidWordId);
+            }
+            selected[id.index] = true;
+        }
+        Ok(self
+            .words
+            .iter()
+            .zip(selected)
+            .filter_map(|(word, keep)| keep.then_some(word))
+            .collect())
+    }
+
+    pub(crate) fn from_groups(
         groups: Vec<Group>,
         token: Option<AnalyzedToken>,
         status: ContextStatus,
         ranking: Option<ContextRanking>,
         limits: Vec<LimitReason>,
-        dictionaries: impl Iterator<Item = &'a SnapshotId>,
+        session: &LookupSession,
     ) -> Self {
+        let dictionaries = session.dictionaries().map(|d| &d.snapshot_id);
+        let scope = uuid::Uuid::new_v4();
         let sections: HashMap<_, _> = dictionaries.enumerate().map(|(i, id)| (id, i)).collect();
-        let mut words: Vec<ResolvedWord> = Vec::new();
+        let mut words: Vec<WordData> = Vec::new();
         for group in groups {
+            let index = words.len();
             let word = match words
                 .iter_mut()
                 .find(|w| w.term == group.term && w.reading == group.reading)
             {
                 Some(word) => word,
-                None => words.push_mut(ResolvedWord {
+                None => words.push_mut(WordData {
+                    id: WordId { scope, index },
                     term: group.term,
                     reading: group.reading,
                     span: group.span,
@@ -209,11 +247,155 @@ impl OwnedResolution {
             word.entries.sort_by_key(|e| sections[e.entry().snapshot()]);
         }
         Self {
-            words,
-            token,
+            identity: session.identity.clone(),
+            words: words
+                .into_iter()
+                .map(|word| ResolvedWord(Arc::new(word)))
+                .collect(),
+            token: token.map(Arc::new),
             status,
             ranking,
             limits,
         }
+    }
+}
+
+/// A decision pinned to its original session. The source text can be dropped after resolution.
+#[derive(Debug)]
+pub struct Resolution<'s> {
+    pub(crate) session: &'s LookupSession,
+    pub(crate) selection: OwnedResolution,
+    words: Vec<Word<'s>>,
+}
+
+/// A selected word that can load its articles from the original session.
+#[derive(Debug)]
+pub struct Word<'s> {
+    pub(crate) session: &'s LookupSession,
+    pub(crate) data: ResolvedWord,
+    pub(crate) token: Option<Arc<AnalyzedToken>>,
+}
+
+impl Word<'_> {
+    /// Use this ID for selective loading.
+    pub fn id(&self) -> WordId {
+        self.data.id()
+    }
+    /// Dictionary headword.
+    pub fn term(&self) -> &str {
+        self.data.term()
+    }
+    /// Dictionary reading.
+    pub fn reading(&self) -> &str {
+        self.data.reading()
+    }
+    /// Displayed source span.
+    pub fn span(&self) -> Utf8Span {
+        self.data.span()
+    }
+    /// Distinct rows in dictionary order.
+    pub fn entries(&self) -> &[MatchedEntry] {
+        self.data.entries()
+    }
+    /// Leading match in selection order.
+    pub fn primary_evidence(&self) -> &MatchEvidence {
+        self.data.primary_evidence()
+    }
+}
+
+/// Borrowed view of a successful lookup, including successful empty results.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum LookupOutcome<'r, 's> {
+    /// At least one dictionary word survived.
+    Found(FoundOutcome<'r, 's>),
+    /// The tap covers a token without a dictionary match.
+    TokenOnly(&'r AnalyzedToken),
+    /// Neither a dictionary word nor an analyzer token covers the tap.
+    NoMatch,
+}
+
+/// A nonempty result with a guaranteed first word.
+#[derive(Debug)]
+pub struct FoundOutcome<'r, 's> {
+    first: &'r Word<'s>,
+    alternatives: &'r [Word<'s>],
+}
+
+impl<'r, 's> FoundOutcome<'r, 's> {
+    /// Highest-ranked word.
+    pub fn first(&self) -> &'r Word<'s> {
+        self.first
+    }
+    /// Other selected words in rank order.
+    pub fn alternatives(&self) -> &'r [Word<'s>] {
+        self.alternatives
+    }
+}
+
+impl<'s> Resolution<'s> {
+    pub(crate) fn new(session: &'s LookupSession, selection: OwnedResolution) -> Self {
+        let words = selection
+            .words()
+            .iter()
+            .map(|data| Word {
+                session,
+                data: data.clone(),
+                token: selection.token.clone(),
+            })
+            .collect();
+        Self {
+            session,
+            selection,
+            words,
+        }
+    }
+    /// All words in final presentation order.
+    pub fn words(&self) -> &[Word<'s>] {
+        &self.words
+    }
+    /// Highest-ranked dictionary word, if any.
+    pub fn first(&self) -> Option<&Word<'s>> {
+        self.words.first()
+    }
+    /// Distinguish dictionary matches, token-only results and misses.
+    pub fn outcome(&self) -> LookupOutcome<'_, 's> {
+        match self.words.split_first() {
+            Some((first, alternatives)) => LookupOutcome::Found(FoundOutcome {
+                first,
+                alternatives,
+            }),
+            None => self
+                .token()
+                .map_or(LookupOutcome::NoMatch, LookupOutcome::TokenOnly),
+        }
+    }
+    /// Analyzer token at the tap.
+    pub fn token(&self) -> Option<&AnalyzedToken> {
+        self.selection.token()
+    }
+    /// Source span of the leading word, falling back to the token.
+    pub fn highlight(&self) -> Option<Utf8Span> {
+        self.selection.highlight()
+    }
+    /// Outcome of primary analysis.
+    pub fn context_status(&self) -> ContextStatus {
+        self.selection.context_status()
+    }
+    /// Ordering decisions from direct lookup.
+    pub fn context_ranking(&self) -> Option<&ContextRanking> {
+        self.selection.context_ranking()
+    }
+    /// Budgets that cut the search or recovery.
+    pub fn limits_reached(&self) -> &[LimitReason] {
+        self.selection.limits_reached()
+    }
+    /// Whether any budget was reached.
+    pub fn is_truncated(&self) -> bool {
+        self.selection.is_truncated()
+    }
+    /// Release the session borrow. A compatible session can load selected words later.
+    pub fn into_owned(self) -> OwnedResolution {
+        self.selection
     }
 }

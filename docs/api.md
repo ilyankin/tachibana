@@ -4,6 +4,7 @@
 - [Compatibility](#compatibility)
 - [Sessions and exact lookup](#sessions-and-exact-lookup)
 - [Japanese lookup](#japanese-lookup)
+- [Load reader cards in Rust](#load-reader-cards-in-rust)
 - [Context ranking](#context-ranking)
 - [Frequency dictionaries](#frequency-dictionaries)
 - [Limits and cancellation](#limits-and-cancellation)
@@ -209,6 +210,36 @@ hits. The selected hits keep their original relative order and the first hit sta
 first. This shares the existing budgets and is incompatible with `SourceOrder`.
 The CLI flag is `search-at --diverse-spans`. See [ranking code](../src/japanese_lookup.rs).
 
+## Load reader cards in Rust
+
+In the 2.0 working tree, call [`session.at_utf8(text, byte).resolve()?`](../src/query/tap.rs)
+to select words without reading article bodies. Use `at_utf16(text, unit)` for UTF-16 offsets
+or `at(text, position)` for a checked offset. Both units must point to the start of a scalar.
+
+```rust
+fn first_card(session: &tachibana::LookupSession) -> Result<Option<tachibana::Card>, tachibana::Error> {
+    let result = session.at_utf16("🍡食べました", 2).resolve()?;
+    result.first().map(|word| word.load_card()).transpose()
+}
+```
+
+[`result.outcome()`](../src/result.rs) distinguishes `Found`, `TokenOnly` and `NoMatch`.
+Use `result.highlight()` for the original selection and `word.span()` for each alternative.
+`result.load_cards()?` loads all words. For a single operation, call `load_cards()?` directly
+on the query. A query's cancellation token covers that operation. For a later load, pass a
+token to `load_card_with_cancellation`, `load_cards_with_cancellation` or
+`load_selected_with_cancellation`.
+
+Pass IDs from `word.id()` to [`result.load_selected(&ids)?`](../src/cards.rs).
+The batch reads each selected row once and returns cards in resolution order. An empty
+selection retains the original highlight. A failed load leaves the decision available for retry.
+
+A resolution borrows its session and can outlive its input text. Call `result.into_owned()`
+to detach it, then `session.load_selected(&saved, &ids)?` to load cards later.
+IDs from another resolution return `Error::InvalidWordId`. A change to the ordered
+dictionary or metadata snapshots, titles, frequency profile or selected rows returns
+`Error::StaleResolution`. Resolve again against the new installation in that case.
+
 ## Context ranking
 
 Set `context.rerank = true` with a `ContextAnalyzer`. The engine ranks hits that fit the
@@ -236,8 +267,9 @@ Explicit analysis returns `Error::ContextUnavailable` when the session has no an
 The session checks token order, source slices and nested partitions before caching a result.
 Cloning an analysis shares its data, which stays valid when the session analyzes another text.
 
-The [native reader tests](../src/engine/reader_context.rs) exercise `ContextMode` and
-`ContextStatus` internally. The v1 host still uses its existing reader profiles.
+Use [`context(ContextMode::Required)`](../src/query/tap.rs) to require analysis or
+`Disabled` to skip it. The default `Automatic` preserves the failure or absence in
+`context_status()` and selects words as in `Disabled`. The v1 host retains its reader profiles.
 
 ### Attach Sudachi
 

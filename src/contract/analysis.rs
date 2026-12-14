@@ -8,16 +8,12 @@ use std::ops::Range;
 use super::{Article, DualSpan, ReaderCard, Tag, TokenInfo, reader::merge_tags};
 use crate::{
     AnalyzedToken, Utf8Span,
+    cards::{RULE, token_tags},
     language::kana,
     resolution::grammar::{self, PART_OF_SPEECH, ParticleCandidate, ParticleHit},
 };
 
 pub(super) use grammar::{drop_particle_homophones, form_reading};
-
-const NAME: &str = "name";
-/// Tag category of the conjugation form. The engine's chain of forms (`transformations`) says the same of a found
-/// word, so the form is given only in the token's own tags.
-const RULE: &str = "rule";
 
 /// Punctuation, symbols and blanks have no word to show.
 pub(super) fn has_word(token: &AnalyzedToken) -> bool {
@@ -125,36 +121,15 @@ pub(super) fn info(token: &AnalyzedToken, span: DualSpan) -> TokenInfo {
     }
 }
 
-fn tag(name: &str, category: &str, order: i64) -> Tag {
-    Tag {
-        name: name.to_owned(),
-        category: category.to_owned(),
-        order,
-        notes: String::new(),
-        score: 0,
-    }
-}
-
-/// The part of speech of the token, the conjugation class of a verb and the conjugation form, as tags of the
-/// categories `partOfSpeech`, `name` and `rule`.
 fn tags(token: &AnalyzedToken) -> Vec<Tag> {
-    if !has_word(token) {
-        return Vec::new();
-    }
-    let (name, is_name) = token.display_part_of_speech();
-    let mut tags = vec![tag(name, if is_name { NAME } else { PART_OF_SPEECH }, 0)];
-    if let Some(class) = token.conjugation_class() {
-        tags.push(tag(class, PART_OF_SPEECH, 1));
-    }
-    if let Some(form) = token.conjugation_form() {
-        tags.push(tag(form, RULE, 2));
-    }
-    tags
+    token_tags(token).into_iter().map(Tag::from).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const NAME: &str = "name";
 
     #[test]
     fn unidic_annotations_keep_name_classes_verb_classes_and_forms() {

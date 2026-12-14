@@ -78,6 +78,10 @@ pub enum Error {
     SnapshotUnavailable(SnapshotId),
     /// Referenced entry ID was not found in its snapshot.
     EntryNotFound(EntryRef),
+    /// The requested word does not belong to this resolution.
+    InvalidWordId,
+    /// A detached resolution requires a different set of pinned dictionaries or frequency profile.
+    StaleResolution,
     /// Identifier string or dictionary ordering list failed validation.
     InvalidId(String),
     /// Lookup result limit was zero or too large to add a probe row.
@@ -182,6 +186,8 @@ impl fmt::Display for Error {
             Self::InvalidStore(message) => write!(f, "invalid installed dictionary: {message}"),
             Self::UnknownDictionary(id) => write!(f, "unknown dictionary: {id}"),
             Self::SnapshotUnavailable(id) => write!(f, "snapshot is not in this session: {id}"),
+            Self::InvalidWordId => f.write_str("word does not belong to this resolution"),
+            Self::StaleResolution => f.write_str("resolution is incompatible with this session"),
             Self::EntryNotFound(entry) => {
                 write!(
                     f,

@@ -10,12 +10,6 @@ use std::{
     sync::Arc,
 };
 
-// Stay below SQLite's historical default of 999 bound variables.
-#[cfg(not(test))]
-const HEADER_BATCH_LIMIT: usize = 512;
-#[cfg(test)]
-const HEADER_BATCH_LIMIT: usize = 2;
-
 impl Reader {
     /// Reads headers for distinct IDs in this snapshot. Missing rows are omitted.
     pub(crate) fn entry_headers(
@@ -25,7 +19,7 @@ impl Reader {
     ) -> Result<Vec<(EntryId, EntryHeader)>, Error> {
         cancel.check()?;
         let mut headers = Vec::with_capacity(ids.len());
-        for chunk in ids.chunks(HEADER_BATCH_LIMIT) {
+        for chunk in ids.chunks(super::BATCH_LIMIT) {
             let placeholders = vec!["?"; chunk.len()].join(",");
             let sql = format!(
                 "SELECT id,term,reading,bank,row,rules,definition_tags,term_tags
@@ -89,7 +83,7 @@ impl Reader {
         cancel: &CancellationToken,
     ) -> Result<HashMap<String, Arc<str>>, Error> {
         let mut categories = HashMap::new();
-        for chunk in names.chunks(HEADER_BATCH_LIMIT) {
+        for chunk in names.chunks(super::BATCH_LIMIT) {
             cancel.check()?;
             let placeholders = vec!["?"; chunk.len()].join(",");
             let sql = format!("SELECT name,category FROM tags WHERE name IN ({placeholders})");

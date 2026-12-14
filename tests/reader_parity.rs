@@ -241,6 +241,42 @@ fn polite_stem_and_auxiliary_across_two_dictionaries() {
     assert_eq!(stem_card.sections.len(), 2);
     assert_token(stem.cards.token.as_ref(), "食べる", stem_span);
 
+    let native = Engine::open(&root)
+        .unwrap()
+        .with_context_analyzer(Arc::new(Fixed))
+        .session()
+        .unwrap();
+    let cards = native.at_utf8("食べました", 0).load_cards().unwrap();
+    let card = cards.first().unwrap();
+    assert_eq!(card.sections().len(), 2);
+    assert_eq!(
+        card.term_tags()
+            .iter()
+            .cloned()
+            .map(Tag::from)
+            .collect::<Vec<_>>(),
+        stem_card.term_tags
+    );
+    for (section, original) in card.sections().iter().zip(&stem_card.sections) {
+        assert_eq!(section.title(), original.title);
+        assert_eq!(
+            section
+                .tags()
+                .iter()
+                .cloned()
+                .map(Tag::from)
+                .collect::<Vec<_>>(),
+            original.tags
+        );
+        let [article] = section.articles() else {
+            panic!("duplicate paths must share a row")
+        };
+        assert_eq!(
+            tachibana::contract::EntryRef::from(article.entry()),
+            original.articles[0].entry
+        );
+    }
+
     assert_eq!(
         auxiliary.rows(&auxiliary.direct.hits),
         [
@@ -315,6 +351,19 @@ fn particle_without_a_dictionary_entry() {
     assert_eq!(stages.groups.words.len(), 2);
     assert!(stages.cards.cards.is_empty());
     assert_token(stages.cards.token.as_ref(), "が", expected_span);
+    let native = Engine::open(&root)
+        .unwrap()
+        .with_context_analyzer(Arc::new(Fixed))
+        .session()
+        .unwrap();
+    let result = native.at_utf8("時間がある", 6).resolve().unwrap();
+    let tachibana::LookupOutcome::TokenOnly(token) = result.outcome() else {
+        panic!("expected a token without a card")
+    };
+    assert_eq!(token.lemma, "が");
+    let cards = result.load_cards().unwrap();
+    assert!(cards.cards().is_empty());
+    assert_eq!(cards.highlight().unwrap().range(), 6..9);
     assert_eq!(stages.cards.highlight, Some(expected_span));
 }
 
@@ -333,6 +382,27 @@ fn ruby_groups_without_an_analyzer() {
             reading: "みん".into(),
         }]);
     let stages = Stages::capture("ruby-no-analyzer", &session, &request);
+    let cards = Engine::open(&root)
+        .unwrap()
+        .session()
+        .unwrap()
+        .at_utf16(&request.text, 2)
+        .with_ruby(&[tachibana::Ruby::new(
+            Utf8Span::new(&request.text, 4..7).unwrap(),
+            "みん",
+        )])
+        .load_cards()
+        .unwrap();
+    assert_eq!(cards.highlight().unwrap().range(), 4..10);
+    assert_eq!(cards.cards().len(), stages.cards.cards.len());
+    for (native, v1) in cards.cards().iter().zip(&stages.cards.cards) {
+        assert_eq!(native.word().reading(), v1.word.reading);
+        assert_eq!(native.word().primary_evidence().span().range(), 4..7);
+        assert_eq!(
+            tachibana::contract::EntryRef::from(native.sections()[0].articles()[0].entry()),
+            v1.sections[0].articles[0].entry
+        );
+    }
     assert_eq!(
         stages.rows(&stages.direct.hits),
         [("test", 1, 1), ("test", 1, 2)]
@@ -415,6 +485,27 @@ fn v1_recovered_lemma_repeats_the_nested_unit_rows() {
     let tags = |tags: &[Tag]| tags.iter().map(|tag| tag.name.clone()).collect::<Vec<_>>();
     assert_eq!(tags(&recovered.term_tags), ["名詞"]);
     assert!(nested.term_tags.is_empty());
+
+    let cards = Engine::open(&root)
+        .unwrap()
+        .with_context_analyzer(Arc::new(CompoundLemma))
+        .session()
+        .unwrap()
+        .at_utf8("国際連合", 0)
+        .load_cards()
+        .unwrap();
+    let [card] = cards.cards() else {
+        panic!("the recovered word and nested unit must share one card")
+    };
+    assert_eq!(card.word().span().range(), 0..12);
+    assert_eq!(card.sections()[0].articles().len(), articles.len());
+    assert!(
+        card.word()
+            .entries()
+            .iter()
+            .all(|row| row.evidence().len() == 2)
+    );
+    assert_eq!(card.term_tags()[0].name, recovered.term_tags[0].name);
 }
 
 #[derive(Debug)]
@@ -520,6 +611,23 @@ fn v1_missing_and_failing_analyzers_rank_overlaps_differently() {
         [("test", 1, 1)]
     );
     assert_eq!(failing.cards.highlight, Some(span((0, 9), (0, 3))));
+
+    let native = Engine::open(&root)
+        .unwrap()
+        .with_context_analyzer(Arc::new(FailingAnalyzer(Arc::default())))
+        .session()
+        .unwrap();
+    let result = native.at_utf8("日本語", 3).resolve().unwrap();
+    assert_eq!(result.context_status(), tachibana::ContextStatus::Failed);
+    assert_eq!(result.first().unwrap().term(), "本語");
+    let alternative = result
+        .words()
+        .iter()
+        .find(|w| w.term() == "日本語")
+        .unwrap();
+    let subset = result.load_selected(&[alternative.id()]).unwrap();
+    assert_eq!(subset.first().unwrap().word().span().range(), 0..9);
+    assert_eq!(subset.highlight().unwrap().range(), 3..9);
 }
 
 #[test]
@@ -556,6 +664,21 @@ fn v1_installing_frequency_metadata_keeps_existing_session_pinned() {
         panic!("expected the new frequency");
     };
     assert_eq!(frequency.value, Some(42));
+    let native = Engine::open(&root)
+        .unwrap()
+        .session()
+        .unwrap()
+        .at_utf8("猫", 0)
+        .load_cards()
+        .unwrap();
+    let [badge] = native.first().unwrap().meta().frequencies.as_slice() else {
+        panic!("expected one frequency")
+    };
+    assert_eq!(badge.value.value, frequency.value);
+    assert_eq!(
+        badge.source.snapshot_id.as_str(),
+        frequency.source.snapshot_id
+    );
     assert_eq!(
         frequency.source.snapshot_id,
         reopened.dictionaries[1].snapshot_id

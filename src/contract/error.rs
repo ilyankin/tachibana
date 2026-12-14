@@ -170,7 +170,9 @@ impl ContractError {
             }
             Error::InvalidLimit => ContractErrorCode::InvalidLimit,
             Error::InvalidLookupOptions(_) => ContractErrorCode::InvalidLookupOptions,
-            Error::InvalidArgument(_) => ContractErrorCode::InvalidArgument,
+            Error::InvalidArgument(_) | Error::InvalidWordId | Error::StaleResolution => {
+                ContractErrorCode::InvalidArgument
+            }
             Error::InvalidId(_) => ContractErrorCode::InvalidId,
             Error::SnapshotUnavailable(_) => ContractErrorCode::SnapshotUnavailable,
             Error::EntryNotFound(_) => ContractErrorCode::EntryNotFound,

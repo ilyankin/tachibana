@@ -1,5 +1,8 @@
 //! Context policy and validated analysis shared by native reader queries.
 
+mod tap;
+pub use tap::{Ruby, TapQuery};
+
 use crate::{AnalyzedToken, AnalyzedUnit, ContextAnalysis, Error, Utf8Offset};
 use std::sync::Arc;
 

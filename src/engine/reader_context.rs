@@ -13,6 +13,7 @@ use std::{
 
 fn session(context: Option<Arc<dyn ContextAnalyzer>>) -> LookupSession {
     LookupSession {
+        identity: Default::default(),
         readers: Vec::new(),
         frequency: None,
         context,

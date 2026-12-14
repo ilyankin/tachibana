@@ -31,6 +31,7 @@ uniffi::setup_scaffolding!();
 
 #[cfg(feature = "import")]
 mod archive;
+mod cards;
 mod content;
 mod context;
 pub mod contract;
@@ -63,6 +64,7 @@ mod text;
 
 #[cfg(feature = "import")]
 pub use archive::YomitanArchive;
+pub use cards::{Article, Card, Cards, LoadedCards, Section};
 pub use context::{
     AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, ContextFallback,
     ContextPromotion, ContextRanking,
@@ -93,8 +95,9 @@ pub use meta::{
     SourcedPitch, Tag, TermKey, TermMeta,
 };
 pub use model::{Entry, FormOf, Glossary, GlossaryKind, Metadata, SourceLocation, TermEntry};
-pub use query::{Analysis, ContextMode, ContextStatus};
+pub use query::{Analysis, ContextMode, ContextStatus, Ruby, TapQuery};
 pub use result::{
-    LimitReason, MatchEvidence, MatchOrigin, MatchedEntry, OwnedResolution, ResolvedWord,
+    FoundOutcome, LimitReason, LookupOutcome, MatchEvidence, MatchOrigin, MatchedEntry,
+    OwnedResolution, Resolution, ResolvedWord, Word, WordId,
 };
 pub use text::{TextCoordinateMap, TextPosition, Utf8Offset, Utf8Span, Utf16Offset, Utf16Span};
