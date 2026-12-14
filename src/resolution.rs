@@ -4,7 +4,7 @@ use crate::{
     JapaneseLookupHit, JapaneseLookupResults, LimitReason, LookupSession, MatchOrigin,
     OwnedResolution, Utf8Offset, Utf8Span,
     language::ruby,
-    query::{AnalysisEvent, ReaderContext},
+    query::{AnalysisEvent, PreparedAnalysis, ReaderContext},
 };
 
 pub(crate) mod grammar;
@@ -14,6 +14,7 @@ pub(crate) const LEMMA_LOOKUP_HITS: u32 = 64;
 pub(crate) struct TapInput<'a> {
     pub(crate) text: &'a str,
     pub(crate) position: Utf8Offset,
+    pub(crate) prepared: Option<&'a PreparedAnalysis>,
     pub(crate) ruby: &'a [(Utf8Span, &'a str)],
     pub(crate) mode: ContextMode,
     pub(crate) cancel: &'a CancellationToken,
@@ -41,6 +42,7 @@ impl<'a> TapInput<'a> {
             position,
             self.mode,
             self.cancel,
+            self.prepared,
             &mut |event| observer.analysis(event),
         )?;
         observer.hits(&lookup.hits);

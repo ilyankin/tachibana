@@ -55,8 +55,11 @@
 //! ```
 
 pub(crate) mod limits;
+mod prepared;
 mod tap;
 mod text;
+pub(crate) use prepared::PreparedAnalysis;
+pub use prepared::PreparedText;
 pub use tap::{Ruby, TapQuery};
 pub use text::{MatchMode, TextQuery};
 
@@ -100,22 +103,42 @@ pub enum ContextStatus {
 /// A validated snapshot of the analyzer's output for the original text.
 /// Clones share the same token storage and remain valid after subsequent lookups.
 #[derive(Debug, Clone)]
-pub struct Analysis(Arc<ContextAnalysis>);
+pub struct Analysis {
+    tokens: Arc<Vec<AnalyzedToken>>,
+    units: Option<Arc<Vec<AnalyzedUnit>>>,
+}
 
 impl Analysis {
-    pub(crate) fn checked(text: &str, output: ContextAnalysis) -> Result<Self, Error> {
+    pub(crate) fn checked(
+        text: &str,
+        output: ContextAnalysis,
+        primary: Option<&Self>,
+    ) -> Result<Self, Error> {
         crate::context::validate_analysis(text, &output)?;
-        Ok(Self(Arc::new(output)))
+        let tokens = if let Some(primary) = primary {
+            if primary.tokens() != output.tokens {
+                return Err(Error::InvalidLookupOptions(
+                    "nested analysis must retain the prepared primary tokens",
+                ));
+            }
+            primary.tokens.clone()
+        } else {
+            Arc::new(output.tokens)
+        };
+        Ok(Self {
+            tokens,
+            units: (!output.units.is_empty()).then(|| Arc::new(output.units)),
+        })
     }
 
     /// Primary tokens in source order, including any zero-width insertions.
     pub fn tokens(&self) -> &[AnalyzedToken] {
-        &self.0.tokens
+        &self.tokens
     }
 
     /// Optional finer splits of the primary tokens.
     pub fn units(&self) -> &[AnalyzedUnit] {
-        &self.0.units
+        self.units.as_deref().map_or(&[], Vec::as_slice)
     }
 
     /// The primary token covering a UTF-8 position in the analyzed text.

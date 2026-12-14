@@ -166,23 +166,32 @@ impl TextPosition {
     /// Reports invalid positions in their original coordinate units.
     pub(crate) fn to_utf8(self, text: &str) -> Result<Utf8Offset, Error> {
         match self {
-            Self::Utf8(offset) => {
-                let byte = offset.get();
-                if byte == text.len() {
-                    return Err(Error::InvalidPosition { offset: byte });
-                }
-                Utf8Offset::new(text, byte)
-            }
-            Self::Utf16(offset) => {
-                let utf8 = offset.to_utf8(text)?;
-                if utf8.get() >= text.len() {
-                    return Err(Error::InvalidUtf16Position {
-                        offset: offset.get(),
-                    });
-                }
-                Ok(utf8)
-            }
+            Self::Utf8(offset) => Self::tap_utf8(text, offset.get()),
+            Self::Utf16(offset) => Self::tap_utf16(text, offset.get(), None),
         }
+    }
+
+    pub(crate) fn tap_utf8(text: &str, byte: usize) -> Result<Utf8Offset, Error> {
+        if byte == text.len() {
+            return Err(Error::InvalidPosition { offset: byte });
+        }
+        Utf8Offset::new(text, byte)
+    }
+
+    pub(crate) fn tap_utf16(
+        text: &str,
+        unit: usize,
+        map: Option<&TextCoordinateMap>,
+    ) -> Result<Utf8Offset, Error> {
+        // Both conversions validate the scalar boundary. Avoid scanning the prefix twice on a direct tap.
+        let byte = match map {
+            Some(map) => map.utf16_to_utf8(unit)?,
+            None => Utf8Offset(utf16_unit_to_utf8_byte(text, unit)?),
+        };
+        if byte.get() >= text.len() {
+            return Err(Error::InvalidUtf16Position { offset: unit });
+        }
+        Ok(byte)
     }
 }
 
@@ -268,9 +277,16 @@ pub struct TextCoordinateMap {
     boundaries: Vec<(usize, usize)>,
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static COORDINATE_MAP_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl TextCoordinateMap {
     /// Builds a scalar-boundary coordinate table for `text` in O(N) time.
     pub fn new(text: &str) -> Self {
+        #[cfg(test)]
+        COORDINATE_MAP_BUILDS.update(|builds| builds + 1);
         let mut boundaries = Vec::with_capacity(text.chars().count() + 1);
         let mut utf8_pos = 0usize;
         let mut utf16_pos = 0usize;

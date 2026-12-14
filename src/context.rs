@@ -160,8 +160,8 @@ pub trait ContextAnalyzer: fmt::Debug + Send + Sync {
     /// Analyzes `text` into primary tokens in source order.
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error>;
 
-    /// Existing analyzers have no nested units. Implementations must keep the primary
-    /// tokens in source order and each split inside its stated parent. Normalization may insert zero-width tokens
+    /// Analyzes `text` into the same primary tokens as [`Self::analyze`], with optional nested units.
+    /// Keep each split inside its stated parent. Normalization may insert zero-width tokens
     /// at split boundaries; they never supply a tapped unit. A reader tap whose word no card spans keeps
     /// the fragment cards that are one of these units (国際 of 国際連合) and drops the rest, so an analyzer without
     /// units drops every fragment.

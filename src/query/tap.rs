@@ -1,6 +1,6 @@
 use crate::{
-    CancellationToken, CandidateSet, Cards, ContextMode, Error, LookupSession, Resolution,
-    TextPosition, Utf8Offset, Utf8Span, Utf16Offset,
+    CancellationToken, CandidateSet, Cards, ContextMode, Error, LookupSession, PreparedText,
+    Resolution, TextCoordinateMap, TextPosition, Utf8Offset, Utf8Span,
     resolution::{TapInput, resolve_tap},
 };
 
@@ -23,11 +23,24 @@ impl Ruby {
     }
 }
 
-#[derive(Debug)]
-enum Position {
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Position {
     Checked(TextPosition),
     Byte(usize),
     Unit(usize),
+}
+
+impl Position {
+    fn resolve(self, text: &str, map: Option<&TextCoordinateMap>) -> Result<Utf8Offset, Error> {
+        match self {
+            Self::Checked(TextPosition::Utf16(offset)) => {
+                TextPosition::tap_utf16(text, offset.get(), map)
+            }
+            Self::Checked(position) => position.to_utf8(text),
+            Self::Byte(byte) => TextPosition::tap_utf8(text, byte),
+            Self::Unit(unit) => TextPosition::tap_utf16(text, unit, map),
+        }
+    }
 }
 
 /// A reader tap. Resolving the query reads no article bodies.
@@ -36,6 +49,7 @@ enum Position {
 pub struct TapQuery<'s, 't> {
     session: &'s LookupSession,
     text: &'t str,
+    prepared: Option<&'t PreparedText<'s, 't>>,
     position: Position,
     mode: ContextMode,
     ruby: Result<Vec<Ruby>, limits::InputLimit>,
@@ -67,11 +81,19 @@ impl<'s, 't> TapQuery<'s, 't> {
         Self {
             session,
             text,
+            prepared: None,
             position,
             mode: ContextMode::default(),
             ruby: Ok(Vec::new()),
             max_words: None,
             cancel: CancellationToken::default(),
+        }
+    }
+
+    pub(super) fn prepared(document: &'t PreparedText<'s, 't>, position: Position) -> Self {
+        Self {
+            prepared: Some(document),
+            ..Self::new(document.session, document.text, position)
         }
     }
 
@@ -101,12 +123,9 @@ impl<'s, 't> TapQuery<'s, 't> {
 
     fn run<T>(&self, query: impl FnOnce(TapInput<'_>) -> Result<T, Error>) -> Result<T, Error> {
         limits::text(self.text)?;
-        let position = match self.position {
-            Position::Checked(position) => position,
-            Position::Byte(byte) => Utf8Offset::new(self.text, byte)?.into(),
-            Position::Unit(unit) => Utf16Offset::new(self.text, unit)?.into(),
-        }
-        .to_utf8(self.text)?;
+        let position = self
+            .position
+            .resolve(self.text, self.prepared.map(|doc| &doc.coordinates))?;
         validate_max_words(self.max_words)?;
         self.cancel.check()?;
         let ruby = self
@@ -119,6 +138,7 @@ impl<'s, 't> TapQuery<'s, 't> {
         query(TapInput {
             text: self.text,
             position,
+            prepared: self.prepared.map(|doc| &doc.analysis),
             ruby: &ruby,
             mode: self.mode,
             cancel: &self.cancel,

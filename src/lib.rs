@@ -98,7 +98,9 @@ pub use model::{Entry, FormOf, Glossary, GlossaryKind, Metadata, SourceLocation,
 pub use query::limits::{
     MAX_LOOKUP_RUBY_COUNT, MAX_LOOKUP_RUBY_READING_BYTES, MAX_LOOKUP_TEXT_BYTES,
 };
-pub use query::{Analysis, ContextMode, ContextStatus, MatchMode, Ruby, TapQuery, TextQuery};
+pub use query::{
+    Analysis, ContextMode, ContextStatus, MatchMode, PreparedText, Ruby, TapQuery, TextQuery,
+};
 pub use result::{
     CandidateSet, FoundOutcome, LimitReason, LookupOutcome, MatchEvidence, MatchOrigin,
     MatchedEntry, OwnedResolution, Resolution, ResolvedWord, Word, WordId,

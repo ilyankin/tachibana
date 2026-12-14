@@ -237,6 +237,13 @@ fn search(session: &LookupSession) -> Result<Resolution<'_>, Error> {
 fn popup(session: &LookupSession) -> Result<Cards, Error> {
     session.at_utf16("🍡食べました", 2).max_words(1).load_cards()
 }
+
+fn repeated(session: &LookupSession) -> Result<[Resolution<'_>; 2], Error> {
+    let document = session.prepare("🍡生と生")?;
+    let first = document.at_utf16(2).resolve()?;
+    let second = document.at_utf8(10).resolve()?;
+    Ok([first, second])
+}
 ```
 
 `max_words(n)` keeps the first `n` selected words and all their retained entries.
@@ -261,6 +268,21 @@ to detach it, then `session.load_selected(&saved, &ids)?` to load cards later.
 IDs from another resolution return `Error::InvalidWordId`. A change to the ordered
 dictionary or metadata snapshots, titles, frequency profile or selected rows returns
 `Error::StaleResolution`. Resolve again against the new installation in that case.
+
+### Reuse text across taps
+
+Use [`session.prepare(text)?`](../src/query/prepared.rs) when a reader revisits a passage.
+Preparation checks the byte limit and indexes scalar boundaries once. It borrows the text
+and session. Each `at(position)`, `at_utf8(byte)` or `at_utf16(unit)` starts a fresh query
+with its own ruby, context mode, word cap and cancellation token. A resolution only borrows
+the session, so you can drop the document before loading cards.
+
+The first successful tap with context supplies both primary tokens and any nested units.
+Call `document.tokens()?` to borrow the primary tokens. Calling it first requests only
+primary tokens. The analyzer may then tokenize again on the first contextual tap to get
+nested units. Both calls must agree on the primary tokens. A failed or cancelled analysis
+can be retried. Without an analyzer, `tokens()` returns `Error::ContextUnavailable` and
+automatic taps still use dictionary lookup. Drop the document to release its index and analysis.
 
 ## Context ranking
 

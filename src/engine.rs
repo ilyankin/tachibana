@@ -6,7 +6,7 @@ use crate::{
     FormOfOptions, FormOfResolution, FrequencyDictionary, FrequencyMode, LookupAtOptions,
     LookupAtResults, LookupHit, LookupResults, Metadata, SnapshotId, Utf8Offset,
     installation::EntryHeader,
-    query::{AnalysisEvent, ReaderContext},
+    query::{AnalysisEvent, PreparedAnalysis, ReaderContext},
     ranking::RankedHit,
     storage::{
         Location, catalog,
@@ -366,13 +366,25 @@ impl LookupSession {
         nested: bool,
         cancel: Option<&CancellationToken>,
     ) -> Result<Analysis, Error> {
-        let analyzer = self.context_analyzer().ok_or(Error::ContextUnavailable)?;
         if let Some((cached_text, has_units, tokens)) = self.analysis_cache.borrow().as_ref()
             && cached_text == text
             && (!nested || *has_units)
         {
             return Ok(tokens.clone());
         }
+        let analysis = self.analyze_original(text, nested, cancel, None)?;
+        *self.analysis_cache.borrow_mut() = Some((text.to_owned(), nested, analysis.clone()));
+        Ok(analysis)
+    }
+
+    pub(crate) fn analyze_original(
+        &self,
+        text: &str,
+        nested: bool,
+        cancel: Option<&CancellationToken>,
+        primary: Option<&Analysis>,
+    ) -> Result<Analysis, Error> {
+        let analyzer = self.context_analyzer().ok_or(Error::ContextUnavailable)?;
         let output = if nested {
             analyzer.analyze_with_units(text)
         } else {
@@ -381,8 +393,10 @@ impl LookupSession {
         if let Some(cancel) = cancel {
             cancel.check()?;
         }
-        let analysis = Analysis::checked(text, output?)?;
-        *self.analysis_cache.borrow_mut() = Some((text.to_owned(), nested, analysis.clone()));
+        let analysis = Analysis::checked(text, output?, primary)?;
+        if let Some(cancel) = cancel {
+            cancel.check()?;
+        }
         Ok(analysis)
     }
 
@@ -391,12 +405,17 @@ impl LookupSession {
         text: &str,
         mode: ContextMode,
         cancel: &CancellationToken,
+        prepared: Option<&PreparedAnalysis>,
     ) -> Result<ReaderContext, Error> {
         cancel.check()?;
         if mode == ContextMode::Disabled {
             return Ok(ReaderContext::Disabled);
         }
-        match self.primary_analysis(text, true, Some(cancel)) {
+        let analysis = match prepared {
+            Some(prepared) => prepared.with_units(self, text, cancel).cloned(),
+            None => self.primary_analysis(text, true, Some(cancel)),
+        };
+        match analysis {
             Ok(tokens) => Ok(ReaderContext::Applied(tokens)),
             Err(Error::ContextUnavailable) if mode == ContextMode::Automatic => {
                 Ok(ReaderContext::Unavailable)
@@ -416,10 +435,11 @@ impl LookupSession {
         position: Utf8Offset,
         mode: ContextMode,
         cancel: &CancellationToken,
+        prepared: Option<&PreparedAnalysis>,
         observe: &mut dyn FnMut(AnalysisEvent),
     ) -> Result<(ReaderContext, JapaneseLookupResults), Error> {
         let position = TextPosition::from(position).to_utf8(text)?;
-        let context = self.reader_context(text, mode, cancel)?;
+        let context = self.reader_context(text, mode, cancel, prepared)?;
         let options = JapaneseLookupOptions::reader(
             context.status() == ContextStatus::Applied,
             self.frequency_dictionary().is_some(),

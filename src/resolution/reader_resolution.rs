@@ -141,6 +141,7 @@ fn compare(
         TapInput {
             text,
             position,
+            prepared: None,
             ruby,
             mode: ContextMode::Automatic,
             cancel: &CancellationToken::default(),
@@ -434,6 +435,7 @@ fn invalid_tap_precedes_cancellation_and_cancelled_groups_never_reach_recovery()
     let input = |byte| TapInput {
         text,
         position: Utf8Offset::new(text, byte).unwrap(),
+        prepared: None,
         ruby: &[],
         mode: ContextMode::Automatic,
         cancel: &cancel,

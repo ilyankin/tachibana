@@ -28,6 +28,34 @@ const MODES: [ContextMode; 3] = [
 ];
 
 #[test]
+fn alternating_prepared_documents_index_and_analyze_once_each() {
+    use crate::text::COORDINATE_MAP_BUILDS;
+
+    let analyzer = Counting::new(First::Success);
+    let session = session(Some(analyzer.clone()));
+    let before = COORDINATE_MAP_BUILDS.get();
+    let first = session.prepare("𠮷野").unwrap();
+    let second = session.prepare("😀猫").unwrap();
+    assert_eq!(COORDINATE_MAP_BUILDS.get() - before, 2);
+    assert_eq!(analyzer.calls(), 0);
+
+    for (document, text) in [
+        (&first, "𠮷野"),
+        (&second, "😀猫"),
+        (&first, "𠮷野"),
+        (&second, "😀猫"),
+    ] {
+        let tap = document.at_utf16(2).resolve().unwrap();
+        assert_eq!(tap.token().unwrap().surface, text);
+        assert_eq!(document.tokens().unwrap()[1].surface, text);
+    }
+
+    assert_eq!(COORDINATE_MAP_BUILDS.get() - before, 2);
+    assert_eq!(analyzer.calls(), 2);
+    assert!(session.analysis_cache.borrow().is_none());
+}
+
+#[test]
 fn modes_without_analyzer() {
     let session = session(None);
     let cancel = CancellationToken::default();
@@ -35,12 +63,14 @@ fn modes_without_analyzer() {
         (ContextMode::Disabled, ContextStatus::Disabled),
         (ContextMode::Automatic, ContextStatus::Unavailable),
     ] {
-        let context = session.reader_context("日本語", mode, &cancel).unwrap();
+        let context = session
+            .reader_context("日本語", mode, &cancel, None)
+            .unwrap();
         assert_eq!(context.status(), status);
         assert!(context.analysis().is_none());
     }
     assert_matches!(
-        session.reader_context("日本語", ContextMode::Required, &cancel),
+        session.reader_context("日本語", ContextMode::Required, &cancel, None),
         Err(Error::ContextUnavailable)
     );
     assert_matches!(session.analyze("日本語"), Err(Error::ContextUnavailable));
@@ -142,7 +172,7 @@ fn successful_analysis_includes_symbols_and_oov_and_skips_inserted_tokens() {
         let session = session(Some(analyzer.clone()));
         for mode in MODES {
             let context = session
-                .reader_context(text, mode, &CancellationToken::default())
+                .reader_context(text, mode, &CancellationToken::default(), None)
                 .unwrap();
             if mode == ContextMode::Disabled {
                 assert_eq!(context.status(), ContextStatus::Disabled);
@@ -174,7 +204,7 @@ fn failed_primary_is_retryable_and_disabled_never_calls_the_analyzer() {
         let analyzer = Counting::new(First::Failed);
         let session = session(Some(analyzer.clone()));
         let cancel = CancellationToken::default();
-        let result = session.reader_context("猫", mode, &cancel);
+        let result = session.reader_context("猫", mode, &cancel, None);
         match mode {
             ContextMode::Disabled => {
                 assert_eq!(result.unwrap().status(), ContextStatus::Disabled);
@@ -192,7 +222,7 @@ fn failed_primary_is_retryable_and_disabled_never_calls_the_analyzer() {
         }
         assert_eq!(
             session
-                .reader_context("猫", ContextMode::Automatic, &cancel)
+                .reader_context("猫", ContextMode::Automatic, &cancel, None)
                 .unwrap()
                 .status(),
             ContextStatus::Applied
@@ -214,7 +244,7 @@ fn malformed_output_is_fatal_and_never_cached() {
         ] {
             let analyzer = Counting::new(invalid);
             let session = session(Some(analyzer.clone()));
-            let result = session.reader_context("猫", mode, &CancellationToken::default());
+            let result = session.reader_context("猫", mode, &CancellationToken::default(), None);
             if mode == ContextMode::Disabled {
                 assert_eq!(result.unwrap().status(), ContextStatus::Disabled);
                 assert_eq!(analyzer.calls(), 0);
@@ -242,7 +272,7 @@ fn cancellation_stops_before_analysis_and_after_the_callback() {
         let analyzer = Counting::new(First::Success);
         let session = session(Some(analyzer.clone()));
         assert_matches!(
-            session.reader_context("猫", mode, &cancel),
+            session.reader_context("猫", mode, &cancel, None),
             Err(Error::Cancelled)
         );
         assert_eq!(analyzer.calls(), 0);
@@ -253,7 +283,7 @@ fn cancellation_stops_before_analysis_and_after_the_callback() {
             let analyzer = Counting::new(first);
             let session = session(Some(analyzer.clone()));
             assert_matches!(
-                session.reader_context("猫", mode, &cancel),
+                session.reader_context("猫", mode, &cancel, None),
                 Err(Error::Cancelled)
             );
             session.analyze("猫").unwrap();
@@ -281,6 +311,7 @@ mod ranking {
                 position,
                 ContextMode::Required,
                 &CancellationToken::default(),
+                None,
                 &mut |_| panic!(),
             )
             .unwrap();
@@ -322,6 +353,7 @@ mod ranking {
                     position,
                     mode,
                     &CancellationToken::default(),
+                    None,
                     &mut |_| panic!(),
                 )
                 .unwrap();
@@ -357,6 +389,7 @@ mod ranking {
                 position,
                 ContextMode::Automatic,
                 &CancellationToken::default(),
+                None,
                 &mut |_| panic!(),
             )
             .unwrap();
@@ -424,6 +457,7 @@ mod ranking {
                 position,
                 ContextMode::Required,
                 &CancellationToken::default(),
+                None,
                 &mut |event| events.push(event),
             )
             .unwrap();

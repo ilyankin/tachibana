@@ -8,6 +8,8 @@ Run from the repository root with the toolchain in [`rust-toolchain.toml`](../ru
 | [Native reader selection](../src/resolution/reader_resolution.rs) | `cargo test --locked -p tachibana --all-features --lib reader_resolution::` |
 | [Lazy body reads](../src/engine/lazy_body.rs) | `cargo test --locked -p tachibana --all-features --lib lazy_body` |
 | [Query modes and display limits](reader_queries.rs) | `cargo test --locked --features eval,uniffi --test it reader_queries::` |
+| [Prepared text and direct tap parity](prepared_text.rs) | `cargo test --locked --features eval,uniffi --test it prepared_text::` |
+| [Coordinate map and analysis reuse](../src/engine/reader_context.rs) | `cargo test --locked -p tachibana --all-features --lib alternating_prepared_documents` |
 | [Query type and lifetime checks](../src/query.rs) | `cargo test --locked -p tachibana --doc` |
 | [Pinned and detached loads](reader_loading.rs) | `cargo test --locked --features eval,uniffi --test it reader_loading::` |
 | [V1 reader snapshots](reader_parity.rs) | `cargo test --locked --features eval,uniffi --test it reader_parity::` |
