@@ -54,17 +54,17 @@ impl ResolveRequest {
                 &item.reading,
             ));
         }
-        let mut tap = session
+        let mut query = session
             .at(&self.text, offset)
             .context(self.context.unwrap_or_default())
             .cancellation(cancel)
-            .with_ruby(&ruby);
+            .ruby(&ruby);
         if let Some(max) = self.max_words {
-            tap = tap.max_words(max);
+            query = query.max_words(max);
         }
         let result = match options {
-            Some(options) => tap.resolve_with_options(options)?,
-            None => tap.resolve()?,
+            Some(options) => query.resolve_with_options(options)?,
+            None => query.resolve()?,
         };
         Ok((result, position))
     }
@@ -93,8 +93,7 @@ impl HostSession {
                     resolution_id: resolution_id.clone(),
                     index: u32::try_from(index).map_err(|_| fail(Code::LimitExceeded))?,
                 };
-                let (word, origins) = project::word(&map, native)?;
-                words.push(SelectedWord { id, word, origins });
+                words.push(project::selected_word(&map, id, native)?);
             }
             let response = ResolveResponse {
                 schema_version: CONTRACT_SCHEMA_VERSION,
@@ -125,7 +124,7 @@ impl HostSession {
         &self,
         request: &LoadSelectedRequest,
         cancel: &CancellationToken,
-    ) -> Result<LoadedCardsResponse, ContractError> {
+    ) -> Result<LoadSelectedResponse, ContractError> {
         operation(request.schema_version, request.request_id, cancel, || {
             if request.word_ids.len() > MAX_SELECTED_WORDS as usize {
                 return Err(fail(Code::LimitExceeded));
@@ -151,27 +150,27 @@ impl HostSession {
             let session = self.lock_session();
             let loaded =
                 session.load_selected_with_cancellation(&stored.selection, &ids, cancel)?;
-            let mut cards = Vec::with_capacity(ids.len());
-            if loaded.cards().len() != ids.len() {
+            let mut loaded_words = Vec::with_capacity(ids.len());
+            if loaded.words().len() != ids.len() {
                 return Err(fail(Code::CorruptData));
             }
-            for (i, card) in selected().zip(loaded.cards()) {
+            for (i, item) in selected().zip(loaded.words()) {
                 cancel.check()?;
-                if card.word_id() != words[i].id() {
+                if item.word_id() != words[i].id() {
                     return Err(fail(Code::CorruptData));
                 }
                 let chosen = &stored.response.words[i];
-                cards.push(LoadedCard {
+                loaded_words.push(LoadedWord {
                     id: chosen.id.clone(),
-                    card: project::card(card, chosen.word.clone()),
+                    details: project::word_details_from_selected(item, chosen),
                 });
             }
-            let response = LoadedCardsResponse {
+            let response = LoadSelectedResponse {
                 schema_version: CONTRACT_SCHEMA_VERSION,
                 request_id: request.request_id,
                 resolution_id: request.resolution_id.clone(),
                 decision: stored.response.decision.clone(),
-                cards,
+                words: loaded_words,
             };
             project::measure(&response, self.resolutions.response_limit)?;
             cancel.check()?;
@@ -179,42 +178,42 @@ impl HostSession {
         })
     }
 
-    /// Resolve and load all cards in one operation without reserving a handle.
-    pub fn lookup_cards(
+    /// Resolve and load all words in one operation without reserving a handle.
+    pub fn lookup_words(
         &self,
         request: &ResolveRequest,
         cancel: &CancellationToken,
-    ) -> Result<CardsResponse, ContractError> {
-        self.lookup_cards_inner(request, cancel, None)
+    ) -> Result<LookupWordsResponse, ContractError> {
+        self.lookup_words_inner(request, cancel, None)
             .map(|(response, _)| response)
     }
 
-    // Evaluation retains the timed selection to score entries independently of loaded cards.
-    pub(crate) fn lookup_cards_inner(
+    // Evaluation retains the timed selection to score entries independently of loaded words.
+    pub(crate) fn lookup_words_inner(
         &self,
         request: &ResolveRequest,
         cancel: &CancellationToken,
         options: Option<&JapaneseLookupOptions>,
-    ) -> Result<(CardsResponse, OwnedResolution), ContractError> {
+    ) -> Result<(LookupWordsResponse, OwnedResolution), ContractError> {
         operation(request.schema_version, request.request_id, cancel, || {
             limits::tap(&request.text, &request.ruby, request.request_id)?;
             let session = self.lock_session();
             cancel.check()?;
             let map = TextCoordinateMap::new(&request.text);
             let (result, position) = request.select(&session, &map, cancel, options)?;
-            let loaded = result.load_cards_with_cancellation(cancel)?;
+            let loaded = result.load_with_cancellation(cancel)?;
             let selection = result.into_owned();
             let decision = project::decision(&map, position, &selection)?;
-            let mut cards = Vec::with_capacity(loaded.cards().len());
-            for card in loaded.cards() {
+            let mut words = Vec::with_capacity(loaded.words().len());
+            for item in loaded.words() {
                 cancel.check()?;
-                cards.push(project::card(card, project::word(&map, card.word())?.0));
+                words.push(project::word_details(&map, item)?);
             }
-            let response = CardsResponse {
+            let response = LookupWordsResponse {
                 schema_version: CONTRACT_SCHEMA_VERSION,
                 request_id: request.request_id,
                 decision,
-                cards,
+                words,
             };
             project::measure(&response, self.resolutions.response_limit)?;
             cancel.check()?;

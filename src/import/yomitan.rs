@@ -1,7 +1,7 @@
 use crate::storage::validate_path;
 
 use crate::{
-    DictionaryKind, Error, ImportOptions, Metadata, meta,
+    DictionaryKind, DictionaryMetadata, Error, ImportOptions, meta,
     model::{SourceLocation, TermEntry},
 };
 use serde::de::{self, Deserializer as _, SeqAccess, Visitor};
@@ -69,7 +69,7 @@ pub(crate) enum ArchiveItem<'a> {
 }
 
 pub(crate) struct ArchiveSummary {
-    pub metadata: Metadata,
+    pub metadata: DictionaryMetadata,
     pub entries: u64,
     pub form_of: u64,
     pub resources: u64,
@@ -81,7 +81,7 @@ pub(crate) struct ArchiveSummary {
 pub(crate) fn read_archive(
     reader: impl Read + Seek,
     mut accept: impl FnMut(SourceLocation, TermEntry) -> Result<(), Error>,
-) -> Result<Metadata, Error> {
+) -> Result<DictionaryMetadata, Error> {
     let mut archive = ZipArchive::new(reader).map_err(Error::zip)?;
     Ok(
         visit_archive(&mut archive, &ImportOptions::default(), |item| {
@@ -594,7 +594,7 @@ fn bank_number(name: &str, prefix: &str) -> Result<Option<u64>, Error> {
 pub(crate) fn read_index<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     options: &ImportOptions,
-) -> Result<Metadata, Error> {
+) -> Result<DictionaryMetadata, Error> {
     read_index_counted(archive, options, &mut 0)
 }
 
@@ -602,12 +602,13 @@ fn read_index_counted<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     options: &ImportOptions,
     total: &mut u64,
-) -> Result<Metadata, Error> {
+) -> Result<DictionaryMetadata, Error> {
     let bytes = read_file(archive, "index.json", options, total)?;
-    let metadata: Metadata = serde_json::from_slice(&bytes).map_err(|source| Error::Json {
-        file: "index.json".into(),
-        source,
-    })?;
+    let metadata: DictionaryMetadata =
+        serde_json::from_slice(&bytes).map_err(|source| Error::Json {
+            file: "index.json".into(),
+            source,
+        })?;
     if metadata.format() != 3 {
         return Err(Error::UnsupportedFormat(metadata.format()));
     }

@@ -7,7 +7,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 use tachibana::{
-    AnalyzedToken, CancellationToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer,
+    AnalyzedToken, CancellationToken, Catalog, ContextAnalyzer, Engine, Error, ImportOptions,
     Utf8Span,
     contract::{ContractErrorCode, CoordinateUnit, HostEngine, ResolveRequest},
 };
@@ -46,7 +46,7 @@ fn cancel_reaches_a_reader_call_during_its_late_steps() {
         )],
     );
     let root = directory.path().join("store");
-    Importer::open(&root)
+    Catalog::open(&root)
         .unwrap()
         .import_file(archive, &ImportOptions::default())
         .unwrap();
@@ -61,7 +61,7 @@ fn cancel_reaches_a_reader_call_during_its_late_steps() {
     let session = HostEngine::from(engine).session().unwrap();
 
     let request = ResolveRequest::new(REQUEST_ID, "猫が", 0, CoordinateUnit::Utf8Bytes);
-    let error = session.lookup_cards(&request, &token).unwrap_err();
+    let error = session.lookup_words(&request, &token).unwrap_err();
     assert_eq!(analyzer.calls.load(Ordering::SeqCst), 1);
     assert_eq!(error.code, ContractErrorCode::Cancelled);
     assert_eq!(error.request_id, Some(REQUEST_ID));
@@ -70,7 +70,7 @@ fn cancel_reaches_a_reader_call_during_its_late_steps() {
 #[test]
 fn v2_cancellation_follows_only_explicit_tokens_even_with_duplicate_ids() {
     let dir = tempfile::tempdir().unwrap();
-    Importer::open(dir.path()).unwrap();
+    Catalog::open(dir.path()).unwrap();
     let host = HostEngine::from(Engine::open(dir.path()).unwrap());
     let a = host.session().unwrap();
     let b = host.session().unwrap();
@@ -78,7 +78,7 @@ fn v2_cancellation_follows_only_explicit_tokens_even_with_duplicate_ids() {
     let token = CancellationToken::default();
     let shared = token.clone();
     let other = CancellationToken::default();
-    a.lookup_cards(&req, &token).unwrap();
+    a.lookup_words(&req, &token).unwrap();
     token.cancel();
     for session in [&a, &b] {
         let error = session.resolve(&req, &shared).unwrap_err();
@@ -86,8 +86,8 @@ fn v2_cancellation_follows_only_explicit_tokens_even_with_duplicate_ids() {
             (error.code, error.request_id),
             (ContractErrorCode::Cancelled, Some(5))
         );
-        assert_eq!(session.lookup_cards(&req, &other).unwrap().request_id, 5);
+        assert_eq!(session.lookup_words(&req, &other).unwrap().request_id, 5);
     }
     assert!(!host.cancel(5));
-    assert!(b.lookup_cards(&req, &other).is_ok());
+    assert!(b.lookup_words(&req, &other).is_ok());
 }

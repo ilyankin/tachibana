@@ -1,7 +1,7 @@
 //! V2 wire records. Keep input values closed and new outcome, status and limit codes open.
 use super::super::{
-    CONTRACT_SCHEMA_VERSION, CoordinateUnit, DualOffset, DualSpan, ReaderCard, ReaderWord, Ruby,
-    TokenInfo,
+    CONTRACT_SCHEMA_VERSION, CoordinateUnit, DualOffset, DualSpan, JapaneseLookupHit, Ruby,
+    TokenInfo, WordDetails,
 };
 use crate::ContextMode;
 use serde::{Deserialize, Serialize};
@@ -84,18 +84,18 @@ pub struct LoadSelectedRequest {
     pub word_ids: Vec<SelectedWordId>,
 }
 
-/// Reader outcome shared by eager, resolved and subset responses.
+/// Lookup outcome shared by eager, resolved and subset responses.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
-pub struct ReaderDecision {
-    /// Original tap.
+pub struct LookupDecision {
+    /// Original lookup position.
     pub resolved_position: DualOffset,
     /// Leading word or token bounds.
     pub highlight: Option<DualSpan>,
-    /// Tapped token when available.
+    /// Analyzer token at the position when available.
     pub token: Option<TokenInfo>,
     /// Disabled, Unavailable, Applied, Failed or a future code.
     pub context_status: String,
@@ -114,13 +114,19 @@ pub struct ReaderDecision {
 pub struct SelectedWord {
     /// Identity within the original selection.
     pub id: SelectedWordId,
-    /// Grouped evidence with original hit bounds.
-    pub word: ReaderWord,
+    /// Grouped headword.
+    pub term: String,
+    /// Grouped reading.
+    pub reading: String,
+    /// Matched text span taken from the highest-ranked hit or ruby extension.
+    pub span: DualSpan,
+    /// Ranked hits sharing `term` and `reading`.
+    pub hits: Vec<JapaneseLookupHit>,
     /// Origin code for each hit in matching order.
     pub origins: Vec<String>,
 }
 
-/// Release the handle when the reader no longer needs the selection.
+/// Release the handle when the caller no longer needs the selection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
@@ -134,22 +140,22 @@ pub struct ResolveResponse {
     /// Handle issued by the owning session.
     pub resolution_id: ResolutionId,
     /// Original decision, including the highlight even for an empty subset.
-    pub decision: ReaderDecision,
+    pub decision: LookupDecision,
     /// Selected words in display order.
     pub words: Vec<SelectedWord>,
 }
 
-/// One selected word with loaded sections.
+/// One selected word with loaded dictionary sections.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
-pub struct LoadedCard {
+pub struct LoadedWord {
     /// Identity within the original selection.
     pub id: SelectedWordId,
-    /// Card with unique articles per dictionary.
-    pub card: ReaderCard,
+    /// Word details with unique articles per dictionary.
+    pub details: WordDetails,
 }
 
 /// Subset loaded from a pinned selection.
@@ -158,7 +164,7 @@ pub struct LoadedCard {
 #[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
-pub struct LoadedCardsResponse {
+pub struct LoadSelectedResponse {
     /// Host schema version, required even when other options use defaults.
     pub schema_version: u32,
     /// Caller correlation ID. Reusing it does not share cancellation.
@@ -166,9 +172,9 @@ pub struct LoadedCardsResponse {
     /// Handle issued by the owning session.
     pub resolution_id: ResolutionId,
     /// Original decision, including the highlight even for an empty subset.
-    pub decision: ReaderDecision,
-    /// Requested cards in selection order.
-    pub cards: Vec<LoadedCard>,
+    pub decision: LookupDecision,
+    /// Requested loaded words in selection order.
+    pub words: Vec<LoadedWord>,
 }
 
 /// One-call lookup. No handle is retained.
@@ -177,15 +183,15 @@ pub struct LoadedCardsResponse {
 #[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
-pub struct CardsResponse {
+pub struct LookupWordsResponse {
     /// Host schema version, required even when other options use defaults.
     pub schema_version: u32,
     /// Caller correlation ID. Reusing it does not share cancellation.
     pub request_id: u64,
     /// Original decision, including the highlight even for an empty subset.
-    pub decision: ReaderDecision,
-    /// Complete cards in display order.
-    pub cards: Vec<ReaderCard>,
+    pub decision: LookupDecision,
+    /// Complete loaded words in display order.
+    pub words: Vec<WordDetails>,
 }
 
 impl ResolveRequest {

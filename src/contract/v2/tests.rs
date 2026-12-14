@@ -1,7 +1,7 @@
 use super::*;
 use crate::storage::sqlite::row_probe::on_row;
 use crate::{
-    Engine, Importer,
+    Catalog, Engine,
     contract::{CoordinateUnit, HostEngine},
     engine::header_batch::install,
 };
@@ -14,7 +14,7 @@ use std::{
 fn fixture() -> (tempfile::TempDir, HostSession, ResolveRequest) {
     let dir = tempfile::tempdir().unwrap();
     install(
-        &Importer::open(dir.path()).unwrap(),
+        &Catalog::open(dir.path()).unwrap(),
         "test",
         json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""]]),
         json!([]),
@@ -59,7 +59,7 @@ fn budget_rejection_is_atomic_and_retryable() {
         Code::ResponseTooLarge
     );
     assert_eq!(
-        s.lookup_cards(&req, &cancel).unwrap_err().code,
+        s.lookup_words(&req, &cancel).unwrap_err().code,
         Code::ResponseTooLarge
     );
     assert_eq!(
@@ -73,7 +73,7 @@ fn budget_rejection_is_atomic_and_retryable() {
         Code::ResolutionCapacity
     );
     s.resolutions.selection_limit = MAX_SELECTION_BYTES as usize;
-    assert_eq!(s.load_selected(&load, &cancel).unwrap().cards.len(), 1);
+    assert_eq!(s.load_selected(&load, &cancel).unwrap().words.len(), 1);
     assert_eq!(s.resolve(&req, &cancel).unwrap().resolution_id.sequence, 2);
 }
 
@@ -99,7 +99,7 @@ fn release_during_body_read_preserves_only_the_admitted_load() {
         let denied = s.load_selected(&request, &Default::default());
         resume.send(()).unwrap();
         assert_eq!(denied.unwrap_err().code, Code::StaleResolution);
-        assert_eq!(job.join().unwrap().unwrap().cards.len(), 1);
+        assert_eq!(job.join().unwrap().unwrap().words.len(), 1);
     });
 }
 
@@ -116,7 +116,7 @@ fn token_cancellation_reaches_bodies_and_preserves_selection() {
         assert_eq!(
             s.load_selected(&request, &Default::default())
                 .unwrap()
-                .cards
+                .words
                 .len(),
             1
         );
@@ -125,10 +125,10 @@ fn token_cancellation_reaches_bodies_and_preserves_selection() {
     let signal = cancel.clone();
     on_row(false, move || signal.cancel());
     assert_eq!(
-        s.lookup_cards(&req, &cancel).unwrap_err().code,
+        s.lookup_words(&req, &cancel).unwrap_err().code,
         Code::Cancelled
     );
-    assert!(s.lookup_cards(&req, &Default::default()).is_ok());
+    assert!(s.lookup_words(&req, &Default::default()).is_ok());
 }
 
 #[test]
@@ -150,7 +150,7 @@ fn cancellation_during_auxiliary_header_read_never_publishes_a_handle() {
     }
     let dir = tempfile::tempdir().unwrap();
     install(
-        &Importer::open(dir.path()).unwrap(),
+        &Catalog::open(dir.path()).unwrap(),
         "test",
         json!([["ます", "ます", null, "v5", 0, ["polite"], 1, "aux-v"]]),
         json!([["aux-v", "partOfSpeech", 0, "", 0]]),
@@ -171,5 +171,5 @@ fn cancellation_during_auxiliary_header_read_never_publishes_a_handle() {
     assert_eq!(s.lock_session().article_reads(), 0);
     let r = s.resolve(&req, &Default::default()).unwrap();
     assert_eq!(r.resolution_id.sequence, 1);
-    assert_eq!(r.words[0].word.term, "ます");
+    assert_eq!(r.words[0].term, "ます");
 }

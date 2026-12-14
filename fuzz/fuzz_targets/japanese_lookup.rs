@@ -8,7 +8,7 @@ use std::{
     sync::OnceLock,
 };
 use tachibana::{
-    CancellationToken, Engine, ImportOptions, Importer, JapaneseLookupOptions, LookupAtOptions,
+    CancellationToken, Catalog, Engine, ImportOptions, JapaneseLookupOptions, LookupAtOptions,
     LookupSession, NormalizationOptions, Utf8Offset, Utf16Offset,
 };
 use tempfile::TempDir;
@@ -54,7 +54,7 @@ fn engine() -> &'static Engine {
                 archive.finish().unwrap();
             }
             buffer.set_position(0);
-            Importer::open(dir.path())
+            Catalog::open(dir.path())
                 .unwrap()
                 .import_reader(buffer, &ImportOptions::default(), |_| {})
                 .unwrap();

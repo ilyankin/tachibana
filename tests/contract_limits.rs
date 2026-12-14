@@ -1,9 +1,9 @@
-use tachibana::{CancellationToken, Importer, contract::*};
+use tachibana::{CancellationToken, Catalog, contract::*};
 
 #[test]
 fn every_text_lookup_rejects_oversized_requests_with_their_request_id() {
     let dir = tempfile::tempdir().unwrap();
-    Importer::open(dir.path()).unwrap();
+    Catalog::open(dir.path()).unwrap();
     let session = HostEngine::open(
         dir.path(),
         &tachibana::contract::HostEngineOptions::default(),
@@ -58,7 +58,7 @@ fn every_text_lookup_rejects_oversized_requests_with_their_request_id() {
 #[test]
 fn ruby_limits_apply_before_conversion_and_accept_the_exact_bounds() {
     let dir = tempfile::tempdir().unwrap();
-    Importer::open(dir.path()).unwrap();
+    Catalog::open(dir.path()).unwrap();
     let session = HostEngine::open(
         dir.path(),
         &tachibana::contract::HostEngineOptions::default(),
@@ -100,7 +100,7 @@ fn ruby_limits_apply_before_conversion_and_accept_the_exact_bounds() {
 #[test]
 fn ruby_coordinate_conversion_preserves_unicode_boundaries_and_errors() {
     let dir = tempfile::tempdir().unwrap();
-    Importer::open(dir.path()).unwrap();
+    Catalog::open(dir.path()).unwrap();
     let session = HostEngine::open(
         dir.path(),
         &tachibana::contract::HostEngineOptions::default(),
@@ -122,10 +122,10 @@ fn ruby_coordinate_conversion_preserves_unicode_boundaries_and_errors() {
             base: valid,
             reading: "ねこ".into(),
         }];
-        session.lookup_cards(&request, &cancel).unwrap();
+        session.lookup_words(&request, &cancel).unwrap();
         for base in [invalid, Span::new(100, 101), Span::new(3, 2)] {
             request.ruby[0].base = base;
-            let error = session.lookup_cards(&request, &cancel).unwrap_err();
+            let error = session.lookup_words(&request, &cancel).unwrap_err();
             assert_eq!(error.code, ContractErrorCode::InvalidSpan);
             assert_eq!(error.request_id, Some(17));
         }
@@ -135,7 +135,7 @@ fn ruby_coordinate_conversion_preserves_unicode_boundaries_and_errors() {
 #[test]
 fn v2_limits_reject_bad_inputs_and_never_evict_an_existing_selection() {
     let dir = tempfile::tempdir().unwrap();
-    Importer::open(dir.path()).unwrap();
+    Catalog::open(dir.path()).unwrap();
     let session = HostEngine::open(dir.path(), &Default::default())
         .unwrap()
         .session()
@@ -143,7 +143,7 @@ fn v2_limits_reject_bad_inputs_and_never_evict_an_existing_selection() {
     let cancel = Default::default();
     let mut req = ResolveRequest::new(42, "猫", 0, CoordinateUnit::Utf8Bytes);
     req.schema_version = 3;
-    let err = session.lookup_cards(&req, &cancel).unwrap_err();
+    let err = session.lookup_words(&req, &cancel).unwrap_err();
     assert_eq!(err.code, ContractErrorCode::UnsupportedContractVersion);
     assert_eq!(err.request_id, Some(42));
     req.schema_version = 2;
@@ -164,7 +164,7 @@ fn v2_limits_reject_bad_inputs_and_never_evict_an_existing_selection() {
         reading: "a".repeat(MAX_LOOKUP_RUBY_READING_BYTES as usize + 1),
     });
     assert_eq!(
-        session.lookup_cards(&req, &cancel).unwrap_err().code,
+        session.lookup_words(&req, &cancel).unwrap_err().code,
         ContractErrorCode::LimitExceeded
     );
     req.ruby.clear();
@@ -187,16 +187,16 @@ fn v2_limits_reject_bad_inputs_and_never_evict_an_existing_selection() {
     );
     assert!(
         session
-            .lookup_cards(&req, &cancel)
+            .lookup_words(&req, &cancel)
             .unwrap()
-            .cards
+            .words
             .is_empty()
     );
     assert!(
         session
             .load_selected(&batch, &cancel)
             .unwrap()
-            .cards
+            .words
             .is_empty()
     );
     session.release_resolution(&first.resolution_id).unwrap();

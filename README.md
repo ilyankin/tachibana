@@ -35,16 +35,16 @@ into `data/dictionaries` and print `食べる [たべる]`. For subsequent looku
 open the existing installation with `Engine::open`.
 
 ```rust,no_run
-use tachibana::{Engine, ImportOptions, Importer};
+use tachibana::{Catalog, Engine, ImportOptions};
 
 fn main() -> Result<(), tachibana::Error> {
     let store = "data/dictionaries";
-    Importer::open(store)?.import_file("dictionary.zip", &ImportOptions::default())?;
+    Catalog::open(store)?.import_file("dictionary.zip", &ImportOptions::default())?;
     let session = Engine::open(store)?.session()?;
-    let popup = session.at_utf16("食べました。", 0).load_cards()?;
+    let loaded = session.at_utf16("食べました。", 0).load()?;
 
-    if let Some(card) = popup.first() {
-        println!("{} [{}]", card.word().term(), card.word().reading());
+    if let Some(entry) = loaded.first() {
+        println!("{} [{}]", entry.word().term(), entry.word().reading());
     }
     Ok(())
 }
@@ -68,8 +68,8 @@ import { Tachibana } from "@ilyankin/tachibana";
 const db = await Tachibana.open();
 await db.install(zipFile);
 
-const result = await db.lookupCards({ text: "食べました", position: 0 });
-console.log(result.cards[0]?.word.term); // "食べる"
+const result = await db.lookupWords({ text: "食べました", position: 0 });
+console.log(result.words[0]?.term); // "食べる"
 ```
 
 See the [`@ilyankin/tachibana` README](packages/tachibana/README.md)
@@ -96,7 +96,7 @@ tachibana --quiet reader data/readme-demo 0 '食べました。'
 ```
 
 The first command creates a SQLite installation in `data/readme-demo`. The second resolves and
-loads reader cards at UTF-8 byte offset `0` using that installation. See the
+loads dictionary words at UTF-8 byte offset `0` using that installation. See the
 [CLI reference](docs/cli.md) for JSON output and `--explain`, and
 [context ranking](docs/api.md#context-ranking) for Sudachi setup.
 

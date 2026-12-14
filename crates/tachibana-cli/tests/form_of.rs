@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 use std::{fs::File, io::Write, path::Path};
-use tachibana::{ImportOptions, Importer};
+use tachibana::{Catalog, ImportOptions};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 fn row(term: &str, reading: &str, glossary: Value) -> Value {
@@ -30,7 +30,7 @@ fn install(
             .unwrap();
     }
     archive.finish().unwrap();
-    Importer::open(root)
+    Catalog::open(root)
         .unwrap()
         .import_file(&source, &{
             let mut options = ImportOptions::default();

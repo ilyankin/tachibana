@@ -4,8 +4,8 @@ use super::{Target, invalid};
 use crate::{
     ContextRanking, JapaneseLookupLimit, LimitReason, OwnedResolution,
     contract::{
-        CardsResponse, ContractError, CoordinateUnit, DualOffset, DualSpan, ReaderWord,
-        SourceLocation, TokenInfo, convert_span,
+        ContractError, CoordinateUnit, DualOffset, DualSpan, LookupWordsResponse, SourceLocation,
+        TokenInfo, WordDetails, convert_span,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -100,7 +100,7 @@ impl Target<'_> {
         Ok(())
     }
 
-    fn forbidden(&self, word: &ReaderWord) -> bool {
+    fn forbidden(&self, word: &WordDetails) -> bool {
         let case = self.case;
         let span = [word.span.utf8.start as usize, word.span.utf8.end as usize];
         !(case.forbidden_spans.is_empty() && case.forbidden_lemmas.is_empty())
@@ -120,7 +120,7 @@ impl Target<'_> {
 
 pub(super) fn measure(
     target: &Target,
-    response: CardsResponse,
+    response: LookupWordsResponse,
     selection: &OwnedResolution,
 ) -> Result<Tap, ContractError> {
     let case = target.case;
@@ -136,15 +136,14 @@ pub(super) fn measure(
     let mut card_rank = None;
     let mut article_rank = None;
     let mut first_article = false;
-    let mut false_positive = target.expects_empty() && !response.cards.is_empty();
+    let mut false_positive = target.expects_empty() && !response.words.is_empty();
     let mut cards = Vec::new();
-    for (index, card) in response.cards.into_iter().enumerate() {
-        let word = card.word;
+    for (index, word) in response.words.into_iter().enumerate() {
         target.check_span(word.span)?;
         let mut accepted = false;
         let mut articles = Vec::new();
-        for article in card.sections.into_iter().flat_map(|s| s.articles) {
-            let snapshot_id = article.entry.snapshot_id;
+        for article in word.sections.iter().flat_map(|s| &s.articles) {
+            let snapshot_id = article.entry.snapshot_id.clone();
             let matches = target.accepts(
                 &snapshot_id,
                 &article.source,

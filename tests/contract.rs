@@ -9,7 +9,7 @@ use std::{
 use serde_json::{Value, json};
 use tachibana::{CancellationToken, search::JapaneseLookupOptions};
 use tachibana::{
-    DictionaryId, Engine, Error, ImportOptions, Importer, TextCoordinateMap, Utf8Offset, Utf8Span,
+    Catalog, DictionaryId, Engine, Error, ImportOptions, TextCoordinateMap, Utf8Offset, Utf8Span,
     Utf16Offset, Utf16Span,
     contract::{
         ArticleRequest, ContractError, ContractErrorCode, CoordinateUnit, DualOffset, DualSpan,
@@ -32,7 +32,7 @@ fn install_fixture(root: &Path, terms: Value, replace: Option<DictionaryId>) -> 
         options.replace = replace;
         options
     };
-    let info = Importer::open(root)
+    let info = Catalog::open(root)
         .unwrap()
         .import_file(&zip_path, &options)
         .unwrap();
@@ -241,13 +241,7 @@ fn reader_tap_groups_hits_into_cards_and_highlights_the_first_card() {
     let cards: Vec<(&str, &str, usize)> = tap
         .words
         .iter()
-        .map(|w| {
-            (
-                w.word.term.as_str(),
-                w.word.reading.as_str(),
-                w.word.hits.len(),
-            )
-        })
+        .map(|w| (w.term.as_str(), w.reading.as_str(), w.hits.len()))
         .collect();
     assert_eq!(
         cards,
@@ -257,8 +251,7 @@ fn reader_tap_groups_hits_into_cards_and_highlights_the_first_card() {
             ("日", "ひ", 1)
         ]
     );
-    for selected in &tap.words {
-        let word = &selected.word;
+    for word in &tap.words {
         assert!(
             word.hits
                 .iter()
@@ -276,7 +269,7 @@ fn reader_tap_groups_hits_into_cards_and_highlights_the_first_card() {
             .unwrap()
     };
     regrouped.sort_by_key(|found| first_index(&found.hit.term, &found.hit.reading));
-    let flattened: Vec<_> = tap.words.iter().flat_map(|w| w.word.hits.clone()).collect();
+    let flattened: Vec<_> = tap.words.iter().flat_map(|w| w.hits.clone()).collect();
     assert_eq!(flattened, regrouped);
     assert_eq!(tap.decision.highlight, Some(lookup.hits[0].span));
     assert_eq!(tap.decision.highlight.unwrap().utf16, Span::new(2, 4));
@@ -325,7 +318,7 @@ fn reader_tap_puts_the_card_the_ruby_confirms_first_and_covers_its_okurigana() {
         response
             .words
             .iter()
-            .map(|w| format!("{}【{}】", w.word.term, w.word.reading))
+            .map(|w| format!("{}【{}】", w.term, w.reading))
             .collect()
     };
     let minna = |reading: &str| Ruby {
@@ -342,7 +335,7 @@ fn reader_tap_puts_the_card_the_ruby_confirms_first_and_covers_its_okurigana() {
     let highlight = ruby.decision.highlight.unwrap();
     assert_eq!(highlight.utf16, Span::new(2, 4));
     assert_eq!(highlight.utf8, Span::new(4, 10));
-    assert_eq!(ruby.words[1].word.span.utf16, Span::new(2, 3));
+    assert_eq!(ruby.words[1].span.utf16, Span::new(2, 3));
 
     // Ruby that agrees with the order the engine chose changes nothing but the span.
     let mina = tap(vec![minna("み")]).unwrap();

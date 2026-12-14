@@ -152,7 +152,7 @@ fn cli_frequency_without_a_mode_falls_back_and_respects_an_explicit_direction() 
                 &result["response"]
             };
             let reading = if command == "reader" {
-                &response["cards"][0]["word"]["reading"]
+                &response["words"][0]["reading"]
             } else {
                 &response["hits"][0]["hit"]["reading"]
             };
@@ -603,8 +603,8 @@ fn cli_reader_prints_the_cards_of_the_contract_for_a_tap() {
     let result = json_result(&output, "reader");
     assert_eq!(result["text"], "猫です");
     let response = &result["response"];
-    assert_eq!(response["cards"][0]["word"]["term"], "猫");
-    assert_eq!(response["cards"][0]["word"]["reading"], "ねこ");
+    assert_eq!(response["words"][0]["term"], "猫");
+    assert_eq!(response["words"][0]["reading"], "ねこ");
     assert_eq!(
         response["decision"]["highlight"]["utf8"],
         json!({"start": 0, "end": 3})

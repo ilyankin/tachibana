@@ -1,6 +1,6 @@
 [package]
 name = "tachibana-cli"
-description = "Command-line tool for tachibana installations: import, lookup, reader cards and evaluation"
+description = "Command-line tool for tachibana installations: import, lookup, reader queries and evaluation"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

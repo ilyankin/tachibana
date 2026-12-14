@@ -32,14 +32,14 @@ test("OPFS persistence, import progress, lookup, resources, CRUD, and structured
       }
     }
 
-    // UTF-16 emoji tap lookup ("😀" is 2 UTF-16 code units).
-    const cards = await db.lookupCards({ text: "😀食べました", position: 2 });
+    // UTF-16 emoji lookup ("😀" is 2 UTF-16 code units).
+    const loaded = await db.lookupWords({ text: "😀食べました", position: 2 });
     const cssBytes = await db.loadResource(installed.snapshot_id, "styles.css");
     const cssText = cssBytes ? new TextDecoder().decode(cssBytes) : null;
 
     await db.rename(installed.dictionary_id, "My Mini Dict");
     await db.setEnabled(installed.dictionary_id, false);
-    const disabledCards = await db.lookupCards({ text: "食べました", position: 0 });
+    const disabledLoaded = await db.lookupWords({ text: "食べました", position: 0 });
     await db.setEnabled(installed.dictionary_id, true);
     const verified = await db.verifyIntegrity();
     const list = await db.list();
@@ -52,9 +52,9 @@ test("OPFS persistence, import progress, lookup, resources, CRUD, and structured
       dupCode,
       dupConflictId,
       installedId: installed.dictionary_id,
-      topTerm: cards.cards[0]?.word.term ?? null,
+      topTerm: loaded.words[0]?.term ?? null,
       cssText,
-      disabledCount: disabledCards.cards.length,
+      disabledCount: disabledLoaded.words.length,
       verified: String(verified),
       customTitle: list[0]?.custom_title ?? null,
     };
@@ -77,14 +77,14 @@ test("OPFS persistence, import progress, lookup, resources, CRUD, and structured
   const afterReload = await page.evaluate(async (directory) => {
     const db = await window.Tachibana.open({ directory });
     const list = await db.list();
-    const cards = await db.lookupCards({ text: "猫です", position: 0 });
+    const loaded = await db.lookupWords({ text: "猫です", position: 0 });
     await db.delete(list[0].dictionary_id);
     const remaining = await db.list();
     await db.close();
     return {
       persistedCount: list.length,
       persistedTitle: list[0]?.custom_title ?? null,
-      topTerm: cards.cards[0]?.word.term ?? null,
+      topTerm: loaded.words[0]?.term ?? null,
       remainingCount: remaining.length,
     };
   }, dir);
@@ -159,12 +159,12 @@ test("multi-tab BroadcastChannel proxy, change events, and seamless leader failo
   });
 
   const tab2Query = await tab2.evaluate(async () => {
-    const cards = await window.__db.lookupCards({ text: "食べました", position: 0 });
+    const loaded = await window.__db.lookupWords({ text: "食べました", position: 0 });
     window.__resolvedOnTab1 = await window.__db.resolve({ text: "食べました", position: 0 });
     return {
-      term: cards.cards[0]?.word.term ?? null,
+      term: loaded.words[0]?.term ?? null,
       changes: window.__changes,
-      resolvedTerm: window.__resolvedOnTab1.words[0]?.word.term ?? null,
+      resolvedTerm: window.__resolvedOnTab1.words[0]?.term ?? null,
     };
   });
   expect(tab2Query.term).toBe("食べる");
@@ -192,22 +192,22 @@ test("multi-tab BroadcastChannel proxy, change events, and seamless leader failo
     let staleFailoverCode = null;
     try {
       await window.__db.loadSelected({
-        resolution_id: window.__resolvedOnTab1.resolution_id,
-        word_ids: [window.__resolvedOnTab1.words[0].id],
-        request_id: 501n,
+        resolutionId: window.__resolvedOnTab1.resolution_id,
+        wordIds: [window.__resolvedOnTab1.words[0].id],
+        requestId: 501n,
       });
     } catch (err) {
       if (err instanceof window.TachibanaError) {
         staleFailoverCode = err.code;
       }
     }
-    const dog = await window.__db.lookupCards({ text: "犬が走る", position: 0 });
+    const dog = await window.__db.lookupWords({ text: "犬が走る", position: 0 });
     await window.__db.close();
     return {
       isLeader,
       count: list.length,
       staleFailoverCode,
-      dogTerm: dog.cards[0]?.word.term ?? null,
+      dogTerm: dog.words[0]?.term ?? null,
     };
   });
 
@@ -235,7 +235,7 @@ test("memory storage mode and Sudachi error resilience", async ({ page }) => {
     }
 
     const status = await db.status();
-    const cards = await db.lookupCards({ text: "食べました", position: 0 });
+    const loaded = await db.lookupWords({ text: "食べました", position: 0 });
     const hasCached = await db.hasCachedSudachi();
     await db.close();
     return {
@@ -243,7 +243,7 @@ test("memory storage mode and Sudachi error resilience", async ({ page }) => {
       contractSchemaVersion: status.contract_schema_version,
       hasSudachi: status.has_sudachi,
       sudachiErrCode,
-      term: cards.cards[0]?.word.term ?? null,
+      term: loaded.words[0]?.term ?? null,
       hasCached,
     };
   });
@@ -275,24 +275,24 @@ test("v2 resolve, subset load, release, reconfiguration, and worker restart on m
     const resolved = await db.resolve({
       text: "🍡生",
       position: 2,
-      request_id: requestId,
+      requestId,
     });
 
     // Reordered and duplicated word IDs collapse into selection order [0, 2].
     const subset = await db.loadSelected({
-      resolution_id: resolved.resolution_id,
-      word_ids: [resolved.words[2].id, resolved.words[0].id, resolved.words[0].id],
-      request_id: requestId,
+      resolutionId: resolved.resolution_id,
+      wordIds: [resolved.words[2].id, resolved.words[0].id, resolved.words[0].id],
+      requestId,
     });
     const emptySubset = await db.loadSelected({
-      resolution_id: resolved.resolution_id,
-      word_ids: [],
-      request_id: 9n,
+      resolutionId: resolved.resolution_id,
+      wordIds: [],
+      requestId: 9n,
     });
-    const eager = await db.lookupCards({
+    const eager = await db.lookupWords({
       text: "🍡生",
       position: 2,
-      request_id: requestId,
+      requestId,
     });
 
     // Idempotent release invalidates subsequent subset loads.
@@ -302,9 +302,9 @@ test("v2 resolve, subset load, release, reconfiguration, and worker restart on m
     let staleReqId = null;
     try {
       await db.loadSelected({
-        resolution_id: resolved.resolution_id,
-        word_ids: [resolved.words[0].id],
-        request_id: 77n,
+        resolutionId: resolved.resolution_id,
+        wordIds: [resolved.words[0].id],
+        requestId: 77n,
       });
     } catch (err) {
       if (err instanceof window.TachibanaError) {
@@ -319,9 +319,9 @@ test("v2 resolve, subset load, release, reconfiguration, and worker restart on m
     let reconfigCode = null;
     try {
       await db.loadSelected({
-        resolution_id: beforeReconfig.resolution_id,
-        word_ids: [beforeReconfig.words[0].id],
-        request_id: 78n,
+        resolutionId: beforeReconfig.resolution_id,
+        wordIds: [beforeReconfig.words[0].id],
+        requestId: 78n,
       });
     } catch (err) {
       if (err instanceof window.TachibanaError) {
@@ -335,9 +335,9 @@ test("v2 resolve, subset load, release, reconfiguration, and worker restart on m
     let restartCode = null;
     try {
       await db.loadSelected({
-        resolution_id: beforeRestart.resolution_id,
-        word_ids: [beforeRestart.words[0].id],
-        request_id: 79n,
+        resolutionId: beforeRestart.resolution_id,
+        wordIds: [beforeRestart.words[0].id],
+        requestId: 79n,
       });
     } catch (err) {
       if (err instanceof window.TachibanaError) {
@@ -353,10 +353,10 @@ test("v2 resolve, subset load, release, reconfiguration, and worker restart on m
       outcome: resolved.decision.outcome,
       contextStatus: resolved.decision.context_status,
       wordCount: resolved.words.length,
-      subsetReadings: subset.cards.map((c) => c.card.word.reading),
-      eagerMatchesFirst: subset.cards[0].card.word.reading === eager.cards[0].word.reading,
-      eagerMatchesThird: subset.cards[1].card.word.reading === eager.cards[2].word.reading,
-      emptyCount: emptySubset.cards.length,
+      subsetReadings: subset.words.map((w) => w.details.reading),
+      eagerMatchesFirst: subset.words[0].details.reading === eager.words[0].reading,
+      eagerMatchesThird: subset.words[1].details.reading === eager.words[2].reading,
+      emptyCount: emptySubset.words.length,
       emptyKeepsHighlight:
         JSON.stringify(emptySubset.decision.highlight) ===
         JSON.stringify(resolved.decision.highlight),

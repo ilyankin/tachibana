@@ -1,7 +1,7 @@
 use std::{io::Cursor, path::Path};
 
 use serde_json::{Value, json};
-use tachibana::{DictionaryId, ImportOptions, Importer};
+use tachibana::{Catalog, DictionaryId, ImportOptions};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 fn build_archive(terms: Value) -> Vec<u8> {
@@ -34,7 +34,7 @@ fn install_fixture(root: &Path, terms: Value, replace: Option<DictionaryId>) -> 
         options.replace = replace;
         options
     };
-    let info = Importer::open(root)
+    let info = Catalog::open(root)
         .unwrap()
         .import_file(&zip_path, &options)
         .unwrap();
@@ -105,8 +105,8 @@ fn cli_supports_utf16_search_at_and_rejects_mid_surrogate_offset() {
 #[test]
 fn cli_reader_uses_v2_cards_word_caps_and_native_diagnostics() {
     use tachibana::contract::{
-        CONTRACT_SCHEMA_VERSION, CardsResponse, CoordinateUnit, HostEngine, HostEngineOptions,
-        ResolveRequest,
+        CONTRACT_SCHEMA_VERSION, CoordinateUnit, HostEngine, HostEngineOptions,
+        LookupWordsResponse, ResolveRequest,
     };
 
     let fixture: Value =
@@ -160,7 +160,7 @@ fn cli_reader_uses_v2_cards_word_caps_and_native_diagnostics() {
         "{help_text}"
     );
 
-    // Full v2 reader call must match HostSession::lookup_cards on the mixed Unicode fixture.
+    // Full v2 reader call must match HostSession::lookup_words on the mixed Unicode fixture.
     let out = std::process::Command::new(bin)
         .args([
             "--format=json",
@@ -184,21 +184,21 @@ fn cli_reader_uses_v2_cards_word_caps_and_native_diagnostics() {
     let result = &envelope["result"];
     assert_eq!(result["text"], tap.text);
     assert!(result.get("diagnostics").is_none());
-    let response: CardsResponse = serde_json::from_value(result["response"].clone()).unwrap();
+    let response: LookupWordsResponse = serde_json::from_value(result["response"].clone()).unwrap();
     let host_session = HostEngine::open(&root, &HostEngineOptions::default())
         .unwrap()
         .session()
         .unwrap();
     let mut host_req = ResolveRequest::new(1, tap.text.clone(), tap.position, tap.unit);
     let expected = host_session
-        .lookup_cards(&host_req, &Default::default())
+        .lookup_words(&host_req, &Default::default())
         .unwrap();
     assert_eq!(response, expected);
     assert_eq!(response.decision.resolved_position.utf8, 4);
     assert_eq!(response.decision.resolved_position.utf16, 2);
     assert_eq!(response.decision.outcome, "Found");
     assert_eq!(response.decision.context_status, "Unavailable");
-    assert_eq!(response.cards.len(), 3);
+    assert_eq!(response.words.len(), 3);
     assert_eq!(result["budgets"]["word_cap"], Value::Null);
     assert_eq!(result["budgets"]["word_cap_reached"], false);
     assert_eq!(result["budgets"]["retrieval_limits_reached"], json!([]));
@@ -224,14 +224,14 @@ fn cli_reader_uses_v2_cards_word_caps_and_native_diagnostics() {
         String::from_utf8_lossy(&capped.stderr)
     );
     let capped_env: Value = serde_json::from_slice(&capped.stdout).unwrap();
-    let capped_res: CardsResponse =
+    let capped_res: LookupWordsResponse =
         serde_json::from_value(capped_env["result"]["response"].clone()).unwrap();
     host_req.max_words = Some(1);
     let expected_capped = host_session
-        .lookup_cards(&host_req, &Default::default())
+        .lookup_words(&host_req, &Default::default())
         .unwrap();
     assert_eq!(capped_res, expected_capped);
-    assert_eq!(capped_res.cards.len(), 1);
+    assert_eq!(capped_res.words.len(), 1);
     assert_eq!(capped_res.decision.limits_reached, vec!["MaxWords"]);
     assert_eq!(capped_env["result"]["budgets"]["word_cap"], 1);
     assert_eq!(capped_env["result"]["budgets"]["word_cap_reached"], true);
@@ -284,7 +284,7 @@ fn cli_reader_uses_v2_cards_word_caps_and_native_diagnostics() {
         String::from_utf8_lossy(&explained.stderr)
     );
     let explained_env: Value = serde_json::from_slice(&explained.stdout).unwrap();
-    let explained_res: CardsResponse =
+    let explained_res: LookupWordsResponse =
         serde_json::from_value(explained_env["result"]["response"].clone()).unwrap();
     assert_eq!(explained_res, response);
     let diagnostics = &explained_env["result"]["diagnostics"];

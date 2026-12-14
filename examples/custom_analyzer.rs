@@ -60,14 +60,14 @@ fn main() -> Result<(), Box<dyn Error>> {
         analysis.units().len()
     );
 
-    let popup = session
+    let loaded = session
         .at_utf8(text, 0)
         .context(ContextMode::Required)
-        .load_cards()?;
+        .load()?;
     println!(
-        "Status: {:?}, cards: {}",
-        popup.context_status(),
-        popup.cards().len()
+        "Status: {:?}, words: {}",
+        loaded.context_status(),
+        loaded.words().len()
     );
     Ok(())
 }

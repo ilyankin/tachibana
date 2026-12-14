@@ -15,7 +15,8 @@ SQLite storage `SCHEMA_VERSION` is unchanged: existing 1.x installations open wi
 
 ## Rust API changes
 
-Core reader types (`Engine`, `LookupSession`, `TapQuery`, `TextQuery`, `PreparedText`, `Resolution`, `Word`, `Cards`,
+Core lookup types (`Engine`, `Catalog`, `LookupSession`, `PositionQuery`, `TextQuery`, `PreparedText`, `Resolution`,
+`OwnedResolution`, `Word`, `OwnedWord`, `LoadedResolution`, `LoadedWord`, `DictionarySection`, `DictionaryMetadata`,
 typed offsets/spans, `ContextAnalyzer`, errors, `CancellationToken`) remain at the crate root. Low-level retrieval
 options, hits, normalization rules, deinflection steps, context ranking metadata, and `FormOf` types move to
 `tachibana::search`. Experimental policy knobs (`ContextPolicies::normalized_spelling`, `ContextPolicies::split_pairs`,
@@ -24,10 +25,13 @@ options, hits, normalization rules, deinflection steps, context ranking metadata
 | 1.x Rust call | 2.0 replacement |
 |---|---|
 | `use tachibana::{JapaneseLookupOptions, NormalizationOptions, FormOfOptions, ...}` | `use tachibana::search::{JapaneseLookupOptions, NormalizationOptions, FormOfOptions, ...}` |
+| `Importer`, `contract::HostInstaller`, `Metadata`, `contract::Metadata` | `Catalog`, `contract::HostCatalog`, `DictionaryMetadata`, `contract::DictionaryMetadata` |
+| `search::*::truncated()` | `is_truncated()` |
+| `HostSession::articles(&req)` | `HostSession::load_articles(&req)` |
 | `HostSession::lookup_reader(&req)` | `session.at_utf16(text, unit).resolve()?` (native) or `host.resolve(&req, &cancel)?` (host v2) |
-| `HostSession::lookup_reader_cards(&req)` | `session.at_utf16(text, unit).load_cards()?` (native) or `host.lookup_cards(&req, &cancel)?` (host v2) |
+| `HostSession::lookup_reader_cards(&req)` | `session.at_utf16(text, unit).load()?` (native) or `host.lookup_words(&req, &cancel)?` (host v2) |
 | `HostSession::reader_options(&opts)` | Removed; native queries pick contextual or dictionary-only behavior from `ContextMode` and attached session components. |
-| Repeated taps on one passage | `let doc = session.prepare(text)?; doc.at_utf16(unit).resolve()?;` |
+| Repeated lookups on one passage | `let doc = session.prepare(text)?; doc.at_utf16(unit).resolve()?;` |
 | Inspecting why a word ranked or disappeared | `session.at_utf8(text, byte).explain()?` (`tachibana::diagnostics`) |
 
 See compiling examples under [`examples/`](../examples/): `quickstart`, `reader`, `lazy_loading`, `prepared_text`,
@@ -43,8 +47,8 @@ takes an explicit `CancellationToken` instead of cancelling by `request_id`.
 | v1 host call / type | v2 replacement | Notes |
 |---|---|---|
 | `lookup_reader(&ReaderLookupRequest)` | `resolve(&ResolveRequest, &CancellationToken)` -> `ResolveResponse` | Returns `resolution_id`, `decision`, and `words` without reading article bodies. Release the handle with `release_resolution`, even when `words` is empty. |
-| `lookup_reader_cards(&ReaderLookupRequest)` | `lookup_cards(&ResolveRequest, &CancellationToken)` -> `CardsResponse` | One-call eager path; retains no handle and deduplicates repeated words and articles. |
-| Manual `articles` / `term_meta` / `tags` after `lookup_reader` | `load_selected(&LoadSelectedRequest, &CancellationToken)` -> `LoadedCardsResponse` | Loads requested `SelectedWordId`s in original selection order, collapsing duplicates and preserving `decision.highlight`. |
+| `lookup_reader_cards(&ReaderLookupRequest)` | `lookup_words(&ResolveRequest, &CancellationToken)` -> `LookupWordsResponse` | One-call eager path; retains no handle and deduplicates repeated words and articles. |
+| Manual `articles` / `term_meta` / `tags` after `lookup_reader` | `load_selected(&LoadSelectedRequest, &CancellationToken)` -> `LoadSelectedResponse` | Loads requested `SelectedWordId`s in original selection order, collapsing duplicates and preserving `decision.highlight`. |
 | `HostSession::cancel(request_id)` for reader calls | Share a `CancellationToken` only across calls that should cancel together | `request_id` is correlation-only; a late cancel never leaks across sessions reusing an ID. Legacy non-reader calls still honor `cancel(request_id)`. |
 | `ReaderLookupProfile::{Automatic, Extended, Contextual, Recall}` | `ContextMode::{Automatic, Disabled, Required}` on `ResolveRequest` | `Automatic` uses the analyzer when present and falls back to `Disabled` selection on failure while reporting `context_status = "Failed"`. Use `lookup_japanese_at` for `JapaneseLookupOptions::recall()`. |
 | `ReaderLookupOptions::{limit, word_hits, ...}` | `ResolveRequest::max_words: Option<u32>` | `max_words` caps displayed words after grouping and recovery; retrieval hit budgets remain internal to the reader profile. Zero returns `InvalidLimit`. |
@@ -74,16 +78,16 @@ takes an explicit `CancellationToken` instead of cancelling by `request_id`.
 
 - **CLI `tachibana reader`:** Replaced `--profile`, `--limit`, `--word-hits`, and policy override flags with
   `--context-mode automatic|disabled|required`, `--max-words <N>`, and `--explain`. JSON output exposes `response`
-  (`CardsResponse`), `budgets` (`word_cap`, `word_cap_reached`, `retrieval_limits_reached`), and optional `diagnostics`.
-- **CLI `tachibana eval-cards`:** Emits `schema: "reader-cards-v3"` with `measured_call: "HostSession::lookup_cards"`
+  (`LookupWordsResponse`), `budgets` (`word_cap`, `word_cap_reached`, `retrieval_limits_reached`), and optional `diagnostics`.
+- **CLI `tachibana eval-cards`:** Emits `schema: "reader-cards-v3"` with `measured_call: "HostSession::lookup_words"`
   and single-reader v2 results in top-level `variants`. `--compare-with` continues reading `reader-cards-v1` and
   `reader-cards-v2` baselines.
 - **Browser package `@ilyankin/tachibana` `0.3.0` (`tachibana-wasm` `0.3.0`):** Replaced `lookupReader` and
-  `lookupReaderCards` with `resolve`, `loadSelected`, `releaseResolution`, and `lookupCards` (UTF-16 offsets by
-  default, `schema_version: 2`). Multi-tab coordination keeps the shared OPFS lock `tachibana:leader:<directory>`,
-  negotiates RPC/contract v2, rejects mismatched v1/future peers with `UnsupportedContractVersion`, binds
-  `ResolutionId` handles to `workerGeneration`, and never replays `loadSelected` or `releaseResolution` across worker
-  restarts or leader failover.
+  `lookupReaderCards` with `resolve`, `loadSelected`, `releaseResolution`, and `lookupWords` (UTF-16 offsets by
+  default, `schema_version: 2`, camelCase `*Input` wrappers). Multi-tab coordination keeps the shared OPFS lock
+  `tachibana:leader:<directory>`, negotiates RPC/contract v2, rejects mismatched v1/future peers with
+  `UnsupportedContractVersion`, binds `ResolutionId` handles to `workerGeneration`, and never replays `loadSelected`
+  or `releaseResolution` across worker restarts or leader failover.
 
 ## Kotlin and Swift adapter usage (Hotaru)
 
@@ -110,7 +114,7 @@ try {
         LoadSelectedRequest(2u, 2uL, resolved.resolutionId, ids),
         op,
     )
-    // Render loaded.decision.highlight and loaded.cards
+    // Render loaded.decision.highlight and loaded.words
 } finally {
     reader.releaseResolution(resolved.resolutionId)
 }
@@ -140,9 +144,9 @@ let loaded = try reader.loadSelected(
     ),
     op: op
 )
-// Render loaded.decision.highlight and loaded.cards
+// Render loaded.decision.highlight and loaded.words
 ```
 
-For one-call eager popups where no handle needs to be retained, call `reader.lookupCards(tap, op)` in Kotlin or
-`try reader.lookupCards(request: tap, op: op)` in Swift. Always create a fresh `Operation` token per independent tap
-and call `op.cancel()` when the user dismisses the popup or taps another word.
+For one-call eager lookups where no handle needs to be retained, call `reader.lookupWords(tap, op)` in Kotlin or
+`try reader.lookupWords(request: tap, op: op)` in Swift. Always create a fresh `Operation` token per independent lookup
+and call `op.cancel()` when the user dismisses the popup or moves to another word.

@@ -1,4 +1,4 @@
-//! Reader cards, dictionary sections, ruby annotations, and token metadata.
+//! Loaded word details, dictionary sections, ruby annotations, and token metadata.
 
 use super::{Article, DualSpan, JapaneseLookupHit, Span, Tag, TermMeta};
 use serde::{Deserialize, Serialize};
@@ -15,14 +15,14 @@ pub struct Ruby {
     pub reading: String,
 }
 
-/// One word of a reader tap: the hits of one headword and reading, in the order the engine ranked them. The first hit
-/// gives the span and the chain of forms the card shows.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// One loaded word of a lookup: its headword, reading, matched span, ranked hits, metadata,
+/// merged term tags, and loaded articles grouped by dictionary.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
-pub struct ReaderWord {
+pub struct WordDetails {
     /// Grouped headword.
     pub term: String,
     /// Grouped reading.
@@ -31,33 +31,21 @@ pub struct ReaderWord {
     pub span: DualSpan,
     /// Ranked hits sharing `term` and `reading`.
     pub hits: Vec<JapaneseLookupHit>,
-}
-
-/// One card of a reader tap with what a popup shows: the word, the metadata of its headword and reading, and the
-/// articles of its hits grouped by dictionary.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
-#[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
-#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
-#[non_exhaustive]
-pub struct ReaderCard {
-    /// Grouped headword, reading, span, and ranked hits.
-    pub word: ReaderWord,
-    /// Frequencies (one per dictionary, value and display), pitch accents and IPA of `word.term` and `word.reading`.
+    /// Frequencies (one per dictionary, value and display), pitch accents and IPA of `term` and `reading`.
     pub meta: TermMeta,
     /// The term tags of every article, each name and category once, sorted by `order` and then by name as Yomitan does.
     pub term_tags: Vec<Tag>,
-    /// One section per dictionary that has an article for the card, in the session's dictionary order.
-    pub sections: Vec<ReaderSection>,
+    /// One section per dictionary that has an article for this word, in the session's dictionary order.
+    pub sections: Vec<DictionarySection>,
 }
 
-/// The articles of one dictionary in a [`ReaderCard`], in the order of the card's hits.
+/// The articles of one dictionary in [`WordDetails`], in the order of the word's hits.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
-pub struct ReaderSection {
+pub struct DictionarySection {
     /// Snapshot identifier of this dictionary section.
     pub snapshot_id: String,
     /// Stable dictionary identifier of this section.
@@ -74,8 +62,8 @@ pub struct ReaderSection {
 
 /// All analyzer tokens for a sentence furigana pass or card export.
 ///
-/// Kept out of reader card responses because the token list scales linearly with input text length (~46 JSON bytes per
-/// UTF-8 byte, exceeding card payloads around 4 KB). `LookupSession` caches the last analyzed text so calling both RPCs
+/// Kept out of loaded-word responses because the token list scales linearly with input text length (~46 JSON bytes per
+/// UTF-8 byte, exceeding word payloads around 4 KB). `LookupSession` caches the last analyzed text so calling both RPCs
 /// analyzes once.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
@@ -112,8 +100,8 @@ pub struct AnalyzeTextResponse {
     pub tokens: Vec<TokenInfo>,
 }
 
-/// What the analyzer says of the word under a reader tap. Names are the analyzer's (UniDic); nothing here is needed to
-/// show the cards.
+/// What the analyzer says of the word at the lookup position. Names are the analyzer's (UniDic); nothing here is
+/// needed to render loaded words.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]

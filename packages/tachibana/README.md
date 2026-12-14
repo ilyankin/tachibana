@@ -26,34 +26,34 @@ await db.install(zipFile, {
   onProgress: (p) => console.log(p.phase, p.processed_bytes, p.total_bytes),
 });
 
-// One-call eager tap lookup using JavaScript UTF-16 string indices by default.
-const result = await db.lookupCards({
+// One-call eager position lookup using JavaScript UTF-16 string indices by default.
+const result = await db.lookupWords({
   text: "😀パンを食べました",
   position: 5, // index of '食'
 });
 
-console.log(result.cards[0]?.word.term); // "食べる"
+console.log(result.words[0]?.term); // "食べる"
 console.log(result.decision.highlight);  // UTF-8 and UTF-16 highlight span
 ```
 
 ## Lazy article loading
 
-Resolve a tap without reading article bodies, load only the words the UI displays, and release the handle when done (including for empty selections):
+Resolve a position without reading article bodies, load only the words the UI displays, and release the handle when done (including for empty selections):
 
 ```ts
 const resolved = await db.resolve({
   text: "😀生と生",
   position: 2,
-  max_words: 5,
+  maxWords: 5,
 });
 
 try {
   const firstIds = resolved.words.slice(0, 1).map((w) => w.id);
   const loaded = await db.loadSelected({
-    resolution_id: resolved.resolution_id,
-    word_ids: firstIds,
+    resolutionId: resolved.resolution_id,
+    wordIds: firstIds,
   });
-  console.log(loaded.cards[0]?.card.word.term);
+  console.log(loaded.words[0]?.details.term);
 } finally {
   await db.releaseResolution(resolved.resolution_id);
 }
@@ -84,7 +84,7 @@ If a custom bundler or strict CSP requires hosting the Worker or `.wasm` at expl
 
 - Peers negotiate `RPC_PROTOCOL_VERSION = 2` and `HOST_CONTRACT_SCHEMA_VERSION = 2`. Incompatible tabs from older or newer builds fail fast with `UnsupportedContractVersion` before dispatch.
 - Mutations (`install`, `delete`, `rename`, `setEnabled`, `setOrder`, `configure`, Sudachi changes) emit `onChange` events across all open tabs.
-- When the leader tab closes or crashes, a standby tab acquires the lock, starts its Worker on the same OPFS directory, and replays stateless read queries (`lookupCards`, `resolve`, `analyzeText`, etc.) automatically. Handle-dependent calls (`loadSelected`, `releaseResolution`) are never replayed on a replacement worker.
+- When the leader tab closes or crashes, a standby tab acquires the lock, starts its Worker on the same OPFS directory, and replays stateless read queries (`lookupWords`, `resolve`, `analyzeText`, etc.) automatically. Handle-dependent calls (`loadSelected`, `releaseResolution`) are never replayed on a replacement worker.
 - For ephemeral demos, tests, or environments without OPFS (such as non-HTTPS origins), open with `{ storage: "memory" }`.
 
 ## Optional Sudachi analyzer
@@ -108,7 +108,7 @@ const analysis = await db.analyzeText({ text: "国家公務員です" });
 await db.unloadSudachi();
 ```
 
-With the analyzer loaded, `lookupCards` and `resolve` can return `decision.outcome === "TokenOnly"` with no cards while `decision.token` names the tapped word (for example, a particle absent from installed dictionaries). Show `decision.token.lemma` and `decision.token.reading` instead of an empty result.
+With the analyzer loaded, `lookupWords` and `resolve` can return `decision.outcome === "TokenOnly"` with no words while `decision.token` names the word at the lookup position (for example, a particle absent from installed dictionaries). Show `decision.token.lemma` and `decision.token.reading` instead of an empty result.
 
 ## Installed frequency ranking
 
@@ -135,7 +135,7 @@ await db.configure({
 
 ## Migrating from `0.2.x`
 
-`0.3.0` adopts Tachibana host contract v2 (`schema_version: 2`). Replace `lookupReader` with `resolve` + `loadSelected` + `releaseResolution`, and replace `lookupReaderCards` with `lookupCards`. See [the v2 migration guide](../../docs/migration-v2.md).
+`0.3.0` adopts Tachibana host contract v2 (`schema_version: 2`). Replace `lookupReader` with `resolve` + `loadSelected` + `releaseResolution`, and replace `lookupReaderCards` with `lookupWords`. See [the v2 migration guide](../../docs/migration-v2.md).
 
 ## License
 

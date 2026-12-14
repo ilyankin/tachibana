@@ -18,7 +18,7 @@
 //!
 //! ```compile_fail,E0599
 //! # fn lookup(session: &tachibana::LookupSession) {
-//! let _ = session.search("生").with_ruby(&[]);
+//! let _ = session.search("生").ruby(&[]);
 //! # }
 //! ```
 //!
@@ -55,12 +55,12 @@
 //! ```
 
 pub(crate) mod limits;
+mod position;
 mod prepared;
-mod tap;
 mod text;
+pub use position::{PositionQuery, Ruby};
 pub(crate) use prepared::PreparedAnalysis;
 pub use prepared::PreparedText;
-pub use tap::{Ruby, TapQuery};
 pub use text::{MatchMode, TextQuery};
 
 use crate::{AnalyzedToken, AnalyzedUnit, ContextAnalysis, Error, Utf8Offset};

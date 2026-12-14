@@ -5,7 +5,7 @@ use serde_json::{Value, value::RawValue};
 
 /// Original index.json, including fields this reader does not interpret.
 #[derive(Debug)]
-pub struct Metadata {
+pub struct DictionaryMetadata {
     header: MetadataHeader,
     raw: Box<RawValue>,
 }
@@ -36,7 +36,7 @@ struct MetadataHeader {
     author: Option<Value>,
 }
 
-impl Metadata {
+impl DictionaryMetadata {
     /// Dictionary title from `index.json`.
     pub fn title(&self) -> &str {
         &self.header.title
@@ -91,7 +91,7 @@ fn non_empty(value: Option<&Value>) -> Option<&str> {
         .filter(|text| !text.is_empty())
 }
 
-impl<'de> Deserialize<'de> for Metadata {
+impl<'de> Deserialize<'de> for DictionaryMetadata {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = Box::<RawValue>::deserialize(deserializer)?;
         let header: MetadataHeader = serde_json::from_str(raw.get()).map_err(de::Error::custom)?;
@@ -102,7 +102,7 @@ impl<'de> Deserialize<'de> for Metadata {
     }
 }
 
-impl Serialize for Metadata {
+impl Serialize for DictionaryMetadata {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.raw.serialize(serializer)
     }

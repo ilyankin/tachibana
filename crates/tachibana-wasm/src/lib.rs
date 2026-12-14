@@ -19,10 +19,10 @@ use tachibana::{
     CancellationToken, ContextAnalyzer, HostStore,
     contract::{
         AnalyzeTextRequest, ArticleRequest, ArticlesRequest, CONTRACT_SCHEMA_VERSION,
-        ExactLookupRequest, FormOfRequest, HostEngine, HostEngineOptions, HostInstaller,
-        HostSession, ImportJob, ImportPhase, ImportRequest, JapaneseLookupAtRequest,
-        JapaneseLookupRequest, LoadSelectedRequest, LookupAtRequest, MetadataRequest, ResolutionId,
-        ResolveRequest, ResourceRequest, TagsRequest, TermMetaRequest,
+        ExactLookupRequest, FormOfRequest, HostCatalog, HostEngine, HostEngineOptions, HostSession,
+        ImportJob, ImportPhase, ImportRequest, JapaneseLookupAtRequest, JapaneseLookupRequest,
+        LoadSelectedRequest, LookupAtRequest, MetadataRequest, ResolutionId, ResolveRequest,
+        ResourceRequest, TagsRequest, TermMetaRequest,
     },
 };
 use tachibana_sudachi::SudachiAnalyzer;
@@ -99,7 +99,7 @@ impl SudachiUpload {
 pub struct WasmEngine {
     backend: StorageBackend,
     store: HostStore,
-    installer: HostInstaller,
+    catalog: HostCatalog,
     options: HostEngineOptions,
     sudachi: Option<(Arc<dyn ContextAnalyzer>, u64)>,
     engine: Option<HostEngine>,
@@ -149,11 +149,11 @@ impl WasmEngine {
     }
 
     fn from_store(store: HostStore, backend: StorageBackend) -> Result<WasmEngine, JsValue> {
-        let installer = HostInstaller::open_store(store.clone()).map_err(into_js_error)?;
+        let catalog = HostCatalog::open_store(store.clone()).map_err(into_js_error)?;
         Ok(Self {
             backend,
             store,
-            installer,
+            catalog,
             options: HostEngineOptions::default(),
             sudachi: None,
             engine: None,
@@ -215,7 +215,7 @@ impl WasmEngine {
         let mut last_emit = 0.0_f64;
         let mut last_phase: Option<ImportPhase> = None;
         let installed = self
-            .installer
+            .catalog
             .import(Cursor::new(zip), &import_request, &job, |progress| {
                 if let Some(cb) = &on_progress {
                     let now = js_sys::Date::now();
@@ -234,29 +234,27 @@ impl WasmEngine {
             .map_err(into_js_error)?;
         // Drop the old session so replaced snapshot files can be reclaimed immediately.
         self.invalidate_session();
-        let _ = self.installer.collect_garbage();
+        let _ = self.catalog.collect_garbage();
         into_js_dto(installed)
     }
 
     /// Lists all installed dictionaries in priority order (`InstalledDictionary[]`).
     pub fn list(&self) -> Result<JsValue, JsValue> {
-        let list = self.installer.list().map_err(into_js_error)?;
+        let list = self.catalog.list().map_err(into_js_error)?;
         serialize_js(&list)
     }
 
     /// Deletes dictionary `dictionary_id` and reclaims its snapshot files.
     pub fn delete(&mut self, dictionary_id: &str) -> Result<(), JsValue> {
         self.invalidate_session();
-        self.installer
-            .delete(dictionary_id)
-            .map_err(into_js_error)?;
-        let _ = self.installer.collect_garbage();
+        self.catalog.delete(dictionary_id).map_err(into_js_error)?;
+        let _ = self.catalog.collect_garbage();
         Ok(())
     }
 
     /// Sets or clears (`None`) the user-defined display title for `dictionary_id`.
     pub fn rename(&mut self, dictionary_id: &str, title: Option<String>) -> Result<(), JsValue> {
-        self.installer
+        self.catalog
             .rename(dictionary_id, title.as_deref())
             .map_err(into_js_error)?;
         self.invalidate_session();
@@ -265,7 +263,7 @@ impl WasmEngine {
 
     /// Enables or disables `dictionary_id` for subsequent lookups.
     pub fn set_enabled(&mut self, dictionary_id: &str, enabled: bool) -> Result<(), JsValue> {
-        self.installer
+        self.catalog
             .set_enabled(dictionary_id, enabled)
             .map_err(into_js_error)?;
         self.invalidate_session();
@@ -274,7 +272,7 @@ impl WasmEngine {
 
     /// Reorders all installed dictionaries; `ids` must list every installed ID once.
     pub fn set_order(&mut self, ids: Vec<String>) -> Result<(), JsValue> {
-        self.installer.set_order(&ids).map_err(into_js_error)?;
+        self.catalog.set_order(&ids).map_err(into_js_error)?;
         self.invalidate_session();
         Ok(())
     }
@@ -282,7 +280,7 @@ impl WasmEngine {
     /// Removes unreferenced snapshot files and interrupted import leftovers.
     pub fn collect_garbage(&mut self) -> Result<(), JsValue> {
         self.invalidate_session();
-        self.installer.collect_garbage().map_err(into_js_error)
+        self.catalog.collect_garbage().map_err(into_js_error)
     }
 
     /// Updates `HostEngineOptions` (for example, enabling installed frequency ranking).
@@ -320,7 +318,7 @@ impl WasmEngine {
 
     /// Returns a [`WasmStatus`] snapshot of storage, dictionaries, frequencies, and Sudachi state.
     pub fn status(&mut self) -> Result<JsValue, JsValue> {
-        let dictionary_count = self.installer.list().map_err(into_js_error)?.len() as u32;
+        let dictionary_count = self.catalog.list().map_err(into_js_error)?.len() as u32;
         let has_frequency_dictionary = self.ensure_session()?.has_frequency_dictionary();
         let (pool_capacity, pool_file_count) = self.backend.pool_stats();
         let (has_sudachi, sudachi_bytes) = match &self.sudachi {
@@ -408,7 +406,7 @@ impl WasmEngine {
         into_js_dto(res)
     }
 
-    /// Loads a selected subset of cards from a pinned resolution (`LoadSelectedRequest` -> `LoadedCardsResponse`).
+    /// Loads a selected subset of words from a pinned resolution (`LoadSelectedRequest` -> `LoadSelectedResponse`).
     pub fn load_selected(&mut self, request: JsValue) -> Result<JsValue, JsValue> {
         let req = from_js_dto::<LoadSelectedRequest>(request, "LoadSelectedRequest")?;
         let cancel = CancellationToken::default();
@@ -427,13 +425,13 @@ impl WasmEngine {
             .map_err(into_js_error)
     }
 
-    /// Resolves and loads all reader cards in one call without retaining a handle (`ResolveRequest` -> `CardsResponse`).
-    pub fn lookup_cards(&mut self, request: JsValue) -> Result<JsValue, JsValue> {
+    /// Resolves and loads all selected words in one call without retaining a handle (`ResolveRequest` -> `LookupWordsResponse`).
+    pub fn lookup_words(&mut self, request: JsValue) -> Result<JsValue, JsValue> {
         let req = from_js_dto::<ResolveRequest>(request, "ResolveRequest")?;
         let cancel = CancellationToken::default();
         let res = self
             .ensure_session()?
-            .lookup_cards(&req, &cancel)
+            .lookup_words(&req, &cancel)
             .map_err(into_js_error)?;
         into_js_dto(res)
     }
@@ -469,11 +467,11 @@ impl WasmEngine {
     }
 
     /// Loads multiple article bodies in one call (`ArticlesRequest` -> `ArticlesResponse`).
-    pub fn articles(&mut self, request: JsValue) -> Result<JsValue, JsValue> {
+    pub fn load_articles(&mut self, request: JsValue) -> Result<JsValue, JsValue> {
         let req = from_js_dto::<ArticlesRequest>(request, "ArticlesRequest")?;
         let res = self
             .ensure_session()?
-            .articles(&req)
+            .load_articles(&req)
             .map_err(into_js_error)?;
         into_js_dto(res)
     }
@@ -517,8 +515,8 @@ mod tests {
     use serde_json::json;
     use std::io::Write;
     use tachibana::contract::{
-        CardsResponse, ContractError, ContractErrorCode, CoordinateUnit, HostFrequency,
-        InstalledDictionary, LoadedCardsResponse, ResolveResponse,
+        ContractError, ContractErrorCode, CoordinateUnit, HostFrequency, InstalledDictionary,
+        LoadSelectedResponse, LookupWordsResponse, ResolveResponse,
     };
     use wasm_bindgen_test::wasm_bindgen_test;
     use zip::{ZipWriter, write::SimpleFileOptions};
@@ -603,23 +601,23 @@ mod tests {
         let subset_js = engine
             .load_selected(subset_req.clone().into_js().unwrap().into())
             .unwrap();
-        let subset = LoadedCardsResponse::from_js(subset_js).unwrap();
-        assert_eq!(subset.cards.len(), 2);
-        assert_eq!(subset.cards[0].id, resolved.words[0].id);
-        assert_eq!(subset.cards[1].id, resolved.words[1].id);
+        let subset = LoadSelectedResponse::from_js(subset_js).unwrap();
+        assert_eq!(subset.words.len(), 2);
+        assert_eq!(subset.words[0].id, resolved.words[0].id);
+        assert_eq!(subset.words[1].id, resolved.words[1].id);
         assert_eq!(
-            subset.cards[0].card.sections[0].articles[0].sequence,
+            subset.words[0].details.sections[0].articles[0].sequence,
             i64::MIN
         );
 
-        let cards_js = engine
-            .lookup_cards(req.clone().into_js().unwrap().into())
+        let words_js = engine
+            .lookup_words(req.clone().into_js().unwrap().into())
             .unwrap();
-        let cards = CardsResponse::from_js(cards_js).unwrap();
-        assert_eq!(cards.request_id, u64::MAX);
-        assert_eq!(cards.decision, resolved.decision);
-        assert_eq!(cards.cards[0], subset.cards[0].card);
-        assert_eq!(cards.cards[1], subset.cards[1].card);
+        let words = LookupWordsResponse::from_js(words_js).unwrap();
+        assert_eq!(words.request_id, u64::MAX);
+        assert_eq!(words.decision, resolved.decision);
+        assert_eq!(words.words[0], subset.words[0].details);
+        assert_eq!(words.words[1], subset.words[1].details);
 
         // Idempotent release invalidates future subset loads.
         engine
@@ -642,7 +640,7 @@ mod tests {
         old_req.schema_version = 1;
         let version_err = ContractError::from_js(
             engine
-                .lookup_cards(old_req.into_js().unwrap().into())
+                .lookup_words(old_req.into_js().unwrap().into())
                 .unwrap_err(),
         )
         .unwrap();
@@ -662,7 +660,7 @@ mod tests {
             )
             .unwrap();
         let live = ResolveResponse::from_js(live_js).unwrap();
-        assert_eq!(live.words[0].word.term, "食べる");
+        assert_eq!(live.words[0].term, "食べる");
         engine.set_enabled(&installed.dictionary_id, true).unwrap();
         let foreign_err = ContractError::from_js(
             engine

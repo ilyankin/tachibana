@@ -3,7 +3,7 @@ use std::assert_matches;
 use std::{fs::File, io::Write, path::Path, sync::Arc};
 use tachibana::CancellationToken;
 use tachibana::{
-    AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, LookupSession,
+    AnalyzedToken, Catalog, ContextAnalyzer, Engine, Error, ImportOptions, LookupSession,
     Utf8Offset, Utf8Span,
     contract::{CoordinateUnit, HostEngine, JapaneseLookupAtRequest},
     search::{
@@ -92,7 +92,7 @@ fn install_rows(dir: &Path, rows: serde_json::Value) -> std::path::PathBuf {
     }
     zip.finish().unwrap();
     let root = dir.join("store");
-    Importer::open(&root)
+    Catalog::open(&root)
         .unwrap()
         .import_file(&source, &ImportOptions::default())
         .unwrap();

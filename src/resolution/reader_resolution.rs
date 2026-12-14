@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    AnalysisMode, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Engine, Importer,
+    AnalysisMode, AnalyzedUnit, Catalog, ContextAnalysis, ContextAnalyzer, Engine,
     TextCoordinateMap,
     contract::{self, CoordinateUnit, HostEngine, LoadSelectedRequest, ResolveRequest, Span},
     engine::header_batch::install,
@@ -11,7 +11,7 @@ use std::sync::Arc;
 fn dictionary(rows: Value) -> (tempfile::TempDir, Engine) {
     let dir = tempfile::tempdir().unwrap();
     install(
-        &Importer::open(dir.path()).unwrap(),
+        &Catalog::open(dir.path()).unwrap(),
         "A",
         rows,
         json!([]),
@@ -170,7 +170,7 @@ fn compare(
         .collect();
     let cancel = CancellationToken::default();
     let resolved = host.resolve(&request, &cancel).unwrap();
-    let eager = host.lookup_cards(&request, &cancel).unwrap();
+    let eager = host.lookup_words(&request, &cancel).unwrap();
     let all_ids = resolved.words.iter().map(|w| w.id.clone()).collect();
     let loaded = host
         .load_selected(
@@ -182,8 +182,8 @@ fn compare(
     assert_eq!(resolved.decision, eager.decision);
     assert_eq!(loaded.decision, eager.decision);
     assert_eq!(
-        loaded.cards.iter().map(|c| &c.card).collect::<Vec<_>>(),
-        eager.cards.iter().collect::<Vec<_>>()
+        loaded.words.iter().map(|w| &w.details).collect::<Vec<_>>(),
+        eager.words.iter().collect::<Vec<_>>()
     );
     assert_eq!(result.highlight().map(dual), eager.decision.highlight);
     assert_eq!(
@@ -200,7 +200,7 @@ fn compare(
             .map(|t| crate::language::kana::to_hiragana(&t.reading).into_owned()),
         eager.decision.token.as_ref().map(|t| t.reading.clone())
     );
-    assert_eq!(result.words().len(), eager.cards.len());
+    assert_eq!(result.words().len(), eager.words.len());
     // Independent multiset check: pre-filter groups partition the observed direct hits.
     let mut pool = observed.hits.clone();
     for hit in observed.groups.iter().flat_map(|(_, _, _, hits)| hits) {
@@ -213,30 +213,27 @@ fn compare(
         pool.swap_remove(index);
     }
     assert!(pool.is_empty());
-    let cards = crate::Resolution::new(&session, result.clone())
-        .load_cards()
+    let loaded_words = crate::Resolution::new(&session, result.clone())
+        .load()
         .unwrap();
-    assert_eq!(cards.highlight(), result.highlight());
-    assert_eq!(cards.context_status(), result.context_status());
-    assert_eq!(cards.limits_reached(), result.limits_reached());
+    assert_eq!(loaded_words.highlight(), result.highlight());
+    assert_eq!(loaded_words.context_status(), result.context_status());
+    assert_eq!(loaded_words.limits_reached(), result.limits_reached());
     assert!(
-        cards
-            .cards()
+        loaded_words
+            .words()
             .iter()
-            .map(|c| c.word_id())
+            .map(|w| w.word_id())
             .eq(result.words().iter().map(|w| w.id()))
     );
-    for (native_card, wire_card) in cards.cards().iter().zip(&eager.cards) {
-        let word = native_card.word();
-        assert_eq!(word.term(), wire_card.word.term);
-        assert_eq!(word.reading(), wire_card.word.reading);
-        assert_eq!(dual(word.span()), wire_card.word.span);
-        assert_eq!(native_card.sections().len(), wire_card.sections.len());
-        let expected_wire = contract::v2_project::card(
-            native_card,
-            contract::v2_project::word(&map, word).unwrap().0,
-        );
-        assert_eq!(&expected_wire, wire_card);
+    for (native_word, wire_word) in loaded_words.words().iter().zip(&eager.words) {
+        let word = native_word.word();
+        assert_eq!(word.term(), wire_word.term);
+        assert_eq!(word.reading(), wire_word.reading);
+        assert_eq!(dual(word.span()), wire_word.span);
+        assert_eq!(native_word.sections().len(), wire_word.sections.len());
+        let expected_wire = contract::v2_project::word_details(&map, native_word).unwrap();
+        assert_eq!(&expected_wire, wire_word);
     }
     result
 }
@@ -282,9 +279,9 @@ fn recovery_and_nested_unit_share_rows_but_preserve_both_paths() {
 #[test]
 fn recovered_auxiliary_filters_mixed_pos_before_merging_and_keeps_alternatives() {
     let dir = tempfile::tempdir().unwrap();
-    let importer = Importer::open(dir.path()).unwrap();
+    let catalog = Catalog::open(dir.path()).unwrap();
     install(
-        &importer,
+        &catalog,
         "A",
         json!([
             ["食べる", "たべる", null, "v1", 0, ["eat"], 1, ""],
@@ -299,7 +296,7 @@ fn recovered_auxiliary_filters_mixed_pos_before_merging_and_keeps_alternatives()
         None,
     );
     install(
-        &importer,
+        &catalog,
         "B",
         json!([["食べる", "たべる", null, "v1", 0, ["consume"], 1, ""]]),
         json!([]),
@@ -421,7 +418,7 @@ fn invalid_tap_precedes_cancellation_and_cancelled_groups_never_reach_recovery()
 fn primary_evidence_is_independent_of_dictionary_section_order() {
     let (dir, engine) = dictionary(json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""]]));
     install(
-        &Importer::open(dir.path()).unwrap(),
+        &Catalog::open(dir.path()).unwrap(),
         "B",
         json!([["猫", "ねこ", null, "", 0, ["feline"], 1, ""]]),
         json!([]),
@@ -500,11 +497,11 @@ fn ordinary_queries_collect_no_events() {
     let tap = || session.at_utf8("時間がある", 6);
     assert!(!tap().candidates().unwrap().hits().is_empty());
     assert!(tap().resolve().unwrap().words().is_empty());
-    assert!(tap().load_cards().unwrap().cards().is_empty());
+    assert!(tap().load().unwrap().words().is_empty());
     let query = || session.search("が");
     assert!(!query().candidates().unwrap().hits().is_empty());
     assert!(!query().resolve().unwrap().words().is_empty());
-    assert!(!query().load_cards().unwrap().cards().is_empty());
+    assert!(!query().load().unwrap().words().is_empty());
     assert_eq!(COLLECTED_EVENTS.get(), before);
     let tap_trace = tap().explain().unwrap();
     let text_trace = query().explain().unwrap();

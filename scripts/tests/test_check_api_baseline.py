@@ -25,7 +25,7 @@ def minimal_baseline():
                         "has_private_fields": True,
                         "fields": {},
                         "methods": {
-                            "at_utf16": "fn(&self, &str, usize) -> TapQuery<'_>",
+                            "at_utf16": "fn(&self, &str, usize) -> PositionQuery<'_>",
                             "prepare": "fn<'s>(&'s self, &'s str) -> Result<PreparedText<'s>, Error>",
                         },
                     },
@@ -102,7 +102,7 @@ def minimal_baseline():
             "classes": {
                 "WasmEngine": {
                     "resolve": "(request: any): any",
-                    "lookup_cards": "(request: any): any",
+                    "lookup_words": "(request: any): any",
                 }
             },
             "functions": {},
@@ -115,8 +115,8 @@ def minimal_baseline():
                 "interfaces": {},
                 "classes": {
                     "Tachibana": {
-                        "resolve": "(input: ResolveTapInput): Promise<ResolveResponse>",
-                        "lookupCards": "(input: ResolveTapInput): Promise<CardsResponse>",
+                        "resolve": "(input: ResolveInput): Promise<ResolveResponse>",
+                        "lookupWords": "(input: ResolveInput): Promise<LookupWordsResponse>",
                     }
                 },
                 "functions": {},
@@ -186,9 +186,9 @@ class ApiBaselineTest(unittest.TestCase):
     def test_removed_client_method_fails(self):
         base = minimal_baseline()
         cur = copy.deepcopy(base)
-        del cur[2]["npm_ts"]["client.d.ts"]["classes"]["Tachibana"]["lookupCards"]
+        del cur[2]["npm_ts"]["client.d.ts"]["classes"]["Tachibana"]["lookupWords"]
         err = self.run_compare(base, cur, 1)
-        self.assertIn("removed member `lookupCards`", err)
+        self.assertIn("removed member `lookupWords`", err)
 
     def test_changed_wire_code_fails(self):
         base = minimal_baseline()
@@ -216,7 +216,7 @@ class ApiBaselineTest(unittest.TestCase):
         cur = copy.deepcopy(base)
         # Add inherent method on Rust struct
         cur[0]["profiles"]["reader"]["exports"]["tachibana::LookupSession"]["methods"]["at_bytes"] = (
-            "fn(&self, &str, usize) -> TapQuery<'_>"
+            "fn(&self, &str, usize) -> PositionQuery<'_>"
         )
         # Add default method on public Rust trait
         cur[0]["profiles"]["reader"]["exports"]["tachibana::ContextAnalyzer"]["default_methods"]["supports_units"] = (

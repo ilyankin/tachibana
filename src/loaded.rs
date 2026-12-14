@@ -2,41 +2,38 @@
 mod presentation;
 use crate::{
     AnalyzedToken, CancellationToken, ContextStatus, Error, LimitReason, LookupSession,
-    OwnedResolution, Resolution, ResolvedWord, Utf8Span, Word, WordId,
+    OwnedResolution, OwnedWord, Resolution, Utf8Span, Word, WordId,
 };
 #[cfg(test)]
 pub(crate) use presentation::RULE;
 pub(crate) use presentation::token_tags;
-pub use presentation::{Article, Card, Section};
+pub use presentation::{Article, DictionarySection, LoadedWord};
 use std::collections::HashMap;
 
-/// Owned cards with the original decision's highlight and analysis, even for an empty subset.
+/// Owned loaded words with the original decision's highlight and analysis, even for an empty subset.
 #[derive(Debug, Clone)]
-pub struct Cards {
-    cards: Vec<Card>,
+pub struct LoadedResolution {
+    words: Vec<LoadedWord>,
     highlight: Option<Utf8Span>,
     token: Option<AnalyzedToken>,
     status: ContextStatus,
     limits: Vec<LimitReason>,
 }
 
-/// Cards returned by a selective load in original resolution order.
-pub type LoadedCards = Cards;
-
-impl Cards {
-    /// First loaded card, if any.
-    pub fn first(&self) -> Option<&Card> {
-        self.cards.first()
+impl LoadedResolution {
+    /// First loaded word, if any.
+    pub fn first(&self) -> Option<&LoadedWord> {
+        self.words.first()
     }
-    /// Selected cards in presentation order.
-    pub fn cards(&self) -> &[Card] {
-        &self.cards
+    /// Selected loaded words in presentation order.
+    pub fn words(&self) -> &[LoadedWord] {
+        &self.words
     }
     /// Highlight of the original resolution.
     pub fn highlight(&self) -> Option<Utf8Span> {
         self.highlight
     }
-    /// Analyzer token at the tap.
+    /// Analyzer token at the lookup position.
     pub fn token(&self) -> Option<&AnalyzedToken> {
         self.token.as_ref()
     }
@@ -56,36 +53,39 @@ impl Cards {
 
 impl Word<'_> {
     /// Load this word alone from its pinned snapshots.
-    pub fn load_card(&self) -> Result<Card, Error> {
-        self.load_card_with_cancellation(&CancellationToken::default())
+    pub fn load(&self) -> Result<LoadedWord, Error> {
+        self.load_with_cancellation(&CancellationToken::default())
     }
     /// Load this word with a fresh cancellation scope.
-    pub fn load_card_with_cancellation(&self, cancel: &CancellationToken) -> Result<Card, Error> {
-        let mut cards = load(
+    pub fn load_with_cancellation(&self, cancel: &CancellationToken) -> Result<LoadedWord, Error> {
+        let mut loaded = load(
             self.session,
             &[&self.data],
             self.token.as_deref(),
             false,
             cancel,
         )?;
-        cards
+        loaded
             .pop()
-            .ok_or_else(|| Error::InvalidStore("missing selected card".into()))
+            .ok_or_else(|| Error::InvalidStore("missing selected word".into()))
     }
 }
 
 impl Resolution<'_> {
     /// Load all words as one atomic operation.
-    pub fn load_cards(&self) -> Result<Cards, Error> {
-        self.load_cards_with_cancellation(&CancellationToken::default())
+    pub fn load(&self) -> Result<LoadedResolution, Error> {
+        self.load_with_cancellation(&CancellationToken::default())
     }
     /// Load every word with a fresh cancellation scope.
-    pub fn load_cards_with_cancellation(&self, cancel: &CancellationToken) -> Result<Cards, Error> {
+    pub fn load_with_cancellation(
+        &self,
+        cancel: &CancellationToken,
+    ) -> Result<LoadedResolution, Error> {
         let words = self.selection.words().iter().collect::<Vec<_>>();
         self.selection.load(self.session, &words, cancel)
     }
     /// Load a subset once in presentation order. Foreign IDs fail before any reads.
-    pub fn load_selected(&self, words: &[WordId]) -> Result<LoadedCards, Error> {
+    pub fn load_selected(&self, words: &[WordId]) -> Result<LoadedResolution, Error> {
         self.load_selected_with_cancellation(words, &CancellationToken::default())
     }
     /// Selectively load words with a fresh cancellation scope.
@@ -93,7 +93,7 @@ impl Resolution<'_> {
         &self,
         words: &[WordId],
         cancel: &CancellationToken,
-    ) -> Result<LoadedCards, Error> {
+    ) -> Result<LoadedResolution, Error> {
         cancel.check()?;
         self.selection
             .load(self.session, &self.selection.selected(words)?, cancel)
@@ -106,7 +106,7 @@ impl LookupSession {
         &self,
         selection: &OwnedResolution,
         words: &[WordId],
-    ) -> Result<LoadedCards, Error> {
+    ) -> Result<LoadedResolution, Error> {
         self.load_selected_with_cancellation(selection, words, &CancellationToken::default())
     }
     /// Validate the detached selection and load it with an independent cancellation scope.
@@ -115,7 +115,7 @@ impl LookupSession {
         selection: &OwnedResolution,
         words: &[WordId],
         cancel: &CancellationToken,
-    ) -> Result<LoadedCards, Error> {
+    ) -> Result<LoadedResolution, Error> {
         cancel.check()?;
         let words = selection.selected(words)?;
         if self.identity != selection.identity {
@@ -129,13 +129,13 @@ impl OwnedResolution {
     fn load(
         &self,
         session: &LookupSession,
-        words: &[&ResolvedWord],
+        words: &[&OwnedWord],
         cancel: &CancellationToken,
-    ) -> Result<Cards, Error> {
+    ) -> Result<LoadedResolution, Error> {
         let revalidate = !std::sync::Arc::ptr_eq(&session.identity, &self.identity);
-        let cards = load(session, words, self.token(), revalidate, cancel)?;
-        Ok(Cards {
-            cards,
+        let words = load(session, words, self.token(), revalidate, cancel)?;
+        Ok(LoadedResolution {
+            words,
             highlight: self.highlight(),
             token: self.token().cloned(),
             status: self.context_status(),
@@ -146,11 +146,11 @@ impl OwnedResolution {
 
 fn load(
     session: &LookupSession,
-    words: &[&ResolvedWord],
+    words: &[&OwnedWord],
     token: Option<&AnalyzedToken>,
     revalidate: bool,
     cancel: &CancellationToken,
-) -> Result<Vec<Card>, Error> {
+) -> Result<Vec<LoadedWord>, Error> {
     cancel.check()?;
     if words.is_empty() {
         return Ok(Vec::new());
@@ -190,11 +190,11 @@ fn load(
         .dictionaries()
         .map(|info| (info.snapshot_id.clone(), info))
         .collect();
-    let mut cards = Vec::with_capacity(words.len());
+    let mut loaded = Vec::with_capacity(words.len());
     for word in words {
         cancel.check()?;
         let meta = session.metadata_for(word.term(), word.reading())?;
-        cards.push(presentation::assemble(
+        loaded.push(presentation::assemble(
             word,
             token,
             meta,
@@ -204,5 +204,5 @@ fn load(
         )?);
     }
     cancel.check()?;
-    Ok(cards)
+    Ok(loaded)
 }

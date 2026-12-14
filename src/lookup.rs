@@ -86,7 +86,7 @@ pub struct LookupAtResults {
 
 impl LookupAtResults {
     /// Returns `true` when any search budget in `limits_reached` was hit.
-    pub fn truncated(&self) -> bool {
+    pub fn is_truncated(&self) -> bool {
         !self.limits_reached.is_empty()
     }
 }

@@ -2,12 +2,13 @@
 
 use super::{
     AnalyzeTextRequest, AnalyzeTextResponse, Article, ArticleRequest, ArticleResponse,
-    ArticlesRequest, ArticlesResponse, ContractError, CoordinateUnit, DictionaryInfo, EntryRef,
-    ExactLookupRequest, ExactLookupResponse, FormOfPath, FormOfRequest, FormOfResponse,
-    JapaneseLookupAtRequest, JapaneseLookupAtResponse, JapaneseLookupHit, JapaneseLookupRequest,
-    JapaneseLookupResponse, LookupAtHit, LookupAtRequest, LookupAtResponse, LookupHit, Metadata,
-    MetadataRequest, MetadataResponse, ResourceRequest, ResourceResponse, Tag, TagsRequest,
-    TagsResponse, TermMeta, TermMetaRequest, TermMetaResponse, analysis, limits,
+    ArticlesRequest, ArticlesResponse, ContractError, CoordinateUnit, DictionaryInfo,
+    DictionaryMetadata, EntryRef, ExactLookupRequest, ExactLookupResponse, FormOfPath,
+    FormOfRequest, FormOfResponse, JapaneseLookupAtRequest, JapaneseLookupAtResponse,
+    JapaneseLookupHit, JapaneseLookupRequest, JapaneseLookupResponse, LookupAtHit, LookupAtRequest,
+    LookupAtResponse, LookupHit, MetadataRequest, MetadataResponse, ResourceRequest,
+    ResourceResponse, Tag, TagsRequest, TagsResponse, TermMeta, TermMetaRequest, TermMetaResponse,
+    analysis, limits,
 };
 use super::{
     cancellation::{CancellationRegistry, RequestRegistration},
@@ -244,7 +245,7 @@ impl HostSession {
         let metadata = self.run(&call, |session, _| {
             session
                 .metadata(&snapshot)
-                .map(|metadata| Metadata::from_engine(&snapshot, metadata))
+                .map(|metadata| DictionaryMetadata::from_engine(&snapshot, metadata))
         })?;
         Ok(MetadataResponse {
             request_id: request.request_id,
@@ -499,7 +500,10 @@ impl HostSession {
     }
 
     /// Loads several articles under one lock; the first failure aborts the call.
-    pub fn articles(&self, request: &ArticlesRequest) -> Result<ArticlesResponse, ContractError> {
+    pub fn load_articles(
+        &self,
+        request: &ArticlesRequest,
+    ) -> Result<ArticlesResponse, ContractError> {
         let call = self.call(request.request_id)?;
         let articles = self.run_contract(&call, |session, call| {
             load_articles(session, call, &request.entries)

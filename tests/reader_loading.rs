@@ -3,9 +3,8 @@ use crate::{common, reader_cards::install};
 use serde_json::json;
 use std::{assert_matches, sync::Arc};
 use tachibana::{
-    CancellationToken, ContextMode, ContextStatus, Engine, Error, FrequencyDictionary,
-    FrequencyMode, FrequencySource, ImportOptions, Importer, LookupOutcome, Utf8Offset,
-    Utf16Offset,
+    CancellationToken, Catalog, ContextMode, ContextStatus, Engine, Error, FrequencyDictionary,
+    FrequencyMode, FrequencySource, ImportOptions, LookupOutcome, Utf8Offset, Utf16Offset,
 };
 
 fn fixture() -> (tempfile::TempDir, Engine) {
@@ -53,7 +52,7 @@ fn selected_words_keep_rank_ids_and_highlight_across_detachment() {
     let selected = result.load_selected(&requested).unwrap();
     assert_eq!(
         selected
-            .cards()
+            .words()
             .iter()
             .map(|card| card.word_id())
             .collect::<Vec<_>>(),
@@ -62,7 +61,7 @@ fn selected_words_keep_rank_ids_and_highlight_across_detachment() {
     assert_eq!(selected.highlight(), result.highlight());
     assert_eq!(selected.highlight().unwrap().range(), 4..7);
     let empty = result.load_selected(&[]).unwrap();
-    assert!(empty.cards().is_empty());
+    assert!(empty.words().is_empty());
     assert_eq!(empty.highlight(), result.highlight());
     let other = session
         .at("生", Utf8Offset::new("生", 0).unwrap())
@@ -78,8 +77,8 @@ fn selected_words_keep_rank_ids_and_highlight_across_detachment() {
     drop(session);
     let reopened = engine.session().unwrap();
     let loaded = reopened.load_selected(&owned, &requested).unwrap();
-    assert_eq!(loaded.cards()[0].word_id(), ids[1]);
-    assert_eq!(loaded.cards()[1].word_id(), ids[3]);
+    assert_eq!(loaded.words()[0].word_id(), ids[1]);
+    assert_eq!(loaded.words()[1].word_id(), ids[3]);
     assert_eq!(loaded.highlight(), owned.highlight());
 }
 
@@ -91,7 +90,7 @@ fn pinned_words_survive_replacement_while_detached_results_reject_new_snapshots(
     let first = result.first().unwrap();
     let id = first.id();
     let original = first.entries()[0].entry().clone();
-    let installer = Importer::open(dir.path().join("store")).unwrap();
+    let installer = Catalog::open(dir.path().join("store")).unwrap();
     let source = dir.path().join("new.zip");
     common::write_zip(
         &source,
@@ -115,7 +114,7 @@ fn pinned_words_survive_replacement_while_detached_results_reject_new_snapshots(
     options.replace = Some(session.dictionaries().next().unwrap().dictionary_id.clone());
     installer.import_file(&source, &options).unwrap();
     installer.collect_garbage().unwrap();
-    let card = first.load_card().unwrap();
+    let card = first.load().unwrap();
     assert_eq!(card.sections()[0].articles()[0].entry(), &original);
     assert_ne!(
         card.sections()[0].articles()[0].body().meanings().unwrap(),
@@ -144,7 +143,7 @@ fn pinned_words_survive_replacement_while_detached_results_reject_new_snapshots(
 #[test]
 fn title_metadata_order_and_frequency_are_part_of_the_selection() {
     let (dir, engine) = fixture();
-    let installer = Importer::open(dir.path().join("store")).unwrap();
+    let installer = Catalog::open(dir.path().join("store")).unwrap();
     let session = engine.session().unwrap();
     let dictionary = session.dictionaries().next().unwrap().dictionary_id.clone();
     let original = session.at_utf8("生", 0).resolve().unwrap().into_owned();
@@ -229,15 +228,12 @@ fn late_loading_uses_an_independent_cancel_token() {
         session.at_utf8("生", 0).cancellation(&token).resolve(),
         Err(Error::Cancelled)
     );
+    assert_matches!(result.load_with_cancellation(&token), Err(Error::Cancelled));
     assert_matches!(
-        result.load_cards_with_cancellation(&token),
+        result.first().unwrap().load_with_cancellation(&token),
         Err(Error::Cancelled)
     );
-    assert_matches!(
-        result.first().unwrap().load_card_with_cancellation(&token),
-        Err(Error::Cancelled)
-    );
-    assert_eq!(result.load_cards().unwrap().cards().len(), 4);
+    assert_eq!(result.load().unwrap().words().len(), 4);
     let owned = result.into_owned();
     let id = owned.words()[0].id();
     assert_matches!(
@@ -245,7 +241,7 @@ fn late_loading_uses_an_independent_cancel_token() {
         Err(Error::Cancelled)
     );
     assert_eq!(
-        session.load_selected(&owned, &[id]).unwrap().cards().len(),
+        session.load_selected(&owned, &[id]).unwrap().words().len(),
         1
     );
     assert_matches!(

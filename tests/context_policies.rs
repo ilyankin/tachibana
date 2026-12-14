@@ -7,8 +7,8 @@ use std::sync::{
 };
 use tachibana::CancellationToken;
 use tachibana::{
-    AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Engine, Error,
-    ImportOptions, Importer, Utf8Offset, Utf8Span, search::JapaneseLookupOptions,
+    AnalysisMode, AnalyzedToken, AnalyzedUnit, Catalog, ContextAnalysis, ContextAnalyzer, Engine,
+    Error, ImportOptions, Utf8Offset, Utf8Span, search::JapaneseLookupOptions,
 };
 
 fn setup(rows: Value) -> (tempfile::TempDir, Engine) {
@@ -20,7 +20,7 @@ fn setup(rows: Value) -> (tempfile::TempDir, Engine) {
         &[("term_bank_1.json", serde_json::to_vec(&rows).unwrap())],
     );
     let root = directory.path().join("store");
-    Importer::open(&root)
+    Catalog::open(&root)
         .unwrap()
         .import_file(archive, &ImportOptions::default())
         .unwrap();
@@ -97,7 +97,7 @@ fn zero_width_nested_tokens_do_not_fail_search_or_supply_tapped_spans() {
             .session()
             .unwrap();
         for position in [0, 3] {
-            host.lookup_cards(
+            host.lookup_words(
                 &tachibana::contract::ResolveRequest::new(
                     7,
                     text,
@@ -219,7 +219,7 @@ fn nested_components_and_whole_word_survive_small_hit_limits_and_repeated_taps()
             .unwrap(),
         )],
     );
-    Importer::open(_dir.path().join("store"))
+    Catalog::open(_dir.path().join("store"))
         .unwrap()
         .import_file(extra, &ImportOptions::default())
         .unwrap();
@@ -280,7 +280,7 @@ fn nested_components_and_whole_word_survive_small_hit_limits_and_repeated_taps()
         response
             .words
             .iter()
-            .map(|word| word.word.term.as_str())
+            .map(|word| word.term.as_str())
             .collect::<Vec<_>>(),
         ["公務", "国家公務員"]
     );
@@ -325,7 +325,7 @@ fn malformed_nested_units_are_errors_and_source_budgets_remain_bounded() {
         } else {
             let found = found.unwrap();
             assert!(found.stats.source_candidates <= 1 && found.stats.candidates_generated <= 1);
-            assert!(found.truncated());
+            assert!(found.is_truncated());
         }
     }
 }

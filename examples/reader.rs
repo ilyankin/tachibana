@@ -17,7 +17,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     let resolution = session
         .at_utf16(text, 2)
         .context(ContextMode::Automatic)
-        .with_ruby(&ruby)
+        .ruby(&ruby)
         .max_words(5)
         .resolve()?;
 
@@ -29,7 +29,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             if let Some(span) = resolution.highlight() {
                 println!("Highlight: {}", &text[span.range()]);
             }
-            let first = found.first().load_card()?;
+            let first = found.first().load()?;
             println!(
                 "First: {} [{}]",
                 first.word().term(),
@@ -38,7 +38,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             println!("Alternatives: {}", found.alternatives().len());
         }
         LookupOutcome::TokenOnly(token) => {
-            println!("No dictionary card; analyzer token: {}", token.lemma);
+            println!("No dictionary match; analyzer token: {}", token.lemma);
         }
         LookupOutcome::NoMatch => {
             println!("No matches");

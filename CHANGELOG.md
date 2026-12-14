@@ -7,12 +7,16 @@ unchanged; existing 1.x dictionary directories open without reimport. See
 [the 2.0 migration guide](docs/migration-v2.md) and
 [decision 0011](docs/decisions/0011-host-contract-v2.md).
 
-- **Native reader API.** Added `LookupSession::at`, `at_utf8`, `at_utf16`, `search`, `prepare`,
-  and `analyze` with lazy `Resolution`, `Word`, `OwnedResolution`, `Cards`, `LookupOutcome`,
+- **Native lookup API.** Added `LookupSession::at`, `at_utf8`, `at_utf16`, `search`, `prepare`,
+  and `analyze` with lazy `PositionQuery`, `TextQuery`, `Resolution`, `Word`, `OwnedResolution`,
+  `OwnedWord`, `LoadedResolution`, `LoadedWord`, `DictionarySection`, `LookupOutcome`,
   `ContextMode`, `ContextStatus`, `LimitReason`, and `diagnostics::Explanation`. Selection
   consolidates words by `(term, reading)` and entries by `EntryRef` before reading article bodies,
-  eliminating duplicate cross-card and within-card rows while preserving all evidence spans.
+  eliminating duplicate rows across and within loaded words while preserving all evidence spans.
   `LimitReason::LemmaHits` now reports recovery truncation explicitly.
+- **API naming cleanup.** Renamed `Importer` → `Catalog`, `contract::HostInstaller` →
+  `contract::HostCatalog`, `Metadata` → `DictionaryMetadata`, `search::*::truncated()` →
+  `is_truncated()`, and `HostSession::articles` → `load_articles`.
 - **Narrowed crate-root exports.** Moved low-level exact, prefix, morphological, normalization,
   context-ranking, and `FormOf` types into `tachibana::search`. Gated experimental policy knobs
   (`ContextPolicies::normalized_spelling`, `ContextPolicies::split_pairs`,
@@ -20,18 +24,20 @@ unchanged; existing 1.x dictionary directories open without reimport. See
 - **Host contract v2.** Incremented `CONTRACT_SCHEMA_VERSION` to `2`. Removed v1
   `lookup_reader`, `lookup_reader_cards`, `reader_options`, `ReaderLookupProfile`,
   `ReaderLookupOptions`, `ReaderLookupRequest`, `ReaderLookupResponse`, and `ReaderCardsResponse`.
-  Added `HostSession::resolve`, `load_selected`, `release_resolution`, and `lookup_cards` with
-  session-scoped `ResolutionId` handles, explicit `CancellationToken` parameters, closed input
-  schemas, open response codes, and explicit session/response budgets (32 resolutions, 4 MiB
-  retained, 1,024 IDs per batch, 16 MiB uncompressed JSON response).
+  Added `HostSession::resolve`, `load_selected`, `release_resolution`, and `lookup_words` with
+  session-scoped `ResolutionId` handles, flattened `SelectedWord` / `WordDetails` DTOs, explicit
+  `CancellationToken` parameters, closed input schemas, open response codes, and explicit
+  session/response budgets (32 resolutions, 4 MiB retained, 1,024 IDs per batch, 16 MiB
+  uncompressed JSON response).
 - **CLI and evaluation.** Migrated `tachibana reader` to `--context-mode`, `--max-words`, and
   `--explain`. Updated `tachibana eval-cards` to emit `reader-cards-v3` over the single v2 host
-  reader while retaining `--compare-with` support for `reader-cards-v1` and `reader-cards-v2`
+  lookup while retaining `--compare-with` support for `reader-cards-v1` and `reader-cards-v2`
   baselines.
 - **Browser package (`@ilyankin/tachibana` 0.3.0 / `tachibana-wasm` 0.3.0).** Replaced
   `lookupReader` and `lookupReaderCards` with `resolve`, `loadSelected`, `releaseResolution`, and
-  `lookupCards`. Multi-tab coordination negotiates RPC and host contract v2 on the shared OPFS
-  lock, binds handles to worker generations, and refuses cross-generation handle replay.
+  `lookupWords` (with camelCase ergonomic `*Input` options). Multi-tab coordination negotiates RPC
+  and host contract v2 on the shared OPFS lock, binds handles to worker generations, and refuses
+  cross-generation handle replay.
 
 ## 1.1.0
 

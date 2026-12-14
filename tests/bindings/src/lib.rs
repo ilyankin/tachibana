@@ -57,18 +57,18 @@ impl Reader {
     ) -> Result<ResolveResponse, Failure> {
         Ok(self.0.resolve(&request, &op.0)?)
     }
-    pub fn lookup_cards(
+    pub fn lookup_words(
         &self,
         request: ResolveRequest,
         op: Arc<Operation>,
-    ) -> Result<CardsResponse, Failure> {
-        Ok(self.0.lookup_cards(&request, &op.0)?)
+    ) -> Result<LookupWordsResponse, Failure> {
+        Ok(self.0.lookup_words(&request, &op.0)?)
     }
     pub fn load_selected(
         &self,
         request: LoadSelectedRequest,
         op: Arc<Operation>,
-    ) -> Result<LoadedCardsResponse, Failure> {
+    ) -> Result<LoadSelectedResponse, Failure> {
         Ok(self.0.load_selected(&request, &op.0)?)
     }
     pub fn release_resolution(&self, id: ResolutionId) -> Result<(), Failure> {

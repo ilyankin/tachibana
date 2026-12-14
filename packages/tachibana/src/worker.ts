@@ -162,16 +162,16 @@ async function handleRpc(
     case "releaseResolution":
       eng.release_resolution(args[0]);
       return { value: undefined };
-    case "lookupCards":
-      return { value: eng.lookup_cards(args[0]) };
+    case "lookupWords":
+      return { value: eng.lookup_words(args[0]) };
     case "analyzeText":
       return { value: eng.analyze_text(args[0]) };
     case "resolveFormOf":
       return { value: eng.resolve_form_of(args[0]) };
     case "loadArticle":
       return { value: eng.load_article(args[0]) };
-    case "articles":
-      return { value: eng.articles(args[0]) };
+    case "loadArticles":
+      return { value: eng.load_articles(args[0]) };
     case "loadResource": {
       const bytes = eng.load_resource(args[0]);
       if (bytes instanceof Uint8Array) {

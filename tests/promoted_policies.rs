@@ -6,8 +6,8 @@ use crate::common;
 use serde_json::json;
 use std::sync::Arc;
 use tachibana::{
-    AnalyzedToken, CancellationToken, ContextAnalyzer, ContextMode, Engine, Error, ImportOptions,
-    Importer, Utf8Span,
+    AnalyzedToken, CancellationToken, Catalog, ContextAnalyzer, ContextMode, Engine, Error,
+    ImportOptions, Utf8Span,
     contract::{ContractErrorCode, CoordinateUnit, HostEngine, HostSession, ResolveRequest},
     search::{JapaneseLookupOptions as Options, TransformationRanking},
 };
@@ -36,7 +36,7 @@ fn session(with_analyzer: bool) -> (tempfile::TempDir, HostSession) {
         )],
     );
     let root = directory.path().join("store");
-    Importer::open(&root)
+    Catalog::open(&root)
         .unwrap()
         .import_file(archive, &ImportOptions::default())
         .unwrap();
@@ -260,13 +260,13 @@ fn automatic_reader_cards_work_without_an_analyzer_and_required_context_fails() 
     let cancel = CancellationToken::default();
     let mut request = ResolveRequest::new(1, "猫", 0, CoordinateUnit::Utf16CodeUnits);
 
-    let cards = plain.lookup_cards(&request, &cancel).unwrap();
-    assert_eq!(cards.cards[0].word.term, "猫");
+    let cards = plain.lookup_words(&request, &cancel).unwrap();
+    assert_eq!(cards.words[0].term, "猫");
     assert!(cards.decision.token.is_none());
     assert_eq!(cards.decision.context_status, "Unavailable");
 
     request.context = Some(ContextMode::Required);
-    let error = plain.lookup_cards(&request, &cancel).unwrap_err();
+    let error = plain.lookup_words(&request, &cancel).unwrap_err();
     assert_eq!(error.code, ContractErrorCode::ContextAnalysis);
 }
 

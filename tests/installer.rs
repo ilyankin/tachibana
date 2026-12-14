@@ -2,11 +2,11 @@ use crate::common;
 
 use std::path::Path;
 use tachibana::contract::{
-    ContractError, ContractErrorCode, HostInstaller, ImportJob, ImportPhase, ImportRequest,
+    ContractError, ContractErrorCode, HostCatalog, ImportJob, ImportPhase, ImportRequest,
 };
 use tachibana::{DictionaryKind, Engine, TermKey};
 
-fn add(installer: &HostInstaller, root: &Path, title: &str, rows: usize) -> String {
+fn add(installer: &HostCatalog, root: &Path, title: &str, rows: usize) -> String {
     let zip = root.join(format!("{title}.zip"));
     common::synthetic_zip(&zip, title, rows);
     installer
@@ -28,14 +28,14 @@ fn titles(root: &Path) -> Vec<String> {
 #[test]
 fn empty_installation_lists_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     assert!(installer.list().unwrap().is_empty());
 }
 
 #[test]
 fn import_reports_done_phase_counts_and_terms_kind() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let zip = dir.path().join("a.zip");
     common::synthetic_zip(&zip, "a", 5);
     let job = ImportJob::new();
@@ -58,7 +58,7 @@ fn import_reports_done_phase_counts_and_terms_kind() {
 #[test]
 fn cancelled_job_leaves_the_installation_unchanged() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let zip = dir.path().join("a.zip");
     common::synthetic_zip(&zip, "a", 5);
     let job = ImportJob::new();
@@ -78,7 +78,7 @@ fn cancelled_job_leaves_the_installation_unchanged() {
 #[test]
 fn malformed_archive_json_and_term_rows_are_invalid_archives_on_every_import_entry_point() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let zip = dir.path().join("broken.zip");
     for (index, bank, bytes, detail) in [
         (
@@ -156,7 +156,7 @@ fn malformed_archive_json_and_term_rows_are_invalid_archives_on_every_import_ent
 #[test]
 fn list_reports_order_enabled_and_size() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     add(&installer, dir.path(), "a", 3);
     add(&installer, dir.path(), "b", 4);
     let list = installer.list().unwrap();
@@ -169,7 +169,7 @@ fn list_reports_order_enabled_and_size() {
 #[test]
 fn set_order_changes_new_sessions_only() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let a = add(&installer, dir.path(), "a", 3);
     let b = add(&installer, dir.path(), "b", 3);
     let old_session = Engine::open(dir.path()).unwrap().session().unwrap();
@@ -192,7 +192,7 @@ fn set_order_changes_new_sessions_only() {
 #[test]
 fn set_order_rejects_missing_and_unknown_ids() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let a = add(&installer, dir.path(), "a", 3);
     let b = add(&installer, dir.path(), "b", 3);
     let missing = installer.set_order(std::slice::from_ref(&b)).unwrap_err();
@@ -211,7 +211,7 @@ fn set_order_rejects_missing_and_unknown_ids() {
 #[test]
 fn disabled_dictionary_is_listed_but_absent_from_new_sessions() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let a = add(&installer, dir.path(), "a", 3);
     add(&installer, dir.path(), "b", 3);
     installer.set_enabled(&a, false).unwrap();
@@ -230,7 +230,7 @@ fn disabled_dictionary_is_listed_but_absent_from_new_sessions() {
 #[test]
 fn rename_changes_title_in_list_and_new_sessions() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let a = add(&installer, dir.path(), "a", 3);
     add(&installer, dir.path(), "b", 3);
     assert_eq!(installer.list().unwrap()[0].custom_title, None);
@@ -260,7 +260,7 @@ fn rename_changes_title_in_list_and_new_sessions() {
 #[test]
 fn catalog_without_title_column_migrates_and_stays_readable() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let a = add(&installer, dir.path(), "a", 3);
     add(&installer, dir.path(), "b", 3);
     drop(installer);
@@ -276,13 +276,13 @@ fn catalog_without_title_column_migrates_and_stays_readable() {
 
     // Concurrent writable opens race safely under BEGIN IMMEDIATE.
     std::thread::scope(|scope| {
-        let one = scope.spawn(|| HostInstaller::open(dir.path()).unwrap().list().unwrap());
-        let two = scope.spawn(|| HostInstaller::open(dir.path()).unwrap().list().unwrap());
+        let one = scope.spawn(|| HostCatalog::open(dir.path()).unwrap().list().unwrap());
+        let two = scope.spawn(|| HostCatalog::open(dir.path()).unwrap().list().unwrap());
         assert_eq!(one.join().unwrap().len(), 2);
         assert_eq!(two.join().unwrap().len(), 2);
     });
 
-    let reopened = HostInstaller::open(dir.path()).unwrap();
+    let reopened = HostCatalog::open(dir.path()).unwrap();
     assert_eq!(reopened.list().unwrap()[0].custom_title, None);
     reopened.rename(&a, Some("Migrated A")).unwrap();
     assert_eq!(titles(dir.path()), ["Migrated A", "b"]);
@@ -291,7 +291,7 @@ fn catalog_without_title_column_migrates_and_stays_readable() {
 #[test]
 fn replace_preserves_custom_title() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let id = add(&installer, dir.path(), "a", 5);
     installer.rename(&id, Some("Custom A")).unwrap();
 
@@ -314,7 +314,7 @@ fn replace_preserves_custom_title() {
 #[test]
 fn delete_keeps_an_open_session_working_and_hides_the_dictionary_from_new_ones() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let a = add(&installer, dir.path(), "a", 3);
     add(&installer, dir.path(), "b", 3);
     let snapshot_dir = dir
@@ -337,13 +337,13 @@ fn delete_keeps_an_open_session_working_and_hides_the_dictionary_from_new_ones()
 #[test]
 fn open_removes_staging_directories_and_unreferenced_snapshots() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     add(&installer, dir.path(), "a", 3);
     let snapshots = dir.path().join("snapshots");
     std::fs::create_dir(snapshots.join(".staging-leftover")).unwrap();
     std::fs::create_dir(snapshots.join("00000000-0000-4000-8000-0000000000aa")).unwrap();
     let active = installer.list().unwrap()[0].snapshot_id.clone();
-    let reopened = HostInstaller::open(dir.path()).unwrap();
+    let reopened = HostCatalog::open(dir.path()).unwrap();
     let mut left: Vec<_> = std::fs::read_dir(&snapshots)
         .unwrap()
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
@@ -356,7 +356,7 @@ fn open_removes_staging_directories_and_unreferenced_snapshots() {
 #[test]
 fn concurrent_imports_of_multiple_dictionary_types_succeed() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
 
     let zip1 = dir.path().join("terms1.zip");
     common::synthetic_zip(&zip1, "terms1", 20);
@@ -468,7 +468,7 @@ fn concurrent_imports_of_multiple_dictionary_types_succeed() {
 #[test]
 fn garbage_collection_during_imports_keeps_their_snapshots() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let archives: Vec<_> = (0..12)
         .map(|n| {
             let zip = dir.path().join(format!("d{n}.zip"));
@@ -525,7 +525,7 @@ fn garbage_collection_during_imports_keeps_their_snapshots() {
 #[test]
 fn a_missing_catalog_never_discards_orphaned_snapshots_on_repeated_opens() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     add(&installer, dir.path(), "preserved", 3);
     let snapshot = installer.list().unwrap()[0].snapshot_id.clone();
     drop(installer);
@@ -542,18 +542,18 @@ fn a_missing_catalog_never_discards_orphaned_snapshots_on_repeated_opens() {
         .unwrap();
     std::fs::remove_file(&catalog).unwrap();
     for _ in 0..2 {
-        let error = HostInstaller::open(dir.path()).err().unwrap();
+        let error = HostCatalog::open(dir.path()).err().unwrap();
         assert_eq!(error.code, ContractErrorCode::CorruptData);
         assert!(!catalog.exists());
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
-        assert!(tachibana::Importer::open(dir.path()).is_err());
+        assert!(tachibana::Catalog::open(dir.path()).is_err());
     }
 }
 
 #[test]
 fn entries_without_lookup_keys_are_rejected_before_publication() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     for (bank, row) in [
         (
             "term_bank_1.json",
@@ -586,7 +586,7 @@ fn entries_without_lookup_keys_are_rejected_before_publication() {
 #[test]
 fn an_import_request_can_replace_an_installed_dictionary_and_reports_progress() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let id = add(&installer, dir.path(), "A", 2);
     let before = installer.list().unwrap();
     let zip = dir.path().join("A2.zip");
@@ -643,7 +643,7 @@ fn import_reports_determinate_byte_progress_across_terms_meta_tags_and_resources
     // A tag bank is read as a bank and kept as a resource, so it counts twice.
     let expected_total = index_len + (terms.len() + meta.len() + 2 * tags.len() + 5000) as u64;
 
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let job = ImportJob::new();
     let mut seen = Vec::new();
     installer
@@ -693,7 +693,7 @@ fn import_reports_determinate_byte_progress_across_terms_meta_tags_and_resources
 }
 
 fn import_index(
-    installer: &HostInstaller,
+    installer: &HostCatalog,
     root: &Path,
     name: &str,
     index: serde_json::Value,
@@ -721,7 +721,7 @@ fn import_index(
 #[test]
 fn list_reports_the_update_fields_of_index_json() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     import_index(
         &installer,
         dir.path(),
@@ -747,14 +747,14 @@ fn list_reports_the_update_fields_of_index_json() {
     assert_eq!(listed.author.as_deref(), Some("nyars.moe"));
     assert_eq!(listed.revision, "nyars.2026-10-21");
     // A reopened installation reads them from the snapshot again.
-    let reopened = HostInstaller::open(dir.path()).unwrap();
+    let reopened = HostCatalog::open(dir.path()).unwrap();
     assert_eq!(reopened.list().unwrap()[0], *listed);
 }
 
 #[test]
 fn update_fields_are_absent_when_index_json_lacks_them_or_gives_other_types() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     add(&installer, dir.path(), "plain", 2);
     import_index(
         &installer,
@@ -781,7 +781,7 @@ fn update_fields_are_absent_when_index_json_lacks_them_or_gives_other_types() {
 #[test]
 fn replace_keeps_the_place_and_switch_and_takes_the_new_revision() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let a = add(&installer, dir.path(), "a", 2);
     let b = import_index(
         &installer,
@@ -852,7 +852,7 @@ fn index_zip(root: &Path, name: &str, title: &str, revision: &str) -> std::path:
 }
 
 fn import_file(
-    installer: &HostInstaller,
+    installer: &HostCatalog,
     zip: &Path,
     replace: Option<&str>,
 ) -> Result<tachibana::contract::InstalledDictionary, ContractError> {
@@ -877,7 +877,7 @@ fn snapshot_entries(root: &Path) -> Vec<String> {
 #[test]
 fn a_second_copy_of_the_same_revision_is_refused_before_the_write() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let first = index_zip(dir.path(), "first", "Jiten", "Jiten 26-10-18");
     let installed = import_file(&installer, &first, None).unwrap();
     let before = installer.list().unwrap();
@@ -917,7 +917,7 @@ fn a_second_copy_of_the_same_revision_is_refused_before_the_write() {
 #[test]
 fn another_build_of_an_installed_dictionary_is_refused_with_both_revisions() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let old = index_zip(dir.path(), "old", "НЯРС [2026-10-21]", "nyars.2026-10-21");
     let installed = import_file(&installer, &old, None).unwrap();
 
@@ -938,7 +938,7 @@ fn another_build_of_an_installed_dictionary_is_refused_with_both_revisions() {
 #[test]
 fn only_a_build_date_in_brackets_is_left_out_of_the_title() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     for (name, title) in [
         ("english", "JMdict (English)"),
         ("russian", "JMdict (Russian)"),
@@ -964,7 +964,7 @@ fn only_a_build_date_in_brackets_is_left_out_of_the_title() {
 #[test]
 fn the_users_name_does_not_take_part_in_the_check() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let jiten = import_file(
         &installer,
         &index_zip(dir.path(), "jiten", "Jiten", "1"),
@@ -998,9 +998,9 @@ fn the_users_name_does_not_take_part_in_the_check() {
 #[test]
 fn replace_skips_the_check_and_existing_copies_stay_installed() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     // Copies installed before the rule: the plain importer still installs them.
-    let importer = tachibana::Importer::open(dir.path()).unwrap();
+    let importer = tachibana::Catalog::open(dir.path()).unwrap();
     let zip = index_zip(dir.path(), "nyars", "НЯРС [2026-11-16]", "nyars.2026-11-16");
     let first = importer
         .import_file(&zip, &tachibana::ImportOptions::default())
@@ -1036,7 +1036,7 @@ fn replace_skips_the_check_and_existing_copies_stay_installed() {
 #[test]
 fn of_two_concurrent_imports_of_one_dictionary_only_the_first_to_publish_installs() {
     let dir = tempfile::tempdir().unwrap();
-    let installer = HostInstaller::open(dir.path()).unwrap();
+    let installer = HostCatalog::open(dir.path()).unwrap();
     let late = index_zip(dir.path(), "late", "Jiten", "Jiten 26-11-16");
     let early = index_zip(dir.path(), "early", "Jiten", "Jiten 26-10-18");
     let mut published = None;

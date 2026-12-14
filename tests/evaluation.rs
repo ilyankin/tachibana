@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use std::assert_matches;
 use std::{fs::File, io::Write, path::Path};
 use tachibana::{
-    AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, Utf8Span,
+    AnalyzedToken, Catalog, ContextAnalyzer, Engine, Error, ImportOptions, Utf8Span,
     eval::{
         AcceptedEntry, AnnotationStatus, DatasetSplit, DictionarySnapshotRef, EvalCase, OffsetUnit,
         evaluate_reader_profiles, load_dataset_jsonl, parse_dataset_jsonl,
@@ -196,7 +196,7 @@ fn reader_recall_distinguishes_the_bounded_response_from_the_diagnostic_probe() 
         crate::common::index("many"),
         &[("term_bank_1.json", serde_json::to_vec(&rows).unwrap())],
     );
-    let info = Importer::open(&store)
+    let info = Catalog::open(&store)
         .unwrap()
         .import_file(&archive, &ImportOptions::default())
         .unwrap();
@@ -257,7 +257,7 @@ fn install_synthetic(root: &Path) -> DictionarySnapshotRef {
         zip.write_all(&serde_json::to_vec(&value).unwrap()).unwrap();
     }
     zip.finish().unwrap();
-    let info = Importer::open(root)
+    let info = Catalog::open(root)
         .unwrap()
         .import_file(&source, &ImportOptions::default())
         .unwrap();

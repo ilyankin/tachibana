@@ -1,7 +1,7 @@
 use std::assert_matches;
 
 use tachibana::{
-    CancellationToken, Engine, Error, Importer, TextPosition, Utf8Offset, Utf8Span, Utf16Offset,
+    CancellationToken, Catalog, Engine, Error, TextPosition, Utf8Offset, Utf8Span, Utf16Offset,
     Utf16Span, search::LookupAtOptions,
 };
 
@@ -56,7 +56,7 @@ fn both_lookup_paths_select_the_second_cat_in_either_unit() {
 #[test]
 fn lookup_rejects_invalid_positions_in_the_original_units() {
     let dir = tempfile::tempdir().unwrap();
-    Importer::open(dir.path()).unwrap();
+    Catalog::open(dir.path()).unwrap();
     let session = Engine::open(dir.path()).unwrap().session().unwrap();
     let text = "🍡猫と猫";
     let lookup = |position: TextPosition| {

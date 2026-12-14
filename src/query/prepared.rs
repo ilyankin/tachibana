@@ -5,7 +5,7 @@ use crate::{
     TextPosition,
 };
 
-use super::{TapQuery, limits, tap::Position};
+use super::{PositionQuery, limits, position::Position};
 
 /// Text prepared for repeated reader taps in the same session.
 ///
@@ -37,18 +37,18 @@ impl LookupSession {
 impl<'s> PreparedText<'s, '_> {
     /// Build a query at a typed UTF-8 or UTF-16 position.
     /// The terminal checks that the position starts a scalar in this document.
-    pub fn at(&self, position: impl Into<TextPosition>) -> TapQuery<'s, '_> {
-        TapQuery::prepared(self, Position::Checked(position.into()))
+    pub fn at(&self, position: impl Into<TextPosition>) -> PositionQuery<'s, '_> {
+        PositionQuery::prepared(self, Position::Checked(position.into()))
     }
 
     /// Build a query at a UTF-8 byte offset. The terminal validates the offset.
-    pub fn at_utf8(&self, byte: usize) -> TapQuery<'s, '_> {
-        TapQuery::prepared(self, Position::Byte(byte))
+    pub fn at_utf8(&self, byte: usize) -> PositionQuery<'s, '_> {
+        PositionQuery::prepared(self, Position::Byte(byte))
     }
 
     /// Build a query at a UTF-16 code-unit offset. The terminal validates the offset.
-    pub fn at_utf16(&self, unit: usize) -> TapQuery<'s, '_> {
-        TapQuery::prepared(self, Position::Unit(unit))
+    pub fn at_utf16(&self, unit: usize) -> PositionQuery<'s, '_> {
+        PositionQuery::prepared(self, Position::Unit(unit))
     }
 
     /// Borrow the validated primary tokens in source order.

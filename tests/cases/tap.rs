@@ -42,7 +42,7 @@ fn marked(row: &cases::Row) -> Result<(String, Utf8Offset), String> {
     Ok((text, position))
 }
 
-/// «Text | Analysis | Without analysis | First card | Expression».
+/// «Text | Analysis | Without analysis | First word | Expression».
 fn analyzed(store: &Store, row: &cases::Row) -> Result<(), String> {
     let (text, position) = marked(row)?;
     let analyzer = Written(
@@ -85,13 +85,13 @@ fn analyzed(store: &Store, row: &cases::Row) -> Result<(), String> {
         row,
         &[
             ("Without analysis", card(&text, plain.hits.first())),
-            ("First card", card(&text, ranked.hits.first())),
+            ("First word", card(&text, ranked.hits.first())),
             ("Expression", if promoted { "yes" } else { "no" }.to_owned()),
         ],
     )
 }
 
-/// «Text | Cards | Cards with rule 0017»: every card in order, without the analyzer.
+/// «Text | Words | Words with rule 0017»: every word in order, without the analyzer.
 fn forward(store: &Store, row: &cases::Row) -> Result<(), String> {
     let (text, position) = marked(row)?;
     let session = Engine::open(&store.root).unwrap().session().unwrap();
@@ -106,13 +106,13 @@ fn forward(store: &Store, row: &cases::Row) -> Result<(), String> {
     cases::compare(
         row,
         &[
-            ("Cards", cards(&text, &by_length.hits)),
-            ("Cards with rule 0017", cards(&text, &forward.hits)),
+            ("Words", cards(&text, &by_length.hits)),
+            ("Words with rule 0017", cards(&text, &forward.hits)),
         ],
     )
 }
 
-/// «Text | Analysis | Cards | Cards with policy …»: every card in order, with the same analyzer, without and
+/// «Text | Analysis | Words | Words with policy …»: every word in order, with the same analyzer, without and
 /// with one policy (`particle_pairs` for 0043, `kana_expressions`, `split_pairs` on top of 0043). The policy only moves hits, so the set of hits
 /// has to stay the same. The base is what the reader profile `contextual` sets besides `context_ranking` when no
 /// frequency dictionary is attached: the order by span length is left to the analyzer (`forward_span_chars = 0`).
@@ -152,7 +152,7 @@ fn with_policy(
     cases::compare(
         row,
         &[
-            ("Cards", cards(&text, &before.hits)),
+            ("Words", cards(&text, &before.hits)),
             (column, cards(&text, &after.hits)),
         ],
     )
@@ -163,16 +163,16 @@ type Enable = fn(&mut JapaneseLookupOptions);
 
 /// Policy columns of the tables and the option each one turns on.
 const POLICIES: [(&str, Enable); 4] = [
-    ("Cards with normalized_spelling", |o| {
+    ("Words with normalized_spelling", |o| {
         o.context.normalized_spelling = true
     }),
-    ("Cards with policy 0043", |o| {
+    ("Words with policy 0043", |o| {
         o.context.particle_pairs = true
     }),
-    ("Cards with kana_expressions", |o| {
+    ("Words with kana_expressions", |o| {
         o.context.kana_expressions = true
     }),
-    ("Cards with 0043 and split_pairs", |o| {
+    ("Words with 0043 and split_pairs", |o| {
         o.context.particle_pairs = true;
         o.context.split_pairs = true;
     }),

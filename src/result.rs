@@ -126,7 +126,7 @@ pub struct WordId {
 
 /// One selected headword and reading. Its entries are in dictionary section order.
 #[derive(Debug, Clone)]
-pub struct ResolvedWord(Arc<WordData>);
+pub struct OwnedWord(Arc<WordData>);
 
 #[derive(Debug)]
 struct WordData {
@@ -138,7 +138,7 @@ struct WordData {
     uses_token_tags: bool,
 }
 
-impl ResolvedWord {
+impl OwnedWord {
     /// The ID accepted by a selective load of this decision.
     pub fn id(&self) -> WordId {
         self.0.id
@@ -179,7 +179,7 @@ impl ResolvedWord {
 #[derive(Debug, Clone)]
 pub struct OwnedResolution {
     pub(crate) identity: Arc<SessionIdentity>,
-    words: Vec<ResolvedWord>,
+    words: Vec<OwnedWord>,
     token: Option<Arc<AnalyzedToken>>,
     status: ContextStatus,
     ranking: Option<ContextRanking>,
@@ -188,10 +188,10 @@ pub struct OwnedResolution {
 
 impl OwnedResolution {
     /// Words in final presentation order.
-    pub fn words(&self) -> &[ResolvedWord] {
+    pub fn words(&self) -> &[OwnedWord] {
         &self.words
     }
-    /// The analyzer's word at the tap, including out-of-vocabulary words.
+    /// The analyzer's word at the lookup position, including out-of-vocabulary words.
     pub fn token(&self) -> Option<&AnalyzedToken> {
         self.token.as_deref()
     }
@@ -199,7 +199,7 @@ impl OwnedResolution {
     pub fn highlight(&self) -> Option<Utf8Span> {
         self.words
             .first()
-            .map(ResolvedWord::span)
+            .map(OwnedWord::span)
             .or_else(|| self.token().map(|t| t.span))
     }
     /// Outcome of primary analysis.
@@ -219,10 +219,10 @@ impl OwnedResolution {
         !self.limits.is_empty()
     }
 
-    pub(crate) fn selected(&self, ids: &[WordId]) -> Result<Vec<&ResolvedWord>, Error> {
+    pub(crate) fn selected(&self, ids: &[WordId]) -> Result<Vec<&OwnedWord>, Error> {
         let mut selected = vec![false; self.words.len()];
         for id in ids {
-            if self.words.get(id.index).map(ResolvedWord::id) != Some(*id) {
+            if self.words.get(id.index).map(OwnedWord::id) != Some(*id) {
                 return Err(Error::InvalidWordId);
             }
             selected[id.index] = true;
@@ -388,7 +388,7 @@ impl OwnedResolution {
             identity: session.identity.clone(),
             words: words
                 .into_iter()
-                .map(|word| ResolvedWord(Arc::new(word)))
+                .map(|word| OwnedWord(Arc::new(word)))
                 .collect(),
             token: token.map(Arc::new),
             status,
@@ -410,7 +410,7 @@ pub struct Resolution<'s> {
 #[derive(Debug)]
 pub struct Word<'s> {
     pub(crate) session: &'s LookupSession,
-    pub(crate) data: ResolvedWord,
+    pub(crate) data: OwnedWord,
     pub(crate) token: Option<Arc<AnalyzedToken>>,
 }
 

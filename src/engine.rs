@@ -2,9 +2,9 @@ use crate::meta::{
     self, MetaSource, SourcedFrequency, SourcedIpa, SourcedPitch, Tag, TermKey, TermMeta,
 };
 use crate::{
-    Analysis, ContextMode, ContextStatus, DictionaryInfo, Entry, EntryRef, Error, FormOfLink,
-    FormOfOptions, FormOfResolution, FrequencyDictionary, FrequencyMode, LookupAtOptions,
-    LookupAtResults, LookupHit, LookupResults, Metadata, SnapshotId, Utf8Offset,
+    Analysis, ContextMode, ContextStatus, DictionaryInfo, DictionaryMetadata, Entry, EntryRef,
+    Error, FormOfLink, FormOfOptions, FormOfResolution, FrequencyDictionary, FrequencyMode,
+    LookupAtOptions, LookupAtResults, LookupHit, LookupResults, SnapshotId, Utf8Offset,
     diagnostics::{Reason, Stage, TraceEvent},
     installation::EntryHeader,
     query::{PreparedAnalysis, ReaderContext},
@@ -263,7 +263,7 @@ impl Engine {
     fn installed_prior(
         &self,
         info: &DictionaryInfo,
-        metadata: &Metadata,
+        metadata: &DictionaryMetadata,
         mode: FrequencyMode,
     ) -> Result<Option<Arc<FrequencyDictionary>>, Error> {
         let cached = |priors: &InstalledPriors| {
@@ -492,7 +492,7 @@ impl LookupSession {
     }
 
     /// Parsed `index.json` metadata for a pinned `snapshot`, or [`Error::SnapshotUnavailable`] if not in this session.
-    pub fn metadata(&self, snapshot: &SnapshotId) -> Result<&Metadata, Error> {
+    pub fn metadata(&self, snapshot: &SnapshotId) -> Result<&DictionaryMetadata, Error> {
         Ok(&self.reader(snapshot)?.metadata)
     }
 

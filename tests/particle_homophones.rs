@@ -5,9 +5,9 @@ use crate::common;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tachibana::{
-    AnalyzedToken, CancellationToken, ContextAnalyzer, ContextMode, Engine, Error, ImportOptions,
-    Importer, Utf8Span,
-    contract::{CardsResponse, CoordinateUnit, HostEngine, HostSession, ResolveRequest},
+    AnalyzedToken, CancellationToken, Catalog, ContextAnalyzer, ContextMode, Engine, Error,
+    ImportOptions, Utf8Span,
+    contract::{CoordinateUnit, HostEngine, HostSession, LookupWordsResponse, ResolveRequest},
 };
 
 /// Fixed analyses: each text is cut into the given (surface, lemma, first two POS levels).
@@ -159,7 +159,7 @@ fn tagged_session(rows: Value, tags: Value) -> (tempfile::TempDir, HostSession) 
         ],
     );
     let root = directory.path().join("store");
-    Importer::open(&root)
+    Catalog::open(&root)
         .unwrap()
         .import_file(archive, &ImportOptions::default())
         .unwrap();
@@ -169,7 +169,7 @@ fn tagged_session(rows: Value, tags: Value) -> (tempfile::TempDir, HostSession) 
     (directory, HostEngine::from(engine).session().unwrap())
 }
 
-fn tap(session: &HostSession, text: &str, utf16: u32, drop: bool) -> CardsResponse {
+fn tap(session: &HostSession, text: &str, utf16: u32, drop: bool) -> LookupWordsResponse {
     let mut request = ResolveRequest::new(1, text, utf16, CoordinateUnit::Utf16CodeUnits);
     request.context = Some(if drop {
         ContextMode::Required
@@ -177,15 +177,15 @@ fn tap(session: &HostSession, text: &str, utf16: u32, drop: bool) -> CardsRespon
         ContextMode::Disabled
     });
     session
-        .lookup_cards(&request, &CancellationToken::default())
+        .lookup_words(&request, &CancellationToken::default())
         .unwrap()
 }
 
-fn terms(response: &CardsResponse) -> Vec<&str> {
+fn terms(response: &LookupWordsResponse) -> Vec<&str> {
     response
-        .cards
+        .words
         .iter()
-        .map(|card| card.word.term.as_str())
+        .map(|card| card.term.as_str())
         .collect()
 }
 
@@ -195,7 +195,7 @@ fn a_particle_without_an_entry_shows_no_homophones() {
     let kept = tap(&session, "時間がある", 2, false);
     assert!(terms(&kept).contains(&"蛾"), "{:?}", terms(&kept));
     let dropped = tap(&session, "時間がある", 2, true);
-    assert!(dropped.cards.is_empty(), "{:?}", terms(&dropped));
+    assert!(dropped.words.is_empty(), "{:?}", terms(&dropped));
     let token = dropped
         .decision
         .token
@@ -220,8 +220,8 @@ fn a_dictionary_entry_for_the_particle_keeps_every_card() {
 #[test]
 fn a_word_over_a_verb_token_is_dropped() {
     let (_dir, session) = session(&[("歯", "は"), ("はし", "はし")]);
-    assert!(!tap(&session, "私はしない", 1, false).cards.is_empty());
-    assert!(tap(&session, "私はしない", 1, true).cards.is_empty());
+    assert!(!tap(&session, "私はしない", 1, false).words.is_empty());
+    assert!(tap(&session, "私はしない", 1, true).words.is_empty());
 }
 
 #[test]
@@ -239,15 +239,15 @@ fn a_kanji_spelling_of_the_particle_counts_as_its_entry() {
 #[test]
 fn a_homophone_over_a_run_of_particles_is_dropped() {
     let (_dir, session) = session(&[("賀登", "がと"), ("蛾", "が")]);
-    assert!(!tap(&session, "時間がと", 2, false).cards.is_empty());
-    assert!(tap(&session, "時間がと", 2, true).cards.is_empty());
+    assert!(!tap(&session, "時間がと", 2, false).words.is_empty());
+    assert!(tap(&session, "時間がと", 2, true).words.is_empty());
 }
 
 #[test]
 fn a_word_from_before_the_tap_stays_only_when_it_reads_the_text() {
     let (_dir, session) = session(&[("仕手", "して"), ("手", "て")]);
-    assert!(!tap(&session, "彼にして", 3, false).cards.is_empty());
-    assert!(tap(&session, "彼にして", 3, true).cards.is_empty());
+    assert!(!tap(&session, "彼にして", 3, false).words.is_empty());
+    assert!(tap(&session, "彼にして", 3, true).words.is_empty());
 
     let (_noun_dir, noun) = self::session(&[("為に", "ために"), ("荷", "に")]);
     assert_eq!(terms(&tap(&noun, "ために", 2, true)), ["為に"]);
@@ -256,8 +256,8 @@ fn a_word_from_before_the_tap_stays_only_when_it_reads_the_text() {
 #[test]
 fn a_kanji_word_from_before_the_tap_that_does_not_write_the_particle_is_dropped() {
     let (_dir, session) = session(&[("銅貨", "どうか"), ("蚊", "か")]);
-    assert!(!tap(&session, "どうか", 2, false).cards.is_empty());
-    assert!(tap(&session, "どうか", 2, true).cards.is_empty());
+    assert!(!tap(&session, "どうか", 2, false).words.is_empty());
+    assert!(tap(&session, "どうか", 2, true).words.is_empty());
 }
 
 #[test]
@@ -283,9 +283,9 @@ fn a_homophone_above_the_entry_moves_below_it() {
 #[test]
 fn a_katakana_word_does_not_name_the_entry() {
     let (_dir, session) = session(&[("デス", "デス"), ("出州", "です")]);
-    assert!(!tap(&session, "本です", 1, false).cards.is_empty());
+    assert!(!tap(&session, "本です", 1, false).words.is_empty());
     assert!(
-        tap(&session, "本です", 1, true).cards.is_empty(),
+        tap(&session, "本です", 1, true).words.is_empty(),
         "{:?}",
         terms(&tap(&session, "本です", 1, true))
     );
@@ -308,7 +308,7 @@ fn polite_auxiliaries_recover_the_lemma_despite_covering_homophones() {
         assert_eq!(names.iter().filter(|&&name| name == lemma).count(), 1);
         let span = response.decision.highlight.unwrap().utf16;
         assert_eq!((span.start, span.end), (1, 3));
-        assert_eq!(response.cards[0].sections[0].articles[0].term, lemma);
+        assert_eq!(response.words[0].sections[0].articles[0].term, lemma);
         assert!(!terms(&tap(&session, text, 1, false)).contains(&lemma));
     }
 }
@@ -375,8 +375,8 @@ fn a_recovered_auxiliary_keeps_only_compatible_articles_and_hits() {
         ]),
     );
     let response = tap(&session, "来ました", 1, true);
-    let card = &response.cards[0];
-    assert_eq!(card.word.hits.len(), 1);
+    let card = &response.words[0];
+    assert_eq!(card.hits.len(), 1);
     assert_eq!(card.sections[0].articles.len(), 1);
     assert_eq!(card.sections[0].articles[0].definition_tags, ["aux-v"]);
     assert_eq!(card.sections[0].tags.len(), 1);

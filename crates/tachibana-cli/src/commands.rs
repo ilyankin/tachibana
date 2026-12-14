@@ -11,8 +11,8 @@ use std::{
     time::Instant,
 };
 use tachibana::{
-    AnalyzedToken, CancellationToken, ContextAnalysis, ContextAnalyzer, ContextMode, Engine,
-    FrequencyDictionary, FrequencySource, ImportOptions, Importer, Utf8Span,
+    AnalyzedToken, CancellationToken, Catalog, ContextAnalysis, ContextAnalyzer, ContextMode,
+    Engine, FrequencyDictionary, FrequencySource, ImportOptions, Utf8Span,
     contract::*,
     diagnostics, eval,
     search::{
@@ -62,7 +62,7 @@ pub(crate) struct PositionResult {
 #[derive(Serialize)]
 pub(crate) struct ReaderResult {
     pub text: String,
-    pub response: CardsResponse,
+    pub response: LookupWordsResponse,
     pub budgets: ReaderBudgets,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub diagnostics: Option<ReaderDiagnostics>,
@@ -173,7 +173,7 @@ pub(crate) fn execute(
                 options
             };
             let start = Instant::now();
-            let info = Importer::open(store)?
+            let info = Catalog::open(store)?
                 .import_file(archive, &options)
                 .map_err(ContractError::from)?;
             writeln!(diagnostics, "import: {:.2}s", start.elapsed().as_secs_f64())?;
@@ -393,12 +393,12 @@ pub(crate) fn execute(
             request.max_words = options.max_words;
             request.ruby = ruby.clone();
             let start = Instant::now();
-            let response = session.lookup_cards(&request, &CancellationToken::default())?;
+            let response = session.lookup_words(&request, &CancellationToken::default())?;
             writeln!(
                 diagnostics,
-                "reader cards: {:.3}ms; cards: {}; outcome: {}; context: {}",
+                "reader words: {:.3}ms; words: {}; outcome: {}; context: {}",
                 start.elapsed().as_secs_f64() * 1000.0,
-                response.cards.len(),
+                response.words.len(),
                 response.decision.outcome,
                 response.decision.context_status
             )?;
@@ -433,7 +433,7 @@ pub(crate) fn execute(
                     }
                 }
                 .context(mode)
-                .with_ruby(&native_ruby);
+                .ruby(&native_ruby);
                 if let Some(max_words) = options.max_words {
                     query = query.max_words(max_words);
                 }
@@ -862,6 +862,6 @@ fn load_articles<'a>(
         .cloned()
         .collect();
     Ok(session
-        .articles(&ArticlesRequest::new(request_id, references))?
+        .load_articles(&ArticlesRequest::new(request_id, references))?
         .articles)
 }

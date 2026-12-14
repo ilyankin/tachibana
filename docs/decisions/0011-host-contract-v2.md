@@ -15,13 +15,13 @@ expose an explicit v2 host contract over that single decision.
 ## Decision
 
 1. **Single native decision.** Reader resolution lives in native Rust (`LookupSession::at`, `search`, `prepare`,
-   `Resolution`, `Cards`, `diagnostics::Explanation`). Selection consolidates words by `(term, reading)` and entries
-   by `EntryRef` before loading bodies, preserving each hit's original span and evidence.
+   `Resolution`, `LoadedResolution`, `diagnostics::Explanation`). Selection consolidates words by `(term, reading)`
+   and entries by `EntryRef` before loading bodies, preserving each hit's original span and evidence.
 2. **Separated transport DTOs.** Increment `CONTRACT_SCHEMA_VERSION` to `2`. Replace `lookup_reader`,
    `lookup_reader_cards`, `ReaderLookupProfile`, and `ReaderLookupOptions` with `ResolveRequest`, `ResolveResponse`,
-   `LoadSelectedRequest`, `LoadedCardsResponse`, and `CardsResponse`. Reject unknown request fields and mismatched
-   `schema_version`; represent extensible response enums (`outcome`, `context_status`, `origins`, `limits_reached`) as
-   stable strings so clients preserve unknown codes.
+   `LoadSelectedRequest`, `LoadSelectedResponse`, and `LookupWordsResponse`. Reject unknown request fields and
+   mismatched `schema_version`; represent extensible response enums (`outcome`, `context_status`, `origins`,
+   `limits_reached`) as stable strings so clients preserve unknown codes.
 3. **Session-scoped resolution handles.** `HostSession::resolve` stores the selected decision in a bounded per-session
    registry (32 resolutions, 4 MiB serialized total) and returns an opaque `ResolutionId`. `load_selected` validates
    scoped `SelectedWordId` values (up to 1,024 per request, 16 MiB uncompressed JSON response cap) before touching
@@ -35,7 +35,7 @@ expose an explicit v2 host contract over that single decision.
 
 ## Consequences
 
-- Lazy (`resolve` + `load_selected`) and eager (`lookup_cards`) hosts produce identical decisions, highlights, and
+- Lazy (`resolve` + `load_selected`) and eager (`lookup_words`) hosts produce identical decisions, highlights, and
   deduplicated sections.
 - Clients must release handles returned by `resolve`, including empty selections, and handle `ResolutionCapacity`,
   `StaleResolution`, `ForeignResolution`, and `ResponseTooLarge`.

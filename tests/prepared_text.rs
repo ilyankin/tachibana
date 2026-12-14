@@ -48,7 +48,7 @@ fn analysis_is_optional_and_resolutions_outlive_the_document_and_source() {
     };
     assert_eq!(result.context_status(), ContextStatus::Unavailable);
     assert_eq!(result.highlight().unwrap().range(), 4..7);
-    assert_eq!(result.load_cards().unwrap().cards().len(), 2);
+    assert_eq!(result.load().unwrap().words().len(), 2);
 }
 
 #[derive(Debug, Default)]
@@ -160,16 +160,8 @@ fn every_scalar_matches_direct_taps_in_both_units_with_and_without_analyzer() {
         let doc = session.prepare(text).unwrap();
         for (byte, _) in text.char_indices() {
             let unit = text[..byte].encode_utf16().count();
-            let direct = session
-                .at_utf8(text, byte)
-                .with_ruby(&ruby)
-                .resolve()
-                .unwrap();
-            let direct16 = session
-                .at_utf16(text, unit)
-                .with_ruby(&ruby)
-                .resolve()
-                .unwrap();
+            let direct = session.at_utf8(text, byte).ruby(&ruby).resolve().unwrap();
+            let direct16 = session.at_utf16(text, unit).ruby(&ruby).resolve().unwrap();
             same_selection(&direct, &direct16);
             for query in [
                 doc.at_utf8(byte),
@@ -177,7 +169,7 @@ fn every_scalar_matches_direct_taps_in_both_units_with_and_without_analyzer() {
                 doc.at(Utf8Offset::new(text, byte).unwrap()),
                 doc.at(Utf16Offset::new(text, unit).unwrap()),
             ] {
-                same_selection(&direct, &query.with_ruby(&ruby).resolve().unwrap());
+                same_selection(&direct, &query.ruby(&ruby).resolve().unwrap());
             }
         }
     }
@@ -197,7 +189,7 @@ fn ruby_caps_and_disabled_context_are_local_to_one_tap() {
     for reading in ["せい", "なま"] {
         let tap = || {
             doc.at_utf16(3)
-                .with_ruby(&[Ruby::new(span, reading)])
+                .ruby(&[Ruby::new(span, reading)])
                 .max_words(1)
         };
         assert_eq!(tap().candidates().unwrap().hits().len(), 2);
@@ -205,7 +197,7 @@ fn ruby_caps_and_disabled_context_are_local_to_one_tap() {
         assert_eq!(result.first().unwrap().reading(), reading);
         assert_eq!(result.highlight(), Some(span));
         assert!(result.is_truncated());
-        assert_eq!(tap().load_cards().unwrap().cards().len(), 1);
+        assert_eq!(tap().load().unwrap().words().len(), 1);
     }
     let disabled = doc
         .at_utf8(0)
@@ -246,12 +238,7 @@ fn interleaved_documents_keep_primary_tokens_and_nested_units_local() {
     }
     assert_eq!(analyzer.calls(), (1, 2));
     drop(b);
-    session
-        .prepare("生")
-        .unwrap()
-        .at_utf8(0)
-        .load_cards()
-        .unwrap();
+    session.prepare("生").unwrap().at_utf8(0).load().unwrap();
     assert_eq!(analyzer.calls(), (1, 3));
 }
 
@@ -353,7 +340,7 @@ fn invalid_input_and_pre_cancelled_taps_skip_analysis() {
         Err(Error::InvalidPosition { offset: 1 })
     );
     let bad = Ruby::new(Utf8Span::new("a", 0..1).unwrap(), "なま");
-    assert!(doc.at_utf8(4).with_ruby(&[bad]).candidates().is_err());
+    assert!(doc.at_utf8(4).ruby(&[bad]).candidates().is_err());
     assert_matches!(
         doc.at_utf8(4).max_words(0).resolve(),
         Err(Error::InvalidLimit)
@@ -361,7 +348,7 @@ fn invalid_input_and_pre_cancelled_taps_skip_analysis() {
     let cancel = CancellationToken::default();
     cancel.cancel();
     assert_matches!(
-        doc.at_utf8(4).cancellation(&cancel).load_cards(),
+        doc.at_utf8(4).cancellation(&cancel).load(),
         Err(Error::Cancelled)
     );
     assert_eq!(analyzer.calls(), (0, 0));

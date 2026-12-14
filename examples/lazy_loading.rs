@@ -1,4 +1,4 @@
-//! Resolve without reading article bodies, load a single card or subset, and detach a resolution.
+//! Resolve without reading article bodies, load a single word or subset, and detach a resolution.
 //! Compiles in a reader-only build (`--no-default-features`).
 //!
 //! Usage: `cargo run --no-default-features --example lazy_loading -- <store-dir>`
@@ -25,18 +25,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         );
     }
 
-    // Load only the leading card.
+    // Load only the leading word.
     if let Some(first) = result.first() {
-        let card = first.load_card()?;
-        println!("Loaded leading card: {} sections", card.sections().len());
+        let loaded = first.load()?;
+        println!("Loaded leading word: {} sections", loaded.sections().len());
     }
 
     // Load a subset in resolution order, collapsing duplicates and preserving the original highlight.
     let selected_ids: Vec<_> = result.words().iter().take(2).map(|w| w.id()).collect();
     let subset = result.load_selected(&selected_ids)?;
     println!(
-        "Loaded {} selected cards (highlight={:?})",
-        subset.cards().len(),
+        "Loaded {} selected words (highlight={:?})",
+        subset.words().len(),
         subset.highlight()
     );
 
@@ -45,8 +45,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let cancel = CancellationToken::default();
     let reloaded = session.load_selected_with_cancellation(&saved, &selected_ids, &cancel)?;
     println!(
-        "Reloaded {} cards from owned resolution",
-        reloaded.cards().len()
+        "Reloaded {} words from owned resolution",
+        reloaded.words().len()
     );
     Ok(())
 }

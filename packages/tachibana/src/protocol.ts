@@ -53,11 +53,11 @@ export type RpcMethod =
   | "resolve"
   | "loadSelected"
   | "releaseResolution"
-  | "lookupCards"
+  | "lookupWords"
   | "analyzeText"
   | "resolveFormOf"
   | "loadArticle"
-  | "articles"
+  | "loadArticles"
   | "loadResource"
   | "termMeta"
   | "tags"
@@ -85,11 +85,11 @@ export const IDEMPOTENT_READ_METHODS: ReadonlySet<RpcMethod> = new Set<RpcMethod
   "lookupJapanese",
   "lookupJapaneseAt",
   "resolve",
-  "lookupCards",
+  "lookupWords",
   "analyzeText",
   "resolveFormOf",
   "loadArticle",
-  "articles",
+  "loadArticles",
   "loadResource",
   "termMeta",
   "tags",

@@ -73,7 +73,7 @@ The harness in `tests/cases/spelling.rs` runs each full query with `Normalizatio
 
 Decision 0014 added these rules. The frozen v3 profile predates them.
 
-| Query | Word | Normalization | Steps | First card | v3 | Why |
+| Query | Word | Normalization | Steps | First word | v3 | Why |
 |---|---|---|---|---|---|---|
 | 國 | 国 | KanjiVariant | — | 国 | no | Old kanji form |
 | ㍿ | 株式会社 | Nfkc | — | 株式会社 | no | Single-character abbreviation |
@@ -124,7 +124,7 @@ Decision 0014 added these rules. The frozen v3 profile predates them.
 A variation selector changes how the preceding character is drawn. Lookup includes it in the source span
 and removes it before comparing with the dictionary through the `VariationSelector` step.
 
-| Query | Word | Normalization | Steps | First card | v3 | Why |
+| Query | Word | Normalization | Steps | First word | v3 | Why |
 |---|---|---|---|---|---|---|
 | 食󠄀べる | 食べる | VariationSelector | — | 食べる | no | IVS U+E0100 inside a word |
 | 食︀べました | 食べる | VariationSelector | PolitePast | 食べる | no | U+FE00 before the inflected part |
@@ -136,7 +136,7 @@ and removes it before comparing with the dictionary through the `VariationSelect
 
 The dictionary entry uses only katakana.
 
-| Query | Word | Normalization | Steps | First card | v3 | Why |
+| Query | Word | Normalization | Steps | First word | v3 | Why |
 |---|---|---|---|---|---|---|
 | きーんこーんかーんこーん | キーンコーンカーンコーン | HiraganaToKatakana | — | キーンコーンカーンコーン | yes | Onomatopoeia in hiragana |
 | こーひー | コーヒー | HiraganaToKatakana | — | コーヒー | yes | Loanword in hiragana |
@@ -150,14 +150,14 @@ The dictionary entry uses only katakana.
 
 Reading kana as katakana is a fallback. When hiragana already matches a reading, that entry ranks first and the katakana entry with a high dictionary score stays in the list. The order is the same under `Lexical` and `SourceOrder`.
 
-| Query | First card | Katakana also listed | Why |
+| Query | First word | Katakana also listed | Why |
 |---|---|---|---|
 | しゃべる | 喋る | シャベル | 喋る matches by reading |
 | なれ | 成る | ナレ | Imperative of 成る |
 
 ## Half-width katakana, iteration marks, and long vowels
 
-| Query | Word | Normalization | Steps | First card | v3 | Why |
+| Query | Word | Normalization | Steps | First word | v3 | Why |
 |---|---|---|---|---|---|---|
 | ｵﾖｷﾞﾏｼﾀ | 泳ぐ | HalfwidthKatakana → KatakanaToHiragana | PolitePast | 泳ぐ | yes | Half-width katakana followed by inflection |
 | およぎました | 泳ぐ | CombiningVoicing | PolitePast | 泳ぐ | yes | き with a separate U+3099 voicing mark |

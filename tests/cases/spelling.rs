@@ -49,7 +49,7 @@ fn finds(
     whole(&found.hits, query).any(|hit| hit.hit.term == word)
 }
 
-/// «Query | Word | Normalization | Steps | First card | v3».
+/// «Query | Word | Normalization | Steps | First word | v3».
 fn spelled(store: &Store, row: &cases::Row) -> Result<(), String> {
     let (query, word) = (row.value("Query"), row.value("Word"));
     let session = Engine::open(&store.root).unwrap().session().unwrap();
@@ -79,7 +79,7 @@ fn spelled(store: &Store, row: &cases::Row) -> Result<(), String> {
     let paths = session
         .lookup_japanese(query, &all_paths, &CancellationToken::default())
         .unwrap();
-    if paths.truncated() {
+    if paths.is_truncated() {
         return Err(format!(
             "{}: paths were truncated: {:?}",
             row.at, paths.limits_reached
@@ -114,7 +114,7 @@ fn spelled(store: &Store, row: &cases::Row) -> Result<(), String> {
             ("Normalization", steps(hit)),
             ("Steps", chain(hit)),
             (
-                "First card",
+                "First word",
                 found
                     .hits
                     .first()
@@ -125,7 +125,7 @@ fn spelled(store: &Store, row: &cases::Row) -> Result<(), String> {
     )
 }
 
-/// «Query | First card | Katakana also listed»: the reading in kana wins, the katakana word stays in the list.
+/// «Query | First word | Katakana also listed»: the reading in kana wins, the katakana word stays in the list.
 fn fallback(store: &Store, row: &cases::Row) -> Result<(), String> {
     let (query, katakana) = (row.value("Query"), row.value("Katakana also listed"));
     let session = Engine::open(&store.root).unwrap().session().unwrap();
@@ -162,7 +162,7 @@ fn fallback(store: &Store, row: &cases::Row) -> Result<(), String> {
             row.at
         ));
     }
-    cases::compare(row, &[("First card", firsts.swap_remove(0))])
+    cases::compare(row, &[("First word", firsts.swap_remove(0))])
 }
 
 /// «Query | Why»: nothing with normalization on.
@@ -196,7 +196,7 @@ pub(crate) fn trials() -> Vec<Trial> {
     let store = Store::new(&dictionaries);
     let mut trials = Vec::new();
     for table in tables.into_iter().filter(|t| t.has("Query")) {
-        let (spelled_table, fallback_table) = (table.has("Word"), table.has("First card"));
+        let (spelled_table, fallback_table) = (table.has("Word"), table.has("First word"));
         for row in table.rows {
             let (name, store) = (row.name(), Arc::clone(&store));
             let trial = if spelled_table {

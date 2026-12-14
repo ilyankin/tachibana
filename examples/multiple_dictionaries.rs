@@ -1,9 +1,9 @@
-//! Install multiple term dictionaries and a frequency archive, set dictionary order, and inspect card sections.
+//! Install multiple term dictionaries and a frequency archive, set dictionary order, and inspect sections.
 //!
 //! Usage: `cargo run --example multiple_dictionaries -- <store-dir> <dict-a.zip> <dict-b.zip> [frequency.zip]`
 
 use std::{env, error::Error};
-use tachibana::{Engine, FrequencySource, ImportOptions, Importer};
+use tachibana::{Catalog, Engine, FrequencySource, ImportOptions};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut args = env::args().skip(1);
@@ -18,15 +18,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?;
     let frequency_zip = args.next();
 
-    let importer = Importer::open(&store)?;
-    let first = importer.import_file(&first_zip, &ImportOptions::default())?;
-    let second = importer.import_file(&second_zip, &ImportOptions::default())?;
+    let catalog = Catalog::open(&store)?;
+    let first = catalog.import_file(&first_zip, &ImportOptions::default())?;
+    let second = catalog.import_file(&second_zip, &ImportOptions::default())?;
     if let Some(freq) = frequency_zip {
-        importer.import_file(&freq, &ImportOptions::default())?;
+        catalog.import_file(&freq, &ImportOptions::default())?;
     }
 
     // Prioritize the second dictionary ahead of the first.
-    let mut order: Vec<_> = importer
+    let mut order: Vec<_> = catalog
         .list()?
         .into_iter()
         .map(|info| info.dictionary_id)
@@ -34,23 +34,23 @@ fn main() -> Result<(), Box<dyn Error>> {
     order.retain(|id| id != &first.dictionary_id && id != &second.dictionary_id);
     order.insert(0, first.dictionary_id);
     order.insert(0, second.dictionary_id);
-    importer.set_order(&order)?;
+    catalog.set_order(&order)?;
 
     let engine = Engine::open(&store)?.with_frequency(FrequencySource::Installed {
         preferred: None,
         mode: None,
     });
     let session = engine.session()?;
-    let popup = session.at_utf8("食べる", 0).load_cards()?;
+    let loaded = session.at_utf8("食べる", 0).load()?;
 
-    if let Some(card) = popup.first() {
+    if let Some(entry) = loaded.first() {
         println!(
             "{} [{}] ({} frequency badges)",
-            card.word().term(),
-            card.word().reading(),
-            card.meta().frequencies.len()
+            entry.word().term(),
+            entry.word().reading(),
+            entry.meta().frequencies.len()
         );
-        for section in card.sections() {
+        for section in entry.sections() {
             println!(
                 "  Section: {} ({} articles)",
                 section.title(),

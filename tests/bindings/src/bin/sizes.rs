@@ -15,7 +15,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         reader.resolve(&tap, &op).unwrap_err().code,
         ContractErrorCode::ResolutionCapacity
     );
-    let eager = reader.lookup_cards(&tap, &op)?;
+    let eager = reader.lookup_words(&tap, &op)?;
     println!(
         "JSON bytes for {MAX_RESOLUTIONS} retained decisions {retained}, eager {}",
         serde_json::to_vec(&eager)?.len()

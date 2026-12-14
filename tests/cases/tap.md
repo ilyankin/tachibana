@@ -1,6 +1,6 @@
 # Tap lookup
 
-The harness in `tests/cases/tap.rs` taps the character inside ［］ and compares cards with and without analysis. The tables record Sudachi analyses by hand. See the [column guide](../README.md#taps).
+The harness in `tests/cases/tap.rs` taps the character inside ［］ and compares words with and without analysis. The tables record Sudachi analyses by hand. See the [column guide](../README.md#taps).
 
 ## Shared dictionary
 
@@ -15,7 +15,7 @@ The dictionary for each section includes these words.
 
 ## Matches that start at the tap rank ahead of earlier starts
 
-These cases compare decision 0017 with `forward_span_chars` set to 2 and 0, without an analyzer. The “Cards” columns list all cards in order. A match that joins the preceding particle to the tapped word must stay below the word.
+These cases compare decision 0017 with `forward_span_chars` set to 2 and 0, without an analyzer. The “Words” columns list all words in order. A match that joins the preceding particle to the tapped word must stay below the word.
 
 | Word | Reading | Class |
 |---|---|---|
@@ -25,7 +25,7 @@ These cases compare decision 0017 with `forward_span_chars` set to 2 and 0, with
 | 白熊 | しろくま | — |
 | 熊 | くま | — |
 
-| Text | Cards | Cards with rule 0017 | Why |
+| Text | Words | Words with rule 0017 | Why |
 |---|---|---|---|
 | ふと［う］しろ | とうしろ (とうしろ), ふとう (ふとう), うしろ (うしろ) | うしろ (うしろ), とうしろ (とうしろ), ふとう (ふとう) | Without the rule, とうしろ starts at the particle と before the tap and ranks first |
 | 白［熊］ | 白熊 (白熊), 熊 (熊) | 白熊 (白熊), 熊 (熊) | Tapping the single-character 熊 keeps the compound 白熊 first |
@@ -47,7 +47,7 @@ Tapping the first word selects the expression. Tapping later words selects those
 | 様になる | ようになる | v5 |
 | なる | なる | v5 |
 
-| Text | Analysis | Without analysis | First card | Expression | Why |
+| Text | Analysis | Without analysis | First word | Expression | Why |
 |---|---|---|---|---|---|
 | ［見］に行きました | 見/見る:動詞.非自立可能 に:助詞.格助詞 行き/行く:動詞.非自立可能 まし/ます:助動詞 た:助動詞 | 見に行く (見に行きました) | 見に行く (見に行きました) | yes | Tap the first word of the expression |
 | 見［に］行きました | 見/見る:動詞.非自立可能 に:助詞.格助詞 行き/行く:動詞.非自立可能 まし/ます:助動詞 た:助動詞 | 見に行く (見に行きました) | に (に) | no | Tap the particle inside the expression |
@@ -79,7 +79,7 @@ Sudachi splits 一言二言 into 一言 and 二言. Tapping the first part selec
 | 二言 | ふたこと | — |
 | 二言目 | ふたことめ | — |
 
-| Text | Analysis | Without analysis | First card | Expression | Why |
+| Text | Analysis | Without analysis | First word | Expression | Why |
 |---|---|---|---|---|---|
 | 彼に［一］言二言言った | 彼:代名詞 に:助詞.格助詞 一言:名詞.普通名詞 二言:名詞.普通名詞 言っ/言う:動詞.一般 た:助動詞 | 一言二言 (一言二言) | 一言二言 (一言二言) | yes | Tap the first part of the compound |
 | 彼に一言［二］言言った | 彼:代名詞 に:助詞.格助詞 一言:名詞.普通名詞 二言:名詞.普通名詞 言っ/言う:動詞.一般 た:助動詞 | 一言二言 (一言二言) | 二言 (二言) | no | Tapping the second part shows that part |
@@ -96,7 +96,7 @@ Sudachi splits 一言二言 into 一言 and 二言. Tapping the first part selec
 | あまり | あまり | — |
 | には | には | — |
 
-| Text | Analysis | Without analysis | First card | Expression | Why |
+| Text | Analysis | Without analysis | First word | Expression | Why |
 |---|---|---|---|---|---|
 | ［机］上の空論を語る | 机上:名詞.普通名詞 の:助詞.格助詞 空論:名詞.普通名詞 を:助詞.格助詞 語る:動詞.一般 | 机上の空論 (机上の空論) | 机上の空論 (机上の空論) | yes | The particle の is part of the headword |
 | ［あ］まりにもひどい | あまり:副詞 に:助詞.格助詞 も:助詞.係助詞 ひどい:形容詞.一般 | あまりにも (あまりにも) | あまりにも (あまりにも) | yes | An adverb followed by two particles |
@@ -114,7 +114,7 @@ Sudachi splits 一言二言 into 一言 and 二言. Tapping the first part selec
 | 良くする | よくする | vs |
 | 良く | よく | — |
 
-| Text | Analysis | Without analysis | First card | Expression | Why |
+| Text | Analysis | Without analysis | First word | Expression | Why |
 |---|---|---|---|---|---|
 | ［あ］まりにもひどい | あまり:形状詞.一般 に/だ:助動詞 も:助詞.係助詞 ひどい:形容詞.一般 | 余りにも (あまりにも) | 余りにも (あまりにも) | yes | あまりにも matches 余りにも by reading |
 | 壊した［と］きには、 | 壊し/壊す:動詞.一般 た:助動詞 とき/時:名詞.普通名詞.副詞可能 に:助詞.格助詞 は:助詞.係助詞 、:補助記号.読点 | 時には (ときには) | 時 (とき) | no | ときには after たとき means “when”. 時には means “sometimes” |
@@ -136,7 +136,7 @@ A phrase at least three characters long that starts with a particle or auxiliary
 | ことが出来る | ことができる | — |
 | こと | こと | — |
 
-| Text | Analysis | Without analysis | First card | Expression | Why |
+| Text | Analysis | Without analysis | First word | Expression | Why |
 |---|---|---|---|---|---|
 | 一瞬［に］して燃えた | 一瞬:名詞.普通名詞 に:助詞.格助詞 し/する:動詞.非自立可能 て:助詞.接続助詞 燃え/燃える:動詞.一般 た:助動詞 | 一瞬にして (一瞬にして) | にして (にして) | yes | Without analysis, 一瞬にして starts before the tap and ranks first |
 | 彼は行か［ざ］るを得ない | 彼:代名詞 は:助詞.係助詞 行か/行く:動詞.非自立可能 ざる/ず:助動詞 を:助詞.格助詞 得ない/得る:動詞.非自立可能 | 行かざるを得ない (行かざるを得ない) | ざるを得ない (ざるを得ない) | yes | The phrase starts with a classical auxiliary |
@@ -163,7 +163,7 @@ A dictionary homophone cannot override the grammatical analysis.
 | 手負い | ておい | — |
 | て | て | — |
 
-| Text | Analysis | Without analysis | First card | Expression | Why |
+| Text | Analysis | Without analysis | First word | Expression | Why |
 |---|---|---|---|---|---|
 | 嬉しい［こ］とに、 | 嬉しい:形容詞.一般 こと:名詞.普通名詞.一般 に:助詞.格助詞 、:補助記号.読点 | 殊に (ことに) | こと (こと) | no | The reading of 殊に is ことに. The text uses こと plus に |
 | 開け［な］いかい | 開け/開ける:動詞.一般 ない:助動詞 かい:助詞.終助詞 | 内海 (ないかい) | ない (ない) | no | The reading of 内海 is ないかい. The text uses ない plus かい |
@@ -192,7 +192,7 @@ An expression starting with a particle, auxiliary, ない, or a formal noun stay
 | ない | ない | adj-i |
 | 無くてはいけません | なくてはいけません | — |
 
-| Text | Analysis | Without analysis | First card | Expression | Why |
+| Text | Analysis | Without analysis | First word | Expression | Why |
 |---|---|---|---|---|---|
 | 入場する［こ］とができます | 入場:名詞.普通名詞 する/為る:動詞.非自立可能 こと:名詞.普通名詞.一般 が:助詞.格助詞 でき/できる/出来る:動詞.非自立可能 ます:助動詞 | ことが出来る (ことができます) | ことが出来る (ことができます) | yes | Polite form of ことが出来る |
 | もう帰る［し］かないです | もう:副詞 帰る:動詞.一般 しか:助詞.副助詞 ない:形容詞.非自立可能 です:助動詞 | しかない (しかないです) | しかない (しかないです) | yes | しかない with です |
@@ -209,7 +209,7 @@ An expression starting with a particle, auxiliary, ない, or a formal noun stay
 | ない | ない | adj-i |
 | 薙ぐ | なぐ | v5 |
 
-| Text | Analysis | Without analysis | First card | Expression | Why |
+| Text | Analysis | Without analysis | First word | Expression | Why |
 |---|---|---|---|---|---|
 | ［食］べないでください | 食べ/食べる:動詞.一般 ない/ない/無い:助動詞 で:助詞.接続助詞 ください/下さる:動詞.非自立可能 | 食べる (食べないでください) | 食べる (食べないでください) | no | -ないでください is one step from 食べる (decision 0023) |
 | 食べ［な］いでください | 食べ/食べる:動詞.一般 ない/ない/無い:助動詞 で:助詞.接続助詞 ください/下さる:動詞.非自立可能 | 食べる (食べないでください) | ない (ない) | no | After 食べ the analyzer sees negative ない. 薙いでください is a false match |
@@ -230,7 +230,7 @@ The te-form and auxiliary make one word with a multi-step inflection chain (deci
 | 遠い | とおい | adj-i |
 | 高い | たかい | adj-i |
 
-| Text | Analysis | Without analysis | First card | Expression | Why |
+| Text | Analysis | Without analysis | First word | Expression | Why |
 |---|---|---|---|---|---|
 | ［支］えておいた | 支え/支える:動詞.一般 て:助詞.接続助詞 おい/おく:動詞.非自立可能 た:助動詞 | 支える (支えておいた) | 支える (支えておいた) | no | ておく |
 | ［支］えている | 支え/支える:動詞.一般 て:助詞.接続助詞 いる:動詞.非自立可能 | 支える (支えている) | 支える (支えている) | no | ている |
@@ -254,7 +254,7 @@ Sudachi splits 高くありません into 高く, あり, ませ, and ん. The c
 | 高い | たかい | adj-i |
 | 食べる | たべる | v1 |
 
-| Text | Analysis | Without analysis | First card | Expression | Why |
+| Text | Analysis | Without analysis | First word | Expression | Why |
 |---|---|---|---|---|---|
 | ［高］くありません | 高く/高い:形容詞.一般 あり/ある:動詞.非自立可能 ませ/ます:助動詞 ん/ず:助動詞 | 高い (高くありません) | 高い (高くありません) | no | くありません |
 | ［高］くありませんでした | 高く/高い:形容詞.一般 あり/ある:動詞.非自立可能 ませ/ます:助動詞 ん/ず:助動詞 でし/です:助動詞 た:助動詞 | 高い (高くありませんでした) | 高い (高くありませんでした) | no | くありませんでした |
@@ -270,7 +270,7 @@ A dictionary expression takes first place when it covers the same span as the fi
 | 出る | でる | v1 |
 | 来る | くる | vk |
 
-| Text | Analysis | Without analysis | First card | Expression | Why |
+| Text | Analysis | Without analysis | First word | Expression | Why |
 |---|---|---|---|---|---|
 | ［出］て来ていた | 出/出る:動詞.一般 て:助詞.接続助詞 来/来る:動詞.非自立可能 て:助詞.接続助詞 い/いる:動詞.非自立可能 た:助動詞 | 出て来る (出て来ていた) | 出て来る (出て来ていた) | yes | The dictionary entry covers the same span as the inflected form of 出る |
 | 出て［来］ていた | 出/出る:動詞.一般 て:助詞.接続助詞 来/来る:動詞.非自立可能 て:助詞.接続助詞 い/いる:動詞.非自立可能 た:助動詞 | 出て来る (出て来ていた) | 来る (来ていた) | no | Tapping the second word of the expression shows that word |
@@ -314,7 +314,7 @@ A tap at the start of an exact dictionary expression can promote it when the fir
 | 第二次世界大戦 | だいにじせかいたいせん | — |
 | 第 | だい | — |
 
-| Text | Analysis | Without analysis | First card | Expression | Why |
+| Text | Analysis | Without analysis | First word | Expression | Why |
 |---|---|---|---|---|---|
 | ［す］ると、ドアが開いた | する/する/為る:動詞.非自立可能 と:助詞.接続助詞 、:補助記号.読点 ドア:名詞.普通名詞 が:助詞.格助詞 開い/開く:動詞.一般 た:助動詞 | すると (すると) | すると (すると) | yes | Conjunction すると at the start of the text |
 | ［す］ると現れ出た文字 | する/する/為る:動詞.非自立可能 と:助詞.格助詞 現れ出/現れ出る:動詞.一般 た:助動詞 文字:名詞.普通名詞 | すると (すると) | すると (すると) | yes | Conjunction すると without a comma (Sudachi tags と as 格助詞) |
@@ -368,7 +368,7 @@ The core defaults disable `particle_pairs`. The contextual profile enables it. T
 | なんだ | なんだ | — |
 | なんで | なんで | — |
 
-| Text | Analysis | Cards | Cards with policy 0043 | Why |
+| Text | Analysis | Words | Words with policy 0043 | Why |
 |---|---|---|---|---|
 | 小さいお店な［の］で、 | 小さい:形容詞.一般.*.*.形容詞.連体形-一般 お店:名詞.普通名詞 な/だ:助動詞.*.*.*.助動詞-ダ.連体形-一般 の:助詞.準体助詞 で/だ:助動詞.*.*.*.助動詞-ダ.連用形-一般 、:補助記号 | の (の), 野 (の), ので (ので), なので (なので), なの (なの) | ので (ので), の (の), 野 (の), なので (なので), なの (なの) | Listed pair. の and で cover the full expression |
 | 行った［の］で、 | 行っ/行く:動詞.非自立可能.*.*.五段-カ行.連体形-一般.*.*.五段-カ行.連用形-促音便 た:助動詞.*.*.*.助動詞-タ.連体形-一般 の:助詞.準体助詞 で/だ:助動詞.*.*.*.助動詞-ダ.連用形-一般 、:補助記号 | の (の), 野 (の), ので (ので), たの (たの) | ので (ので), の (の), 野 (の), たの (たの) | The same pair after a verb |
@@ -403,7 +403,7 @@ Pairs outside the decision 0043 list keep their baseline order. With frequencies
 | の | の | — |
 | ので | ので | — |
 
-| Text | Analysis | Cards | Cards with 0043 and split_pairs | Why |
+| Text | Analysis | Words | Words with 0043 and split_pairs | Why |
 |---|---|---|---|---|
 | これでいい［か］な？ | これ/これ/此れ:代名詞 で:助詞.格助詞 いい/いい/良い:形容詞.非自立可能 か:助詞.終助詞 な:助詞.終助詞 ？/?:補助記号.句点 | かな (かな), か (か), 課 (か) | か (か), かな (かな), 課 (か) | か + な, both tagged 終助詞 |
 | 行くの［か］な？ | 行く:動詞.非自立可能 の:助詞.準体助詞 か:助詞.終助詞 な:助詞.終助詞 ？/?:補助記号.句点 | かな (かな), か (か), 課 (か) | か (か), かな (かな), 課 (か) | かな after の |
@@ -462,7 +462,7 @@ The productive prefixes `お`, `ご`, and `御` before kanji expand through `Pol
 | ね | ね | — |
 | か | か | — |
 
-| Text | Analysis | Without analysis | First card | Expression | Why |
+| Text | Analysis | Without analysis | First word | Expression | Why |
 |---|---|---|---|---|---|
 | ［ご］家族です | ご/ご/御:接頭辞 家族:名詞.普通名詞 です:助動詞 | 家族 (ご家族) | 家族 (ご家族) | no | The prefix ご before kanji gives 家族 ahead of the numeral 五 |
 | ご［家］族です | ご/ご/御:接頭辞 家族:名詞.普通名詞 です:助動詞 | 家族 (家族) | 家族 (家族) | no | A tap on the noun root excludes the prefix |
@@ -520,7 +520,7 @@ The productive prefixes `お`, `ご`, and `御` before kanji expand through `Pol
 | は | は | — |
 | よ | よ | — |
 
-| Text | Analysis | Without analysis | First card | Expression | Why |
+| Text | Analysis | Without analysis | First word | Expression | Why |
 |---|---|---|---|---|---|
 | ［ア］イアン・ドームが迎撃 | アイアン:名詞.普通名詞 ・:補助記号.一般 ドーム:名詞.普通名詞 が:助詞.格助詞 迎撃:名詞.普通名詞 | アイアン・ドーム (アイアン・ドーム) | アイアン・ドーム (アイアン・ドーム) | yes | Tapping the first token of a dotted compound ranks the dotted entry above the joined spelling |
 | アイアン［・］ドームが迎撃 | アイアン:名詞.普通名詞 ・:補助記号.一般 ドーム:名詞.普通名詞 が:助詞.格助詞 迎撃:名詞.普通名詞 | アイアン・ドーム (アイアン・ドーム) | アイアン・ドーム (アイアン・ドーム) | no | Tapping ・ itself also selects アイアン・ドーム |
@@ -591,7 +591,7 @@ The core defaults disable `kana_expressions`. Sudachi splits kana expressions in
 | 今 | いま | — |
 | 今までにない | いままでにない | — |
 
-| Text | Analysis | Cards | Cards with kana_expressions | Why |
+| Text | Analysis | Words | Words with kana_expressions | Why |
 |---|---|---|---|---|
 | 大丈夫、［な］んでもないよ | 大丈夫:形状詞.一般 、:補助記号.読点 なん/なん/何:代名詞 で:助詞.格助詞 も:助詞.係助詞 ない/ない/無い:形容詞.非自立可能.*.*.形容詞.終止形-一般 よ:助詞.終助詞 | なんで (なんで), 何で (なんで), 何 (なん), 何でもない (なんでもない) | 何でもない (なんでもない), 何 (なん), なんで (なんで), 何で (なんで) | The tokens なん→何, で, も, and ない spell 何でもない |
 | ［い］つも遅れる | いつ:代名詞 も:助詞.係助詞 遅れる:動詞.非自立可能.*.*.下一段-ラ行.終止形-一般 | いつ (いつ), 何時も (いつも) | 何時も (いつも), いつ (いつ) | SudachiDict small leaves いつ in kana. The headword 何時 represents the pronoun |
@@ -630,12 +630,12 @@ Only the optional normalized spelling tier selects a homophone by its spelling. 
 | 歳 | さい | — |
 | 5歳 | ごさい | — |
 
-| Text | Analysis | Cards | Cards with normalized_spelling | Why |
+| Text | Analysis | Words | Words with normalized_spelling | Why |
 |---|---|---|---|---|
 | ［な］んの役 | なん/なん/何:代名詞 の:助詞.格助詞 役:名詞.普通名詞.一般 | 難 (なん), 何 (なん) | 何 (なん), 難 (なん) | UniDic normalizes なん to 何, so the homophone 難 stays below it |
 | ［き］のうも寝た | きのう/きのう/昨日:名詞.普通名詞.副詞可能 も:助詞.係助詞 寝/寝る:動詞.一般.*.*.下一段-ナ行.連用形-一般 た:助動詞.*.*.*.助動詞-タ.終止形-一般 | 機能 (きのう), 昨日 (きのう) | 昨日 (きのう), 機能 (きのう) | UniDic normalizes きのう to 昨日 |
 
-| Text | Analysis | Without analysis | First card | Expression | Why |
+| Text | Analysis | Without analysis | First word | Expression | Why |
 |---|---|---|---|---|---|
 | 顔［す］んな | 顔:名詞.普通名詞.一般 すん/する/為る:動詞.非自立可能.*.*.サ行変格.終止形-撥音便 な:助詞.終助詞 | 為る (すんな) | 為る (すんな) | no | The prohibitive な closes すんな, which the analyzer tags as a final particle |
 | 25［歳］ | 25:名詞.数詞? 歳:接尾辞.名詞的.助数詞 | 歳 (歳) | 歳 (歳) | no | 5歳 inside 25歳 is not a candidate: a match never starts between two digits |

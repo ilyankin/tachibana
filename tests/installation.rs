@@ -8,7 +8,7 @@ use std::{
     process::Command,
 };
 use tachibana::{
-    CancellationToken, Engine, Error, ImportLimits, ImportOptions, ImportPhase, Importer,
+    CancellationToken, Catalog, Engine, Error, ImportLimits, ImportOptions, ImportPhase,
     YomitanArchive,
     contract::{ContractError, ContractErrorCode},
     search::MatchKind,
@@ -55,7 +55,7 @@ fn sessions_read_with_a_read_only_snapshot_lock() {
     let root = temporary.path().join("store");
     let source = temporary.path().join("dictionary.zip");
     zip(&source, index(), rows(), &[]);
-    Importer::open(&root)
+    Catalog::open(&root)
         .unwrap()
         .import_file(&source, &ImportOptions::default())
         .unwrap();
@@ -97,7 +97,7 @@ fn sessions_read_an_installation_without_write_permissions() {
     let root = temporary.path().join("store");
     let source = temporary.path().join("dictionary.zip");
     zip(&source, index(), rows(), &[]);
-    let info = Importer::open(&root)
+    let info = Catalog::open(&root)
         .unwrap()
         .import_file(&source, &ImportOptions::default())
         .unwrap();
@@ -144,7 +144,7 @@ fn persists_source_records_resources_and_search_without_the_original_zip() {
     );
     let expected_hash = crate::common::sha256_hex(fs::read(&source).unwrap());
     let baseline = YomitanArchive::open(&source).unwrap();
-    let info = Importer::open(&root)
+    let info = Catalog::open(&root)
         .unwrap()
         .import_file(&source, &ImportOptions::default())
         .unwrap();
@@ -233,7 +233,7 @@ fn replacement_preserves_existing_sessions_and_never_reuses_their_entry_refs() {
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
     zip(&source, index(), rows(), &[]);
-    let importer = Importer::open(&root).unwrap();
+    let importer = Catalog::open(&root).unwrap();
     let first = importer
         .import_file(&source, &ImportOptions::default())
         .unwrap();
@@ -283,7 +283,7 @@ fn garbage_collection_preserves_existing_sessions_and_reclaims_replaced_snapshot
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
     zip(&source, index(), rows(), &[]);
-    let importer = Importer::open(&root).unwrap();
+    let importer = Catalog::open(&root).unwrap();
     let first = importer
         .import_file(&source, &ImportOptions::default())
         .unwrap();
@@ -302,7 +302,7 @@ fn garbage_collection_preserves_existing_sessions_and_reclaims_replaced_snapshot
             options
         })
         .unwrap();
-    let installer = tachibana::contract::HostInstaller::open(&root).unwrap();
+    let installer = tachibana::contract::HostCatalog::open(&root).unwrap();
     installer.collect_garbage().unwrap();
     let replaced = snapshot_file(&root, &first.snapshot_id);
     #[cfg(unix)]
@@ -354,8 +354,8 @@ fn snapshot_removal_waits_until_sessions_and_installer_lists_have_opened_their_f
         let temporary = tempfile::tempdir().unwrap();
         let root = temporary.path().join("store");
         let source = temporary.path().join("source.zip");
-        let installer = tachibana::contract::HostInstaller::open(&root).unwrap();
-        let importer = Importer::open(&root).unwrap();
+        let installer = tachibana::contract::HostCatalog::open(&root).unwrap();
+        let importer = Catalog::open(&root).unwrap();
         zip(&source, index(), rows(), &[]);
         let first = importer
             .import_file(&source, &ImportOptions::default())
@@ -461,7 +461,7 @@ fn failed_and_cancelled_replacements_leave_the_installed_version_intact() {
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
     zip(&source, index(), rows(), &[]);
-    let importer = Importer::open(&root).unwrap();
+    let importer = Catalog::open(&root).unwrap();
     let first = importer
         .import_file(&source, &ImportOptions::default())
         .unwrap();
@@ -510,7 +510,7 @@ fn abrupt_exit_before_publication_keeps_the_previous_version_readable() {
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
     zip(&source, index(), rows(), &[]);
-    let info = Importer::open(&root)
+    let info = Catalog::open(&root)
         .unwrap()
         .import_file(&source, &ImportOptions::default())
         .unwrap();
@@ -571,7 +571,7 @@ fn subprocess_worker() {
         options.replace = Some(std::env::var("TACHIBANA_TEST_ID").unwrap().parse().unwrap());
         options
     };
-    Importer::open(root)
+    Catalog::open(root)
         .unwrap()
         .import_reader(std::fs::File::open(source).unwrap(), &options, |progress| {
             if (mode == "exit-during-terms"
@@ -592,7 +592,7 @@ fn independent_dictionaries_with_the_same_title_preserve_order_and_limits() {
     let temporary = tempfile::tempdir().unwrap();
     let source = temporary.path().join("source.zip");
     zip(&source, index(), rows(), &[]);
-    let importer = Importer::open(temporary.path().join("store")).unwrap();
+    let importer = Catalog::open(temporary.path().join("store")).unwrap();
     let first = importer
         .import_file(&source, &ImportOptions::default())
         .unwrap();
@@ -620,7 +620,7 @@ fn lookup_reads_only_headers_and_corrupt_bodies_fail_when_loaded() {
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
     zip(&source, index(), rows(), &[]);
-    let info = Importer::open(&root)
+    let info = Catalog::open(&root)
         .unwrap()
         .import_file(&source, &ImportOptions::default())
         .unwrap();
@@ -649,18 +649,18 @@ fn missing_and_foreign_stores_are_not_created_or_overwritten() {
     let file = root.join("catalog.sqlite3");
     fs::write(&file, b"unrelated file").unwrap();
     assert!(Engine::open(&root).is_err());
-    assert!(Importer::open(&root).is_err());
+    assert!(Catalog::open(&root).is_err());
     assert_eq!(fs::read(&file).unwrap(), b"unrelated file");
 
     let valid = temporary.path().join("valid");
-    Importer::open(&valid).unwrap();
+    Catalog::open(&valid).unwrap();
     let connection = Connection::open(valid.join("catalog.sqlite3")).unwrap();
     connection
         .pragma_update(None, "application_id", 99)
         .unwrap();
     drop(connection);
     assert_matches!(Engine::open(&valid), Err(Error::InvalidStore(_)));
-    assert!(Importer::open(&valid).is_err());
+    assert!(Catalog::open(&valid).is_err());
 }
 
 #[test]
@@ -669,7 +669,7 @@ fn foreign_or_missing_snapshot_files_are_reported_without_recreation() {
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
     zip(&source, index(), rows(), &[]);
-    let info = Importer::open(&root)
+    let info = Catalog::open(&root)
         .unwrap()
         .import_file(&source, &ImportOptions::default())
         .unwrap();
@@ -694,7 +694,7 @@ fn a_catalog_or_snapshot_of_another_schema_version_asks_for_a_reinstall() {
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
     zip(&source, index(), rows(), &[]);
-    let info = Importer::open(&root)
+    let info = Catalog::open(&root)
         .unwrap()
         .import_file(&source, &ImportOptions::default())
         .unwrap();
@@ -735,7 +735,7 @@ fn a_catalog_or_snapshot_of_another_schema_version_asks_for_a_reinstall() {
         })
     );
     assert_matches!(
-        Importer::open(&root).err(),
+        Catalog::open(&root).err(),
         Some(Error::SchemaVersion { .. })
     );
 }
@@ -745,7 +745,7 @@ fn metadata_rows_are_limited_across_banks_for_import_and_frequency_loading() {
     let temporary = tempfile::tempdir().unwrap();
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
-    let importer = Importer::open(&root).unwrap();
+    let importer = Catalog::open(&root).unwrap();
     // Three rows in two banks; the row of an unknown mode still counts.
     let first = serde_json::to_vec(&json!([["猫", "freq", 1], ["犬", "freq", 2]])).unwrap();
     let second = serde_json::to_vec(&json!([["鳥", "unknown", 3]])).unwrap();
@@ -784,7 +784,7 @@ fn archive_limits_and_unsafe_paths_cannot_publish_a_dictionary() {
     let temporary = tempfile::tempdir().unwrap();
     let source = temporary.path().join("source.zip");
     let root = temporary.path().join("store");
-    let importer = Importer::open(&root).unwrap();
+    let importer = Catalog::open(&root).unwrap();
     zip(&source, index(), rows(), &[]);
     for limits in [
         {
@@ -868,7 +868,7 @@ fn rejects_unknown_replacement_ids_and_pre_cancelled_imports() {
     let root = temporary.path().join("store");
     let source = temporary.path().join("source.zip");
     zip(&source, index(), rows(), &[]);
-    let importer = Importer::open(&root).unwrap();
+    let importer = Catalog::open(&root).unwrap();
     assert_matches!(
         importer.import_file(&source, &{
             let mut options = ImportOptions::default();
@@ -900,7 +900,7 @@ fn concurrent_replacements_and_searches_preserve_session_isolation() {
     zip(&source1, index(), rows(), &[]);
     zip(&source2, index(), rows(), &[]);
 
-    let importer = Importer::open(&root).unwrap();
+    let importer = Catalog::open(&root).unwrap();
     let first = importer
         .import_file(&source1, &ImportOptions::default())
         .unwrap();

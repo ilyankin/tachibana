@@ -1,13 +1,13 @@
 //! Build the same wire word for eager and lazy loads. Preserve original evidence order across sections.
-use super::{ReaderDecision, fail};
+use super::{LookupDecision, SelectedWord, SelectedWordId, fail};
 use crate::contract::{
-    Article, ContractError, ContractErrorCode as Code, DualOffset, EntryRef, ReaderCard,
-    ReaderSection, ReaderWord, Tag, TermMeta, analysis, coordinates::map_dual_span,
+    Article, ContractError, ContractErrorCode as Code, DictionarySection, DualOffset, EntryRef,
+    Tag, TermMeta, WordDetails, analysis, coordinates::map_dual_span,
     runtime::convert_japanese_hit,
 };
 use crate::{
-    Card, ContextStatus, LimitReason, MatchOrigin, OwnedResolution, ResolvedWord, TermKey,
-    TextCoordinateMap,
+    ContextStatus, LimitReason, LoadedWord as NativeLoadedWord, MatchOrigin, OwnedResolution,
+    OwnedWord, TermKey, TextCoordinateMap,
 };
 use std::io;
 
@@ -15,9 +15,9 @@ pub(crate) fn decision(
     map: &TextCoordinateMap,
     position: DualOffset,
     s: &OwnedResolution,
-) -> Result<ReaderDecision, ContractError> {
+) -> Result<LookupDecision, ContractError> {
     let dual = |span| map_dual_span(map, span, None);
-    Ok(ReaderDecision {
+    Ok(LookupDecision {
         resolved_position: position,
         highlight: s.highlight().map(dual).transpose()?,
         token: s
@@ -54,10 +54,33 @@ pub(crate) fn decision(
     })
 }
 
-pub(crate) fn word(
+pub(crate) fn selected_word(
     map: &TextCoordinateMap,
-    word: &ResolvedWord,
-) -> Result<(ReaderWord, Vec<String>), ContractError> {
+    id: SelectedWordId,
+    word: &OwnedWord,
+) -> Result<SelectedWord, ContractError> {
+    let (span, hits, origins) = word_evidence(map, word)?;
+    Ok(SelectedWord {
+        id,
+        term: word.term().into(),
+        reading: word.reading().into(),
+        span,
+        hits,
+        origins,
+    })
+}
+
+fn word_evidence(
+    map: &TextCoordinateMap,
+    word: &OwnedWord,
+) -> Result<
+    (
+        crate::contract::DualSpan,
+        Vec<crate::contract::JapaneseLookupHit>,
+        Vec<String>,
+    ),
+    ContractError,
+> {
     let mut evidence: Vec<_> = word.entries().iter().flat_map(|e| e.evidence()).collect();
     evidence.sort_by_key(|e| e.rank());
     let mut hits = Vec::with_capacity(evidence.len());
@@ -74,23 +97,50 @@ pub(crate) fn word(
             .into(),
         );
     }
-    Ok((
-        ReaderWord {
-            term: word.term().into(),
-            reading: word.reading().into(),
-            span: map_dual_span(map, word.span(), None)?,
-            hits,
-        },
-        origins,
+    Ok((map_dual_span(map, word.span(), None)?, hits, origins))
+}
+
+pub(crate) fn word_details_from_selected(
+    loaded: &NativeLoadedWord,
+    chosen: &SelectedWord,
+) -> WordDetails {
+    assemble_details(
+        loaded,
+        chosen.term.clone(),
+        chosen.reading.clone(),
+        chosen.span,
+        chosen.hits.clone(),
+    )
+}
+
+pub(crate) fn word_details(
+    map: &TextCoordinateMap,
+    loaded: &NativeLoadedWord,
+) -> Result<WordDetails, ContractError> {
+    let word = loaded.word();
+    let (span, hits, _) = word_evidence(map, word)?;
+    Ok(assemble_details(
+        loaded,
+        word.term().into(),
+        word.reading().into(),
+        span,
+        hits,
     ))
 }
-pub(crate) fn card(card: &Card, word: ReaderWord) -> ReaderCard {
-    let key = TermKey::new(&word.term, &word.reading);
+
+fn assemble_details(
+    loaded: &NativeLoadedWord,
+    term: String,
+    reading: String,
+    span: crate::contract::DualSpan,
+    hits: Vec<crate::contract::JapaneseLookupHit>,
+) -> WordDetails {
+    let key = TermKey::new(&term, &reading);
     let tags = |values: &[crate::Tag]| values.iter().cloned().map(Tag::from).collect();
-    let sections = card
+    let sections = loaded
         .sections()
         .iter()
-        .map(|section| ReaderSection {
+        .map(|section| DictionarySection {
             snapshot_id: section.snapshot_id().as_str().into(),
             dictionary_id: section.dictionary_id().as_str().into(),
             title: section.title().into(),
@@ -102,10 +152,13 @@ pub(crate) fn card(card: &Card, word: ReaderWord) -> ReaderCard {
                 .collect(),
         })
         .collect();
-    ReaderCard {
-        meta: TermMeta::from_engine(&key, card.meta().clone()),
-        word,
-        term_tags: tags(card.term_tags()),
+    WordDetails {
+        term,
+        reading,
+        span,
+        hits,
+        meta: TermMeta::from_engine(&key, loaded.meta().clone()),
+        term_tags: tags(loaded.term_tags()),
         sections,
     }
 }

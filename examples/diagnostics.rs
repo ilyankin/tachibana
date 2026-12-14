@@ -1,4 +1,4 @@
-//! Inspect stage-by-stage reader decisions and events via `TapQuery::explain()`.
+//! Inspect stage-by-stage lookup decisions and events via `PositionQuery::explain()`.
 //! Compiles in a reader-only build (`--no-default-features`).
 //!
 //! Usage: `cargo run --no-default-features --example diagnostics -- <store-dir> <text> <utf8-byte>`
@@ -38,8 +38,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let first_id: Vec<_> = selected.words().iter().take(1).map(|w| w.id()).collect();
     let loaded = session.load_selected(selected, &first_id)?;
     println!(
-        "Loaded {} card(s) from explained selection",
-        loaded.cards().len()
+        "Loaded {} word(s) from explained selection",
+        loaded.words().len()
     );
     Ok(())
 }

@@ -5,9 +5,9 @@ use crate::{
     ContextMode, Engine, JapaneseLookupHit, JapaneseLookupOptions, LookupSession, OwnedResolution,
     TextCoordinateMap,
     contract::{
-        CardsResponse, ContractError, CoordinateUnit, DictionaryInfo, DualOffset, HostEngine,
-        ReaderCard, ReaderWord, ResolveRequest, convert_japanese_hit, convert_offset,
-        map_dual_span, v2_project,
+        ContractError, CoordinateUnit, DictionaryInfo, DualOffset, HostEngine, LookupWordsResponse,
+        ResolveRequest, WordDetails, convert_japanese_hit, convert_offset, map_dual_span,
+        v2_project,
     },
     eval::parity::{canonicalize, write_row},
 };
@@ -89,11 +89,11 @@ fn same_decision(a: &OwnedResolution, b: &OwnedResolution) -> bool {
         })
 }
 
-fn replay_cards(
+fn replay_words(
     session: &LookupSession,
     map: &TextCoordinateMap,
     selection: &OwnedResolution,
-) -> Result<Vec<ReaderCard>, ContractError> {
+) -> Result<Vec<WordDetails>, ContractError> {
     let ids = selection
         .words()
         .iter()
@@ -101,14 +101,9 @@ fn replay_cards(
         .collect::<Vec<_>>();
     let loaded = session.load_selected(selection, &ids)?;
     loaded
-        .cards()
+        .words()
         .iter()
-        .map(|card| {
-            Ok(v2_project::card(
-                card,
-                v2_project::word(map, card.word())?.0,
-            ))
-        })
+        .map(|word| v2_project::word_details(map, word))
         .collect()
 }
 
@@ -150,8 +145,8 @@ pub(super) fn run(
             request.context = Some(mode);
             let cancel = crate::CancellationToken::default();
             let start = Instant::now();
-            // The same host operation backs lookup_cards. Retain the unprojected decision for rank checks.
-            let (wire, selection) = timed.lookup_cards_inner(&request, &cancel, Some(options))?;
+            // The same host operation backs lookup_words. Retain the unprojected decision for rank checks.
+            let (wire, selection) = timed.lookup_words_inner(&request, &cancel, Some(options))?;
             times.push(start.elapsed().as_secs_f64() * 1000.0);
             if wire.decision.resolved_position != position {
                 return Err(invalid(target.case, "incorrect resolved position"));
@@ -168,9 +163,9 @@ pub(super) fn run(
                 .explain_with_options(options)?;
             let observed = trace.resolution();
             let replayed_decision = v2_project::decision(&map, position, observed)?;
-            let replayed_cards = replay_cards(&diagnostics, &map, observed)?;
+            let replayed_words = replay_words(&diagnostics, &map, observed)?;
             let diverged = wire.decision != replayed_decision
-                || wire.cards != replayed_cards
+                || wire.words != replayed_words
                 || !same_decision(&selection, observed);
             if check_utf16 {
                 check_coordinates(
@@ -180,15 +175,15 @@ pub(super) fn run(
                     text,
                     position,
                     mode,
-                    &replayed_cards,
+                    &replayed_words,
                     observed,
                 )?;
                 request.position = position.utf16;
                 request.unit = CoordinateUnit::Utf16CodeUnits;
                 let (other, decision) =
-                    timed.lookup_cards_inner(&request, &cancel, Some(options))?;
+                    timed.lookup_words_inner(&request, &cancel, Some(options))?;
                 if other.decision != replayed_decision
-                    || other.cards != replayed_cards
+                    || other.words != replayed_words
                     || !same_decision(&decision, observed)
                 {
                     return Err(invalid(
@@ -259,7 +254,7 @@ fn write_parity_row(
     byte: u32,
     map: &TextCoordinateMap,
     trace: &crate::diagnostics::Explanation,
-    wire: &CardsResponse,
+    wire: &LookupWordsResponse,
     dictionaries: &[DictionaryInfo],
 ) -> Result<(), ContractError> {
     let direct_hits = trace
@@ -276,12 +271,12 @@ fn write_parity_row(
                 .iter()
                 .map(|h| convert_japanese_hit(map, h, None))
                 .collect::<Result<Vec<_>, _>>()?;
-            Ok(ReaderWord {
-                term: group.term().to_owned(),
-                reading: group.reading().to_owned(),
-                span: map_dual_span(map, group.span(), None)?,
-                hits,
-            })
+            Ok(json!({
+                "term": group.term(),
+                "reading": group.reading(),
+                "span": map_dual_span(map, group.span(), None)?,
+                "hits": hits,
+            }))
         })
         .collect::<Result<Vec<_>, ContractError>>()?;
     write_row(
@@ -306,7 +301,7 @@ fn check_coordinates(
     text: &str,
     position: DualOffset,
     mode: ContextMode,
-    expected_cards: &[ReaderCard],
+    expected_words: &[WordDetails],
     observed: &OwnedResolution,
 ) -> Result<(), ContractError> {
     let other = session
@@ -314,7 +309,7 @@ fn check_coordinates(
         .context(mode)
         .resolve_with_options(options)?
         .into_owned();
-    if !same_decision(&other, observed) || replay_cards(session, map, &other)? != expected_cards {
+    if !same_decision(&other, observed) || replay_words(session, map, &other)? != expected_words {
         return Err(crate::Error::InvalidStore(format!(
             "native UTF-16 and UTF-8 disagree at byte {}",
             position.utf8

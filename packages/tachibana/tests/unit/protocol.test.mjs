@@ -183,7 +183,10 @@ function createMockWorkerFactory(opts = {}) {
                 words: [
                   {
                     id: { resolution_id, index: 0 },
-                    word: { term: "生", reading: "せい", span: { utf8: { start: 4, end: 7 }, utf16: { start: 2, end: 3 } }, hits: [] },
+                    term: "生",
+                    reading: "せい",
+                    span: { utf8: { start: 4, end: 7 }, utf16: { start: 2, end: 3 } },
+                    hits: [],
                     origins: ["Direct"],
                   },
                 ],
@@ -215,7 +218,7 @@ function createMockWorkerFactory(opts = {}) {
                   outcome: "Found",
                   limits_reached: [],
                 },
-                cards: [],
+                words: [],
               };
               break;
             }
@@ -232,7 +235,7 @@ function createMockWorkerFactory(opts = {}) {
               value = undefined;
               break;
             }
-            case "lookupCards": {
+            case "lookupWords": {
               const req = msg.args[0];
               value = {
                 schema_version: HOST_CONTRACT_SCHEMA_VERSION,
@@ -245,7 +248,7 @@ function createMockWorkerFactory(opts = {}) {
                   outcome: "Found",
                   limits_reached: [],
                 },
-                cards: [],
+                words: [],
               };
               break;
             }
@@ -323,14 +326,14 @@ test("prepareFollowerArgs wraps binary payloads as Blob and stringifies URLs", (
   assert.equal(urlStr, "https://example.com/system.dic.gz");
 
   const readArgs = [{ text: contractV2Fixture.tap.text, position: contractV2Fixture.tap.position }];
-  assert.equal(prepareFollowerArgs("lookupCards", readArgs), readArgs);
+  assert.equal(prepareFollowerArgs("lookupWords", readArgs), readArgs);
   assert.equal(prepareFollowerArgs("resolve", readArgs), readArgs);
 });
 
 test("protocol sets keep handle-dependent, idempotent, and mutating methods disjoint", () => {
   assert.equal(RPC_PROTOCOL_VERSION, 2);
   assert.equal(HOST_CONTRACT_SCHEMA_VERSION, 2);
-  assert.equal(IDEMPOTENT_READ_METHODS.has("lookupCards"), true);
+  assert.equal(IDEMPOTENT_READ_METHODS.has("lookupWords"), true);
   assert.equal(IDEMPOTENT_READ_METHODS.has("resolve"), true);
   assert.equal(IDEMPOTENT_READ_METHODS.has("loadSelected"), false);
   assert.equal(IDEMPOTENT_READ_METHODS.has("releaseResolution"), false);
@@ -420,7 +423,7 @@ test("new v2 leader rejects legacy v1 and mismatched-version followers before wo
     kind: "rpc-req",
     from: "legacy-tab",
     reqId: "legacy-1",
-    method: "lookupCards",
+    method: "lookupWords",
     args: [{ request_id: 11n, text: "🍡生", position: 2, unit: "Utf16CodeUnits" }],
   });
   // Future v3 peer sends mismatched versions.
@@ -430,7 +433,7 @@ test("new v2 leader rejects legacy v1 and mismatched-version followers before wo
     reqId: "future-1",
     rpcVersion: 3,
     contractSchemaVersion: 3,
-    method: "lookupCards",
+    method: "lookupWords",
     args: [{ request_id: 12n, text: "🍡生", position: 2, unit: "Utf16CodeUnits" }],
   });
 
@@ -524,7 +527,7 @@ test("worker restart and dictionary reconfiguration invalidate resolution handle
   await coord.close();
 });
 
-test("leader failover replays lookupCards but never replays handle-dependent operations", async () => {
+test("leader failover replays lookupWords but never replays handle-dependent operations", async () => {
   const bus = new MockBroadcastBus();
   const locks = new MockLockManager();
   const dir = "failover-dir";
@@ -561,7 +564,7 @@ test("leader failover replays lookupCards but never replays handle-dependent ope
     },
   ]);
 
-  // Stall leader 1, send an in-flight handle-dependent loadSelected and an idempotent lookupCards, then drop leader 1.
+  // Stall leader 1, send an in-flight handle-dependent loadSelected and an idempotent lookupWords, then drop leader 1.
   stallOnLeader1 = true;
   const inflightLoad = follower.call("loadSelected", [
     {
@@ -571,7 +574,7 @@ test("leader failover replays lookupCards but never replays handle-dependent ope
       word_ids: [resolved.words[0].id],
     },
   ]);
-  const inflightCards = follower.call("lookupCards", [
+  const inflightWords = follower.call("lookupWords", [
     {
       schema_version: 2,
       request_id: 32n,
@@ -588,14 +591,14 @@ test("leader failover replays lookupCards but never replays handle-dependent ope
     () => inflightLoad,
     (err) => err instanceof TachibanaError && err.code === "ForeignResolution" && err.requestId === 31n,
   );
-  const replayedCards = await inflightCards;
-  assert.equal(replayedCards.request_id, 32n);
+  const replayedWords = await inflightWords;
+  assert.equal(replayedWords.request_id, 32n);
   assert.equal(follower.isLeader, true);
   assert.equal(workers.length, 2);
   assert.deepEqual(
     workers[1].calls.map((c) => c.method),
-    ["lookupCards"],
-    "replacement owner must only receive the replayed lookupCards, never loadSelected",
+    ["lookupWords"],
+    "replacement owner must only receive the replayed lookupWords, never loadSelected",
   );
 
   // Subsequent calls using the old handle must be rejected before dispatch to worker 2.
@@ -617,7 +620,7 @@ test("leader failover replays lookupCards but never replays handle-dependent ope
   );
   assert.deepEqual(
     workers[1].calls.map((c) => c.method),
-    ["lookupCards"],
+    ["lookupWords"],
   );
 
   await follower.close();

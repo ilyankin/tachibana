@@ -143,7 +143,7 @@ pub enum Error {
 }
 
 /// The installed dictionary an import collides with, and what the archive says about itself. The two `title`s name
-/// the same dictionary; see `Importer::import_reader` for how they are compared.
+/// the same dictionary; see `Catalog::import_reader` for how they are compared.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct AlreadyInstalled {

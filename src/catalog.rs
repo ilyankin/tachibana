@@ -1,6 +1,6 @@
 use crate::{
-    AlreadyInstalled, DictionaryId, DictionaryInfo, DictionaryKind, Error, FrequencyMode,
-    HostStore, ImportOptions, ImportPhase, ImportProgress, Metadata, SnapshotId,
+    AlreadyInstalled, DictionaryId, DictionaryInfo, DictionaryKind, DictionaryMetadata, Error,
+    FrequencyMode, HostStore, ImportOptions, ImportPhase, ImportProgress, SnapshotId,
     import::yomitan::{self, ArchiveItem},
     installation::SnapshotPin,
     storage::{DirectoryLock, Location, SNAPSHOTS, catalog, snapshot_name, sqlite, sync_directory},
@@ -55,8 +55,8 @@ pub struct InstalledDictionary {
     pub author: Option<String>,
 }
 
-/// Installs independent versions and switches the active snapshot transactionally.
-pub struct Importer {
+/// Manages the installed dictionary catalog: imports, listing, ordering, renames, deletion, and GC.
+pub struct Catalog {
     location: Location,
 }
 
@@ -108,7 +108,7 @@ fn store_snapshot(written: WrittenSnapshot) -> StoreSnapshot {
     })
 }
 
-impl Importer {
+impl Catalog {
     /// Opens the installation in the directory `root`, creating it when it does not exist.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, Error> {
         fs::create_dir_all(root.as_ref())?;
@@ -578,13 +578,13 @@ impl Importer {
     }
 }
 
-impl Importer {
+impl Catalog {
     /// Refuses an archive of a dictionary the catalog already has, naming the first such one in the order. Existing
     /// duplicates stay as they are. The caller holds the shared snapshot lock.
     fn require_new_title(
         &self,
         connection: &rusqlite::Connection,
-        archive: &Metadata,
+        archive: &DictionaryMetadata,
     ) -> Result<(), Error> {
         let key = title_key(archive.title());
         for row in catalog::rows(connection)? {

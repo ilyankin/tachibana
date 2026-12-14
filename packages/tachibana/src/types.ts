@@ -6,7 +6,6 @@ export type {
   ArticleResponse,
   ArticlesRequest,
   ArticlesResponse,
-  CardsResponse,
   ContextFallback,
   ContextMode,
   ContextPolicies,
@@ -18,6 +17,8 @@ export type {
   DeinflectionStep,
   DictionaryInfo,
   DictionaryKind,
+  DictionaryMetadata,
+  DictionarySection,
   DualOffset,
   DualSpan,
   EntryRef,
@@ -53,17 +54,18 @@ export type {
   JapaneseLookupResponse,
   JapaneseLookupStats,
   JapaneseRanking,
-  LoadedCard,
-  LoadedCardsResponse,
+  LoadedWord,
   LoadSelectedRequest,
+  LoadSelectedResponse,
   LookupAtHit,
   LookupAtLimit,
   LookupAtOptions,
   LookupAtRequest,
   LookupAtResponse,
+  LookupDecision,
   LookupHit,
+  LookupWordsResponse,
   MatchKind,
-  Metadata,
   MetadataRequest,
   MetadataResponse,
   MetaSource,
@@ -73,10 +75,6 @@ export type {
   NormalizationStep,
   Pitch,
   PitchAccent,
-  ReaderCard,
-  ReaderDecision,
-  ReaderSection,
-  ReaderWord,
   ResolutionId,
   ResolveRequest,
   ResolveResponse,
@@ -96,6 +94,7 @@ export type {
   TokenInfo,
   TransformationRanking,
   WasmStatus,
+  WordDetails,
 } from "../wasm/tachibana_wasm.js";
 
 export type { TachibanaErrorCode, SerializedTachibanaError } from "./error.js";
@@ -152,29 +151,29 @@ export interface InstallOptions {
   onProgress?: (progress: ImportProgress) => void;
 }
 
-/** Ergonomic input for `resolve` and `lookupCards` (`unit` defaults to `"Utf16CodeUnits"`). */
-export interface ResolveTapInput {
+/** Ergonomic input for `resolve` and `lookupWords` (`unit` defaults to `"Utf16CodeUnits"`). */
+export interface ResolveInput {
   text: string;
   position: number;
   unit?: CoordinateUnit;
   context?: ContextMode;
-  max_words?: number;
+  maxWords?: number;
   ruby?: Ruby[];
-  request_id?: bigint;
+  requestId?: bigint;
 }
 
 /** Ergonomic input for `loadSelected`. */
 export interface LoadSelectedInput {
-  resolution_id: ResolutionId;
-  word_ids: SelectedWordId[];
-  request_id?: bigint;
+  resolutionId: ResolutionId;
+  wordIds: SelectedWordId[];
+  requestId?: bigint;
 }
 
 /** Ergonomic input for `lookupExact`. */
 export interface ExactLookupInput {
   query: string;
   limit?: number;
-  request_id?: bigint;
+  requestId?: bigint;
 }
 
 /** Ergonomic input for `lookupAt` (`unit` defaults to `"Utf16CodeUnits"`). */
@@ -183,14 +182,14 @@ export interface LookupAtInput {
   position: number;
   unit?: CoordinateUnit;
   options?: LookupAtOptions;
-  request_id?: bigint;
+  requestId?: bigint;
 }
 
 /** Ergonomic input for `lookupJapanese`. */
 export interface JapaneseLookupInput {
   query: string;
   options: JapaneseLookupOptions;
-  request_id?: bigint;
+  requestId?: bigint;
 }
 
 /** Ergonomic input for `lookupJapaneseAt` (`unit` defaults to `"Utf16CodeUnits"`). */
@@ -199,24 +198,24 @@ export interface JapaneseLookupAtInput {
   position: number;
   unit?: CoordinateUnit;
   options: JapaneseLookupOptions;
-  request_id?: bigint;
+  requestId?: bigint;
 }
 
 /** Ergonomic input for `analyzeText`. */
 export interface AnalyzeTextInput {
   text: string;
-  request_id?: bigint;
+  requestId?: bigint;
 }
 
 /** Ergonomic input for `resolveFormOf`. */
 export interface FormOfInput {
   entry: EntryRef;
   options?: FormOfOptions;
-  request_id?: bigint;
+  requestId?: bigint;
 }
 
 /** Ergonomic input for `termMeta`. */
 export interface TermMetaInput {
   keys: TermKey[];
-  request_id?: bigint;
+  requestId?: bigint;
 }

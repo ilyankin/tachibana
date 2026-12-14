@@ -173,7 +173,7 @@ pub(crate) enum Command {
         #[arg(long)]
         utf16: bool,
     },
-    /// Show reader cards for a tap using the v2 host contract.
+    /// Show loaded dictionary words for a position using the v2 host contract.
     ///
     /// Uses automatic context when `--context` is supplied unless overridden with `--context-mode`.
     /// `--max-words` sets a display word cap after recovery and grouping, distinct from the SDK's
@@ -415,7 +415,7 @@ pub(crate) struct ReaderOptions {
     pub context: Option<String>,
     /// Supply ruby from the source text as `START..END=READING` in OFFSET units. May be repeated.
     ///
-    /// Cards with a reading that matches the ruby rank ahead of conflicting cards.
+    /// Words with a reading that matches the ruby rank ahead of conflicting words.
     #[arg(long = "ruby", value_name = "START..END=READING")]
     pub ruby: Vec<String>,
 }

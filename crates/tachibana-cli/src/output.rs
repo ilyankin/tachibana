@@ -188,8 +188,8 @@ fn reader(
         Some(span) => writeln!(output, "highlight: {}", shown(span))?,
         None => writeln!(output, "  No matches found")?,
     }
-    for (index, card) in response.cards.iter().enumerate() {
-        let tags: Vec<String> = card
+    for (index, word) in response.words.iter().enumerate() {
+        let tags: Vec<String> = word
             .term_tags
             .iter()
             .map(|tag| {
@@ -204,16 +204,16 @@ fn reader(
             output,
             "\n#{} {} [{}] {}{}",
             index + 1,
-            card.word.term,
-            card.word.reading,
-            shown(card.word.span),
+            word.term,
+            word.reading,
+            shown(word.span),
             if tags.is_empty() {
                 String::new()
             } else {
                 format!("  tags: {}", tags.join(" "))
             }
         )?;
-        if let Some(first) = card.word.hits.first() {
+        if let Some(first) = word.hits.first() {
             for step in &first.normalizations {
                 writeln!(
                     output,
@@ -234,8 +234,8 @@ fn reader(
                 )?;
             }
         }
-        if !card.meta.frequencies.is_empty() {
-            let frequencies: Vec<String> = card
+        if !word.meta.frequencies.is_empty() {
+            let frequencies: Vec<String> = word
                 .meta
                 .frequencies
                 .iter()
@@ -243,7 +243,7 @@ fn reader(
                 .collect();
             writeln!(output, "    frequency: {}", frequencies.join("; "))?;
         }
-        for section in &card.sections {
+        for section in &word.sections {
             writeln!(
                 output,
                 "  {} (articles: {})",

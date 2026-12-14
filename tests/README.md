@@ -62,10 +62,10 @@ preserve direct-lookup digests and v1 baseline history. `tests/reader_parity.rs`
 direct digests alongside v2 selection, deduplicated cards, `LemmaHits` reporting, token-scoped
 cancellation, and `Automatic` fallback parity.
 
-The native tests in `src/resolution/reader_resolution.rs` compare native selection and card loading
-against both eager (`HostSession::lookup_cards`) and lazy (`resolve` + `load_selected`) host v2
+The native tests in `src/resolution/reader_resolution.rs` compare native selection and word loading
+against both eager (`HostSession::lookup_words`) and lazy (`resolve` + `load_selected`) host v2
 calls in a separate session. For 国際連合, each 国際 row keeps both the recovered span and the
-nested unit span on one consolidated card. For やってみてーな。, both みる rows survive. A match can
+nested unit span on one consolidated word. For やってみてーな。, both みる rows survive. A match can
 move to a different dictionary section without losing its original rank. The native session must
 read zero article bodies during selection.
 
@@ -99,7 +99,7 @@ allows partial hits but rejects a full-span analysis of the specified lemma.
 
 [`cases/spelling.md`](cases/spelling.md) searches the whole query with
 `NormalizationOptions::default()`. `Normalization` lists steps such as
-`HalfwidthKatakana → KatakanaToHiragana`. `Steps` records inflection, `First card`
+`HalfwidthKatakana → KatakanaToHiragana`. `Steps` records inflection, `First word`
 records the first term, and `v3` records whether the frozen `context_retrieval_v3()`
 profile finds it (`yes` or `no`). The dictionary's optional `Score` column sets
 the article score.
@@ -118,7 +118,7 @@ space-separated tokens as `surface/lemma/normalized:POS1.POS2.POS3`. Missing
 lemma and normalized fields inherit the preceding value. Missing POS levels
 default to `*`. Append `?` for OOV. The surfaces must concatenate to the input.
 
-`Without analysis` and `First card` record the first card without and with
+`Without analysis` and `First word` record the first word without and with
 analysis as `term (highlight)`. `Expression` is `yes` when
 `DictionaryExpressionAtStart` put an expression first. The harness compares the
 hit set, spans, and transformations across both calls.
@@ -130,7 +130,7 @@ analyzer errors, guards, or gaps in token coverage.
 ### Frequency ranking
 
 [`cases/ranking.md`](cases/ranking.md) builds a rank-based frequency profile from
-`Frequency` (lower means more frequent). It compares the first card under
+`Frequency` (lower means more frequent). It compares the first word under
 `Frequency` and `FrequencyGuarded`, the latter's inflection steps, and a hit
 that must still appear in `Also listed`.
 

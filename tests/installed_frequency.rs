@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, FrequencyDictionary, FrequencyMode, ImportOptions, Importer,
-    contract::{HostEngine, HostInstaller},
+    Catalog, Engine, FrequencyDictionary, FrequencyMode, ImportOptions,
+    contract::{HostCatalog, HostEngine},
     search::{JapaneseLookupOptions, JapaneseRanking},
 };
 
@@ -25,7 +25,7 @@ fn install(
         index,
         &[("term_meta_bank_1.json", serde_json::to_vec(&rows).unwrap())],
     );
-    let info = Importer::open(root)
+    let info = Catalog::open(root)
         .unwrap()
         .import_file(&zip, &ImportOptions::default())
         .unwrap();
@@ -111,7 +111,7 @@ fn automatic_and_preferred_selection_follow_enabled_order_and_pin_the_old_sessio
         Some("rank-based"),
         json!([["見る", "freq", 20]]),
     );
-    let installer = HostInstaller::open(&root).unwrap();
+    let installer = HostCatalog::open(&root).unwrap();
     let engine =
         Engine::open(&root)
             .unwrap()
@@ -266,7 +266,7 @@ fn an_explicit_direction_applies_to_the_preferred_dictionary_only() {
     let prior = session.frequency_dictionary().unwrap();
     assert_eq!(prior.info().mode, FrequencyMode::Occurrence);
     assert_eq!(prior.order_key("見る", "みる"), Some(-10));
-    HostInstaller::open(&root)
+    HostCatalog::open(&root)
         .unwrap()
         .set_enabled(&preferred.dictionary_id.to_string(), false)
         .unwrap();
@@ -345,7 +345,7 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
             .unwrap(),
         )],
     );
-    Importer::open(&root)
+    Catalog::open(&root)
         .unwrap()
         .import_file(&terms, &ImportOptions::default())
         .unwrap();
@@ -466,7 +466,7 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
     let undirected = HostEngine::from(engine.clone()).session().unwrap();
     assert!(!undirected.has_frequency_dictionary());
     let cards = undirected
-        .lookup_cards(
+        .lookup_words(
             &tachibana::contract::ResolveRequest::new(
                 1,
                 "生",
@@ -476,7 +476,7 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
             &tachibana::CancellationToken::default(),
         )
         .unwrap();
-    assert_eq!(cards.cards[0].word.reading, "せい");
+    assert_eq!(cards.words[0].reading, "せい");
 }
 
 #[test]
@@ -518,7 +518,7 @@ fn a_missing_preference_falls_back_and_frequency_remains_opt_in_for_generic_sdk_
 fn empty_installation_and_unusable_frequency_metadata_leave_the_prior_absent() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
-    Importer::open(&root).unwrap();
+    Catalog::open(&root).unwrap();
     let engine =
         Engine::open(&root)
             .unwrap()

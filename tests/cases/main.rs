@@ -20,7 +20,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-use tachibana::{FrequencyDictionary, ImportOptions, Importer};
+use tachibana::{Catalog, FrequencyDictionary, ImportOptions};
 
 fn tables(file: &str) -> Vec<Table> {
     cases::read(
@@ -73,7 +73,7 @@ impl Store {
             &[("term_bank_1.json", serde_json::to_vec(&terms).unwrap())],
         );
         let root = dir.path().join("store");
-        Importer::open(&root)
+        Catalog::open(&root)
             .unwrap()
             .import_file(&source, &ImportOptions::default())
             .unwrap();

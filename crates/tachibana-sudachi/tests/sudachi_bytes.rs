@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tachibana::CancellationToken;
 use tachibana::{
-    AnalysisMode, ContextAnalyzer, Engine, Error, ImportOptions, Importer, Utf8Offset,
+    AnalysisMode, Catalog, ContextAnalyzer, Engine, Error, ImportOptions, Utf8Offset,
     search::JapaneseLookupOptions,
 };
 use tachibana_sudachi::SudachiAnalyzer;
@@ -171,7 +171,7 @@ fn core_nested_splits_produce_zero_width_tokens_and_nested_search_succeeds() {
             .unwrap(),
         )],
     );
-    Importer::open(&root)
+    Catalog::open(&root)
         .unwrap()
         .import_file(&zip, &ImportOptions::default())
         .unwrap();

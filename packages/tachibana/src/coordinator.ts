@@ -876,7 +876,7 @@ export class Coordinator {
 
   /**
    * Aborts a blocking import by terminating the Dedicated Worker, restarting it cleanly with a
-   * fresh worker generation, and letting `HostInstaller::open_store` reclaim partial snapshots.
+   * fresh worker generation, and letting `HostCatalog::open_store` reclaim partial snapshots.
    */
   async restartWorker(): Promise<void> {
     if (this.role === "closed") {

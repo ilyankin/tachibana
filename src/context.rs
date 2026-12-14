@@ -162,8 +162,8 @@ pub trait ContextAnalyzer: fmt::Debug + Send + Sync {
 
     /// Analyzes `text` into the same primary tokens as [`Self::analyze`], with optional nested units.
     /// Keep each split inside its stated parent. Normalization may insert zero-width tokens
-    /// at split boundaries; they never supply a tapped unit. A reader tap whose word no card spans keeps
-    /// the fragment cards that are one of these units (国際 of 国際連合) and drops the rest, so an analyzer without
+    /// at split boundaries; they never supply a tapped unit. A position lookup whose word no entry spans keeps
+    /// the fragment words that are one of these units (国際 of 国際連合) and drops the rest, so an analyzer without
     /// units drops every fragment.
     fn analyze_with_units(&self, text: &str) -> Result<ContextAnalysis, Error> {
         Ok(ContextAnalysis {

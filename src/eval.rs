@@ -478,7 +478,7 @@ pub fn file_sha256(path: impl AsRef<Path>) -> Result<String, Error> {
         }
         hash.update(&buf[..n]);
     }
-    Ok(crate::importer::hex_digest(&hash.finalize()))
+    Ok(crate::catalog::hex_digest(&hash.finalize()))
 }
 
 pub fn load_dataset_jsonl(path: impl AsRef<Path>) -> Result<EvalDataset, Error> {
@@ -496,7 +496,7 @@ pub fn load_dataset_jsonl(path: impl AsRef<Path>) -> Result<EvalDataset, Error> 
 pub fn parse_dataset_jsonl(content: &str, label: &str) -> Result<EvalDataset, Error> {
     let mut hasher = Sha256::new();
     hasher.update(content.as_bytes());
-    let sha256 = crate::importer::hex_digest(&hasher.finalize());
+    let sha256 = crate::catalog::hex_digest(&hasher.finalize());
 
     let mut cases = Vec::new();
     for (line_idx, raw_line) in content.lines().enumerate() {

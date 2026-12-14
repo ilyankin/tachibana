@@ -1,5 +1,5 @@
 use crate::{
-    CancellationToken, CandidateSet, Cards, ContextMode, Error, JapaneseLookupOptions,
+    CancellationToken, CandidateSet, ContextMode, Error, JapaneseLookupOptions, LoadedResolution,
     LookupSession, PreparedText, Resolution, TextCoordinateMap, TextPosition, Utf8Offset, Utf8Span,
     diagnostics::{Explanation, Trace},
     resolution::{Observer, TapInput, resolve_tap},
@@ -44,10 +44,10 @@ impl Position {
     }
 }
 
-/// A reader tap. Resolving the query reads no article bodies.
-#[must_use = "call candidates, resolve, load_cards or explain to run the lookup"]
+/// A position-based lookup query. Resolving the query reads no article bodies.
+#[must_use = "call candidates, resolve, load or explain to run the lookup"]
 #[derive(Debug)]
-pub struct TapQuery<'s, 't> {
+pub struct PositionQuery<'s, 't> {
     session: &'s LookupSession,
     text: &'t str,
     prepared: Option<&'t PreparedText<'s, 't>>,
@@ -64,20 +64,20 @@ impl LookupSession {
         &'s self,
         text: &'t str,
         position: impl Into<TextPosition>,
-    ) -> TapQuery<'s, 't> {
-        TapQuery::new(self, text, Position::Checked(position.into()))
+    ) -> PositionQuery<'s, 't> {
+        PositionQuery::new(self, text, Position::Checked(position.into()))
     }
     /// Look up a word at a UTF-8 byte offset.
-    pub fn at_utf8<'s, 't>(&'s self, text: &'t str, byte: usize) -> TapQuery<'s, 't> {
-        TapQuery::new(self, text, Position::Byte(byte))
+    pub fn at_utf8<'s, 't>(&'s self, text: &'t str, byte: usize) -> PositionQuery<'s, 't> {
+        PositionQuery::new(self, text, Position::Byte(byte))
     }
     /// Look up a word at a UTF-16 code unit offset.
-    pub fn at_utf16<'s, 't>(&'s self, text: &'t str, unit: usize) -> TapQuery<'s, 't> {
-        TapQuery::new(self, text, Position::Unit(unit))
+    pub fn at_utf16<'s, 't>(&'s self, text: &'t str, unit: usize) -> PositionQuery<'s, 't> {
+        PositionQuery::new(self, text, Position::Unit(unit))
     }
 }
 
-impl<'s, 't> TapQuery<'s, 't> {
+impl<'s, 't> PositionQuery<'s, 't> {
     fn new(session: &'s LookupSession, text: &'t str, position: Position) -> Self {
         Self {
             session,
@@ -104,7 +104,7 @@ impl<'s, 't> TapQuery<'s, 't> {
         self
     }
     /// Replace all reading annotations for this query.
-    pub fn with_ruby(mut self, ruby: &[Ruby]) -> Self {
+    pub fn ruby(mut self, ruby: &[Ruby]) -> Self {
         self.ruby =
             limits::ruby(ruby.len(), ruby.iter().map(|r| r.reading.len())).map(|()| ruby.to_vec());
         self
@@ -207,9 +207,9 @@ impl<'s, 't> TapQuery<'s, 't> {
         self.resolve_observed(Some(options), &mut ())
     }
 
-    /// Resolve the tap and load every selected word in the same operation.
-    pub fn load_cards(self) -> Result<Cards, Error> {
+    /// Resolve the lookup and load every selected word in the same operation.
+    pub fn load(self) -> Result<LoadedResolution, Error> {
         let cancel = self.cancel.clone();
-        self.resolve()?.load_cards_with_cancellation(&cancel)
+        self.resolve()?.load_with_cancellation(&cancel)
     }
 }

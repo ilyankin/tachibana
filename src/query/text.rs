@@ -1,6 +1,6 @@
 use crate::{
-    CancellationToken, CandidateSet, Cards, ContextStatus, Error, JapaneseLookupHit,
-    JapaneseLookupLimit, JapaneseLookupOptions, LookupSession, Resolution, Utf8Span,
+    CancellationToken, CandidateSet, ContextStatus, Error, JapaneseLookupHit, JapaneseLookupLimit,
+    JapaneseLookupOptions, LoadedResolution, LookupSession, Resolution, Utf8Span,
     diagnostics::{Explanation, Stage, Trace},
     resolution::{Observer, resolve_text},
 };
@@ -21,7 +21,7 @@ pub enum MatchMode {
 }
 
 /// A whole-text dictionary query. Resolving the query reads no article bodies.
-#[must_use = "call candidates, resolve, load_cards or explain to run the lookup"]
+#[must_use = "call candidates, resolve, load or explain to run the lookup"]
 #[derive(Debug)]
 pub struct TextQuery<'s, 't> {
     session: &'s LookupSession,
@@ -156,8 +156,8 @@ impl<'s> TextQuery<'s, '_> {
     }
 
     /// Resolve the query and load every selected word in the same operation.
-    pub fn load_cards(self) -> Result<Cards, Error> {
+    pub fn load(self) -> Result<LoadedResolution, Error> {
         let cancel = self.cancel.clone();
-        self.resolve()?.load_cards_with_cancellation(&cancel)
+        self.resolve()?.load_with_cancellation(&cancel)
     }
 }

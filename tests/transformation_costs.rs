@@ -2,7 +2,7 @@ use crate::common;
 use serde_json::{Value, json};
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, ImportOptions, Importer, Utf8Offset,
+    Catalog, Engine, ImportOptions, Utf8Offset,
     search::{
         Inflection, JapaneseLookupLimit, JapaneseLookupOptions, JapaneseRanking, MatchKind,
         NormalizationOptions, TransformationRanking,
@@ -18,7 +18,7 @@ fn setup(rows: Value) -> (tempfile::TempDir, tachibana::LookupSession) {
         &[("term_bank_1.json", serde_json::to_vec(&rows).unwrap())],
     );
     let root = directory.path().join("store");
-    Importer::open(&root)
+    Catalog::open(&root)
         .unwrap()
         .import_file(archive, &ImportOptions::default())
         .unwrap();
@@ -250,7 +250,7 @@ fn source_order_rejects_experimental_cost_and_budget_limits_remain_visible() {
     let found = session
         .lookup_japanese("食べた", &opts, &CancellationToken::default())
         .unwrap();
-    assert!(found.truncated());
+    assert!(found.is_truncated());
     assert_eq!(found.stats.candidates_generated, 1);
 }
 

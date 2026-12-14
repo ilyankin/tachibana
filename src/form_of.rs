@@ -128,7 +128,7 @@ pub struct FormOfResolution {
 
 impl FormOfResolution {
     /// Returns true if any limit in [`Self::limits_reached`] was reached.
-    pub fn truncated(&self) -> bool {
+    pub fn is_truncated(&self) -> bool {
         !self.limits_reached.is_empty()
     }
 }

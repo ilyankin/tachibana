@@ -6,7 +6,7 @@ use std::{
 };
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, ImportOptions, Importer, Utf8Offset,
+    Catalog, Engine, ImportOptions, Utf8Offset,
     search::{FormOfOptions, FormOfOutcome, JapaneseLookupOptions, NormalizationOptions},
 };
 use zip::ZipArchive;
@@ -16,7 +16,7 @@ use zip::ZipArchive;
 fn installs_and_reopens_the_complete_kolobok_dictionary() {
     let source = common::kolobok_archive();
     let temporary = tempfile::tempdir().unwrap();
-    let info = Importer::open(temporary.path())
+    let info = Catalog::open(temporary.path())
         .unwrap()
         .import_file(&source, &ImportOptions::default())
         .unwrap();
@@ -74,7 +74,7 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
                 &CancellationToken::default(),
             )
             .unwrap();
-        assert!(!resolved.truncated());
+        assert!(!resolved.is_truncated());
         assert_eq!(resolved.source, source.entry);
         let path = resolved
             .paths
@@ -136,7 +136,7 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
                 &CancellationToken::default(),
             )
             .unwrap();
-        assert!(!found.truncated());
+        assert!(!found.is_truncated());
         let hit = found.hits.iter().find(|hit| hit.hit.term == lemma).unwrap();
         assert_eq!(hit.span.range(), 0..surface.len());
         assert!(!hit.transformations.is_empty());
@@ -158,7 +158,7 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
         let found = session
             .lookup_japanese(surface, &with_norm, &CancellationToken::default())
             .unwrap();
-        assert!(!found.truncated());
+        assert!(!found.is_truncated());
         let hit = found.hits.iter().find(|hit| hit.hit.term == lemma).unwrap();
         assert_eq!(hit.span.range(), 0..surface.len());
         assert!(!hit.normalizations.is_empty());
@@ -183,7 +183,7 @@ fn installs_and_reopens_the_complete_kolobok_dictionary() {
     let variant = session
         .lookup_japanese("喰べました", &with_form_of, &CancellationToken::default())
         .unwrap();
-    assert!(!variant.truncated());
+    assert!(!variant.is_truncated());
     let variant_hit = variant
         .hits
         .iter()

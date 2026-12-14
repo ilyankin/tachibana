@@ -3,7 +3,7 @@ use std::assert_matches;
 use std::{fs::File, io::Write, path::Path};
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, Error, ImportOptions, Importer, LookupSession, Utf8Offset,
+    Catalog, Engine, Error, ImportOptions, LookupSession, Utf8Offset,
     search::{
         FormOfOptions, FormOfOutcome, Inflection, InflectionClass, JapaneseLookupLimit,
         JapaneseLookupOptions, JapaneseLookupResults, JapaneseRanking, LookupAtOptions, MatchKind,
@@ -67,7 +67,7 @@ fn install(
         zip.write_all(&serde_json::to_vec(&value).unwrap()).unwrap();
     }
     zip.finish().unwrap();
-    Importer::open(root)
+    Catalog::open(root)
         .unwrap()
         .import_file(source, &{
             let mut options = ImportOptions::default();
@@ -664,7 +664,7 @@ fn lexical_pool_exhaustion_is_explicit_and_dictionary_scores_do_not_cross_instal
         .lookup_japanese("ねこ", &options, &CancellationToken::default())
         .unwrap();
     assert_eq!(found.hits[0].hit.term, "旧");
-    assert!(!found.truncated());
+    assert!(!found.is_truncated());
     options.max_candidates = 1;
     let bounded = session
         .lookup_japanese("ねこ", &options, &CancellationToken::default())
@@ -694,7 +694,7 @@ fn rejects_wrong_missing_and_prefix_only_rule_tags_before_applying_the_result_li
         .lookup_japanese("食べました", &options, &CancellationToken::default())
         .unwrap();
     assert_eq!(found.hits.len(), 1);
-    assert!(!found.truncated());
+    assert!(!found.is_truncated());
     assert_eq!(found.hits[0].hit.source.row, 33);
     assert_eq!(found.hits[0].hit.entry.snapshot(), &info.snapshot_id);
     assert_eq!(session.lookup_exact("食べる", 100).unwrap().hits.len(), 33);
@@ -869,7 +869,7 @@ fn distinguishes_depth_generation_source_length_and_result_limits() {
         !session
             .lookup_japanese("食べました", &options, &CancellationToken::default())
             .unwrap()
-            .truncated()
+            .is_truncated()
     );
     options.max_candidates = 4096;
     options.max_source_candidates = 1;
@@ -902,7 +902,7 @@ fn distinguishes_depth_generation_source_length_and_result_limits() {
         .lookup_japanese("食べました", &options, &CancellationToken::default())
         .unwrap();
     assert_eq!(found.hits.len(), 1);
-    assert!(!found.truncated());
+    assert!(!found.is_truncated());
     install(&root, json!([row("食べる", "", "v1")]), None);
     let multiple = Engine::open(&root).unwrap().session().unwrap();
     assert_eq!(
@@ -1085,7 +1085,7 @@ fn can_explicitly_or_inline_resolve_a_deinflected_entry_with_shared_budgets() {
     let inline = session
         .lookup_japanese("喰べました", &options, &CancellationToken::default())
         .unwrap();
-    assert!(!inline.truncated());
+    assert!(!inline.is_truncated());
     assert_eq!(inline.stats.form_of_links_read, 2);
     assert_eq!(inline.stats.form_of_targets_followed, 2);
     assert_eq!(inline.hits[0].span.range(), 0.."喰べました".len());
@@ -1099,7 +1099,7 @@ fn can_explicitly_or_inline_resolve_a_deinflected_entry_with_shared_budgets() {
     let truncated_links = session
         .lookup_japanese("喰べました", &options, &CancellationToken::default())
         .unwrap();
-    assert!(truncated_links.truncated());
+    assert!(truncated_links.is_truncated());
     assert_eq!(
         truncated_links.limits_reached,
         [JapaneseLookupLimit::FormOfLinks]
@@ -1264,7 +1264,7 @@ fn a_halfwidth_form_at_a_tap_keeps_its_original_bytes_and_a_flag_switches_its_ru
             &CancellationToken::default(),
         )
         .unwrap();
-    assert!(!hw_found.truncated());
+    assert!(!hw_found.is_truncated());
     let oyogu = hw_found
         .hits
         .iter()
@@ -1312,7 +1312,7 @@ fn ambiguous_paths_preserve_distinct_entries_snapshots_and_source_spans() {
                 &CancellationToken::default(),
             )
             .unwrap();
-        assert!(!found.truncated(), "{ranking:?}: {found:?}");
+        assert!(!found.is_truncated(), "{ranking:?}: {found:?}");
         for span in [4..4 + "食べられる".len(), 4..4 + "食べ".len()] {
             let hits: Vec<_> = found
                 .hits
@@ -1369,7 +1369,7 @@ fn batched_lookup_preserves_distinct_spans_multi_dictionary_order_and_early_stop
             &CancellationToken::default(),
         )
         .unwrap();
-    assert!(!full.truncated());
+    assert!(!full.is_truncated());
     let taberu_hits: Vec<_> = full
         .hits
         .iter()
@@ -1511,7 +1511,11 @@ fn zuru_forms_keep_the_dictionary_class_and_original_tap_spans() {
             let whole = session
                 .lookup_japanese(surface, &options, &CancellationToken::default())
                 .unwrap();
-            assert!(!whole.truncated(), "{surface}: {:?}", whole.limits_reached);
+            assert!(
+                !whole.is_truncated(),
+                "{surface}: {:?}",
+                whole.limits_reached
+            );
             assert!(whole.hits.iter().all(|hit| hit.hit.term != "論"));
             let text = format!("🍡{surface}。");
             for (byte, _) in surface.char_indices() {
@@ -1609,7 +1613,7 @@ fn zuru_tag_filter_precedes_limit() {
                     .lookup_japanese(form, &options, &CancellationToken::default())
                     .unwrap();
                 assert!(
-                    !found.truncated(),
+                    !found.is_truncated(),
                     "{ranking:?}, {form}: {:?}",
                     found.limits_reached
                 );

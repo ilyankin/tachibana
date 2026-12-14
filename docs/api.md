@@ -4,7 +4,7 @@
 - [Compatibility](#compatibility)
 - [Sessions and exact lookup](#sessions-and-exact-lookup)
 - [Japanese lookup](#japanese-lookup)
-- [Load reader cards in Rust](#load-reader-cards-in-rust)
+- [Load dictionary words in Rust](#load-dictionary-words-in-rust)
 - [Context ranking](#context-ranking)
 - [Frequency dictionaries](#frequency-dictionaries)
 - [Limits and cancellation](#limits-and-cancellation)
@@ -17,7 +17,7 @@ The default features are `import` and `zstd-c`.
 
 | Feature | Enables |
 |---|---|
-| `import` | Yomitan and frequency ZIP import, and `HostInstaller` |
+| `import` | Yomitan and frequency ZIP import, `Catalog`, and `HostCatalog` |
 | `zstd-c` | Native encoding with C libzstd. Enables `import`. |
 | `uniffi` | UniFFI derives for Kotlin and Swift |
 | `typescript` | TypeScript declarations for contract types |
@@ -210,10 +210,10 @@ hits. The selected hits keep their original relative order and the first hit sta
 first. This shares the existing budgets and is incompatible with `SourceOrder`.
 The CLI flag is `search-at --diverse-spans`. See [ranking code](../src/japanese_lookup.rs).
 
-## Load reader cards in Rust
+## Load dictionary words in Rust
 
 Use [`session.search(text)`](../src/query/text.rs) for the entire
-input or [`session.at(text, position)`](../src/query/tap.rs) for a word under a tap.
+input or [`session.at(text, position)`](../src/query/position.rs) for a word at a position.
 Use `at_utf8(text, byte)` or `at_utf16(text, unit)` for an integer offset at the start of a scalar.
 Ruby bases always use UTF-8 spans. Whole-text search skips analysis and reports `ContextStatus::Disabled`.
 
@@ -225,18 +225,18 @@ Ruby bases always use UTF-8 spans. Whole-text search skips analysis and reports 
 
 Choose one operation per query. `candidates()?` returns ranked hits before grouping, ruby
 adjustment and lemma recovery. `resolve()?` selects words. Both leave article bodies unread.
-`load_cards()?` selects words and loads their articles under one cancellation token.
+`load()?` selects words and loads their articles under one cancellation token.
 Use [`explain()?`](#explain-a-selection) for the selection and its decision history.
 
 ```rust
-use tachibana::{Cards, Error, LookupSession, Resolution};
+use tachibana::{Error, LoadedResolution, LookupSession, Resolution};
 
 fn search(session: &LookupSession) -> Result<Resolution<'_>, Error> {
     session.search("食べました").max_words(3).resolve()
 }
 
-fn popup(session: &LookupSession) -> Result<Cards, Error> {
-    session.at_utf16("🍡食べました", 2).max_words(1).load_cards()
+fn lookup(session: &LookupSession) -> Result<LoadedResolution, Error> {
+    session.at_utf16("🍡食べました", 2).max_words(1).load()
 }
 
 fn repeated(session: &LookupSession) -> Result<[Resolution<'_>; 2], Error> {
@@ -256,45 +256,44 @@ earlier cuts and can coexist with the display limit. Both builders enforce the
 
 [`result.outcome()`](../src/result.rs) distinguishes `Found`, `TokenOnly` and `NoMatch`.
 Use `result.highlight()` for the original selection and `word.span()` for each alternative.
-`result.load_cards()?` loads all words. For a later load, pass a separate
-cancellation token to `load_card_with_cancellation`, `load_cards_with_cancellation` or
-`load_selected_with_cancellation`.
+`result.load()?` loads all words. For a later load, pass a separate
+cancellation token to `load_with_cancellation` or `load_selected_with_cancellation`.
 
-Pass IDs from `word.id()` to [`result.load_selected(&ids)?`](../src/cards.rs).
-The batch reads each selected row once and returns cards in resolution order. An empty
+Pass IDs from `word.id()` to [`result.load_selected(&ids)?`](../src/loaded.rs).
+The batch reads each selected row once and returns loaded words in resolution order. An empty
 selection retains the original highlight. A failed load leaves the decision available for retry.
 
 A resolution borrows its session and can outlive its input text. Call `result.into_owned()`
-to detach it, then `session.load_selected(&saved, &ids)?` to load cards later.
+to detach it, then `session.load_selected(&saved, &ids)?` to load words later.
 IDs from another resolution return `Error::InvalidWordId`. A change to the ordered
 dictionary or metadata snapshots, titles, frequency profile or selected rows returns
 `Error::StaleResolution`. Resolve again against the new installation in that case.
 
-### Reuse text across taps
+### Reuse text across lookups
 
-Use [`session.prepare(text)?`](../src/query/prepared.rs) when a reader revisits a passage.
+Use [`session.prepare(text)?`](../src/query/prepared.rs) when a caller revisits a passage.
 Preparation checks the byte limit and indexes scalar boundaries once. It borrows the text
 and session. Each `at(position)`, `at_utf8(byte)` or `at_utf16(unit)` starts a fresh query
 with its own ruby, context mode, word cap and cancellation token. A resolution only borrows
-the session, so you can drop the document before loading cards.
+the session, so you can drop the document before loading words.
 
-The first successful tap with context supplies both primary tokens and any nested units.
+The first successful lookup with context supplies both primary tokens and any nested units.
 Call `document.tokens()?` to borrow the primary tokens. Calling it first requests only
-primary tokens. The analyzer may then tokenize again on the first contextual tap to get
+primary tokens. The analyzer may then tokenize again on the first contextual lookup to get
 nested units. Both calls must agree on the primary tokens. A failed or cancelled analysis
 can be retried. Without an analyzer, `tokens()` returns `Error::ContextUnavailable` and
-automatic taps still use dictionary lookup. Drop the document to release its index and analysis.
+automatic lookups still use dictionary lookup. Drop the document to release its index and analysis.
 
 ### Explain a selection
 
-Call `explain()?` once on a tap, prepared tap or whole-text query. The
+Call `explain()?` once on a position, prepared, or whole-text query. The
 [`Explanation`](../src/diagnostics.rs) owns the selection and the evidence from that execution.
 A later query can return a different answer if the analyzer recovers from a failure.
 
 ```rust
-use tachibana::{Error, LoadedCards, LookupSession};
+use tachibana::{Error, LoadedResolution, LookupSession};
 
-fn inspect(session: &LookupSession) -> Result<LoadedCards, Error> {
+fn inspect(session: &LookupSession) -> Result<LoadedResolution, Error> {
     let trace = session.at_utf8("来ました", 3).explain()?;
     for event in trace.events() {
         println!("{} {:?} {:?}", event.reason.as_str(), event.old_rank, event.new_rank);
@@ -338,7 +337,7 @@ Explicit analysis returns `Error::ContextUnavailable` when the session has no an
 The session checks token order, source slices and nested partitions before caching a result.
 Cloning an analysis shares its data, which stays valid when the session analyzes another text.
 
-Use [`context(ContextMode::Required)`](../src/query/tap.rs) to require analysis or
+Use [`context(ContextMode::Required)`](../src/query/position.rs) to require analysis or
 `Disabled` to skip it. The default `Automatic` preserves the failure or absence in
 `context_status()` and selects words as in `Disabled`.
 
@@ -477,7 +476,7 @@ ordinary emoji split candidates.
 
 The Japanese candidate budget covers source and generated keys. In ranked modes,
 it also caps cached headers and ranked paths separately. The final result limit
-applies after ranking. Read `limits_reached` or `truncated()` even on an empty result.
+applies after ranking. Read `limits_reached` or `is_truncated()` even on an empty result.
 FormOf link and target budgets are shared across hits in a request. See the
 [limit definitions](../src/japanese_lookup.rs).
 
@@ -493,11 +492,11 @@ WebAssembly, and CLI. Native `HostEngine` and `HostSession` implement `Send + Sy
 Use the [v2 requests](../tests/fixtures/contract-v2.json), [codes](../tests/fixtures/contract-codes-v2.json)
 and [presets](../tests/fixtures/option-presets-v2.json) for the new reader operations.
 
-### Load selected cards
+### Load selected words
 
-1. Create a `ResolveRequest` with schema version 2 and a fresh `CancellationToken`. The tap
+1. Create a `ResolveRequest` with schema version 2 and a fresh `CancellationToken`. The lookup
    defaults to automatic context. `max_words` limits displayed words after grouping and recovery.
-   For all cards in one call, use `lookup_cards`. It retains no handle.
+   For all words in one call, use `lookup_words`. It retains no handle.
 2. For lazy loading call `resolve`. Keep the issuing session, the returned `resolution_id`
    and each selected word's `id`. A decision can be `Found`, `TokenOnly` or `NoMatch`.
    Preserve unfamiliar outcome, context status, origin and limit strings.
@@ -545,9 +544,9 @@ The JSON wire schema encodes these fields as integer literals.
 | Call | Returns |
 |---|---|
 | `resolve(&ResolveRequest, &CancellationToken)` | `ResolveResponse`: `resolution_id`, `decision` (`highlight`, `token`, `outcome`, `context_status`, `limits_reached`), and selected `words` without loading article bodies. |
-| `load_selected(&LoadSelectedRequest, &CancellationToken)` | `LoadedCardsResponse`: requested cards in original selection order, preserving `decision.highlight` even for an empty subset. |
+| `load_selected(&LoadSelectedRequest, &CancellationToken)` | `LoadSelectedResponse`: requested loaded words in original selection order, preserving `decision.highlight` even for an empty subset. |
 | `release_resolution(&ResolutionId)` | Idempotent release on the owning session. |
-| `lookup_cards(&ResolveRequest, &CancellationToken)` | `CardsResponse`: eager one-call resolution and card loading without reserving a handle. |
+| `lookup_words(&ResolveRequest, &CancellationToken)` | `LookupWordsResponse`: eager one-call resolution and loading without reserving a handle. |
 | `analyze_text(&AnalyzeTextRequest)` | `AnalyzeTextResponse`: all tokens, readings, and spans in both units. Empty without an analyzer; `ContextAnalysis` on failure. |
 
 Configure installed frequencies with `HostFrequency::Installed { preferred, mode }` in
@@ -560,7 +559,7 @@ reading and may extend the displayed span over okurigana while preserving origin
 Dictionary tag metadata comes from each dictionary's `tag_bank`; identical term tag names and
 categories merge with lowest order and highest score, and definition tags resolve once per section.
 With context enabled, grammatical tokens absent from installed dictionaries return `outcome = "TokenOnly"`
-with no cards while `decision.token` and `decision.highlight` identify the word. See
+with no words while `decision.token` and `decision.highlight` identify the word. See
 [the 2.0 migration guide](migration-v2.md) for upgrading from v1 reader calls and Kotlin/Swift snippets.
 
 ## Source data
@@ -571,7 +570,7 @@ JSON whitespace outside the glossary and escaping in headers can change.
 
 `Glossary` stores raw JSON and identifies text, structured content, images,
 FormOf, and unknown objects. `raw_json()` returns the saved fragment. `json()`
-parses it on demand. `Metadata::raw_json()` preserves the source `index.json`.
+parses it on demand. `DictionaryMetadata::raw_json()` preserves the source `index.json`.
 `Entry::record()` returns the entry and `source()` identifies the one-based bank and row.
 
 Use `Entry::meanings()` for translations marked by Jitendex-compatible dictionaries.

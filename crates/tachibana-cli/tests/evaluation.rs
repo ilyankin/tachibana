@@ -3,7 +3,7 @@ use std::assert_matches;
 use std::process::Command;
 use std::{fs::File, io::Write, path::Path};
 use tachibana::{
-    AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, Utf8Span,
+    AnalyzedToken, Catalog, ContextAnalyzer, Engine, Error, ImportOptions, Utf8Span,
     eval::{
         AcceptedEntry, AnnotationStatus, DatasetSplit, DictionarySnapshotRef, EvalCase, EvalReport,
         EvalVariant, FailureBucket, OffsetUnit, ReaderExperiments, evaluate_reader_experiments,
@@ -180,7 +180,7 @@ fn install_synthetic(root: &Path) -> DictionarySnapshotRef {
         zip.write_all(&serde_json::to_vec(&value).unwrap()).unwrap();
     }
     zip.finish().unwrap();
-    let info = Importer::open(root)
+    let info = Catalog::open(root)
         .unwrap()
         .import_file(&source, &ImportOptions::default())
         .unwrap();
@@ -657,7 +657,7 @@ fn eval_cards_scores_each_annotated_character_but_counts_a_word_once() {
     let file: Value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
     assert_eq!(file, json["result"]);
     assert_eq!(file["schema"], "reader-cards-v3");
-    assert_eq!(file["measured_call"], "HostSession::lookup_cards");
+    assert_eq!(file["measured_call"], "HostSession::lookup_words");
     let extended = &file["variants"]["reader_extended"];
     assert_eq!(extended["overall"]["replay_divergences"], 0);
     assert_eq!(extended["cases"][0]["taps"].as_array().unwrap().len(), 3);
@@ -694,7 +694,7 @@ fn eval_cards_scores_each_annotated_character_but_counts_a_word_once() {
     assert_eq!(records[3]["byte"], 10);
     assert!(records[1]["direct"]["hits"].is_array());
     assert!(records[1]["grouped"]["words"].is_array());
-    assert!(records[1]["reader"]["cards"][0]["sections"][0]["articles"][0]["glossary"].is_array());
+    assert!(records[1]["reader"]["words"][0]["sections"][0]["articles"][0]["glossary"].is_array());
     assert!(!dump.contains(file["snapshots"][0]["snapshot_id"].as_str().unwrap()));
     assert!(!run().status.success());
     assert_eq!(std::fs::read_to_string(&parity).unwrap(), dump);
@@ -794,7 +794,7 @@ fn eval_cards_distinguishes_hit_budgets_and_matches_mixed_unicode_v2_host() {
             .unwrap();
         writer.finish().unwrap();
     }
-    let installed = Importer::open(&store)
+    let installed = Catalog::open(&store)
         .unwrap()
         .import_file(&archive, &ImportOptions::default())
         .unwrap();
@@ -848,7 +848,7 @@ fn eval_cards_distinguishes_hit_budgets_and_matches_mixed_unicode_v2_host() {
     let json: Value = serde_json::from_slice(&out.stdout).unwrap();
     let result = &json["result"];
     assert_eq!(result["schema"], "reader-cards-v3");
-    assert_eq!(result["measured_call"], "HostSession::lookup_cards");
+    assert_eq!(result["measured_call"], "HostSession::lookup_words");
     assert_eq!(result["options"]["limit"], 16);
     assert_eq!(result["options"]["without_particle_filter"], false);
     assert_eq!(result["options"]["normalized_spelling"], false);

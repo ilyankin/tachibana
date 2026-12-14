@@ -243,7 +243,7 @@ impl Options {
     }
 }
 
-/// Run the v2 host card API (`HostSession::lookup_cards`). Invalid labels and host failures abort
+/// Run the v2 host lookup API (`HostSession::lookup_words`). Invalid labels and host failures abort
 /// the run. Only verified labels enter denominators. Replay tracing and UTF-16 checks are untimed.
 pub fn evaluate(
     engine: &Engine,
@@ -342,7 +342,7 @@ fn evaluate_inner(
     let comparisons = metrics::compare(&variants)?;
     Ok(Report {
         schema: ReportSchema::V3,
-        measured_call: Some("HostSession::lookup_cards".into()),
+        measured_call: Some("HostSession::lookup_words".into()),
         native_v2: None,
         comparisons,
         previous: vec![],

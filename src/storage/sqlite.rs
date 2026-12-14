@@ -5,8 +5,8 @@ use crate::InflectionClass;
 #[cfg(feature = "import")]
 use crate::import::yomitan::ArchiveSummary;
 use crate::{
-    DictionaryId, DictionaryInfo, DictionaryKind, EntryId, EntryRef, Error, FormOfLink,
-    FrequencyDictionary, FrequencyMode, LookupHit, MatchKind, Metadata, SnapshotId,
+    DictionaryId, DictionaryInfo, DictionaryKind, DictionaryMetadata, EntryId, EntryRef, Error,
+    FormOfLink, FrequencyDictionary, FrequencyMode, LookupHit, MatchKind, SnapshotId,
     installation::SnapshotPin,
     meta::Tag,
     model::{Entry, FormOf, SourceLocation, TermEntry},
@@ -72,7 +72,7 @@ struct Manifest {
 }
 
 impl Manifest {
-    fn info(&self, metadata: &Metadata) -> Result<DictionaryInfo, Error> {
+    fn info(&self, metadata: &DictionaryMetadata) -> Result<DictionaryInfo, Error> {
         Ok(DictionaryInfo {
             dictionary_id: self.dictionary_id.parse()?,
             snapshot_id: self.snapshot_id.parse()?,
@@ -396,11 +396,11 @@ pub(crate) struct Reader {
     filter: super::filter::TermFilter,
     meta_filter: super::filter::TermFilter,
     pub info: DictionaryInfo,
-    pub metadata: Metadata,
+    pub metadata: DictionaryMetadata,
 }
 
 #[cfg(feature = "import")]
-fn frequency_mode(metadata: &Metadata) -> Option<String> {
+fn frequency_mode(metadata: &DictionaryMetadata) -> Option<String> {
     let index: serde_json::Value = serde_json::from_str(metadata.raw_json().get()).ok()?;
     index.get("frequencyMode")?.as_str().map(str::to_owned)
 }
@@ -410,7 +410,7 @@ fn load_summary(
     connection: &Connection,
     dictionary: &DictionaryId,
     snapshot: &SnapshotId,
-) -> Result<(DictionaryInfo, Metadata), Error> {
+) -> Result<(DictionaryInfo, DictionaryMetadata), Error> {
     let manifest: String = connection
         .query_row("SELECT value FROM metadata WHERE key='manifest'", [], |r| {
             r.get(0)
@@ -422,7 +422,7 @@ fn load_summary(
         })
         .map_err(Error::storage)?;
     let manifest: Manifest = serde_json::from_str(&manifest).map_err(json_error)?;
-    let metadata: Metadata = serde_json::from_str(&index).map_err(json_error)?;
+    let metadata: DictionaryMetadata = serde_json::from_str(&index).map_err(json_error)?;
     let info = manifest.info(&metadata)?;
     if &info.dictionary_id != dictionary || &info.snapshot_id != snapshot || metadata.format() != 3
     {
@@ -473,7 +473,7 @@ pub(crate) fn read_info(
     location: &Location,
     dictionary: &DictionaryId,
     snapshot: &SnapshotId,
-) -> Result<(DictionaryInfo, Metadata), Error> {
+) -> Result<(DictionaryInfo, DictionaryMetadata), Error> {
     let _pin = location.pin(snapshot.as_str());
     let connection = open_existing(location, &snapshot_name(snapshot), false)?;
     validate(&connection, SNAPSHOT_APP, "snapshot")?;

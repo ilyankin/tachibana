@@ -296,7 +296,7 @@ fn cancellation_stops_before_analysis_and_after_the_callback() {
 mod ranking {
     use super::*;
     use crate::{
-        Engine, Importer, engine::header_batch::install, query::AnalysisEvent, resolution::Observer,
+        Catalog, Engine, engine::header_batch::install, query::AnalysisEvent, resolution::Observer,
     };
 
     struct Observe<F>(F);
@@ -339,7 +339,7 @@ mod ranking {
     fn both_automatic_fallbacks_use_the_entire_disabled_profile() {
         let dir = tempfile::tempdir().unwrap();
         install(
-            &Importer::open(dir.path()).unwrap(),
+            &Catalog::open(dir.path()).unwrap(),
             "test",
             json!([
                 ["日本語", "にほんご", null, "", 0, ["Japanese"], 1, ""],
@@ -446,7 +446,7 @@ mod ranking {
     fn failed_secondary_spelling_is_trace_only_even_in_required_mode() {
         let dir = tempfile::tempdir().unwrap();
         install(
-            &Importer::open(dir.path()).unwrap(),
+            &Catalog::open(dir.path()).unwrap(),
             "test",
             json!([
                 ["みたい", "みたい", null, "", 0, ["like"], 2, ""],

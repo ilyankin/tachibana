@@ -1,6 +1,6 @@
 //! Session-level checks against installed Yomitan snapshots.
 use super::*;
-use crate::{EntryId, ImportOptions, Importer};
+use crate::{Catalog, EntryId, ImportOptions};
 use serde_json::{Value, json};
 use std::{
     assert_matches,
@@ -9,7 +9,7 @@ use std::{
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 pub(crate) fn install(
-    importer: &Importer,
+    catalog: &Catalog,
     title: &str,
     rows: Value,
     tags: Value,
@@ -31,19 +31,19 @@ pub(crate) fn install(
         replace,
         ..Default::default()
     };
-    importer
+    catalog
         .import_reader(zip.finish().unwrap(), &options, |_| {})
         .unwrap()
 }
 
 fn dictionary(
-    importer: &Importer,
+    catalog: &Catalog,
     title: &str,
     category: &str,
     replace: Option<DictionaryId>,
 ) -> DictionaryInfo {
     install(
-        importer,
+        catalog,
         title,
         json!([
             [
@@ -76,9 +76,9 @@ fn references(session: &LookupSession) -> Vec<EntryRef> {
 #[test]
 fn distinct_headers_match_bodies_and_snapshot_local_tags() {
     let dir = tempfile::tempdir().unwrap();
-    let importer = Importer::open(dir.path()).unwrap();
-    dictionary(&importer, "A", "partOfSpeech", None);
-    dictionary(&importer, "B", "usage", None);
+    let catalog = Catalog::open(dir.path()).unwrap();
+    dictionary(&catalog, "A", "partOfSpeech", None);
+    dictionary(&catalog, "B", "usage", None);
     let engine = Engine::open(dir.path()).unwrap();
     let session = engine.session().unwrap();
     let refs = references(&session);
@@ -128,12 +128,12 @@ fn distinct_headers_match_bodies_and_snapshot_local_tags() {
 #[test]
 fn replacement_preserves_the_old_tag_bank_and_rejects_foreign_refs() {
     let dir = tempfile::tempdir().unwrap();
-    let importer = Importer::open(dir.path()).unwrap();
-    let first = dictionary(&importer, "A", "old", None);
+    let catalog = Catalog::open(dir.path()).unwrap();
+    let first = dictionary(&catalog, "A", "old", None);
     let engine = Engine::open(dir.path()).unwrap();
     let old = engine.session().unwrap();
     let before = references(&old);
-    dictionary(&importer, "A", "new", Some(first.dictionary_id));
+    dictionary(&catalog, "A", "new", Some(first.dictionary_id));
     let fresh = engine.session().unwrap();
     let after = references(&fresh);
     let cancel = CancellationToken::default();
@@ -159,8 +159,8 @@ fn replacement_preserves_the_old_tag_bank_and_rejects_foreign_refs() {
 #[test]
 fn missing_id_fails_the_batch_and_a_fresh_token_can_retry() {
     let dir = tempfile::tempdir().unwrap();
-    let importer = Importer::open(dir.path()).unwrap();
-    dictionary(&importer, "A", "usage", None);
+    let catalog = Catalog::open(dir.path()).unwrap();
+    dictionary(&catalog, "A", "usage", None);
     let session = Engine::open(dir.path()).unwrap().session().unwrap();
     let mut refs = references(&session);
     let missing = EntryRef {

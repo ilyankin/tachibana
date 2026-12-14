@@ -17,8 +17,8 @@ use std::{
     sync::Arc,
 };
 use tachibana::contract::{
-    CONTRACT_SCHEMA_VERSION, CardsResponse, ContractErrorCode, CoordinateUnit, HostEngine,
-    HostEngineOptions, HostInstaller, ImportJob, LoadSelectedRequest, ResolveRequest,
+    CONTRACT_SCHEMA_VERSION, ContractErrorCode, CoordinateUnit, HostCatalog, HostEngine,
+    HostEngineOptions, ImportJob, LoadSelectedRequest, LookupWordsResponse, ResolveRequest,
 };
 use tachibana::{CancellationToken, Engine, FileStore, HostStore};
 use wasm_bindgen_test::wasm_bindgen_test;
@@ -148,7 +148,7 @@ fn a_rust_trained_dictionary_compresses_and_reads_articles_in_webassembly() {
         })
         .collect();
     let store = memory_store(Rc::default());
-    let installer = HostInstaller::open_store(store.clone()).unwrap();
+    let installer = HostCatalog::open_store(store.clone()).unwrap();
     let installed = installer
         .import(
             Cursor::new(zip_rows(json!(rows))),
@@ -191,7 +191,7 @@ fn a_dictionary_is_installed_tapped_and_deleted_in_webassembly() {
     clear_files();
     let calls = Rc::new(RefCell::new(0));
     let store = memory_store(calls.clone());
-    let installer = HostInstaller::open_store(store.clone()).unwrap();
+    let installer = HostCatalog::open_store(store.clone()).unwrap();
     let installed = installer
         .import(
             Cursor::new(zip()),
@@ -219,7 +219,7 @@ fn a_dictionary_is_installed_tapped_and_deleted_in_webassembly() {
         )
         .unwrap();
     assert_eq!(response.schema_version, CONTRACT_SCHEMA_VERSION);
-    assert_eq!(response.words[0].word.term, "食べる");
+    assert_eq!(response.words[0].term, "食べる");
     let highlight = response.decision.highlight.unwrap().utf8;
     assert_eq!(
         &text[highlight.start as usize..highlight.end as usize],
@@ -236,9 +236,9 @@ fn a_dictionary_is_installed_tapped_and_deleted_in_webassembly() {
 
 #[cfg(feature = "typescript")]
 #[wasm_bindgen_test]
-fn typescript_reader_cards_preserve_64_bit_integers() {
+fn typescript_lookup_words_preserve_64_bit_integers() {
     use tachibana::contract::{
-        Article, EntryRef, Frequency, LoadedCardsResponse, ResolutionId, ResolveResponse,
+        Article, EntryRef, Frequency, LoadSelectedResponse, ResolutionId, ResolveResponse,
         SourceLocation, Tag,
     };
     use tsify::Tsify;
@@ -253,7 +253,7 @@ fn typescript_reader_cards_preserve_64_bit_integers() {
     assert_eq!(tap.unit, CoordinateUnit::Utf16CodeUnits);
 
     let store = memory_store(Rc::new(RefCell::new(0)));
-    let installer = HostInstaller::open_store(store.clone()).unwrap();
+    let installer = HostCatalog::open_store(store.clone()).unwrap();
     installer
         .import(
             Cursor::new(zip_rows(json!([
@@ -293,26 +293,26 @@ fn typescript_reader_cards_preserve_64_bit_integers() {
     );
     let load = LoadSelectedRequest::from_js(load.into_js().unwrap()).unwrap();
     let subset = session.load_selected(&load, &cancel).unwrap();
-    let decoded_subset = LoadedCardsResponse::from_js(subset.clone().into_js().unwrap()).unwrap();
+    let decoded_subset = LoadSelectedResponse::from_js(subset.clone().into_js().unwrap()).unwrap();
     assert_eq!(decoded_subset, subset);
-    assert_eq!(decoded_subset.cards.len(), 2);
-    assert_eq!(decoded_subset.cards[0].id, resolved.words[0].id);
-    assert_eq!(decoded_subset.cards[1].id, resolved.words[2].id);
+    assert_eq!(decoded_subset.words.len(), 2);
+    assert_eq!(decoded_subset.words[0].id, resolved.words[0].id);
+    assert_eq!(decoded_subset.words[1].id, resolved.words[2].id);
 
     // Empty subset succeeds and preserves the original highlight.
     let empty_load = LoadSelectedRequest::new(9, resolved.resolution_id.clone(), vec![]);
     let empty_subset = session.load_selected(&empty_load, &cancel).unwrap();
-    assert!(empty_subset.cards.is_empty());
+    assert!(empty_subset.words.is_empty());
     assert_eq!(empty_subset.decision.highlight, resolved.decision.highlight);
 
-    // Eager lookup_cards matches full selection and preserves i64::MIN and u64::MAX.
-    let eager = session.lookup_cards(&req, &cancel).unwrap();
-    let decoded = CardsResponse::from_js(eager.clone().into_js().unwrap()).unwrap();
+    // Eager lookup_words matches full selection and preserves i64::MIN and u64::MAX.
+    let eager = session.lookup_words(&req, &cancel).unwrap();
+    let decoded = LookupWordsResponse::from_js(eager.clone().into_js().unwrap()).unwrap();
     assert_eq!(decoded, eager);
     assert_eq!(decoded.request_id, u64::MAX);
-    assert_eq!(decoded.cards[0], subset.cards[0].card);
-    assert_eq!(decoded.cards[2], subset.cards[1].card);
-    let article = &decoded.cards[0].sections[0].articles[0];
+    assert_eq!(decoded.words[0], subset.words[0].details);
+    assert_eq!(decoded.words[2], subset.words[1].details);
+    let article = &decoded.words[0].sections[0].articles[0];
     assert_eq!(article.sequence, i64::MIN);
     assert_eq!(article.source.bank, 1);
 
@@ -331,9 +331,9 @@ fn typescript_reader_cards_preserve_64_bit_integers() {
     );
 
     assert!(ResolutionId::DECL.contains("sequence: bigint"));
-    assert!(CardsResponse::DECL.contains("request_id: bigint"));
+    assert!(LookupWordsResponse::DECL.contains("request_id: bigint"));
     assert!(ResolveResponse::DECL.contains("request_id: bigint"));
-    assert!(LoadedCardsResponse::DECL.contains("request_id: bigint"));
+    assert!(LoadSelectedResponse::DECL.contains("request_id: bigint"));
     assert!(EntryRef::DECL.contains("entry_id: bigint"));
     assert!(SourceLocation::DECL.contains("bank: bigint"));
     assert!(Article::DECL.contains("sequence: bigint"));
@@ -347,7 +347,7 @@ fn repeated_store_updates_keep_live_sessions_and_collect_unused_snapshots() {
     clear_files();
     let calls = Rc::new(RefCell::new(0));
     let store = memory_store(calls.clone());
-    let installer = HostInstaller::open_store(store.clone()).unwrap();
+    let installer = HostCatalog::open_store(store.clone()).unwrap();
     let mut dictionaries: Vec<_> = (0..4)
         .map(|copy| {
             installer
@@ -383,11 +383,11 @@ fn repeated_store_updates_keep_live_sessions_and_collect_unused_snapshots() {
         let request = ResolveRequest::new(round, text, position, unit);
         let cancel = CancellationToken::default();
         for session in [&held, &engine.session().unwrap()] {
-            let result = session.lookup_cards(&request, &cancel).unwrap();
-            assert_eq!(result.cards[0].word.term, "食べる");
-            assert_eq!(result.cards[0].sections.len(), 4);
+            let result = session.lookup_words(&request, &cancel).unwrap();
+            assert_eq!(result.words[0].term, "食べる");
+            assert_eq!(result.words[0].sections.len(), 4);
             assert!(
-                result.cards[0]
+                result.words[0]
                     .sections
                     .iter()
                     .all(|section| !section.articles.is_empty())
@@ -434,7 +434,7 @@ fn wasm_checks_integrity_limits_and_preserves_snapshots_without_a_catalog() {
     use tachibana::contract::{ContractErrorCode, MAX_LOOKUP_RUBY_COUNT, Ruby, Span};
     clear_files();
     let store = memory_store(Rc::default());
-    let installer = HostInstaller::open_store(store.clone()).unwrap();
+    let installer = HostCatalog::open_store(store.clone()).unwrap();
     let installed = installer
         .import(
             Cursor::new(zip()),
@@ -453,7 +453,7 @@ fn wasm_checks_integrity_limits_and_preserves_snapshots_without_a_catalog() {
         reading: "たべる".into(),
     }];
     let resolved = session.resolve(&request, &cancel).unwrap();
-    assert_eq!(resolved.words[0].word.term, "食べる");
+    assert_eq!(resolved.words[0].term, "食べる");
     session.release_resolution(&resolved.resolution_id).unwrap();
     let mut large = request.clone();
     large.ruby = vec![
@@ -484,7 +484,7 @@ fn wasm_checks_integrity_limits_and_preserves_snapshots_without_a_catalog() {
     remove_file("catalog.sqlite3");
     for _ in 0..2 {
         assert_eq!(
-            HostInstaller::open_store(store.clone()).err().unwrap().code,
+            HostCatalog::open_store(store.clone()).err().unwrap().code,
             ContractErrorCode::CorruptData
         );
         assert!(has_file(&name));

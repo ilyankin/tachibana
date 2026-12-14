@@ -2,11 +2,11 @@ use crate::common;
 
 use serde_json::json;
 use std::path::Path;
-use tachibana::contract::{ContractErrorCode, HostInstaller, ImportJob, ImportPhase};
+use tachibana::contract::{ContractErrorCode, HostCatalog, ImportJob, ImportPhase};
 use tachibana::{DictionaryKind, Engine};
 
-fn installer(dir: &Path) -> HostInstaller {
-    HostInstaller::open(dir).unwrap()
+fn installer(dir: &Path) -> HostCatalog {
+    HostCatalog::open(dir).unwrap()
 }
 
 fn import_archive(root: &Path, zip: &Path) -> tachibana::contract::InstalledDictionary {
@@ -228,7 +228,7 @@ fn cancel_during_meta_phase_leaves_no_trace() {
         },
     );
     assert_eq!(result.unwrap_err().code, ContractErrorCode::Cancelled);
-    let reopened = HostInstaller::open(dir.path()).unwrap();
+    let reopened = HostCatalog::open(dir.path()).unwrap();
     assert!(reopened.list().unwrap().is_empty());
     assert_eq!(
         std::fs::read_dir(dir.path().join("snapshots"))

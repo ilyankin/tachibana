@@ -4,7 +4,7 @@ use serde_json::json;
 use std::{fs::File, io::Write, path::Path, sync::Arc};
 use tachibana::CancellationToken;
 use tachibana::{
-    ContextAnalyzer, Engine, ImportOptions, Importer, Utf8Offset,
+    Catalog, ContextAnalyzer, Engine, ImportOptions, Utf8Offset,
     contract::{HostEngine, HostEngineOptions},
     search::JapaneseLookupOptions,
 };
@@ -26,7 +26,7 @@ fn install_rows(dir: &Path, rows: serde_json::Value) -> std::path::PathBuf {
     }
     zip.finish().unwrap();
     let root = dir.join("store");
-    Importer::open(&root)
+    Catalog::open(&root)
         .unwrap()
         .import_file(&source, &ImportOptions::default())
         .unwrap();
@@ -288,10 +288,10 @@ fn the_word_of_the_analyzer_is_given_for_unknown_words_with_sudachi() {
     );
 
     let response = session
-        .lookup_cards(&request, &CancellationToken::default())
+        .lookup_words(&request, &CancellationToken::default())
         .unwrap();
     // No dictionary has これ, so there is no card; the analyzer's word is what the response has.
-    assert!(response.cards.is_empty());
+    assert!(response.words.is_empty());
     let token = response.decision.token.unwrap();
     assert_eq!(token.lemma, "これ");
     assert!(!token.oov);
@@ -331,8 +331,8 @@ fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
         0,
         tachibana::contract::CoordinateUnit::Utf8Bytes,
     );
-    let res1 = session.lookup_cards(&req1, &cancel).unwrap();
-    assert!(res1.cards.is_empty());
+    let res1 = session.lookup_words(&req1, &cancel).unwrap();
+    assert!(res1.words.is_empty());
     let token1 = res1.decision.token.unwrap();
     assert_eq!(token1.lemma, "これ");
     assert_eq!(res1.decision.highlight, Some(token1.span));
@@ -345,13 +345,13 @@ fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
         0,
         tachibana::contract::CoordinateUnit::Utf8Bytes,
     );
-    let res2 = session.lookup_cards(&req2, &cancel).unwrap();
-    assert_eq!(res2.cards.len(), 1);
-    assert_eq!(res2.cards[0].word.term, "今日");
+    let res2 = session.lookup_words(&req2, &cancel).unwrap();
+    assert_eq!(res2.words.len(), 1);
+    assert_eq!(res2.words[0].term, "今日");
     assert_eq!(res2.decision.highlight.unwrap().utf8.start, 0);
     assert_eq!(res2.decision.highlight.unwrap().utf8.end, 9); // covers "きょう" in the source text
-    assert_eq!(res2.cards[0].term_tags[0].name, "名詞");
-    assert_eq!(res2.cards[0].term_tags[0].category, "partOfSpeech");
+    assert_eq!(res2.words[0].term_tags[0].name, "名詞");
+    assert_eq!(res2.words[0].term_tags[0].category, "partOfSpeech");
 
     // 3. Tapping '猫' in 'きょうは猫です' has the tags of the article under their own names (this dictionary has no tag
     //    bank, so no category), plus Sudachi POS tag '名詞'
@@ -361,16 +361,16 @@ fn sub_morpheme_fragment_filtering_and_normalized_retrieval() {
         12,
         tachibana::contract::CoordinateUnit::Utf8Bytes,
     );
-    let res3 = session.lookup_cards(&req3, &cancel).unwrap();
-    assert_eq!(res3.cards.len(), 1);
-    assert_eq!(res3.cards[0].word.term, "猫");
-    let tag_names: Vec<&str> = res3.cards[0]
+    let res3 = session.lookup_words(&req3, &cancel).unwrap();
+    assert_eq!(res3.words.len(), 1);
+    assert_eq!(res3.words[0].term, "猫");
+    let tag_names: Vec<&str> = res3.words[0]
         .term_tags
         .iter()
         .map(|t| t.name.as_str())
         .collect();
     assert_eq!(tag_names, vec!["P", "ichi", "news6k", "名詞"]);
-    let categories: Vec<&str> = res3.cards[0]
+    let categories: Vec<&str> = res3.words[0]
         .term_tags
         .iter()
         .map(|t| t.category.as_str())

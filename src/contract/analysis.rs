@@ -1,7 +1,7 @@
 //! Conversion of native analyzer tokens into contract [`TokenInfo`] records.
 
 use super::{DualSpan, Tag, TokenInfo};
-use crate::{AnalyzedToken, cards::token_tags, language::kana};
+use crate::{AnalyzedToken, language::kana, loaded::token_tags};
 
 /// The analyzer's word under a tap or inside a text analysis response.
 pub(super) fn info(token: &AnalyzedToken, span: DualSpan) -> TokenInfo {
@@ -21,7 +21,7 @@ fn tags(token: &AnalyzedToken) -> Vec<Tag> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Utf8Span, cards::RULE, resolution::grammar::PART_OF_SPEECH};
+    use crate::{Utf8Span, loaded::RULE, resolution::grammar::PART_OF_SPEECH};
 
     const NAME: &str = "name";
 

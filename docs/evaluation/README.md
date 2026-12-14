@@ -88,7 +88,7 @@ tree status, input hashes, build mode, and lookup settings.
 
 ### Read the card report
 
-In `reader-cards-v3`, `eval-cards` runs only the v2 host (`measured_call: "HostSession::lookup_cards"`)
+In `reader-cards-v3`, `eval-cards` runs only the v2 host (`measured_call: "HostSession::lookup_words"`)
 and stores its results directly in top-level `variants`, `comparisons`, and `previous`.
 `--compare-with` still reads legacy `reader-cards-v1` (no `schema` field) and `reader-cards-v2`
 migration reports (pairing against `native_v2.variants` when present).

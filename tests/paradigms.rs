@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet};
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, ImportOptions, Importer, Utf8Offset,
+    Catalog, Engine, ImportOptions, Utf8Offset,
     search::{InflectionClass, JapaneseLookupOptions},
 };
 
@@ -135,7 +135,7 @@ fn check_forms(lexemes: &BTreeMap<String, InflectionClass>, cases: Vec<(&str, &s
         &[("term_bank_1.json", serde_json::to_vec(&rows).unwrap())],
     );
     let root = temporary.path().join("store");
-    Importer::open(&root)
+    Catalog::open(&root)
         .unwrap()
         .import_file(&archive, &ImportOptions::default())
         .unwrap();
@@ -153,7 +153,7 @@ fn check_forms(lexemes: &BTreeMap<String, InflectionClass>, cases: Vec<(&str, &s
             .lookup_japanese(form, &options, &CancellationToken::default())
             .unwrap();
         assert!(
-            !result.truncated(),
+            !result.is_truncated(),
             "{lemma}: {form}: {:?}",
             result.limits_reached
         );

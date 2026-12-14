@@ -1,14 +1,14 @@
 use super::*;
-use crate::{Importer, engine::header_batch::install};
+use crate::{Catalog, engine::header_batch::install};
 use serde_json::json;
 use std::assert_matches;
 
 #[test]
 fn resolve_is_lazy_and_load_reads_each_selected_row_once() {
     let dir = tempfile::tempdir().unwrap();
-    let importer = Importer::open(dir.path()).unwrap();
+    let catalog = Catalog::open(dir.path()).unwrap();
     install(
-        &importer,
+        &catalog,
         "A",
         json!([
             ["みる", "みる", null, "v1", 0, ["try"], 1, ""],
@@ -27,21 +27,21 @@ fn resolve_is_lazy_and_load_reads_each_selected_row_once() {
         result.load_selected(&[target.id(), other.first().unwrap().id()]),
         Err(Error::InvalidWordId)
     );
-    assert!(result.load_selected(&[]).unwrap().cards().is_empty());
+    assert!(result.load_selected(&[]).unwrap().words().is_empty());
     assert_eq!(session.article_reads(), 0);
     let one = result.load_selected(&[target.id(), target.id()]).unwrap();
-    assert_eq!(one.cards()[0].sections()[0].articles().len(), 2);
+    assert_eq!(one.words()[0].sections()[0].articles().len(), 2);
     assert_eq!(session.article_reads(), 2);
-    assert_eq!(result.load_cards().unwrap().cards().len(), 2);
+    assert_eq!(result.load().unwrap().words().len(), 2);
     assert_eq!(session.article_reads(), 5);
 }
 
 #[test]
 fn a_broken_article_fails_the_batch_and_preserves_the_selection() {
     let dir = tempfile::tempdir().unwrap();
-    let importer = Importer::open(dir.path()).unwrap();
+    let catalog = Catalog::open(dir.path()).unwrap();
     let info = install(
-        &importer,
+        &catalog,
         "A",
         json!([
             ["猫", "ねこ", null, "", 0, ["cat"], 1, ""],
@@ -74,17 +74,17 @@ fn a_broken_article_fails_the_batch_and_preserves_the_selection() {
     let result = session.at_utf8("猫", 0).resolve().unwrap();
     assert_eq!(session.article_reads(), 0);
     // The corrupt second row belongs to a word outside the display cap.
-    assert_eq!(query().load_cards().unwrap().cards().len(), 1);
+    assert_eq!(query().load().unwrap().words().len(), 1);
     assert_eq!(session.article_reads(), 1);
     let good = result
         .words()
         .iter()
         .find(|w| w.reading() == "ねこ")
         .unwrap();
-    assert_matches!(result.load_cards(), Err(Error::InvalidStore(_)));
+    assert_matches!(result.load(), Err(Error::InvalidStore(_)));
     assert_eq!(result.words().len(), 2);
     assert_eq!(
-        good.load_card().unwrap().sections()[0].articles()[0]
+        good.load().unwrap().sections()[0].articles()[0]
             .body()
             .meanings()
             .unwrap(),
@@ -95,9 +95,9 @@ fn a_broken_article_fails_the_batch_and_preserves_the_selection() {
 #[test]
 fn detached_rows_are_revalidated_before_loading_any_bodies() {
     let dir = tempfile::tempdir().unwrap();
-    let importer = Importer::open(dir.path()).unwrap();
+    let catalog = Catalog::open(dir.path()).unwrap();
     let info = install(
-        &importer,
+        &catalog,
         "A",
         json!([
             ["猫", "ねこ", null, "", 0, ["cat"], 1, ""],

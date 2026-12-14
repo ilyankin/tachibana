@@ -88,11 +88,11 @@ fn display_limits_do_not_limit_entries_or_raw_candidates() {
                 result.limits_reached().contains(&LimitReason::MaxWords),
                 cap < 3
             );
-            let cards = result.load_cards().unwrap();
+            let cards = result.load().unwrap();
             assert_eq!(cards.limits_reached(), result.limits_reached());
-            assert_eq!(cards.cards().len(), result.words().len());
+            assert_eq!(cards.words().len(), result.words().len());
             for ((word, expected), card) in
-                result.words().iter().zip(full.words()).zip(cards.cards())
+                result.words().iter().zip(full.words()).zip(cards.words())
             {
                 assert_eq!(word.reading(), expected.reading());
                 assert_eq!(word.entries().len(), 2);
@@ -174,7 +174,7 @@ fn text_profiles_match_existing_lookup_and_own_the_source_evidence() {
     assert!(!word.primary_evidence().hit().transformations.is_empty());
     assert!(result.token().is_none());
     assert_eq!(result.context_status(), ContextStatus::Disabled);
-    assert_eq!(word.load_card().unwrap().sections().len(), 1);
+    assert_eq!(word.load().unwrap().sections().len(), 1);
     assert!(
         session
             .search("ﾈｺ")
@@ -196,7 +196,7 @@ fn text_profiles_match_existing_lookup_and_own_the_source_evidence() {
             .is_empty()
     );
     assert_eq!(
-        session.search("ﾈｺ").load_cards().unwrap().highlight(),
+        session.search("ﾈｺ").load().unwrap().highlight(),
         extended.highlight()
     );
 }
@@ -228,9 +228,9 @@ fn exact_accepts_readings_and_skips_inflection_and_normalization() {
             assert!(hit.transformations.is_empty() && hit.normalizations.is_empty());
         }
     }
-    let cards = session.search("なま").exact().load_cards().unwrap();
+    let cards = session.search("なま").exact().load().unwrap();
     assert_eq!(cards.highlight().unwrap().range(), 0.."なま".len());
-    assert_eq!(cards.cards().len(), 1);
+    assert_eq!(cards.words().len(), 1);
     assert_eq!(cards.first().unwrap().sections().len(), 2);
 }
 
@@ -246,7 +246,7 @@ fn ruby_affects_selection_before_the_cap_and_leaves_candidates_alone() {
         session
             .at_utf16(text, 2)
             .max_words(1)
-            .with_ruby(&[Ruby::new(Utf8Span::new(text, 4..7).unwrap(), &last)])
+            .ruby(&[Ruby::new(Utf8Span::new(text, 4..7).unwrap(), &last)])
     };
     let annotated = query().candidates().unwrap();
     assert!(
@@ -260,17 +260,11 @@ fn ruby_affects_selection_before_the_cap_and_leaves_candidates_alone() {
     assert_eq!(result.first().unwrap().entries().len(), 2);
     assert_eq!(result.highlight().unwrap().range(), 4..7);
     assert_eq!(
-        query().load_cards().unwrap().limits_reached(),
+        query().load().unwrap().limits_reached(),
         &[LimitReason::MaxWords]
     );
     let bad = Ruby::new(Utf8Span::new("a", 0..1).unwrap(), "なま");
-    assert!(
-        session
-            .at_utf8(text, 4)
-            .with_ruby(&[bad])
-            .candidates()
-            .is_err()
-    );
+    assert!(session.at_utf8(text, 4).ruby(&[bad]).candidates().is_err());
 }
 
 #[test]
@@ -296,7 +290,7 @@ fn retrieval_limits_survive_grouping_even_when_the_display_fits() {
     let result = query().resolve().unwrap();
     assert_eq!(result.first().unwrap().entries().len(), 64);
     assert_eq!(result.limits_reached(), &[LimitReason::LemmaHits]);
-    let cards = result.load_cards().unwrap();
+    let cards = result.load().unwrap();
     assert_eq!(cards.limits_reached(), result.limits_reached());
     assert_eq!(cards.first().unwrap().sections()[0].articles().len(), 64);
     let direct = || session.search("猫").exact().max_words(1);
@@ -333,7 +327,7 @@ fn zero_and_cancellation_fail_before_analysis_or_loading() {
         Err(Error::InvalidLimit)
     );
     assert_matches!(
-        session.at_utf8("生", 0).max_words(0).load_cards(),
+        session.at_utf8("生", 0).max_words(0).load(),
         Err(Error::InvalidLimit)
     );
     assert_matches!(
@@ -351,7 +345,7 @@ fn zero_and_cancellation_fail_before_analysis_or_loading() {
     for mode in [MatchMode::Exact, MatchMode::Inflected, MatchMode::Extended] {
         let query = || session.search("生").matching(mode).cancellation(&token);
         assert_matches!(query().candidates(), Err(Error::Cancelled));
-        assert_matches!(query().load_cards(), Err(Error::Cancelled));
+        assert_matches!(query().load(), Err(Error::Cancelled));
     }
 }
 
@@ -381,10 +375,10 @@ fn native_queries_bound_work_before_analysis_and_allow_replacing_invalid_ruby() 
     let too_many = vec![valid.clone(); MAX_LOOKUP_RUBY_COUNT as usize + 1];
     let long = Ruby::new(base, "x".repeat(MAX_LOOKUP_RUBY_READING_BYTES as usize + 1));
     for ruby in [&too_many[..], &[long][..]] {
-        let query = || session.at_utf8("生", 0).with_ruby(ruby);
+        let query = || session.at_utf8("生", 0).ruby(ruby);
         assert_matches!(query().candidates(), Err(Error::LimitExceeded { .. }));
         let replaced = query()
-            .with_ruby(std::slice::from_ref(&valid))
+            .ruby(std::slice::from_ref(&valid))
             .context(ContextMode::Disabled);
         assert_eq!(
             replaced.resolve().unwrap().first().unwrap().reading(),
@@ -417,7 +411,7 @@ fn a_display_cut_preserves_the_retrieval_warning() {
     assert_eq!(hits.hits().len(), limit as usize);
     let retrieval = LimitReason::Lookup(JapaneseLookupLimit::Results);
     assert_eq!(hits.limits_reached(), &[retrieval]);
-    let cards = search().load_cards().unwrap();
-    assert_eq!(cards.cards().len(), 1);
+    let cards = search().load().unwrap();
+    assert_eq!(cards.words().len(), 1);
     assert_eq!(cards.limits_reached(), &[retrieval, LimitReason::MaxWords]);
 }

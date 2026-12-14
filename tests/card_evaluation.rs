@@ -2,7 +2,7 @@ use crate::{common, particle_homophones::Fixed};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tachibana::{
-    Engine, ImportOptions, Importer,
+    Catalog, Engine, ImportOptions,
     eval::{
         cards::{Options, evaluate},
         parse_dataset_jsonl,
@@ -26,7 +26,7 @@ fn install(root: &std::path::Path, title: &str, rows: Value) -> Value {
             ),
         ],
     );
-    let info = Importer::open(root.join("store"))
+    let info = Catalog::open(root.join("store"))
         .unwrap()
         .import_file(archive, &ImportOptions::default())
         .unwrap();
@@ -363,14 +363,14 @@ fn old_reports_compare_only_host_results_and_new_reports_check_native_inputs() {
     .unwrap();
     let now = serde_json::to_value(&report).unwrap();
     assert_eq!(now["schema"], "reader-cards-v3");
-    assert_eq!(now["measured_call"], "HostSession::lookup_cards");
+    assert_eq!(now["measured_call"], "HostSession::lookup_words");
     assert!(now.get("native_v2").is_none());
     // Legacy reader-cards-v2 migration report compares against its native_v2 section.
     let mut task10 = now.clone();
     task10["schema"] = json!("reader-cards-v2");
     task10.as_object_mut().unwrap().remove("measured_call");
     task10["native_v2"] = json!({
-        "measured_call": "HostSession::lookup_cards",
+        "measured_call": "HostSession::lookup_words",
         "variants": now["variants"],
         "comparisons": [],
         "versus_host": [],

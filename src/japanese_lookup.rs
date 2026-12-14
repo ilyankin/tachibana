@@ -146,13 +146,13 @@ pub struct ContextPolicies {
     /// `contextual` reader profile.
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub particle_capture: bool,
-    /// In reader cards, drop the homophones of a tapped particle or auxiliary that no dictionary lists: the cards of
-    /// its span (`蛾` for `が`), and the cards from its start that end inside the next token (`があ` before `ある`)
+    /// In position lookup, drop the homophones of a tapped particle or auxiliary that no dictionary lists: words of
+    /// its span (`蛾` for `が`), and words from its start that end inside the next token (`があ` before `ある`)
     /// or take in a word that is not a particle or an auxiliary (`はし` over `は` + `し`).
     ///
-    /// If a card spells the token, demote conflicting cards above it. For a polite auxiliary stem, prefer its
+    /// If a word spells the token, demote conflicting words above it. For a polite auxiliary stem, prefer its
     /// dictionary form (ます in 来ました). An expression the context ranking put first stays first.
-    /// The response may have no cards. Its `token` still names the particle.
+    /// The response may have no words. Its `token` still names the particle.
     /// Enabled in the `contextual` reader profile.
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub drop_particle_homophones: bool,
@@ -249,9 +249,9 @@ pub struct JapaneseLookupOptions {
 /// nothing to the search time.
 pub(crate) const READER_LOOKUP_LIMIT: u32 = 16;
 
-/// Hits of one word in a reader tap at most, when the entries of the dictionaries that the limit left out of a word
-/// are added to it (`JapaneseLookupOptions::word_hits`), so that one dictionary's homophones do not take the card of a
-/// word away from the others.
+/// Hits of one word in a position lookup at most, when the entries of the dictionaries that the limit left out of a
+/// word are added to it (`JapaneseLookupOptions::word_hits`), so that one dictionary's homophones do not crowd a
+/// word's entries out of the others.
 pub(crate) const READER_WORD_HITS: u32 = 16;
 
 impl JapaneseLookupOptions {
@@ -476,7 +476,7 @@ pub struct JapaneseLookupResults {
 }
 impl JapaneseLookupResults {
     /// Returns true if any lookup limit in [`Self::limits_reached`] was hit.
-    pub fn truncated(&self) -> bool {
+    pub fn is_truncated(&self) -> bool {
         !self.limits_reached.is_empty()
     }
 }

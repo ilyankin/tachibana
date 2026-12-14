@@ -18,7 +18,7 @@ for development commands.
   and [tap cases](../tests/cases/tap.md).
 - Attach analyzers through [`ContextAnalyzer`](../src/context.rs). Keep dictionary lookup
   available without an analyzer. Let dictionary data take precedence when adding analyzer
-  tags to [reader cards](../src/cards.rs). Keep Sudachi in its [adapter crate](../crates/tachibana-sudachi/).
+  tags to [loaded words](../src/loaded.rs). Keep Sudachi in its [adapter crate](../crates/tachibana-sudachi/).
 
 ## Evaluation and experiments
 

@@ -6,9 +6,9 @@ use tachibana::{
     contract::{
         AnalyzeTextRequest, AnalyzeTextResponse, Article, ArticleRequest, CONTRACT_SCHEMA_VERSION,
         ContractError, ContractErrorCode, CoordinateUnit, EntryRef, ExactLookupRequest,
-        FormOfRequest, HostEngine, HostEngineOptions, HostFrequency, HostInstaller, ImportJob,
+        FormOfRequest, HostCatalog, HostEngine, HostEngineOptions, HostFrequency, ImportJob,
         ImportPhase, ImportRequest, JapaneseLookupAtRequest, JapaneseLookupRequest,
-        LoadSelectedRequest, LookupAtRequest, MetadataRequest, ReaderDecision, ResolveRequest,
+        LoadSelectedRequest, LookupAtRequest, LookupDecision, MetadataRequest, ResolveRequest,
         ResourceRequest, Ruby, Span, TokenInfo,
     },
     diagnostics::{Reason, Stage},
@@ -184,7 +184,7 @@ fn v2_reader_context_and_display_cap_are_enforced_without_changing_defaults() {
         )],
     );
     let root = temporary.path().join("store");
-    let installer = HostInstaller::open(&root).unwrap();
+    let installer = HostCatalog::open(&root).unwrap();
     installer
         .import(
             std::fs::File::open(&archive).unwrap(),
@@ -199,21 +199,21 @@ fn v2_reader_context_and_display_cap_are_enforced_without_changing_defaults() {
         .unwrap();
     let cancel = tachibana::CancellationToken::default();
     let request = ResolveRequest::new(1, "🍡猫", 2, CoordinateUnit::Utf16CodeUnits);
-    let default_cards = session.lookup_cards(&request, &cancel).unwrap();
-    assert_eq!(default_cards.cards.len(), 2);
+    let default_cards = session.lookup_words(&request, &cancel).unwrap();
+    assert_eq!(default_cards.words.len(), 2);
     assert_eq!(default_cards.decision.context_status, "Unavailable");
 
     let mut capped = request.clone();
     capped.max_words = Some(1);
-    let limited = session.lookup_cards(&capped, &cancel).unwrap();
-    assert_eq!(limited.cards.len(), 1);
+    let limited = session.lookup_words(&capped, &cancel).unwrap();
+    assert_eq!(limited.words.len(), 1);
     assert_eq!(limited.decision.limits_reached, vec!["MaxWords"]);
     assert_eq!(limited.decision.highlight, default_cards.decision.highlight);
 
     let mut required = request.clone();
     required.context = Some(ContextMode::Required);
     assert_eq!(
-        session.lookup_cards(&required, &cancel).unwrap_err().code,
+        session.lookup_words(&required, &cancel).unwrap_err().code,
         ContractErrorCode::ContextAnalysis
     );
 
@@ -239,7 +239,7 @@ fn serialized_contract_preserves_shared_v1_inputs_and_exact_article_scores() {
         )],
     );
     let root = temporary.path().join("store");
-    HostInstaller::open(&root)
+    HostCatalog::open(&root)
         .unwrap()
         .import(
             Cursor::new(std::fs::read(archive).unwrap()),
@@ -254,9 +254,9 @@ fn serialized_contract_preserves_shared_v1_inputs_and_exact_article_scores() {
         .unwrap();
     let request = ResolveRequest::new(7, "🍡猫", 2, CoordinateUnit::Utf16CodeUnits);
     let cards = session
-        .lookup_cards(&request, &tachibana::CancellationToken::default())
+        .lookup_words(&request, &tachibana::CancellationToken::default())
         .unwrap();
-    let article = &cards.cards[0].sections[0].articles[0];
+    let article = &cards.words[0].sections[0].articles[0];
     let mut actual_article = serde_json::to_value(article).unwrap();
     let mut actual_inputs = contract_inputs();
     let actual_error = serde_json::to_value(ContractError::new(
@@ -316,7 +316,7 @@ fn serialized_contract_preserves_shared_v1_inputs_and_exact_article_scores() {
     assert_eq!(actual_inputs["token_info"], fixture["inputs"]["token_info"]);
     let article: Article = serde_json::from_value(actual_article).unwrap();
     assert_eq!(article.score, "9007199254740993");
-    assert_eq!(cards.cards[0].word.span.utf16, Span::new(2, 3));
+    assert_eq!(cards.words[0].span.utf16, Span::new(2, 3));
     assert_eq!(
         serde_json::to_value(Ruby {
             base: Span::new(2, 3),
@@ -563,7 +563,7 @@ fn v2_presets_and_unknown_response_codes_round_trip() {
     let future = json!({"resolved_position":{"utf8":4,"utf16":2},"highlight":null,"token":null,
         "outcome":"FutureOutcome","context_status":"FutureAnalysis","limits_reached":["FutureLimit"]});
     assert_eq!(
-        serialized(serde_json::from_value::<ReaderDecision>(future.clone()).unwrap()),
+        serialized(serde_json::from_value::<LookupDecision>(future.clone()).unwrap()),
         future
     );
 }

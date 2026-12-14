@@ -119,34 +119,22 @@
           "non_exhaustive": false,
           "struct_kind": "plain"
         },
-        "tachibana::Card": {
+        "tachibana::Catalog": {
           "fields": {},
           "generics": "",
           "has_private_fields": true,
           "kind": "struct",
           "methods": {
-            "meta": "fn(&self) -> &TermMeta",
-            "sections": "fn(&self) -> &[Section]",
-            "term_tags": "fn(&self) -> &[Tag]",
-            "word": "fn(&self) -> &ResolvedWord",
-            "word_id": "fn(&self) -> WordId"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
-        "tachibana::Cards": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "cards": "fn(&self) -> &[Card]",
-            "context_status": "fn(&self) -> ContextStatus",
-            "first": "fn(&self) -> Option<&Card>",
-            "highlight": "fn(&self) -> Option<Utf8Span>",
-            "is_truncated": "fn(&self) -> bool",
-            "limits_reached": "fn(&self) -> &[LimitReason]",
-            "token": "fn(&self) -> Option<&AnalyzedToken>"
+            "collect_garbage": "fn(&self) -> Result<(), Error>",
+            "delete": "fn(&self, &DictionaryId) -> Result<(), Error>",
+            "import_file": "fn(&self, impl AsRef<Path>, &ImportOptions) -> Result<DictionaryInfo, Error>",
+            "import_reader": "fn(&self, impl Read + Seek, &ImportOptions, impl FnMut(ImportProgress)) -> Result<DictionaryInfo, Error>",
+            "list": "fn(&self) -> Result<Vec<InstalledDictionary>, Error>",
+            "open": "fn(impl AsRef<Path>) -> Result<Self, Error>",
+            "open_store": "fn(HostStore) -> Result<Self, Error>",
+            "rename": "fn(&self, &DictionaryId, Option<&str>) -> Result<(), Error>",
+            "set_enabled": "fn(&self, &DictionaryId, bool) -> Result<(), Error>",
+            "set_order": "fn(&self, &[DictionaryId]) -> Result<(), Error>"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
@@ -253,6 +241,41 @@
             "Pitch": "unit",
             "Terms": "unit"
           }
+        },
+        "tachibana::DictionaryMetadata": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "attribution": "fn(&self) -> &str",
+            "author": "fn(&self) -> Option<&str>",
+            "description": "fn(&self) -> &str",
+            "download_url": "fn(&self) -> Option<&str>",
+            "format": "fn(&self) -> u32",
+            "index_url": "fn(&self) -> Option<&str>",
+            "is_updatable": "fn(&self) -> bool",
+            "raw_json": "fn(&self) -> &RawValue",
+            "revision": "fn(&self) -> &str",
+            "title": "fn(&self) -> &str"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
+        "tachibana::DictionarySection": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "articles": "fn(&self) -> &[Article]",
+            "dictionary_id": "fn(&self) -> &DictionaryId",
+            "snapshot_id": "fn(&self) -> &SnapshotId",
+            "tags": "fn(&self) -> &[Tag]",
+            "title": "fn(&self) -> &str"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
         },
         "tachibana::Engine": {
           "fields": {},
@@ -684,26 +707,6 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::Importer": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "collect_garbage": "fn(&self) -> Result<(), Error>",
-            "delete": "fn(&self, &DictionaryId) -> Result<(), Error>",
-            "import_file": "fn(&self, impl AsRef<Path>, &ImportOptions) -> Result<DictionaryInfo, Error>",
-            "import_reader": "fn(&self, impl Read + Seek, &ImportOptions, impl FnMut(ImportProgress)) -> Result<DictionaryInfo, Error>",
-            "list": "fn(&self) -> Result<Vec<InstalledDictionary>, Error>",
-            "open": "fn(impl AsRef<Path>) -> Result<Self, Error>",
-            "open_store": "fn(HostStore) -> Result<Self, Error>",
-            "rename": "fn(&self, &DictionaryId, Option<&str>) -> Result<(), Error>",
-            "set_enabled": "fn(&self, &DictionaryId, bool) -> Result<(), Error>",
-            "set_order": "fn(&self, &[DictionaryId]) -> Result<(), Error>"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
         "tachibana::InstalledDictionary": {
           "fields": {
             "attribution": "String",
@@ -746,10 +749,37 @@
             "MaxWords": "unit"
           }
         },
-        "tachibana::LoadedCards": {
+        "tachibana::LoadedResolution": {
+          "fields": {},
           "generics": "",
-          "kind": "type_alias",
-          "target": "Cards"
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "context_status": "fn(&self) -> ContextStatus",
+            "first": "fn(&self) -> Option<&LoadedWord>",
+            "highlight": "fn(&self) -> Option<Utf8Span>",
+            "is_truncated": "fn(&self) -> bool",
+            "limits_reached": "fn(&self) -> &[LimitReason]",
+            "token": "fn(&self) -> Option<&AnalyzedToken>",
+            "words": "fn(&self) -> &[LoadedWord]"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
+        "tachibana::LoadedWord": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "meta": "fn(&self) -> &TermMeta",
+            "sections": "fn(&self) -> &[DictionarySection]",
+            "term_tags": "fn(&self) -> &[Tag]",
+            "word": "fn(&self) -> &OwnedWord",
+            "word_id": "fn(&self) -> WordId"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
         },
         "tachibana::LookupOutcome": {
           "generics": "<'r, 's>",
@@ -777,22 +807,22 @@
           "kind": "struct",
           "methods": {
             "analyze": "fn(&self, &str) -> Result<Analysis, Error>",
-            "at": "fn<'s, 't>(self: &'s Self, &'t str, impl Into<TextPosition>) -> TapQuery<'s, 't>",
-            "at_utf16": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> TapQuery<'s, 't>",
-            "at_utf8": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> TapQuery<'s, 't>",
+            "at": "fn<'s, 't>(self: &'s Self, &'t str, impl Into<TextPosition>) -> PositionQuery<'s, 't>",
+            "at_utf16": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> PositionQuery<'s, 't>",
+            "at_utf8": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> PositionQuery<'s, 't>",
             "context_analyzer": "fn(&self) -> Option<&dyn ContextAnalyzer>",
             "dictionaries": "fn(&self) -> impl ExactSizeIterator<Item = &DictionaryInfo>",
             "frequency_dictionary": "fn(&self) -> Option<&FrequencyDictionary>",
             "load_article": "fn(&self, &EntryRef) -> Result<Entry, Error>",
             "load_resource": "fn(&self, &SnapshotId, &str) -> Result<Option<Vec<u8>>, Error>",
-            "load_selected": "fn(&self, &OwnedResolution, &[WordId]) -> Result<LoadedCards, Error>",
-            "load_selected_with_cancellation": "fn(&self, &OwnedResolution, &[WordId], &CancellationToken) -> Result<LoadedCards, Error>",
+            "load_selected": "fn(&self, &OwnedResolution, &[WordId]) -> Result<LoadedResolution, Error>",
+            "load_selected_with_cancellation": "fn(&self, &OwnedResolution, &[WordId], &CancellationToken) -> Result<LoadedResolution, Error>",
             "lookup_at": "fn(&self, &str, impl Into<TextPosition>, &LookupAtOptions, &CancellationToken) -> Result<LookupAtResults, Error>",
             "lookup_exact": "fn(&self, &str, u32) -> Result<LookupResults, Error>",
             "lookup_headword": "fn(&self, &str, u32) -> Result<LookupResults, Error>",
             "lookup_japanese": "fn(&self, &str, &JapaneseLookupOptions, &CancellationToken) -> Result<JapaneseLookupResults, Error>",
             "lookup_japanese_at": "fn(&self, &str, impl Into<TextPosition>, &JapaneseLookupOptions, &CancellationToken) -> Result<JapaneseLookupResults, Error>",
-            "metadata": "fn(&self, &SnapshotId) -> Result<&Metadata, Error>",
+            "metadata": "fn(&self, &SnapshotId) -> Result<&DictionaryMetadata, Error>",
             "prepare": "fn<'s, 't>(self: &'s Self, &'t str) -> Result<PreparedText<'s, 't>, Error>",
             "reader_options": "fn(&self) -> JapaneseLookupOptions",
             "resolve_form_of": "fn(&self, &EntryRef, &FormOfOptions, &CancellationToken) -> Result<FormOfResolution, Error>",
@@ -880,26 +910,6 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::Metadata": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "attribution": "fn(&self) -> &str",
-            "author": "fn(&self) -> Option<&str>",
-            "description": "fn(&self) -> &str",
-            "download_url": "fn(&self) -> Option<&str>",
-            "format": "fn(&self) -> u32",
-            "index_url": "fn(&self) -> Option<&str>",
-            "is_updatable": "fn(&self) -> bool",
-            "raw_json": "fn(&self) -> &RawValue",
-            "revision": "fn(&self) -> &str",
-            "title": "fn(&self) -> &str"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
         "tachibana::OwnedResolution": {
           "fields": {},
           "generics": "",
@@ -912,10 +922,27 @@
             "is_truncated": "fn(&self) -> bool",
             "limits_reached": "fn(&self) -> &[LimitReason]",
             "token": "fn(&self) -> Option<&AnalyzedToken>",
-            "words": "fn(&self) -> &[ResolvedWord]"
+            "words": "fn(&self) -> &[OwnedWord]"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
+        },
+        "tachibana::OwnedWord": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "entries": "fn(&self) -> &[MatchedEntry]",
+            "id": "fn(&self) -> WordId",
+            "primary_evidence": "fn(&self) -> &MatchEvidence",
+            "reading": "fn(&self) -> &str",
+            "span": "fn(&self) -> Utf8Span",
+            "term": "fn(&self) -> &str",
+            "uses_token_tags": "fn(&self) -> bool"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "tuple"
         },
         "tachibana::Pitch": {
           "fields": {
@@ -961,15 +988,33 @@
             }
           }
         },
+        "tachibana::PositionQuery": {
+          "fields": {},
+          "generics": "<'s, 't>",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "cancellation": "[impl<'s, 't>] fn(self, &CancellationToken) -> Self",
+            "candidates": "[impl<'s, 't>] fn(self) -> Result<CandidateSet, Error>",
+            "context": "[impl<'s, 't>] fn(self, ContextMode) -> Self",
+            "explain": "[impl<'s, 't>] fn(self) -> Result<Explanation, Error>",
+            "load": "[impl<'s, 't>] fn(self) -> Result<LoadedResolution, Error>",
+            "max_words": "[impl<'s, 't>] fn(self, u32) -> Self",
+            "resolve": "[impl<'s, 't>] fn(self) -> Result<Resolution<'s>, Error>",
+            "ruby": "[impl<'s, 't>] fn(self, &[Ruby]) -> Self"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
         "tachibana::PreparedText": {
           "fields": {},
           "generics": "<'s, 't>",
           "has_private_fields": true,
           "kind": "struct",
           "methods": {
-            "at": "[impl<'s>] fn(&self, impl Into<TextPosition>) -> TapQuery<'s, '_>",
-            "at_utf16": "[impl<'s>] fn(&self, usize) -> TapQuery<'s, '_>",
-            "at_utf8": "[impl<'s>] fn(&self, usize) -> TapQuery<'s, '_>",
+            "at": "[impl<'s>] fn(&self, impl Into<TextPosition>) -> PositionQuery<'s, '_>",
+            "at_utf16": "[impl<'s>] fn(&self, usize) -> PositionQuery<'s, '_>",
+            "at_utf8": "[impl<'s>] fn(&self, usize) -> PositionQuery<'s, '_>",
             "tokens": "[impl<'s>] fn(&self) -> Result<&[AnalyzedToken], Error>"
           },
           "non_exhaustive": false,
@@ -988,33 +1033,16 @@
             "into_owned": "[impl<'s>] fn(self) -> OwnedResolution",
             "is_truncated": "[impl<'s>] fn(&self) -> bool",
             "limits_reached": "[impl<'s>] fn(&self) -> &[LimitReason]",
-            "load_cards": "fn(&self) -> Result<Cards, Error>",
-            "load_cards_with_cancellation": "fn(&self, &CancellationToken) -> Result<Cards, Error>",
-            "load_selected": "fn(&self, &[WordId]) -> Result<LoadedCards, Error>",
-            "load_selected_with_cancellation": "fn(&self, &[WordId], &CancellationToken) -> Result<LoadedCards, Error>",
+            "load": "fn(&self) -> Result<LoadedResolution, Error>",
+            "load_selected": "fn(&self, &[WordId]) -> Result<LoadedResolution, Error>",
+            "load_selected_with_cancellation": "fn(&self, &[WordId], &CancellationToken) -> Result<LoadedResolution, Error>",
+            "load_with_cancellation": "fn(&self, &CancellationToken) -> Result<LoadedResolution, Error>",
             "outcome": "[impl<'s>] fn(&self) -> LookupOutcome<'_, 's>",
             "token": "[impl<'s>] fn(&self) -> Option<&AnalyzedToken>",
             "words": "[impl<'s>] fn(&self) -> &[Word<'s>]"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
-        },
-        "tachibana::ResolvedWord": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "entries": "fn(&self) -> &[MatchedEntry]",
-            "id": "fn(&self) -> WordId",
-            "primary_evidence": "fn(&self) -> &MatchEvidence",
-            "reading": "fn(&self) -> &str",
-            "span": "fn(&self) -> Utf8Span",
-            "term": "fn(&self) -> &str",
-            "uses_token_tags": "fn(&self) -> bool"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "tuple"
         },
         "tachibana::Ruby": {
           "fields": {},
@@ -1023,21 +1051,6 @@
           "kind": "struct",
           "methods": {
             "new": "fn(Utf8Span, impl Into<String>) -> Self"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
-        "tachibana::Section": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "articles": "fn(&self) -> &[Article]",
-            "dictionary_id": "fn(&self) -> &DictionaryId",
-            "snapshot_id": "fn(&self) -> &SnapshotId",
-            "tags": "fn(&self) -> &[Tag]",
-            "title": "fn(&self) -> &str"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
@@ -1117,24 +1130,6 @@
           "kind": "struct",
           "methods": {},
           "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::TapQuery": {
-          "fields": {},
-          "generics": "<'s, 't>",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "cancellation": "[impl<'s, 't>] fn(self, &CancellationToken) -> Self",
-            "candidates": "[impl<'s, 't>] fn(self) -> Result<CandidateSet, Error>",
-            "context": "[impl<'s, 't>] fn(self, ContextMode) -> Self",
-            "explain": "[impl<'s, 't>] fn(self) -> Result<Explanation, Error>",
-            "load_cards": "[impl<'s, 't>] fn(self) -> Result<Cards, Error>",
-            "max_words": "[impl<'s, 't>] fn(self, u32) -> Self",
-            "resolve": "[impl<'s, 't>] fn(self) -> Result<Resolution<'s>, Error>",
-            "with_ruby": "[impl<'s, 't>] fn(self, &[Ruby]) -> Self"
-          },
-          "non_exhaustive": false,
           "struct_kind": "plain"
         },
         "tachibana::TermEntry": {
@@ -1236,7 +1231,7 @@
             "candidates": "[impl<'s>] fn(self) -> Result<CandidateSet, Error>",
             "exact": "[impl<'s>] fn(self) -> Self",
             "explain": "[impl<'s>] fn(self) -> Result<Explanation, Error>",
-            "load_cards": "[impl<'s>] fn(self) -> Result<Cards, Error>",
+            "load": "[impl<'s>] fn(self) -> Result<LoadedResolution, Error>",
             "matching": "[impl<'s>] fn(self, MatchMode) -> Self",
             "max_words": "[impl<'s>] fn(self, u32) -> Self",
             "resolve": "[impl<'s>] fn(self) -> Result<Resolution<'s>, Error>"
@@ -1313,8 +1308,8 @@
           "methods": {
             "entries": "fn(&self) -> &[MatchedEntry]",
             "id": "fn(&self) -> WordId",
-            "load_card": "fn(&self) -> Result<Card, Error>",
-            "load_card_with_cancellation": "fn(&self, &CancellationToken) -> Result<Card, Error>",
+            "load": "fn(&self) -> Result<LoadedWord, Error>",
+            "load_with_cancellation": "fn(&self, &CancellationToken) -> Result<LoadedWord, Error>",
             "primary_evidence": "fn(&self) -> &MatchEvidence",
             "reading": "fn(&self) -> &str",
             "span": "fn(&self) -> Utf8Span",
@@ -1341,7 +1336,7 @@
             "entries": "fn(&self) -> &[Entry]",
             "from_reader": "fn(impl Read + Seek) -> Result<Self, Error>",
             "lookup": "fn(&self, &str) -> impl Iterator<Item = &Entry>",
-            "metadata": "fn(&self) -> &Metadata",
+            "metadata": "fn(&self) -> &DictionaryMetadata",
             "open": "fn(impl AsRef<Path>) -> Result<Self, Error>"
           },
           "non_exhaustive": false,
@@ -1464,20 +1459,6 @@
           "type": "u32",
           "value": "2u32"
         },
-        "tachibana::contract::CardsResponse": {
-          "fields": {
-            "cards": "Vec<super::super::ReaderCard>",
-            "decision": "ReaderDecision",
-            "request_id": "u64",
-            "schema_version": "u32"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
         "tachibana::contract::ContractError": {
           "fields": {
             "code": "ContractErrorCode",
@@ -1553,6 +1534,38 @@
             "source_sha256": "String",
             "title": "String",
             "uninterpreted_banks": "Vec<String>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::DictionaryMetadata": {
+          "fields": {
+            "attribution": "String",
+            "description": "String",
+            "format": "u32",
+            "raw_json": "String",
+            "revision": "String",
+            "snapshot_id": "String",
+            "title": "String"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::DictionarySection": {
+          "fields": {
+            "articles": "Vec<super::Article>",
+            "dictionary_id": "String",
+            "snapshot_id": "String",
+            "tags": "Vec<super::Tag>",
+            "title": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -1781,6 +1794,25 @@
             }
           }
         },
+        "tachibana::contract::HostCatalog": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "collect_garbage": "fn(&self) -> Result<(), ContractError>",
+            "delete": "fn(&self, &str) -> Result<(), ContractError>",
+            "import": "fn(&self, impl Read + Seek, &ImportRequest, &ImportJob, impl FnMut(ImportProgress)) -> Result<InstalledDictionary, ContractError>",
+            "list": "fn(&self) -> Result<Vec<InstalledDictionary>, ContractError>",
+            "open": "fn(impl AsRef<Path>) -> Result<Self, ContractError>",
+            "open_store": "fn(HostStore) -> Result<Self, ContractError>",
+            "rename": "fn(&self, &str, Option<&str>) -> Result<(), ContractError>",
+            "set_enabled": "fn(&self, &str, bool) -> Result<(), ContractError>",
+            "set_order": "fn(&self, &[String]) -> Result<(), ContractError>"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
         "tachibana::contract::HostEngine": {
           "fields": {},
           "generics": "",
@@ -1824,25 +1856,6 @@
             "Off": "unit"
           }
         },
-        "tachibana::contract::HostInstaller": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "collect_garbage": "fn(&self) -> Result<(), ContractError>",
-            "delete": "fn(&self, &str) -> Result<(), ContractError>",
-            "import": "fn(&self, impl Read + Seek, &ImportRequest, &ImportJob, impl FnMut(ImportProgress)) -> Result<InstalledDictionary, ContractError>",
-            "list": "fn(&self) -> Result<Vec<InstalledDictionary>, ContractError>",
-            "open": "fn(impl AsRef<Path>) -> Result<Self, ContractError>",
-            "open_store": "fn(HostStore) -> Result<Self, ContractError>",
-            "rename": "fn(&self, &str, Option<&str>) -> Result<(), ContractError>",
-            "set_enabled": "fn(&self, &str, bool) -> Result<(), ContractError>",
-            "set_order": "fn(&self, &[String]) -> Result<(), ContractError>"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
         "tachibana::contract::HostSession": {
           "fields": {},
           "generics": "",
@@ -1850,19 +1863,19 @@
           "kind": "struct",
           "methods": {
             "analyze_text": "fn(&self, &AnalyzeTextRequest) -> Result<AnalyzeTextResponse, ContractError>",
-            "articles": "fn(&self, &ArticlesRequest) -> Result<ArticlesResponse, ContractError>",
             "cancel": "fn(&self, u64) -> bool",
             "dictionaries": "fn(&self) -> Vec<DictionaryInfo>",
             "has_context_analyzer": "fn(&self) -> bool",
             "has_frequency_dictionary": "fn(&self) -> bool",
             "load_article": "fn(&self, &ArticleRequest) -> Result<ArticleResponse, ContractError>",
+            "load_articles": "fn(&self, &ArticlesRequest) -> Result<ArticlesResponse, ContractError>",
             "load_resource": "fn(&self, &ResourceRequest) -> Result<ResourceResponse, ContractError>",
-            "load_selected": "fn(&self, &LoadSelectedRequest, &CancellationToken) -> Result<LoadedCardsResponse, ContractError>",
+            "load_selected": "fn(&self, &LoadSelectedRequest, &CancellationToken) -> Result<LoadSelectedResponse, ContractError>",
             "lookup_at": "fn(&self, &LookupAtRequest) -> Result<LookupAtResponse, ContractError>",
-            "lookup_cards": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<CardsResponse, ContractError>",
             "lookup_exact": "fn(&self, &ExactLookupRequest) -> Result<ExactLookupResponse, ContractError>",
             "lookup_japanese": "fn(&self, &JapaneseLookupRequest) -> Result<JapaneseLookupResponse, ContractError>",
             "lookup_japanese_at": "fn(&self, &JapaneseLookupAtRequest) -> Result<JapaneseLookupAtResponse, ContractError>",
+            "lookup_words": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<LookupWordsResponse, ContractError>",
             "metadata": "fn(&self, &MetadataRequest) -> Result<MetadataResponse, ContractError>",
             "release_resolution": "fn(&self, &ResolutionId) -> Result<(), ContractError>",
             "resolve": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<ResolveResponse, ContractError>",
@@ -2086,10 +2099,13 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::LoadedCard": {
+        "tachibana::contract::LoadSelectedResponse": {
           "fields": {
-            "card": "super::super::ReaderCard",
-            "id": "SelectedWordId"
+            "decision": "LookupDecision",
+            "request_id": "u64",
+            "resolution_id": "ResolutionId",
+            "schema_version": "u32",
+            "words": "Vec<LoadedWord>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -2098,13 +2114,10 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::LoadedCardsResponse": {
+        "tachibana::contract::LoadedWord": {
           "fields": {
-            "cards": "Vec<LoadedCard>",
-            "decision": "ReaderDecision",
-            "request_id": "u64",
-            "resolution_id": "ResolutionId",
-            "schema_version": "u32"
+            "details": "super::super::WordDetails",
+            "id": "SelectedWordId"
           },
           "generics": "",
           "has_private_fields": false,
@@ -2160,6 +2173,22 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
+        "tachibana::contract::LookupDecision": {
+          "fields": {
+            "context_status": "String",
+            "highlight": "Option<super::super::DualSpan>",
+            "limits_reached": "Vec<String>",
+            "outcome": "String",
+            "resolved_position": "super::super::DualOffset",
+            "token": "Option<super::super::TokenInfo>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
         "tachibana::contract::LookupHit": {
           "fields": {
             "entry": "EntryRef",
@@ -2167,6 +2196,20 @@
             "reading": "String",
             "source": "SourceLocation",
             "term": "String"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::LookupWordsResponse": {
+          "fields": {
+            "decision": "LookupDecision",
+            "request_id": "u64",
+            "schema_version": "u32",
+            "words": "Vec<super::super::WordDetails>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -2223,23 +2266,6 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::Metadata": {
-          "fields": {
-            "attribution": "String",
-            "description": "String",
-            "format": "u32",
-            "raw_json": "String",
-            "revision": "String",
-            "snapshot_id": "String",
-            "title": "String"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
         "tachibana::contract::MetadataRequest": {
           "fields": {
             "request_id": "u64",
@@ -2256,7 +2282,7 @@
         },
         "tachibana::contract::MetadataResponse": {
           "fields": {
-            "metadata": "super::Metadata",
+            "metadata": "super::DictionaryMetadata",
             "request_id": "u64"
           },
           "generics": "",
@@ -2286,65 +2312,6 @@
             "nasal": "Vec<u32>",
             "pattern": "Option<String>",
             "tags": "Vec<String>"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderCard": {
-          "fields": {
-            "meta": "super::TermMeta",
-            "sections": "Vec<ReaderSection>",
-            "term_tags": "Vec<super::Tag>",
-            "word": "ReaderWord"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderDecision": {
-          "fields": {
-            "context_status": "String",
-            "highlight": "Option<super::super::DualSpan>",
-            "limits_reached": "Vec<String>",
-            "outcome": "String",
-            "resolved_position": "super::super::DualOffset",
-            "token": "Option<super::super::TokenInfo>"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderSection": {
-          "fields": {
-            "articles": "Vec<super::Article>",
-            "dictionary_id": "String",
-            "snapshot_id": "String",
-            "tags": "Vec<super::Tag>",
-            "title": "String"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderWord": {
-          "fields": {
-            "hits": "Vec<super::JapaneseLookupHit>",
-            "reading": "String",
-            "span": "super::DualSpan",
-            "term": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -2387,7 +2354,7 @@
         },
         "tachibana::contract::ResolveResponse": {
           "fields": {
-            "decision": "ReaderDecision",
+            "decision": "LookupDecision",
             "request_id": "u64",
             "resolution_id": "ResolutionId",
             "schema_version": "u32",
@@ -2443,9 +2410,12 @@
         },
         "tachibana::contract::SelectedWord": {
           "fields": {
+            "hits": "Vec<super::super::JapaneseLookupHit>",
             "id": "SelectedWordId",
             "origins": "Vec<String>",
-            "word": "super::super::ReaderWord"
+            "reading": "String",
+            "span": "super::super::DualSpan",
+            "term": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -2583,6 +2553,23 @@
             "reading": "String",
             "span": "super::DualSpan",
             "tags": "Vec<super::Tag>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::WordDetails": {
+          "fields": {
+            "hits": "Vec<super::JapaneseLookupHit>",
+            "meta": "super::TermMeta",
+            "reading": "String",
+            "sections": "Vec<DictionarySection>",
+            "span": "super::DualSpan",
+            "term": "String",
+            "term_tags": "Vec<super::Tag>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -2916,7 +2903,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -3102,7 +3089,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -3183,7 +3170,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -3431,34 +3418,22 @@
           "non_exhaustive": false,
           "struct_kind": "plain"
         },
-        "tachibana::Card": {
+        "tachibana::Catalog": {
           "fields": {},
           "generics": "",
           "has_private_fields": true,
           "kind": "struct",
           "methods": {
-            "meta": "fn(&self) -> &TermMeta",
-            "sections": "fn(&self) -> &[Section]",
-            "term_tags": "fn(&self) -> &[Tag]",
-            "word": "fn(&self) -> &ResolvedWord",
-            "word_id": "fn(&self) -> WordId"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
-        "tachibana::Cards": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "cards": "fn(&self) -> &[Card]",
-            "context_status": "fn(&self) -> ContextStatus",
-            "first": "fn(&self) -> Option<&Card>",
-            "highlight": "fn(&self) -> Option<Utf8Span>",
-            "is_truncated": "fn(&self) -> bool",
-            "limits_reached": "fn(&self) -> &[LimitReason]",
-            "token": "fn(&self) -> Option<&AnalyzedToken>"
+            "collect_garbage": "fn(&self) -> Result<(), Error>",
+            "delete": "fn(&self, &DictionaryId) -> Result<(), Error>",
+            "import_file": "fn(&self, impl AsRef<Path>, &ImportOptions) -> Result<DictionaryInfo, Error>",
+            "import_reader": "fn(&self, impl Read + Seek, &ImportOptions, impl FnMut(ImportProgress)) -> Result<DictionaryInfo, Error>",
+            "list": "fn(&self) -> Result<Vec<InstalledDictionary>, Error>",
+            "open": "fn(impl AsRef<Path>) -> Result<Self, Error>",
+            "open_store": "fn(HostStore) -> Result<Self, Error>",
+            "rename": "fn(&self, &DictionaryId, Option<&str>) -> Result<(), Error>",
+            "set_enabled": "fn(&self, &DictionaryId, bool) -> Result<(), Error>",
+            "set_order": "fn(&self, &[DictionaryId]) -> Result<(), Error>"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
@@ -3565,6 +3540,41 @@
             "Pitch": "unit",
             "Terms": "unit"
           }
+        },
+        "tachibana::DictionaryMetadata": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "attribution": "fn(&self) -> &str",
+            "author": "fn(&self) -> Option<&str>",
+            "description": "fn(&self) -> &str",
+            "download_url": "fn(&self) -> Option<&str>",
+            "format": "fn(&self) -> u32",
+            "index_url": "fn(&self) -> Option<&str>",
+            "is_updatable": "fn(&self) -> bool",
+            "raw_json": "fn(&self) -> &RawValue",
+            "revision": "fn(&self) -> &str",
+            "title": "fn(&self) -> &str"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
+        "tachibana::DictionarySection": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "articles": "fn(&self) -> &[Article]",
+            "dictionary_id": "fn(&self) -> &DictionaryId",
+            "snapshot_id": "fn(&self) -> &SnapshotId",
+            "tags": "fn(&self) -> &[Tag]",
+            "title": "fn(&self) -> &str"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
         },
         "tachibana::Engine": {
           "fields": {},
@@ -3996,26 +4006,6 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::Importer": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "collect_garbage": "fn(&self) -> Result<(), Error>",
-            "delete": "fn(&self, &DictionaryId) -> Result<(), Error>",
-            "import_file": "fn(&self, impl AsRef<Path>, &ImportOptions) -> Result<DictionaryInfo, Error>",
-            "import_reader": "fn(&self, impl Read + Seek, &ImportOptions, impl FnMut(ImportProgress)) -> Result<DictionaryInfo, Error>",
-            "list": "fn(&self) -> Result<Vec<InstalledDictionary>, Error>",
-            "open": "fn(impl AsRef<Path>) -> Result<Self, Error>",
-            "open_store": "fn(HostStore) -> Result<Self, Error>",
-            "rename": "fn(&self, &DictionaryId, Option<&str>) -> Result<(), Error>",
-            "set_enabled": "fn(&self, &DictionaryId, bool) -> Result<(), Error>",
-            "set_order": "fn(&self, &[DictionaryId]) -> Result<(), Error>"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
         "tachibana::InstalledDictionary": {
           "fields": {
             "attribution": "String",
@@ -4058,10 +4048,37 @@
             "MaxWords": "unit"
           }
         },
-        "tachibana::LoadedCards": {
+        "tachibana::LoadedResolution": {
+          "fields": {},
           "generics": "",
-          "kind": "type_alias",
-          "target": "Cards"
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "context_status": "fn(&self) -> ContextStatus",
+            "first": "fn(&self) -> Option<&LoadedWord>",
+            "highlight": "fn(&self) -> Option<Utf8Span>",
+            "is_truncated": "fn(&self) -> bool",
+            "limits_reached": "fn(&self) -> &[LimitReason]",
+            "token": "fn(&self) -> Option<&AnalyzedToken>",
+            "words": "fn(&self) -> &[LoadedWord]"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
+        "tachibana::LoadedWord": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "meta": "fn(&self) -> &TermMeta",
+            "sections": "fn(&self) -> &[DictionarySection]",
+            "term_tags": "fn(&self) -> &[Tag]",
+            "word": "fn(&self) -> &OwnedWord",
+            "word_id": "fn(&self) -> WordId"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
         },
         "tachibana::LookupOutcome": {
           "generics": "<'r, 's>",
@@ -4089,22 +4106,22 @@
           "kind": "struct",
           "methods": {
             "analyze": "fn(&self, &str) -> Result<Analysis, Error>",
-            "at": "fn<'s, 't>(self: &'s Self, &'t str, impl Into<TextPosition>) -> TapQuery<'s, 't>",
-            "at_utf16": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> TapQuery<'s, 't>",
-            "at_utf8": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> TapQuery<'s, 't>",
+            "at": "fn<'s, 't>(self: &'s Self, &'t str, impl Into<TextPosition>) -> PositionQuery<'s, 't>",
+            "at_utf16": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> PositionQuery<'s, 't>",
+            "at_utf8": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> PositionQuery<'s, 't>",
             "context_analyzer": "fn(&self) -> Option<&dyn ContextAnalyzer>",
             "dictionaries": "fn(&self) -> impl ExactSizeIterator<Item = &DictionaryInfo>",
             "frequency_dictionary": "fn(&self) -> Option<&FrequencyDictionary>",
             "load_article": "fn(&self, &EntryRef) -> Result<Entry, Error>",
             "load_resource": "fn(&self, &SnapshotId, &str) -> Result<Option<Vec<u8>>, Error>",
-            "load_selected": "fn(&self, &OwnedResolution, &[WordId]) -> Result<LoadedCards, Error>",
-            "load_selected_with_cancellation": "fn(&self, &OwnedResolution, &[WordId], &CancellationToken) -> Result<LoadedCards, Error>",
+            "load_selected": "fn(&self, &OwnedResolution, &[WordId]) -> Result<LoadedResolution, Error>",
+            "load_selected_with_cancellation": "fn(&self, &OwnedResolution, &[WordId], &CancellationToken) -> Result<LoadedResolution, Error>",
             "lookup_at": "fn(&self, &str, impl Into<TextPosition>, &LookupAtOptions, &CancellationToken) -> Result<LookupAtResults, Error>",
             "lookup_exact": "fn(&self, &str, u32) -> Result<LookupResults, Error>",
             "lookup_headword": "fn(&self, &str, u32) -> Result<LookupResults, Error>",
             "lookup_japanese": "fn(&self, &str, &JapaneseLookupOptions, &CancellationToken) -> Result<JapaneseLookupResults, Error>",
             "lookup_japanese_at": "fn(&self, &str, impl Into<TextPosition>, &JapaneseLookupOptions, &CancellationToken) -> Result<JapaneseLookupResults, Error>",
-            "metadata": "fn(&self, &SnapshotId) -> Result<&Metadata, Error>",
+            "metadata": "fn(&self, &SnapshotId) -> Result<&DictionaryMetadata, Error>",
             "prepare": "fn<'s, 't>(self: &'s Self, &'t str) -> Result<PreparedText<'s, 't>, Error>",
             "reader_options": "fn(&self) -> JapaneseLookupOptions",
             "resolve_form_of": "fn(&self, &EntryRef, &FormOfOptions, &CancellationToken) -> Result<FormOfResolution, Error>",
@@ -4192,26 +4209,6 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::Metadata": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "attribution": "fn(&self) -> &str",
-            "author": "fn(&self) -> Option<&str>",
-            "description": "fn(&self) -> &str",
-            "download_url": "fn(&self) -> Option<&str>",
-            "format": "fn(&self) -> u32",
-            "index_url": "fn(&self) -> Option<&str>",
-            "is_updatable": "fn(&self) -> bool",
-            "raw_json": "fn(&self) -> &RawValue",
-            "revision": "fn(&self) -> &str",
-            "title": "fn(&self) -> &str"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
         "tachibana::OwnedResolution": {
           "fields": {},
           "generics": "",
@@ -4224,10 +4221,27 @@
             "is_truncated": "fn(&self) -> bool",
             "limits_reached": "fn(&self) -> &[LimitReason]",
             "token": "fn(&self) -> Option<&AnalyzedToken>",
-            "words": "fn(&self) -> &[ResolvedWord]"
+            "words": "fn(&self) -> &[OwnedWord]"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
+        },
+        "tachibana::OwnedWord": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "entries": "fn(&self) -> &[MatchedEntry]",
+            "id": "fn(&self) -> WordId",
+            "primary_evidence": "fn(&self) -> &MatchEvidence",
+            "reading": "fn(&self) -> &str",
+            "span": "fn(&self) -> Utf8Span",
+            "term": "fn(&self) -> &str",
+            "uses_token_tags": "fn(&self) -> bool"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "tuple"
         },
         "tachibana::Pitch": {
           "fields": {
@@ -4273,15 +4287,33 @@
             }
           }
         },
+        "tachibana::PositionQuery": {
+          "fields": {},
+          "generics": "<'s, 't>",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "cancellation": "[impl<'s, 't>] fn(self, &CancellationToken) -> Self",
+            "candidates": "[impl<'s, 't>] fn(self) -> Result<CandidateSet, Error>",
+            "context": "[impl<'s, 't>] fn(self, ContextMode) -> Self",
+            "explain": "[impl<'s, 't>] fn(self) -> Result<Explanation, Error>",
+            "load": "[impl<'s, 't>] fn(self) -> Result<LoadedResolution, Error>",
+            "max_words": "[impl<'s, 't>] fn(self, u32) -> Self",
+            "resolve": "[impl<'s, 't>] fn(self) -> Result<Resolution<'s>, Error>",
+            "ruby": "[impl<'s, 't>] fn(self, &[Ruby]) -> Self"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
         "tachibana::PreparedText": {
           "fields": {},
           "generics": "<'s, 't>",
           "has_private_fields": true,
           "kind": "struct",
           "methods": {
-            "at": "[impl<'s>] fn(&self, impl Into<TextPosition>) -> TapQuery<'s, '_>",
-            "at_utf16": "[impl<'s>] fn(&self, usize) -> TapQuery<'s, '_>",
-            "at_utf8": "[impl<'s>] fn(&self, usize) -> TapQuery<'s, '_>",
+            "at": "[impl<'s>] fn(&self, impl Into<TextPosition>) -> PositionQuery<'s, '_>",
+            "at_utf16": "[impl<'s>] fn(&self, usize) -> PositionQuery<'s, '_>",
+            "at_utf8": "[impl<'s>] fn(&self, usize) -> PositionQuery<'s, '_>",
             "tokens": "[impl<'s>] fn(&self) -> Result<&[AnalyzedToken], Error>"
           },
           "non_exhaustive": false,
@@ -4300,33 +4332,16 @@
             "into_owned": "[impl<'s>] fn(self) -> OwnedResolution",
             "is_truncated": "[impl<'s>] fn(&self) -> bool",
             "limits_reached": "[impl<'s>] fn(&self) -> &[LimitReason]",
-            "load_cards": "fn(&self) -> Result<Cards, Error>",
-            "load_cards_with_cancellation": "fn(&self, &CancellationToken) -> Result<Cards, Error>",
-            "load_selected": "fn(&self, &[WordId]) -> Result<LoadedCards, Error>",
-            "load_selected_with_cancellation": "fn(&self, &[WordId], &CancellationToken) -> Result<LoadedCards, Error>",
+            "load": "fn(&self) -> Result<LoadedResolution, Error>",
+            "load_selected": "fn(&self, &[WordId]) -> Result<LoadedResolution, Error>",
+            "load_selected_with_cancellation": "fn(&self, &[WordId], &CancellationToken) -> Result<LoadedResolution, Error>",
+            "load_with_cancellation": "fn(&self, &CancellationToken) -> Result<LoadedResolution, Error>",
             "outcome": "[impl<'s>] fn(&self) -> LookupOutcome<'_, 's>",
             "token": "[impl<'s>] fn(&self) -> Option<&AnalyzedToken>",
             "words": "[impl<'s>] fn(&self) -> &[Word<'s>]"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
-        },
-        "tachibana::ResolvedWord": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "entries": "fn(&self) -> &[MatchedEntry]",
-            "id": "fn(&self) -> WordId",
-            "primary_evidence": "fn(&self) -> &MatchEvidence",
-            "reading": "fn(&self) -> &str",
-            "span": "fn(&self) -> Utf8Span",
-            "term": "fn(&self) -> &str",
-            "uses_token_tags": "fn(&self) -> bool"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "tuple"
         },
         "tachibana::Ruby": {
           "fields": {},
@@ -4335,21 +4350,6 @@
           "kind": "struct",
           "methods": {
             "new": "fn(Utf8Span, impl Into<String>) -> Self"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
-        "tachibana::Section": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "articles": "fn(&self) -> &[Article]",
-            "dictionary_id": "fn(&self) -> &DictionaryId",
-            "snapshot_id": "fn(&self) -> &SnapshotId",
-            "tags": "fn(&self) -> &[Tag]",
-            "title": "fn(&self) -> &str"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
@@ -4429,24 +4429,6 @@
           "kind": "struct",
           "methods": {},
           "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::TapQuery": {
-          "fields": {},
-          "generics": "<'s, 't>",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "cancellation": "[impl<'s, 't>] fn(self, &CancellationToken) -> Self",
-            "candidates": "[impl<'s, 't>] fn(self) -> Result<CandidateSet, Error>",
-            "context": "[impl<'s, 't>] fn(self, ContextMode) -> Self",
-            "explain": "[impl<'s, 't>] fn(self) -> Result<Explanation, Error>",
-            "load_cards": "[impl<'s, 't>] fn(self) -> Result<Cards, Error>",
-            "max_words": "[impl<'s, 't>] fn(self, u32) -> Self",
-            "resolve": "[impl<'s, 't>] fn(self) -> Result<Resolution<'s>, Error>",
-            "with_ruby": "[impl<'s, 't>] fn(self, &[Ruby]) -> Self"
-          },
-          "non_exhaustive": false,
           "struct_kind": "plain"
         },
         "tachibana::TermEntry": {
@@ -4548,7 +4530,7 @@
             "candidates": "[impl<'s>] fn(self) -> Result<CandidateSet, Error>",
             "exact": "[impl<'s>] fn(self) -> Self",
             "explain": "[impl<'s>] fn(self) -> Result<Explanation, Error>",
-            "load_cards": "[impl<'s>] fn(self) -> Result<Cards, Error>",
+            "load": "[impl<'s>] fn(self) -> Result<LoadedResolution, Error>",
             "matching": "[impl<'s>] fn(self, MatchMode) -> Self",
             "max_words": "[impl<'s>] fn(self, u32) -> Self",
             "resolve": "[impl<'s>] fn(self) -> Result<Resolution<'s>, Error>"
@@ -4625,8 +4607,8 @@
           "methods": {
             "entries": "fn(&self) -> &[MatchedEntry]",
             "id": "fn(&self) -> WordId",
-            "load_card": "fn(&self) -> Result<Card, Error>",
-            "load_card_with_cancellation": "fn(&self, &CancellationToken) -> Result<Card, Error>",
+            "load": "fn(&self) -> Result<LoadedWord, Error>",
+            "load_with_cancellation": "fn(&self, &CancellationToken) -> Result<LoadedWord, Error>",
             "primary_evidence": "fn(&self) -> &MatchEvidence",
             "reading": "fn(&self) -> &str",
             "span": "fn(&self) -> Utf8Span",
@@ -4653,7 +4635,7 @@
             "entries": "fn(&self) -> &[Entry]",
             "from_reader": "fn(impl Read + Seek) -> Result<Self, Error>",
             "lookup": "fn(&self, &str) -> impl Iterator<Item = &Entry>",
-            "metadata": "fn(&self) -> &Metadata",
+            "metadata": "fn(&self) -> &DictionaryMetadata",
             "open": "fn(impl AsRef<Path>) -> Result<Self, Error>"
           },
           "non_exhaustive": false,
@@ -4776,20 +4758,6 @@
           "type": "u32",
           "value": "2u32"
         },
-        "tachibana::contract::CardsResponse": {
-          "fields": {
-            "cards": "Vec<super::super::ReaderCard>",
-            "decision": "ReaderDecision",
-            "request_id": "u64",
-            "schema_version": "u32"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
         "tachibana::contract::ContractError": {
           "fields": {
             "code": "ContractErrorCode",
@@ -4865,6 +4833,38 @@
             "source_sha256": "String",
             "title": "String",
             "uninterpreted_banks": "Vec<String>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::DictionaryMetadata": {
+          "fields": {
+            "attribution": "String",
+            "description": "String",
+            "format": "u32",
+            "raw_json": "String",
+            "revision": "String",
+            "snapshot_id": "String",
+            "title": "String"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::DictionarySection": {
+          "fields": {
+            "articles": "Vec<super::Article>",
+            "dictionary_id": "String",
+            "snapshot_id": "String",
+            "tags": "Vec<super::Tag>",
+            "title": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -5093,6 +5093,25 @@
             }
           }
         },
+        "tachibana::contract::HostCatalog": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "collect_garbage": "fn(&self) -> Result<(), ContractError>",
+            "delete": "fn(&self, &str) -> Result<(), ContractError>",
+            "import": "fn(&self, impl Read + Seek, &ImportRequest, &ImportJob, impl FnMut(ImportProgress)) -> Result<InstalledDictionary, ContractError>",
+            "list": "fn(&self) -> Result<Vec<InstalledDictionary>, ContractError>",
+            "open": "fn(impl AsRef<Path>) -> Result<Self, ContractError>",
+            "open_store": "fn(HostStore) -> Result<Self, ContractError>",
+            "rename": "fn(&self, &str, Option<&str>) -> Result<(), ContractError>",
+            "set_enabled": "fn(&self, &str, bool) -> Result<(), ContractError>",
+            "set_order": "fn(&self, &[String]) -> Result<(), ContractError>"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
         "tachibana::contract::HostEngine": {
           "fields": {},
           "generics": "",
@@ -5136,25 +5155,6 @@
             "Off": "unit"
           }
         },
-        "tachibana::contract::HostInstaller": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "collect_garbage": "fn(&self) -> Result<(), ContractError>",
-            "delete": "fn(&self, &str) -> Result<(), ContractError>",
-            "import": "fn(&self, impl Read + Seek, &ImportRequest, &ImportJob, impl FnMut(ImportProgress)) -> Result<InstalledDictionary, ContractError>",
-            "list": "fn(&self) -> Result<Vec<InstalledDictionary>, ContractError>",
-            "open": "fn(impl AsRef<Path>) -> Result<Self, ContractError>",
-            "open_store": "fn(HostStore) -> Result<Self, ContractError>",
-            "rename": "fn(&self, &str, Option<&str>) -> Result<(), ContractError>",
-            "set_enabled": "fn(&self, &str, bool) -> Result<(), ContractError>",
-            "set_order": "fn(&self, &[String]) -> Result<(), ContractError>"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
         "tachibana::contract::HostSession": {
           "fields": {},
           "generics": "",
@@ -5162,19 +5162,19 @@
           "kind": "struct",
           "methods": {
             "analyze_text": "fn(&self, &AnalyzeTextRequest) -> Result<AnalyzeTextResponse, ContractError>",
-            "articles": "fn(&self, &ArticlesRequest) -> Result<ArticlesResponse, ContractError>",
             "cancel": "fn(&self, u64) -> bool",
             "dictionaries": "fn(&self) -> Vec<DictionaryInfo>",
             "has_context_analyzer": "fn(&self) -> bool",
             "has_frequency_dictionary": "fn(&self) -> bool",
             "load_article": "fn(&self, &ArticleRequest) -> Result<ArticleResponse, ContractError>",
+            "load_articles": "fn(&self, &ArticlesRequest) -> Result<ArticlesResponse, ContractError>",
             "load_resource": "fn(&self, &ResourceRequest) -> Result<ResourceResponse, ContractError>",
-            "load_selected": "fn(&self, &LoadSelectedRequest, &CancellationToken) -> Result<LoadedCardsResponse, ContractError>",
+            "load_selected": "fn(&self, &LoadSelectedRequest, &CancellationToken) -> Result<LoadSelectedResponse, ContractError>",
             "lookup_at": "fn(&self, &LookupAtRequest) -> Result<LookupAtResponse, ContractError>",
-            "lookup_cards": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<CardsResponse, ContractError>",
             "lookup_exact": "fn(&self, &ExactLookupRequest) -> Result<ExactLookupResponse, ContractError>",
             "lookup_japanese": "fn(&self, &JapaneseLookupRequest) -> Result<JapaneseLookupResponse, ContractError>",
             "lookup_japanese_at": "fn(&self, &JapaneseLookupAtRequest) -> Result<JapaneseLookupAtResponse, ContractError>",
+            "lookup_words": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<LookupWordsResponse, ContractError>",
             "metadata": "fn(&self, &MetadataRequest) -> Result<MetadataResponse, ContractError>",
             "release_resolution": "fn(&self, &ResolutionId) -> Result<(), ContractError>",
             "resolve": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<ResolveResponse, ContractError>",
@@ -5398,10 +5398,13 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::LoadedCard": {
+        "tachibana::contract::LoadSelectedResponse": {
           "fields": {
-            "card": "super::super::ReaderCard",
-            "id": "SelectedWordId"
+            "decision": "LookupDecision",
+            "request_id": "u64",
+            "resolution_id": "ResolutionId",
+            "schema_version": "u32",
+            "words": "Vec<LoadedWord>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -5410,13 +5413,10 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::LoadedCardsResponse": {
+        "tachibana::contract::LoadedWord": {
           "fields": {
-            "cards": "Vec<LoadedCard>",
-            "decision": "ReaderDecision",
-            "request_id": "u64",
-            "resolution_id": "ResolutionId",
-            "schema_version": "u32"
+            "details": "super::super::WordDetails",
+            "id": "SelectedWordId"
           },
           "generics": "",
           "has_private_fields": false,
@@ -5472,6 +5472,22 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
+        "tachibana::contract::LookupDecision": {
+          "fields": {
+            "context_status": "String",
+            "highlight": "Option<super::super::DualSpan>",
+            "limits_reached": "Vec<String>",
+            "outcome": "String",
+            "resolved_position": "super::super::DualOffset",
+            "token": "Option<super::super::TokenInfo>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
         "tachibana::contract::LookupHit": {
           "fields": {
             "entry": "EntryRef",
@@ -5479,6 +5495,20 @@
             "reading": "String",
             "source": "SourceLocation",
             "term": "String"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::LookupWordsResponse": {
+          "fields": {
+            "decision": "LookupDecision",
+            "request_id": "u64",
+            "schema_version": "u32",
+            "words": "Vec<super::super::WordDetails>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -5535,23 +5565,6 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::Metadata": {
-          "fields": {
-            "attribution": "String",
-            "description": "String",
-            "format": "u32",
-            "raw_json": "String",
-            "revision": "String",
-            "snapshot_id": "String",
-            "title": "String"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
         "tachibana::contract::MetadataRequest": {
           "fields": {
             "request_id": "u64",
@@ -5568,7 +5581,7 @@
         },
         "tachibana::contract::MetadataResponse": {
           "fields": {
-            "metadata": "super::Metadata",
+            "metadata": "super::DictionaryMetadata",
             "request_id": "u64"
           },
           "generics": "",
@@ -5598,65 +5611,6 @@
             "nasal": "Vec<u32>",
             "pattern": "Option<String>",
             "tags": "Vec<String>"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderCard": {
-          "fields": {
-            "meta": "super::TermMeta",
-            "sections": "Vec<ReaderSection>",
-            "term_tags": "Vec<super::Tag>",
-            "word": "ReaderWord"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderDecision": {
-          "fields": {
-            "context_status": "String",
-            "highlight": "Option<super::super::DualSpan>",
-            "limits_reached": "Vec<String>",
-            "outcome": "String",
-            "resolved_position": "super::super::DualOffset",
-            "token": "Option<super::super::TokenInfo>"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderSection": {
-          "fields": {
-            "articles": "Vec<super::Article>",
-            "dictionary_id": "String",
-            "snapshot_id": "String",
-            "tags": "Vec<super::Tag>",
-            "title": "String"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderWord": {
-          "fields": {
-            "hits": "Vec<super::JapaneseLookupHit>",
-            "reading": "String",
-            "span": "super::DualSpan",
-            "term": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -5699,7 +5653,7 @@
         },
         "tachibana::contract::ResolveResponse": {
           "fields": {
-            "decision": "ReaderDecision",
+            "decision": "LookupDecision",
             "request_id": "u64",
             "resolution_id": "ResolutionId",
             "schema_version": "u32",
@@ -5755,9 +5709,12 @@
         },
         "tachibana::contract::SelectedWord": {
           "fields": {
+            "hits": "Vec<super::super::JapaneseLookupHit>",
             "id": "SelectedWordId",
             "origins": "Vec<String>",
-            "word": "super::super::ReaderWord"
+            "reading": "String",
+            "span": "super::super::DualSpan",
+            "term": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -5895,6 +5852,23 @@
             "reading": "String",
             "span": "super::DualSpan",
             "tags": "Vec<super::Tag>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::WordDetails": {
+          "fields": {
+            "hits": "Vec<super::JapaneseLookupHit>",
+            "meta": "super::TermMeta",
+            "reading": "String",
+            "sections": "Vec<DictionarySection>",
+            "span": "super::DualSpan",
+            "term": "String",
+            "term_tags": "Vec<super::Tag>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -6228,7 +6202,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -6414,7 +6388,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -6495,7 +6469,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -6743,38 +6717,6 @@
           "non_exhaustive": false,
           "struct_kind": "plain"
         },
-        "tachibana::Card": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "meta": "fn(&self) -> &TermMeta",
-            "sections": "fn(&self) -> &[Section]",
-            "term_tags": "fn(&self) -> &[Tag]",
-            "word": "fn(&self) -> &ResolvedWord",
-            "word_id": "fn(&self) -> WordId"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
-        "tachibana::Cards": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "cards": "fn(&self) -> &[Card]",
-            "context_status": "fn(&self) -> ContextStatus",
-            "first": "fn(&self) -> Option<&Card>",
-            "highlight": "fn(&self) -> Option<Utf8Span>",
-            "is_truncated": "fn(&self) -> bool",
-            "limits_reached": "fn(&self) -> &[LimitReason]",
-            "token": "fn(&self) -> Option<&AnalyzedToken>"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
         "tachibana::ContextAnalysis": {
           "fields": {
             "tokens": "Vec<AnalyzedToken>",
@@ -6877,6 +6819,41 @@
             "Pitch": "unit",
             "Terms": "unit"
           }
+        },
+        "tachibana::DictionaryMetadata": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "attribution": "fn(&self) -> &str",
+            "author": "fn(&self) -> Option<&str>",
+            "description": "fn(&self) -> &str",
+            "download_url": "fn(&self) -> Option<&str>",
+            "format": "fn(&self) -> u32",
+            "index_url": "fn(&self) -> Option<&str>",
+            "is_updatable": "fn(&self) -> bool",
+            "raw_json": "fn(&self) -> &RawValue",
+            "revision": "fn(&self) -> &str",
+            "title": "fn(&self) -> &str"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
+        "tachibana::DictionarySection": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "articles": "fn(&self) -> &[Article]",
+            "dictionary_id": "fn(&self) -> &DictionaryId",
+            "snapshot_id": "fn(&self) -> &SnapshotId",
+            "tags": "fn(&self) -> &[Tag]",
+            "title": "fn(&self) -> &str"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
         },
         "tachibana::Engine": {
           "fields": {},
@@ -7321,10 +7298,37 @@
             "MaxWords": "unit"
           }
         },
-        "tachibana::LoadedCards": {
+        "tachibana::LoadedResolution": {
+          "fields": {},
           "generics": "",
-          "kind": "type_alias",
-          "target": "Cards"
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "context_status": "fn(&self) -> ContextStatus",
+            "first": "fn(&self) -> Option<&LoadedWord>",
+            "highlight": "fn(&self) -> Option<Utf8Span>",
+            "is_truncated": "fn(&self) -> bool",
+            "limits_reached": "fn(&self) -> &[LimitReason]",
+            "token": "fn(&self) -> Option<&AnalyzedToken>",
+            "words": "fn(&self) -> &[LoadedWord]"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
+        "tachibana::LoadedWord": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "meta": "fn(&self) -> &TermMeta",
+            "sections": "fn(&self) -> &[DictionarySection]",
+            "term_tags": "fn(&self) -> &[Tag]",
+            "word": "fn(&self) -> &OwnedWord",
+            "word_id": "fn(&self) -> WordId"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
         },
         "tachibana::LookupOutcome": {
           "generics": "<'r, 's>",
@@ -7352,22 +7356,22 @@
           "kind": "struct",
           "methods": {
             "analyze": "fn(&self, &str) -> Result<Analysis, Error>",
-            "at": "fn<'s, 't>(self: &'s Self, &'t str, impl Into<TextPosition>) -> TapQuery<'s, 't>",
-            "at_utf16": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> TapQuery<'s, 't>",
-            "at_utf8": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> TapQuery<'s, 't>",
+            "at": "fn<'s, 't>(self: &'s Self, &'t str, impl Into<TextPosition>) -> PositionQuery<'s, 't>",
+            "at_utf16": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> PositionQuery<'s, 't>",
+            "at_utf8": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> PositionQuery<'s, 't>",
             "context_analyzer": "fn(&self) -> Option<&dyn ContextAnalyzer>",
             "dictionaries": "fn(&self) -> impl ExactSizeIterator<Item = &DictionaryInfo>",
             "frequency_dictionary": "fn(&self) -> Option<&FrequencyDictionary>",
             "load_article": "fn(&self, &EntryRef) -> Result<Entry, Error>",
             "load_resource": "fn(&self, &SnapshotId, &str) -> Result<Option<Vec<u8>>, Error>",
-            "load_selected": "fn(&self, &OwnedResolution, &[WordId]) -> Result<LoadedCards, Error>",
-            "load_selected_with_cancellation": "fn(&self, &OwnedResolution, &[WordId], &CancellationToken) -> Result<LoadedCards, Error>",
+            "load_selected": "fn(&self, &OwnedResolution, &[WordId]) -> Result<LoadedResolution, Error>",
+            "load_selected_with_cancellation": "fn(&self, &OwnedResolution, &[WordId], &CancellationToken) -> Result<LoadedResolution, Error>",
             "lookup_at": "fn(&self, &str, impl Into<TextPosition>, &LookupAtOptions, &CancellationToken) -> Result<LookupAtResults, Error>",
             "lookup_exact": "fn(&self, &str, u32) -> Result<LookupResults, Error>",
             "lookup_headword": "fn(&self, &str, u32) -> Result<LookupResults, Error>",
             "lookup_japanese": "fn(&self, &str, &JapaneseLookupOptions, &CancellationToken) -> Result<JapaneseLookupResults, Error>",
             "lookup_japanese_at": "fn(&self, &str, impl Into<TextPosition>, &JapaneseLookupOptions, &CancellationToken) -> Result<JapaneseLookupResults, Error>",
-            "metadata": "fn(&self, &SnapshotId) -> Result<&Metadata, Error>",
+            "metadata": "fn(&self, &SnapshotId) -> Result<&DictionaryMetadata, Error>",
             "prepare": "fn<'s, 't>(self: &'s Self, &'t str) -> Result<PreparedText<'s, 't>, Error>",
             "reader_options": "fn(&self) -> JapaneseLookupOptions",
             "resolve_form_of": "fn(&self, &EntryRef, &FormOfOptions, &CancellationToken) -> Result<FormOfResolution, Error>",
@@ -7455,26 +7459,6 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::Metadata": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "attribution": "fn(&self) -> &str",
-            "author": "fn(&self) -> Option<&str>",
-            "description": "fn(&self) -> &str",
-            "download_url": "fn(&self) -> Option<&str>",
-            "format": "fn(&self) -> u32",
-            "index_url": "fn(&self) -> Option<&str>",
-            "is_updatable": "fn(&self) -> bool",
-            "raw_json": "fn(&self) -> &RawValue",
-            "revision": "fn(&self) -> &str",
-            "title": "fn(&self) -> &str"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
         "tachibana::OwnedResolution": {
           "fields": {},
           "generics": "",
@@ -7487,10 +7471,27 @@
             "is_truncated": "fn(&self) -> bool",
             "limits_reached": "fn(&self) -> &[LimitReason]",
             "token": "fn(&self) -> Option<&AnalyzedToken>",
-            "words": "fn(&self) -> &[ResolvedWord]"
+            "words": "fn(&self) -> &[OwnedWord]"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
+        },
+        "tachibana::OwnedWord": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "entries": "fn(&self) -> &[MatchedEntry]",
+            "id": "fn(&self) -> WordId",
+            "primary_evidence": "fn(&self) -> &MatchEvidence",
+            "reading": "fn(&self) -> &str",
+            "span": "fn(&self) -> Utf8Span",
+            "term": "fn(&self) -> &str",
+            "uses_token_tags": "fn(&self) -> bool"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "tuple"
         },
         "tachibana::Pitch": {
           "fields": {
@@ -7536,15 +7537,33 @@
             }
           }
         },
+        "tachibana::PositionQuery": {
+          "fields": {},
+          "generics": "<'s, 't>",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "cancellation": "[impl<'s, 't>] fn(self, &CancellationToken) -> Self",
+            "candidates": "[impl<'s, 't>] fn(self) -> Result<CandidateSet, Error>",
+            "context": "[impl<'s, 't>] fn(self, ContextMode) -> Self",
+            "explain": "[impl<'s, 't>] fn(self) -> Result<Explanation, Error>",
+            "load": "[impl<'s, 't>] fn(self) -> Result<LoadedResolution, Error>",
+            "max_words": "[impl<'s, 't>] fn(self, u32) -> Self",
+            "resolve": "[impl<'s, 't>] fn(self) -> Result<Resolution<'s>, Error>",
+            "ruby": "[impl<'s, 't>] fn(self, &[Ruby]) -> Self"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
         "tachibana::PreparedText": {
           "fields": {},
           "generics": "<'s, 't>",
           "has_private_fields": true,
           "kind": "struct",
           "methods": {
-            "at": "[impl<'s>] fn(&self, impl Into<TextPosition>) -> TapQuery<'s, '_>",
-            "at_utf16": "[impl<'s>] fn(&self, usize) -> TapQuery<'s, '_>",
-            "at_utf8": "[impl<'s>] fn(&self, usize) -> TapQuery<'s, '_>",
+            "at": "[impl<'s>] fn(&self, impl Into<TextPosition>) -> PositionQuery<'s, '_>",
+            "at_utf16": "[impl<'s>] fn(&self, usize) -> PositionQuery<'s, '_>",
+            "at_utf8": "[impl<'s>] fn(&self, usize) -> PositionQuery<'s, '_>",
             "tokens": "[impl<'s>] fn(&self) -> Result<&[AnalyzedToken], Error>"
           },
           "non_exhaustive": false,
@@ -7563,33 +7582,16 @@
             "into_owned": "[impl<'s>] fn(self) -> OwnedResolution",
             "is_truncated": "[impl<'s>] fn(&self) -> bool",
             "limits_reached": "[impl<'s>] fn(&self) -> &[LimitReason]",
-            "load_cards": "fn(&self) -> Result<Cards, Error>",
-            "load_cards_with_cancellation": "fn(&self, &CancellationToken) -> Result<Cards, Error>",
-            "load_selected": "fn(&self, &[WordId]) -> Result<LoadedCards, Error>",
-            "load_selected_with_cancellation": "fn(&self, &[WordId], &CancellationToken) -> Result<LoadedCards, Error>",
+            "load": "fn(&self) -> Result<LoadedResolution, Error>",
+            "load_selected": "fn(&self, &[WordId]) -> Result<LoadedResolution, Error>",
+            "load_selected_with_cancellation": "fn(&self, &[WordId], &CancellationToken) -> Result<LoadedResolution, Error>",
+            "load_with_cancellation": "fn(&self, &CancellationToken) -> Result<LoadedResolution, Error>",
             "outcome": "[impl<'s>] fn(&self) -> LookupOutcome<'_, 's>",
             "token": "[impl<'s>] fn(&self) -> Option<&AnalyzedToken>",
             "words": "[impl<'s>] fn(&self) -> &[Word<'s>]"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
-        },
-        "tachibana::ResolvedWord": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "entries": "fn(&self) -> &[MatchedEntry]",
-            "id": "fn(&self) -> WordId",
-            "primary_evidence": "fn(&self) -> &MatchEvidence",
-            "reading": "fn(&self) -> &str",
-            "span": "fn(&self) -> Utf8Span",
-            "term": "fn(&self) -> &str",
-            "uses_token_tags": "fn(&self) -> bool"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "tuple"
         },
         "tachibana::Ruby": {
           "fields": {},
@@ -7598,21 +7600,6 @@
           "kind": "struct",
           "methods": {
             "new": "fn(Utf8Span, impl Into<String>) -> Self"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
-        "tachibana::Section": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "articles": "fn(&self) -> &[Article]",
-            "dictionary_id": "fn(&self) -> &DictionaryId",
-            "snapshot_id": "fn(&self) -> &SnapshotId",
-            "tags": "fn(&self) -> &[Tag]",
-            "title": "fn(&self) -> &str"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
@@ -7692,24 +7679,6 @@
           "kind": "struct",
           "methods": {},
           "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::TapQuery": {
-          "fields": {},
-          "generics": "<'s, 't>",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "cancellation": "[impl<'s, 't>] fn(self, &CancellationToken) -> Self",
-            "candidates": "[impl<'s, 't>] fn(self) -> Result<CandidateSet, Error>",
-            "context": "[impl<'s, 't>] fn(self, ContextMode) -> Self",
-            "explain": "[impl<'s, 't>] fn(self) -> Result<Explanation, Error>",
-            "load_cards": "[impl<'s, 't>] fn(self) -> Result<Cards, Error>",
-            "max_words": "[impl<'s, 't>] fn(self, u32) -> Self",
-            "resolve": "[impl<'s, 't>] fn(self) -> Result<Resolution<'s>, Error>",
-            "with_ruby": "[impl<'s, 't>] fn(self, &[Ruby]) -> Self"
-          },
-          "non_exhaustive": false,
           "struct_kind": "plain"
         },
         "tachibana::TermEntry": {
@@ -7811,7 +7780,7 @@
             "candidates": "[impl<'s>] fn(self) -> Result<CandidateSet, Error>",
             "exact": "[impl<'s>] fn(self) -> Self",
             "explain": "[impl<'s>] fn(self) -> Result<Explanation, Error>",
-            "load_cards": "[impl<'s>] fn(self) -> Result<Cards, Error>",
+            "load": "[impl<'s>] fn(self) -> Result<LoadedResolution, Error>",
             "matching": "[impl<'s>] fn(self, MatchMode) -> Self",
             "max_words": "[impl<'s>] fn(self, u32) -> Self",
             "resolve": "[impl<'s>] fn(self) -> Result<Resolution<'s>, Error>"
@@ -7888,8 +7857,8 @@
           "methods": {
             "entries": "fn(&self) -> &[MatchedEntry]",
             "id": "fn(&self) -> WordId",
-            "load_card": "fn(&self) -> Result<Card, Error>",
-            "load_card_with_cancellation": "fn(&self, &CancellationToken) -> Result<Card, Error>",
+            "load": "fn(&self) -> Result<LoadedWord, Error>",
+            "load_with_cancellation": "fn(&self, &CancellationToken) -> Result<LoadedWord, Error>",
             "primary_evidence": "fn(&self) -> &MatchEvidence",
             "reading": "fn(&self) -> &str",
             "span": "fn(&self) -> Utf8Span",
@@ -8020,20 +7989,6 @@
           "type": "u32",
           "value": "2u32"
         },
-        "tachibana::contract::CardsResponse": {
-          "fields": {
-            "cards": "Vec<super::super::ReaderCard>",
-            "decision": "ReaderDecision",
-            "request_id": "u64",
-            "schema_version": "u32"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
         "tachibana::contract::ContractError": {
           "fields": {
             "code": "ContractErrorCode",
@@ -8109,6 +8064,38 @@
             "source_sha256": "String",
             "title": "String",
             "uninterpreted_banks": "Vec<String>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::DictionaryMetadata": {
+          "fields": {
+            "attribution": "String",
+            "description": "String",
+            "format": "u32",
+            "raw_json": "String",
+            "revision": "String",
+            "snapshot_id": "String",
+            "title": "String"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::DictionarySection": {
+          "fields": {
+            "articles": "Vec<super::Article>",
+            "dictionary_id": "String",
+            "snapshot_id": "String",
+            "tags": "Vec<super::Tag>",
+            "title": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -8387,19 +8374,19 @@
           "kind": "struct",
           "methods": {
             "analyze_text": "fn(&self, &AnalyzeTextRequest) -> Result<AnalyzeTextResponse, ContractError>",
-            "articles": "fn(&self, &ArticlesRequest) -> Result<ArticlesResponse, ContractError>",
             "cancel": "fn(&self, u64) -> bool",
             "dictionaries": "fn(&self) -> Vec<DictionaryInfo>",
             "has_context_analyzer": "fn(&self) -> bool",
             "has_frequency_dictionary": "fn(&self) -> bool",
             "load_article": "fn(&self, &ArticleRequest) -> Result<ArticleResponse, ContractError>",
+            "load_articles": "fn(&self, &ArticlesRequest) -> Result<ArticlesResponse, ContractError>",
             "load_resource": "fn(&self, &ResourceRequest) -> Result<ResourceResponse, ContractError>",
-            "load_selected": "fn(&self, &LoadSelectedRequest, &CancellationToken) -> Result<LoadedCardsResponse, ContractError>",
+            "load_selected": "fn(&self, &LoadSelectedRequest, &CancellationToken) -> Result<LoadSelectedResponse, ContractError>",
             "lookup_at": "fn(&self, &LookupAtRequest) -> Result<LookupAtResponse, ContractError>",
-            "lookup_cards": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<CardsResponse, ContractError>",
             "lookup_exact": "fn(&self, &ExactLookupRequest) -> Result<ExactLookupResponse, ContractError>",
             "lookup_japanese": "fn(&self, &JapaneseLookupRequest) -> Result<JapaneseLookupResponse, ContractError>",
             "lookup_japanese_at": "fn(&self, &JapaneseLookupAtRequest) -> Result<JapaneseLookupAtResponse, ContractError>",
+            "lookup_words": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<LookupWordsResponse, ContractError>",
             "metadata": "fn(&self, &MetadataRequest) -> Result<MetadataResponse, ContractError>",
             "release_resolution": "fn(&self, &ResolutionId) -> Result<(), ContractError>",
             "resolve": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<ResolveResponse, ContractError>",
@@ -8539,10 +8526,13 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::LoadedCard": {
+        "tachibana::contract::LoadSelectedResponse": {
           "fields": {
-            "card": "super::super::ReaderCard",
-            "id": "SelectedWordId"
+            "decision": "LookupDecision",
+            "request_id": "u64",
+            "resolution_id": "ResolutionId",
+            "schema_version": "u32",
+            "words": "Vec<LoadedWord>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -8551,13 +8541,10 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::LoadedCardsResponse": {
+        "tachibana::contract::LoadedWord": {
           "fields": {
-            "cards": "Vec<LoadedCard>",
-            "decision": "ReaderDecision",
-            "request_id": "u64",
-            "resolution_id": "ResolutionId",
-            "schema_version": "u32"
+            "details": "super::super::WordDetails",
+            "id": "SelectedWordId"
           },
           "generics": "",
           "has_private_fields": false,
@@ -8613,6 +8600,22 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
+        "tachibana::contract::LookupDecision": {
+          "fields": {
+            "context_status": "String",
+            "highlight": "Option<super::super::DualSpan>",
+            "limits_reached": "Vec<String>",
+            "outcome": "String",
+            "resolved_position": "super::super::DualOffset",
+            "token": "Option<super::super::TokenInfo>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
         "tachibana::contract::LookupHit": {
           "fields": {
             "entry": "EntryRef",
@@ -8620,6 +8623,20 @@
             "reading": "String",
             "source": "SourceLocation",
             "term": "String"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::LookupWordsResponse": {
+          "fields": {
+            "decision": "LookupDecision",
+            "request_id": "u64",
+            "schema_version": "u32",
+            "words": "Vec<super::super::WordDetails>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -8676,23 +8693,6 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::Metadata": {
-          "fields": {
-            "attribution": "String",
-            "description": "String",
-            "format": "u32",
-            "raw_json": "String",
-            "revision": "String",
-            "snapshot_id": "String",
-            "title": "String"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
         "tachibana::contract::MetadataRequest": {
           "fields": {
             "request_id": "u64",
@@ -8709,7 +8709,7 @@
         },
         "tachibana::contract::MetadataResponse": {
           "fields": {
-            "metadata": "super::Metadata",
+            "metadata": "super::DictionaryMetadata",
             "request_id": "u64"
           },
           "generics": "",
@@ -8739,65 +8739,6 @@
             "nasal": "Vec<u32>",
             "pattern": "Option<String>",
             "tags": "Vec<String>"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderCard": {
-          "fields": {
-            "meta": "super::TermMeta",
-            "sections": "Vec<ReaderSection>",
-            "term_tags": "Vec<super::Tag>",
-            "word": "ReaderWord"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderDecision": {
-          "fields": {
-            "context_status": "String",
-            "highlight": "Option<super::super::DualSpan>",
-            "limits_reached": "Vec<String>",
-            "outcome": "String",
-            "resolved_position": "super::super::DualOffset",
-            "token": "Option<super::super::TokenInfo>"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderSection": {
-          "fields": {
-            "articles": "Vec<super::Article>",
-            "dictionary_id": "String",
-            "snapshot_id": "String",
-            "tags": "Vec<super::Tag>",
-            "title": "String"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderWord": {
-          "fields": {
-            "hits": "Vec<super::JapaneseLookupHit>",
-            "reading": "String",
-            "span": "super::DualSpan",
-            "term": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -8840,7 +8781,7 @@
         },
         "tachibana::contract::ResolveResponse": {
           "fields": {
-            "decision": "ReaderDecision",
+            "decision": "LookupDecision",
             "request_id": "u64",
             "resolution_id": "ResolutionId",
             "schema_version": "u32",
@@ -8896,9 +8837,12 @@
         },
         "tachibana::contract::SelectedWord": {
           "fields": {
+            "hits": "Vec<super::super::JapaneseLookupHit>",
             "id": "SelectedWordId",
             "origins": "Vec<String>",
-            "word": "super::super::ReaderWord"
+            "reading": "String",
+            "span": "super::super::DualSpan",
+            "term": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -9036,6 +8980,23 @@
             "reading": "String",
             "span": "super::DualSpan",
             "tags": "Vec<super::Tag>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::WordDetails": {
+          "fields": {
+            "hits": "Vec<super::JapaneseLookupHit>",
+            "meta": "super::TermMeta",
+            "reading": "String",
+            "sections": "Vec<DictionarySection>",
+            "span": "super::DualSpan",
+            "term": "String",
+            "term_tags": "Vec<super::Tag>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -9369,7 +9330,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -9555,7 +9516,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -9636,7 +9597,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -9884,38 +9845,6 @@
           "non_exhaustive": false,
           "struct_kind": "plain"
         },
-        "tachibana::Card": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "meta": "fn(&self) -> &TermMeta",
-            "sections": "fn(&self) -> &[Section]",
-            "term_tags": "fn(&self) -> &[Tag]",
-            "word": "fn(&self) -> &ResolvedWord",
-            "word_id": "fn(&self) -> WordId"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
-        "tachibana::Cards": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "cards": "fn(&self) -> &[Card]",
-            "context_status": "fn(&self) -> ContextStatus",
-            "first": "fn(&self) -> Option<&Card>",
-            "highlight": "fn(&self) -> Option<Utf8Span>",
-            "is_truncated": "fn(&self) -> bool",
-            "limits_reached": "fn(&self) -> &[LimitReason]",
-            "token": "fn(&self) -> Option<&AnalyzedToken>"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
         "tachibana::ContextAnalysis": {
           "fields": {
             "tokens": "Vec<AnalyzedToken>",
@@ -10018,6 +9947,41 @@
             "Pitch": "unit",
             "Terms": "unit"
           }
+        },
+        "tachibana::DictionaryMetadata": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "attribution": "fn(&self) -> &str",
+            "author": "fn(&self) -> Option<&str>",
+            "description": "fn(&self) -> &str",
+            "download_url": "fn(&self) -> Option<&str>",
+            "format": "fn(&self) -> u32",
+            "index_url": "fn(&self) -> Option<&str>",
+            "is_updatable": "fn(&self) -> bool",
+            "raw_json": "fn(&self) -> &RawValue",
+            "revision": "fn(&self) -> &str",
+            "title": "fn(&self) -> &str"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
+        "tachibana::DictionarySection": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "articles": "fn(&self) -> &[Article]",
+            "dictionary_id": "fn(&self) -> &DictionaryId",
+            "snapshot_id": "fn(&self) -> &SnapshotId",
+            "tags": "fn(&self) -> &[Tag]",
+            "title": "fn(&self) -> &str"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
         },
         "tachibana::Engine": {
           "fields": {},
@@ -10462,10 +10426,37 @@
             "MaxWords": "unit"
           }
         },
-        "tachibana::LoadedCards": {
+        "tachibana::LoadedResolution": {
+          "fields": {},
           "generics": "",
-          "kind": "type_alias",
-          "target": "Cards"
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "context_status": "fn(&self) -> ContextStatus",
+            "first": "fn(&self) -> Option<&LoadedWord>",
+            "highlight": "fn(&self) -> Option<Utf8Span>",
+            "is_truncated": "fn(&self) -> bool",
+            "limits_reached": "fn(&self) -> &[LimitReason]",
+            "token": "fn(&self) -> Option<&AnalyzedToken>",
+            "words": "fn(&self) -> &[LoadedWord]"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
+        "tachibana::LoadedWord": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "meta": "fn(&self) -> &TermMeta",
+            "sections": "fn(&self) -> &[DictionarySection]",
+            "term_tags": "fn(&self) -> &[Tag]",
+            "word": "fn(&self) -> &OwnedWord",
+            "word_id": "fn(&self) -> WordId"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
         },
         "tachibana::LookupOutcome": {
           "generics": "<'r, 's>",
@@ -10493,22 +10484,22 @@
           "kind": "struct",
           "methods": {
             "analyze": "fn(&self, &str) -> Result<Analysis, Error>",
-            "at": "fn<'s, 't>(self: &'s Self, &'t str, impl Into<TextPosition>) -> TapQuery<'s, 't>",
-            "at_utf16": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> TapQuery<'s, 't>",
-            "at_utf8": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> TapQuery<'s, 't>",
+            "at": "fn<'s, 't>(self: &'s Self, &'t str, impl Into<TextPosition>) -> PositionQuery<'s, 't>",
+            "at_utf16": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> PositionQuery<'s, 't>",
+            "at_utf8": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> PositionQuery<'s, 't>",
             "context_analyzer": "fn(&self) -> Option<&dyn ContextAnalyzer>",
             "dictionaries": "fn(&self) -> impl ExactSizeIterator<Item = &DictionaryInfo>",
             "frequency_dictionary": "fn(&self) -> Option<&FrequencyDictionary>",
             "load_article": "fn(&self, &EntryRef) -> Result<Entry, Error>",
             "load_resource": "fn(&self, &SnapshotId, &str) -> Result<Option<Vec<u8>>, Error>",
-            "load_selected": "fn(&self, &OwnedResolution, &[WordId]) -> Result<LoadedCards, Error>",
-            "load_selected_with_cancellation": "fn(&self, &OwnedResolution, &[WordId], &CancellationToken) -> Result<LoadedCards, Error>",
+            "load_selected": "fn(&self, &OwnedResolution, &[WordId]) -> Result<LoadedResolution, Error>",
+            "load_selected_with_cancellation": "fn(&self, &OwnedResolution, &[WordId], &CancellationToken) -> Result<LoadedResolution, Error>",
             "lookup_at": "fn(&self, &str, impl Into<TextPosition>, &LookupAtOptions, &CancellationToken) -> Result<LookupAtResults, Error>",
             "lookup_exact": "fn(&self, &str, u32) -> Result<LookupResults, Error>",
             "lookup_headword": "fn(&self, &str, u32) -> Result<LookupResults, Error>",
             "lookup_japanese": "fn(&self, &str, &JapaneseLookupOptions, &CancellationToken) -> Result<JapaneseLookupResults, Error>",
             "lookup_japanese_at": "fn(&self, &str, impl Into<TextPosition>, &JapaneseLookupOptions, &CancellationToken) -> Result<JapaneseLookupResults, Error>",
-            "metadata": "fn(&self, &SnapshotId) -> Result<&Metadata, Error>",
+            "metadata": "fn(&self, &SnapshotId) -> Result<&DictionaryMetadata, Error>",
             "prepare": "fn<'s, 't>(self: &'s Self, &'t str) -> Result<PreparedText<'s, 't>, Error>",
             "reader_options": "fn(&self) -> JapaneseLookupOptions",
             "resolve_form_of": "fn(&self, &EntryRef, &FormOfOptions, &CancellationToken) -> Result<FormOfResolution, Error>",
@@ -10596,26 +10587,6 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::Metadata": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "attribution": "fn(&self) -> &str",
-            "author": "fn(&self) -> Option<&str>",
-            "description": "fn(&self) -> &str",
-            "download_url": "fn(&self) -> Option<&str>",
-            "format": "fn(&self) -> u32",
-            "index_url": "fn(&self) -> Option<&str>",
-            "is_updatable": "fn(&self) -> bool",
-            "raw_json": "fn(&self) -> &RawValue",
-            "revision": "fn(&self) -> &str",
-            "title": "fn(&self) -> &str"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
         "tachibana::OwnedResolution": {
           "fields": {},
           "generics": "",
@@ -10628,10 +10599,27 @@
             "is_truncated": "fn(&self) -> bool",
             "limits_reached": "fn(&self) -> &[LimitReason]",
             "token": "fn(&self) -> Option<&AnalyzedToken>",
-            "words": "fn(&self) -> &[ResolvedWord]"
+            "words": "fn(&self) -> &[OwnedWord]"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
+        },
+        "tachibana::OwnedWord": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "entries": "fn(&self) -> &[MatchedEntry]",
+            "id": "fn(&self) -> WordId",
+            "primary_evidence": "fn(&self) -> &MatchEvidence",
+            "reading": "fn(&self) -> &str",
+            "span": "fn(&self) -> Utf8Span",
+            "term": "fn(&self) -> &str",
+            "uses_token_tags": "fn(&self) -> bool"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "tuple"
         },
         "tachibana::Pitch": {
           "fields": {
@@ -10677,15 +10665,33 @@
             }
           }
         },
+        "tachibana::PositionQuery": {
+          "fields": {},
+          "generics": "<'s, 't>",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "cancellation": "[impl<'s, 't>] fn(self, &CancellationToken) -> Self",
+            "candidates": "[impl<'s, 't>] fn(self) -> Result<CandidateSet, Error>",
+            "context": "[impl<'s, 't>] fn(self, ContextMode) -> Self",
+            "explain": "[impl<'s, 't>] fn(self) -> Result<Explanation, Error>",
+            "load": "[impl<'s, 't>] fn(self) -> Result<LoadedResolution, Error>",
+            "max_words": "[impl<'s, 't>] fn(self, u32) -> Self",
+            "resolve": "[impl<'s, 't>] fn(self) -> Result<Resolution<'s>, Error>",
+            "ruby": "[impl<'s, 't>] fn(self, &[Ruby]) -> Self"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
         "tachibana::PreparedText": {
           "fields": {},
           "generics": "<'s, 't>",
           "has_private_fields": true,
           "kind": "struct",
           "methods": {
-            "at": "[impl<'s>] fn(&self, impl Into<TextPosition>) -> TapQuery<'s, '_>",
-            "at_utf16": "[impl<'s>] fn(&self, usize) -> TapQuery<'s, '_>",
-            "at_utf8": "[impl<'s>] fn(&self, usize) -> TapQuery<'s, '_>",
+            "at": "[impl<'s>] fn(&self, impl Into<TextPosition>) -> PositionQuery<'s, '_>",
+            "at_utf16": "[impl<'s>] fn(&self, usize) -> PositionQuery<'s, '_>",
+            "at_utf8": "[impl<'s>] fn(&self, usize) -> PositionQuery<'s, '_>",
             "tokens": "[impl<'s>] fn(&self) -> Result<&[AnalyzedToken], Error>"
           },
           "non_exhaustive": false,
@@ -10704,33 +10710,16 @@
             "into_owned": "[impl<'s>] fn(self) -> OwnedResolution",
             "is_truncated": "[impl<'s>] fn(&self) -> bool",
             "limits_reached": "[impl<'s>] fn(&self) -> &[LimitReason]",
-            "load_cards": "fn(&self) -> Result<Cards, Error>",
-            "load_cards_with_cancellation": "fn(&self, &CancellationToken) -> Result<Cards, Error>",
-            "load_selected": "fn(&self, &[WordId]) -> Result<LoadedCards, Error>",
-            "load_selected_with_cancellation": "fn(&self, &[WordId], &CancellationToken) -> Result<LoadedCards, Error>",
+            "load": "fn(&self) -> Result<LoadedResolution, Error>",
+            "load_selected": "fn(&self, &[WordId]) -> Result<LoadedResolution, Error>",
+            "load_selected_with_cancellation": "fn(&self, &[WordId], &CancellationToken) -> Result<LoadedResolution, Error>",
+            "load_with_cancellation": "fn(&self, &CancellationToken) -> Result<LoadedResolution, Error>",
             "outcome": "[impl<'s>] fn(&self) -> LookupOutcome<'_, 's>",
             "token": "[impl<'s>] fn(&self) -> Option<&AnalyzedToken>",
             "words": "[impl<'s>] fn(&self) -> &[Word<'s>]"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
-        },
-        "tachibana::ResolvedWord": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "entries": "fn(&self) -> &[MatchedEntry]",
-            "id": "fn(&self) -> WordId",
-            "primary_evidence": "fn(&self) -> &MatchEvidence",
-            "reading": "fn(&self) -> &str",
-            "span": "fn(&self) -> Utf8Span",
-            "term": "fn(&self) -> &str",
-            "uses_token_tags": "fn(&self) -> bool"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "tuple"
         },
         "tachibana::Ruby": {
           "fields": {},
@@ -10739,21 +10728,6 @@
           "kind": "struct",
           "methods": {
             "new": "fn(Utf8Span, impl Into<String>) -> Self"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
-        "tachibana::Section": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "articles": "fn(&self) -> &[Article]",
-            "dictionary_id": "fn(&self) -> &DictionaryId",
-            "snapshot_id": "fn(&self) -> &SnapshotId",
-            "tags": "fn(&self) -> &[Tag]",
-            "title": "fn(&self) -> &str"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
@@ -10833,24 +10807,6 @@
           "kind": "struct",
           "methods": {},
           "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::TapQuery": {
-          "fields": {},
-          "generics": "<'s, 't>",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "cancellation": "[impl<'s, 't>] fn(self, &CancellationToken) -> Self",
-            "candidates": "[impl<'s, 't>] fn(self) -> Result<CandidateSet, Error>",
-            "context": "[impl<'s, 't>] fn(self, ContextMode) -> Self",
-            "explain": "[impl<'s, 't>] fn(self) -> Result<Explanation, Error>",
-            "load_cards": "[impl<'s, 't>] fn(self) -> Result<Cards, Error>",
-            "max_words": "[impl<'s, 't>] fn(self, u32) -> Self",
-            "resolve": "[impl<'s, 't>] fn(self) -> Result<Resolution<'s>, Error>",
-            "with_ruby": "[impl<'s, 't>] fn(self, &[Ruby]) -> Self"
-          },
-          "non_exhaustive": false,
           "struct_kind": "plain"
         },
         "tachibana::TermEntry": {
@@ -10952,7 +10908,7 @@
             "candidates": "[impl<'s>] fn(self) -> Result<CandidateSet, Error>",
             "exact": "[impl<'s>] fn(self) -> Self",
             "explain": "[impl<'s>] fn(self) -> Result<Explanation, Error>",
-            "load_cards": "[impl<'s>] fn(self) -> Result<Cards, Error>",
+            "load": "[impl<'s>] fn(self) -> Result<LoadedResolution, Error>",
             "matching": "[impl<'s>] fn(self, MatchMode) -> Self",
             "max_words": "[impl<'s>] fn(self, u32) -> Self",
             "resolve": "[impl<'s>] fn(self) -> Result<Resolution<'s>, Error>"
@@ -11029,8 +10985,8 @@
           "methods": {
             "entries": "fn(&self) -> &[MatchedEntry]",
             "id": "fn(&self) -> WordId",
-            "load_card": "fn(&self) -> Result<Card, Error>",
-            "load_card_with_cancellation": "fn(&self, &CancellationToken) -> Result<Card, Error>",
+            "load": "fn(&self) -> Result<LoadedWord, Error>",
+            "load_with_cancellation": "fn(&self, &CancellationToken) -> Result<LoadedWord, Error>",
             "primary_evidence": "fn(&self) -> &MatchEvidence",
             "reading": "fn(&self) -> &str",
             "span": "fn(&self) -> Utf8Span",
@@ -11161,20 +11117,6 @@
           "type": "u32",
           "value": "2u32"
         },
-        "tachibana::contract::CardsResponse": {
-          "fields": {
-            "cards": "Vec<super::super::ReaderCard>",
-            "decision": "ReaderDecision",
-            "request_id": "u64",
-            "schema_version": "u32"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
         "tachibana::contract::ContractError": {
           "fields": {
             "code": "ContractErrorCode",
@@ -11250,6 +11192,38 @@
             "source_sha256": "String",
             "title": "String",
             "uninterpreted_banks": "Vec<String>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::DictionaryMetadata": {
+          "fields": {
+            "attribution": "String",
+            "description": "String",
+            "format": "u32",
+            "raw_json": "String",
+            "revision": "String",
+            "snapshot_id": "String",
+            "title": "String"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::DictionarySection": {
+          "fields": {
+            "articles": "Vec<super::Article>",
+            "dictionary_id": "String",
+            "snapshot_id": "String",
+            "tags": "Vec<super::Tag>",
+            "title": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -11528,19 +11502,19 @@
           "kind": "struct",
           "methods": {
             "analyze_text": "fn(&self, &AnalyzeTextRequest) -> Result<AnalyzeTextResponse, ContractError>",
-            "articles": "fn(&self, &ArticlesRequest) -> Result<ArticlesResponse, ContractError>",
             "cancel": "fn(&self, u64) -> bool",
             "dictionaries": "fn(&self) -> Vec<DictionaryInfo>",
             "has_context_analyzer": "fn(&self) -> bool",
             "has_frequency_dictionary": "fn(&self) -> bool",
             "load_article": "fn(&self, &ArticleRequest) -> Result<ArticleResponse, ContractError>",
+            "load_articles": "fn(&self, &ArticlesRequest) -> Result<ArticlesResponse, ContractError>",
             "load_resource": "fn(&self, &ResourceRequest) -> Result<ResourceResponse, ContractError>",
-            "load_selected": "fn(&self, &LoadSelectedRequest, &CancellationToken) -> Result<LoadedCardsResponse, ContractError>",
+            "load_selected": "fn(&self, &LoadSelectedRequest, &CancellationToken) -> Result<LoadSelectedResponse, ContractError>",
             "lookup_at": "fn(&self, &LookupAtRequest) -> Result<LookupAtResponse, ContractError>",
-            "lookup_cards": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<CardsResponse, ContractError>",
             "lookup_exact": "fn(&self, &ExactLookupRequest) -> Result<ExactLookupResponse, ContractError>",
             "lookup_japanese": "fn(&self, &JapaneseLookupRequest) -> Result<JapaneseLookupResponse, ContractError>",
             "lookup_japanese_at": "fn(&self, &JapaneseLookupAtRequest) -> Result<JapaneseLookupAtResponse, ContractError>",
+            "lookup_words": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<LookupWordsResponse, ContractError>",
             "metadata": "fn(&self, &MetadataRequest) -> Result<MetadataResponse, ContractError>",
             "release_resolution": "fn(&self, &ResolutionId) -> Result<(), ContractError>",
             "resolve": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<ResolveResponse, ContractError>",
@@ -11680,10 +11654,13 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::LoadedCard": {
+        "tachibana::contract::LoadSelectedResponse": {
           "fields": {
-            "card": "super::super::ReaderCard",
-            "id": "SelectedWordId"
+            "decision": "LookupDecision",
+            "request_id": "u64",
+            "resolution_id": "ResolutionId",
+            "schema_version": "u32",
+            "words": "Vec<LoadedWord>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -11692,13 +11669,10 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::LoadedCardsResponse": {
+        "tachibana::contract::LoadedWord": {
           "fields": {
-            "cards": "Vec<LoadedCard>",
-            "decision": "ReaderDecision",
-            "request_id": "u64",
-            "resolution_id": "ResolutionId",
-            "schema_version": "u32"
+            "details": "super::super::WordDetails",
+            "id": "SelectedWordId"
           },
           "generics": "",
           "has_private_fields": false,
@@ -11754,6 +11728,22 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
+        "tachibana::contract::LookupDecision": {
+          "fields": {
+            "context_status": "String",
+            "highlight": "Option<super::super::DualSpan>",
+            "limits_reached": "Vec<String>",
+            "outcome": "String",
+            "resolved_position": "super::super::DualOffset",
+            "token": "Option<super::super::TokenInfo>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
         "tachibana::contract::LookupHit": {
           "fields": {
             "entry": "EntryRef",
@@ -11761,6 +11751,20 @@
             "reading": "String",
             "source": "SourceLocation",
             "term": "String"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::LookupWordsResponse": {
+          "fields": {
+            "decision": "LookupDecision",
+            "request_id": "u64",
+            "schema_version": "u32",
+            "words": "Vec<super::super::WordDetails>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -11817,23 +11821,6 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::Metadata": {
-          "fields": {
-            "attribution": "String",
-            "description": "String",
-            "format": "u32",
-            "raw_json": "String",
-            "revision": "String",
-            "snapshot_id": "String",
-            "title": "String"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
         "tachibana::contract::MetadataRequest": {
           "fields": {
             "request_id": "u64",
@@ -11850,7 +11837,7 @@
         },
         "tachibana::contract::MetadataResponse": {
           "fields": {
-            "metadata": "super::Metadata",
+            "metadata": "super::DictionaryMetadata",
             "request_id": "u64"
           },
           "generics": "",
@@ -11880,65 +11867,6 @@
             "nasal": "Vec<u32>",
             "pattern": "Option<String>",
             "tags": "Vec<String>"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderCard": {
-          "fields": {
-            "meta": "super::TermMeta",
-            "sections": "Vec<ReaderSection>",
-            "term_tags": "Vec<super::Tag>",
-            "word": "ReaderWord"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderDecision": {
-          "fields": {
-            "context_status": "String",
-            "highlight": "Option<super::super::DualSpan>",
-            "limits_reached": "Vec<String>",
-            "outcome": "String",
-            "resolved_position": "super::super::DualOffset",
-            "token": "Option<super::super::TokenInfo>"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderSection": {
-          "fields": {
-            "articles": "Vec<super::Article>",
-            "dictionary_id": "String",
-            "snapshot_id": "String",
-            "tags": "Vec<super::Tag>",
-            "title": "String"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderWord": {
-          "fields": {
-            "hits": "Vec<super::JapaneseLookupHit>",
-            "reading": "String",
-            "span": "super::DualSpan",
-            "term": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -11981,7 +11909,7 @@
         },
         "tachibana::contract::ResolveResponse": {
           "fields": {
-            "decision": "ReaderDecision",
+            "decision": "LookupDecision",
             "request_id": "u64",
             "resolution_id": "ResolutionId",
             "schema_version": "u32",
@@ -12037,9 +11965,12 @@
         },
         "tachibana::contract::SelectedWord": {
           "fields": {
+            "hits": "Vec<super::super::JapaneseLookupHit>",
             "id": "SelectedWordId",
             "origins": "Vec<String>",
-            "word": "super::super::ReaderWord"
+            "reading": "String",
+            "span": "super::super::DualSpan",
+            "term": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -12177,6 +12108,23 @@
             "reading": "String",
             "span": "super::DualSpan",
             "tags": "Vec<super::Tag>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::WordDetails": {
+          "fields": {
+            "hits": "Vec<super::JapaneseLookupHit>",
+            "meta": "super::TermMeta",
+            "reading": "String",
+            "sections": "Vec<DictionarySection>",
+            "span": "super::DualSpan",
+            "term": "String",
+            "term_tags": "Vec<super::Tag>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -12510,7 +12458,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -12696,7 +12644,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -12777,7 +12725,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -13025,38 +12973,6 @@
           "non_exhaustive": false,
           "struct_kind": "plain"
         },
-        "tachibana::Card": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "meta": "fn(&self) -> &TermMeta",
-            "sections": "fn(&self) -> &[Section]",
-            "term_tags": "fn(&self) -> &[Tag]",
-            "word": "fn(&self) -> &ResolvedWord",
-            "word_id": "fn(&self) -> WordId"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
-        "tachibana::Cards": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "cards": "fn(&self) -> &[Card]",
-            "context_status": "fn(&self) -> ContextStatus",
-            "first": "fn(&self) -> Option<&Card>",
-            "highlight": "fn(&self) -> Option<Utf8Span>",
-            "is_truncated": "fn(&self) -> bool",
-            "limits_reached": "fn(&self) -> &[LimitReason]",
-            "token": "fn(&self) -> Option<&AnalyzedToken>"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
         "tachibana::ContextAnalysis": {
           "fields": {
             "tokens": "Vec<AnalyzedToken>",
@@ -13159,6 +13075,41 @@
             "Pitch": "unit",
             "Terms": "unit"
           }
+        },
+        "tachibana::DictionaryMetadata": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "attribution": "fn(&self) -> &str",
+            "author": "fn(&self) -> Option<&str>",
+            "description": "fn(&self) -> &str",
+            "download_url": "fn(&self) -> Option<&str>",
+            "format": "fn(&self) -> u32",
+            "index_url": "fn(&self) -> Option<&str>",
+            "is_updatable": "fn(&self) -> bool",
+            "raw_json": "fn(&self) -> &RawValue",
+            "revision": "fn(&self) -> &str",
+            "title": "fn(&self) -> &str"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
+        "tachibana::DictionarySection": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "articles": "fn(&self) -> &[Article]",
+            "dictionary_id": "fn(&self) -> &DictionaryId",
+            "snapshot_id": "fn(&self) -> &SnapshotId",
+            "tags": "fn(&self) -> &[Tag]",
+            "title": "fn(&self) -> &str"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
         },
         "tachibana::Engine": {
           "fields": {},
@@ -13603,10 +13554,37 @@
             "MaxWords": "unit"
           }
         },
-        "tachibana::LoadedCards": {
+        "tachibana::LoadedResolution": {
+          "fields": {},
           "generics": "",
-          "kind": "type_alias",
-          "target": "Cards"
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "context_status": "fn(&self) -> ContextStatus",
+            "first": "fn(&self) -> Option<&LoadedWord>",
+            "highlight": "fn(&self) -> Option<Utf8Span>",
+            "is_truncated": "fn(&self) -> bool",
+            "limits_reached": "fn(&self) -> &[LimitReason]",
+            "token": "fn(&self) -> Option<&AnalyzedToken>",
+            "words": "fn(&self) -> &[LoadedWord]"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
+        "tachibana::LoadedWord": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "meta": "fn(&self) -> &TermMeta",
+            "sections": "fn(&self) -> &[DictionarySection]",
+            "term_tags": "fn(&self) -> &[Tag]",
+            "word": "fn(&self) -> &OwnedWord",
+            "word_id": "fn(&self) -> WordId"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
         },
         "tachibana::LookupOutcome": {
           "generics": "<'r, 's>",
@@ -13634,22 +13612,22 @@
           "kind": "struct",
           "methods": {
             "analyze": "fn(&self, &str) -> Result<Analysis, Error>",
-            "at": "fn<'s, 't>(self: &'s Self, &'t str, impl Into<TextPosition>) -> TapQuery<'s, 't>",
-            "at_utf16": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> TapQuery<'s, 't>",
-            "at_utf8": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> TapQuery<'s, 't>",
+            "at": "fn<'s, 't>(self: &'s Self, &'t str, impl Into<TextPosition>) -> PositionQuery<'s, 't>",
+            "at_utf16": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> PositionQuery<'s, 't>",
+            "at_utf8": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> PositionQuery<'s, 't>",
             "context_analyzer": "fn(&self) -> Option<&dyn ContextAnalyzer>",
             "dictionaries": "fn(&self) -> impl ExactSizeIterator<Item = &DictionaryInfo>",
             "frequency_dictionary": "fn(&self) -> Option<&FrequencyDictionary>",
             "load_article": "fn(&self, &EntryRef) -> Result<Entry, Error>",
             "load_resource": "fn(&self, &SnapshotId, &str) -> Result<Option<Vec<u8>>, Error>",
-            "load_selected": "fn(&self, &OwnedResolution, &[WordId]) -> Result<LoadedCards, Error>",
-            "load_selected_with_cancellation": "fn(&self, &OwnedResolution, &[WordId], &CancellationToken) -> Result<LoadedCards, Error>",
+            "load_selected": "fn(&self, &OwnedResolution, &[WordId]) -> Result<LoadedResolution, Error>",
+            "load_selected_with_cancellation": "fn(&self, &OwnedResolution, &[WordId], &CancellationToken) -> Result<LoadedResolution, Error>",
             "lookup_at": "fn(&self, &str, impl Into<TextPosition>, &LookupAtOptions, &CancellationToken) -> Result<LookupAtResults, Error>",
             "lookup_exact": "fn(&self, &str, u32) -> Result<LookupResults, Error>",
             "lookup_headword": "fn(&self, &str, u32) -> Result<LookupResults, Error>",
             "lookup_japanese": "fn(&self, &str, &JapaneseLookupOptions, &CancellationToken) -> Result<JapaneseLookupResults, Error>",
             "lookup_japanese_at": "fn(&self, &str, impl Into<TextPosition>, &JapaneseLookupOptions, &CancellationToken) -> Result<JapaneseLookupResults, Error>",
-            "metadata": "fn(&self, &SnapshotId) -> Result<&Metadata, Error>",
+            "metadata": "fn(&self, &SnapshotId) -> Result<&DictionaryMetadata, Error>",
             "prepare": "fn<'s, 't>(self: &'s Self, &'t str) -> Result<PreparedText<'s, 't>, Error>",
             "reader_options": "fn(&self) -> JapaneseLookupOptions",
             "resolve_form_of": "fn(&self, &EntryRef, &FormOfOptions, &CancellationToken) -> Result<FormOfResolution, Error>",
@@ -13737,26 +13715,6 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::Metadata": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "attribution": "fn(&self) -> &str",
-            "author": "fn(&self) -> Option<&str>",
-            "description": "fn(&self) -> &str",
-            "download_url": "fn(&self) -> Option<&str>",
-            "format": "fn(&self) -> u32",
-            "index_url": "fn(&self) -> Option<&str>",
-            "is_updatable": "fn(&self) -> bool",
-            "raw_json": "fn(&self) -> &RawValue",
-            "revision": "fn(&self) -> &str",
-            "title": "fn(&self) -> &str"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
         "tachibana::OwnedResolution": {
           "fields": {},
           "generics": "",
@@ -13769,10 +13727,27 @@
             "is_truncated": "fn(&self) -> bool",
             "limits_reached": "fn(&self) -> &[LimitReason]",
             "token": "fn(&self) -> Option<&AnalyzedToken>",
-            "words": "fn(&self) -> &[ResolvedWord]"
+            "words": "fn(&self) -> &[OwnedWord]"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
+        },
+        "tachibana::OwnedWord": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "entries": "fn(&self) -> &[MatchedEntry]",
+            "id": "fn(&self) -> WordId",
+            "primary_evidence": "fn(&self) -> &MatchEvidence",
+            "reading": "fn(&self) -> &str",
+            "span": "fn(&self) -> Utf8Span",
+            "term": "fn(&self) -> &str",
+            "uses_token_tags": "fn(&self) -> bool"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "tuple"
         },
         "tachibana::Pitch": {
           "fields": {
@@ -13818,15 +13793,33 @@
             }
           }
         },
+        "tachibana::PositionQuery": {
+          "fields": {},
+          "generics": "<'s, 't>",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "cancellation": "[impl<'s, 't>] fn(self, &CancellationToken) -> Self",
+            "candidates": "[impl<'s, 't>] fn(self) -> Result<CandidateSet, Error>",
+            "context": "[impl<'s, 't>] fn(self, ContextMode) -> Self",
+            "explain": "[impl<'s, 't>] fn(self) -> Result<Explanation, Error>",
+            "load": "[impl<'s, 't>] fn(self) -> Result<LoadedResolution, Error>",
+            "max_words": "[impl<'s, 't>] fn(self, u32) -> Self",
+            "resolve": "[impl<'s, 't>] fn(self) -> Result<Resolution<'s>, Error>",
+            "ruby": "[impl<'s, 't>] fn(self, &[Ruby]) -> Self"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
         "tachibana::PreparedText": {
           "fields": {},
           "generics": "<'s, 't>",
           "has_private_fields": true,
           "kind": "struct",
           "methods": {
-            "at": "[impl<'s>] fn(&self, impl Into<TextPosition>) -> TapQuery<'s, '_>",
-            "at_utf16": "[impl<'s>] fn(&self, usize) -> TapQuery<'s, '_>",
-            "at_utf8": "[impl<'s>] fn(&self, usize) -> TapQuery<'s, '_>",
+            "at": "[impl<'s>] fn(&self, impl Into<TextPosition>) -> PositionQuery<'s, '_>",
+            "at_utf16": "[impl<'s>] fn(&self, usize) -> PositionQuery<'s, '_>",
+            "at_utf8": "[impl<'s>] fn(&self, usize) -> PositionQuery<'s, '_>",
             "tokens": "[impl<'s>] fn(&self) -> Result<&[AnalyzedToken], Error>"
           },
           "non_exhaustive": false,
@@ -13845,33 +13838,16 @@
             "into_owned": "[impl<'s>] fn(self) -> OwnedResolution",
             "is_truncated": "[impl<'s>] fn(&self) -> bool",
             "limits_reached": "[impl<'s>] fn(&self) -> &[LimitReason]",
-            "load_cards": "fn(&self) -> Result<Cards, Error>",
-            "load_cards_with_cancellation": "fn(&self, &CancellationToken) -> Result<Cards, Error>",
-            "load_selected": "fn(&self, &[WordId]) -> Result<LoadedCards, Error>",
-            "load_selected_with_cancellation": "fn(&self, &[WordId], &CancellationToken) -> Result<LoadedCards, Error>",
+            "load": "fn(&self) -> Result<LoadedResolution, Error>",
+            "load_selected": "fn(&self, &[WordId]) -> Result<LoadedResolution, Error>",
+            "load_selected_with_cancellation": "fn(&self, &[WordId], &CancellationToken) -> Result<LoadedResolution, Error>",
+            "load_with_cancellation": "fn(&self, &CancellationToken) -> Result<LoadedResolution, Error>",
             "outcome": "[impl<'s>] fn(&self) -> LookupOutcome<'_, 's>",
             "token": "[impl<'s>] fn(&self) -> Option<&AnalyzedToken>",
             "words": "[impl<'s>] fn(&self) -> &[Word<'s>]"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
-        },
-        "tachibana::ResolvedWord": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "entries": "fn(&self) -> &[MatchedEntry]",
-            "id": "fn(&self) -> WordId",
-            "primary_evidence": "fn(&self) -> &MatchEvidence",
-            "reading": "fn(&self) -> &str",
-            "span": "fn(&self) -> Utf8Span",
-            "term": "fn(&self) -> &str",
-            "uses_token_tags": "fn(&self) -> bool"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "tuple"
         },
         "tachibana::Ruby": {
           "fields": {},
@@ -13880,21 +13856,6 @@
           "kind": "struct",
           "methods": {
             "new": "fn(Utf8Span, impl Into<String>) -> Self"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
-        "tachibana::Section": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "articles": "fn(&self) -> &[Article]",
-            "dictionary_id": "fn(&self) -> &DictionaryId",
-            "snapshot_id": "fn(&self) -> &SnapshotId",
-            "tags": "fn(&self) -> &[Tag]",
-            "title": "fn(&self) -> &str"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
@@ -13974,24 +13935,6 @@
           "kind": "struct",
           "methods": {},
           "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::TapQuery": {
-          "fields": {},
-          "generics": "<'s, 't>",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "cancellation": "[impl<'s, 't>] fn(self, &CancellationToken) -> Self",
-            "candidates": "[impl<'s, 't>] fn(self) -> Result<CandidateSet, Error>",
-            "context": "[impl<'s, 't>] fn(self, ContextMode) -> Self",
-            "explain": "[impl<'s, 't>] fn(self) -> Result<Explanation, Error>",
-            "load_cards": "[impl<'s, 't>] fn(self) -> Result<Cards, Error>",
-            "max_words": "[impl<'s, 't>] fn(self, u32) -> Self",
-            "resolve": "[impl<'s, 't>] fn(self) -> Result<Resolution<'s>, Error>",
-            "with_ruby": "[impl<'s, 't>] fn(self, &[Ruby]) -> Self"
-          },
-          "non_exhaustive": false,
           "struct_kind": "plain"
         },
         "tachibana::TermEntry": {
@@ -14093,7 +14036,7 @@
             "candidates": "[impl<'s>] fn(self) -> Result<CandidateSet, Error>",
             "exact": "[impl<'s>] fn(self) -> Self",
             "explain": "[impl<'s>] fn(self) -> Result<Explanation, Error>",
-            "load_cards": "[impl<'s>] fn(self) -> Result<Cards, Error>",
+            "load": "[impl<'s>] fn(self) -> Result<LoadedResolution, Error>",
             "matching": "[impl<'s>] fn(self, MatchMode) -> Self",
             "max_words": "[impl<'s>] fn(self, u32) -> Self",
             "resolve": "[impl<'s>] fn(self) -> Result<Resolution<'s>, Error>"
@@ -14170,8 +14113,8 @@
           "methods": {
             "entries": "fn(&self) -> &[MatchedEntry]",
             "id": "fn(&self) -> WordId",
-            "load_card": "fn(&self) -> Result<Card, Error>",
-            "load_card_with_cancellation": "fn(&self, &CancellationToken) -> Result<Card, Error>",
+            "load": "fn(&self) -> Result<LoadedWord, Error>",
+            "load_with_cancellation": "fn(&self, &CancellationToken) -> Result<LoadedWord, Error>",
             "primary_evidence": "fn(&self) -> &MatchEvidence",
             "reading": "fn(&self) -> &str",
             "span": "fn(&self) -> Utf8Span",
@@ -14302,20 +14245,6 @@
           "type": "u32",
           "value": "2u32"
         },
-        "tachibana::contract::CardsResponse": {
-          "fields": {
-            "cards": "Vec<super::super::ReaderCard>",
-            "decision": "ReaderDecision",
-            "request_id": "u64",
-            "schema_version": "u32"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
         "tachibana::contract::ContractError": {
           "fields": {
             "code": "ContractErrorCode",
@@ -14391,6 +14320,38 @@
             "source_sha256": "String",
             "title": "String",
             "uninterpreted_banks": "Vec<String>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::DictionaryMetadata": {
+          "fields": {
+            "attribution": "String",
+            "description": "String",
+            "format": "u32",
+            "raw_json": "String",
+            "revision": "String",
+            "snapshot_id": "String",
+            "title": "String"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::DictionarySection": {
+          "fields": {
+            "articles": "Vec<super::Article>",
+            "dictionary_id": "String",
+            "snapshot_id": "String",
+            "tags": "Vec<super::Tag>",
+            "title": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -14669,19 +14630,19 @@
           "kind": "struct",
           "methods": {
             "analyze_text": "fn(&self, &AnalyzeTextRequest) -> Result<AnalyzeTextResponse, ContractError>",
-            "articles": "fn(&self, &ArticlesRequest) -> Result<ArticlesResponse, ContractError>",
             "cancel": "fn(&self, u64) -> bool",
             "dictionaries": "fn(&self) -> Vec<DictionaryInfo>",
             "has_context_analyzer": "fn(&self) -> bool",
             "has_frequency_dictionary": "fn(&self) -> bool",
             "load_article": "fn(&self, &ArticleRequest) -> Result<ArticleResponse, ContractError>",
+            "load_articles": "fn(&self, &ArticlesRequest) -> Result<ArticlesResponse, ContractError>",
             "load_resource": "fn(&self, &ResourceRequest) -> Result<ResourceResponse, ContractError>",
-            "load_selected": "fn(&self, &LoadSelectedRequest, &CancellationToken) -> Result<LoadedCardsResponse, ContractError>",
+            "load_selected": "fn(&self, &LoadSelectedRequest, &CancellationToken) -> Result<LoadSelectedResponse, ContractError>",
             "lookup_at": "fn(&self, &LookupAtRequest) -> Result<LookupAtResponse, ContractError>",
-            "lookup_cards": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<CardsResponse, ContractError>",
             "lookup_exact": "fn(&self, &ExactLookupRequest) -> Result<ExactLookupResponse, ContractError>",
             "lookup_japanese": "fn(&self, &JapaneseLookupRequest) -> Result<JapaneseLookupResponse, ContractError>",
             "lookup_japanese_at": "fn(&self, &JapaneseLookupAtRequest) -> Result<JapaneseLookupAtResponse, ContractError>",
+            "lookup_words": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<LookupWordsResponse, ContractError>",
             "metadata": "fn(&self, &MetadataRequest) -> Result<MetadataResponse, ContractError>",
             "release_resolution": "fn(&self, &ResolutionId) -> Result<(), ContractError>",
             "resolve": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<ResolveResponse, ContractError>",
@@ -14821,10 +14782,13 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::LoadedCard": {
+        "tachibana::contract::LoadSelectedResponse": {
           "fields": {
-            "card": "super::super::ReaderCard",
-            "id": "SelectedWordId"
+            "decision": "LookupDecision",
+            "request_id": "u64",
+            "resolution_id": "ResolutionId",
+            "schema_version": "u32",
+            "words": "Vec<LoadedWord>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -14833,13 +14797,10 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::LoadedCardsResponse": {
+        "tachibana::contract::LoadedWord": {
           "fields": {
-            "cards": "Vec<LoadedCard>",
-            "decision": "ReaderDecision",
-            "request_id": "u64",
-            "resolution_id": "ResolutionId",
-            "schema_version": "u32"
+            "details": "super::super::WordDetails",
+            "id": "SelectedWordId"
           },
           "generics": "",
           "has_private_fields": false,
@@ -14895,6 +14856,22 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
+        "tachibana::contract::LookupDecision": {
+          "fields": {
+            "context_status": "String",
+            "highlight": "Option<super::super::DualSpan>",
+            "limits_reached": "Vec<String>",
+            "outcome": "String",
+            "resolved_position": "super::super::DualOffset",
+            "token": "Option<super::super::TokenInfo>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
         "tachibana::contract::LookupHit": {
           "fields": {
             "entry": "EntryRef",
@@ -14902,6 +14879,20 @@
             "reading": "String",
             "source": "SourceLocation",
             "term": "String"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::LookupWordsResponse": {
+          "fields": {
+            "decision": "LookupDecision",
+            "request_id": "u64",
+            "schema_version": "u32",
+            "words": "Vec<super::super::WordDetails>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -14958,23 +14949,6 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::Metadata": {
-          "fields": {
-            "attribution": "String",
-            "description": "String",
-            "format": "u32",
-            "raw_json": "String",
-            "revision": "String",
-            "snapshot_id": "String",
-            "title": "String"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
         "tachibana::contract::MetadataRequest": {
           "fields": {
             "request_id": "u64",
@@ -14991,7 +14965,7 @@
         },
         "tachibana::contract::MetadataResponse": {
           "fields": {
-            "metadata": "super::Metadata",
+            "metadata": "super::DictionaryMetadata",
             "request_id": "u64"
           },
           "generics": "",
@@ -15021,65 +14995,6 @@
             "nasal": "Vec<u32>",
             "pattern": "Option<String>",
             "tags": "Vec<String>"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderCard": {
-          "fields": {
-            "meta": "super::TermMeta",
-            "sections": "Vec<ReaderSection>",
-            "term_tags": "Vec<super::Tag>",
-            "word": "ReaderWord"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderDecision": {
-          "fields": {
-            "context_status": "String",
-            "highlight": "Option<super::super::DualSpan>",
-            "limits_reached": "Vec<String>",
-            "outcome": "String",
-            "resolved_position": "super::super::DualOffset",
-            "token": "Option<super::super::TokenInfo>"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderSection": {
-          "fields": {
-            "articles": "Vec<super::Article>",
-            "dictionary_id": "String",
-            "snapshot_id": "String",
-            "tags": "Vec<super::Tag>",
-            "title": "String"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderWord": {
-          "fields": {
-            "hits": "Vec<super::JapaneseLookupHit>",
-            "reading": "String",
-            "span": "super::DualSpan",
-            "term": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -15122,7 +15037,7 @@
         },
         "tachibana::contract::ResolveResponse": {
           "fields": {
-            "decision": "ReaderDecision",
+            "decision": "LookupDecision",
             "request_id": "u64",
             "resolution_id": "ResolutionId",
             "schema_version": "u32",
@@ -15178,9 +15093,12 @@
         },
         "tachibana::contract::SelectedWord": {
           "fields": {
+            "hits": "Vec<super::super::JapaneseLookupHit>",
             "id": "SelectedWordId",
             "origins": "Vec<String>",
-            "word": "super::super::ReaderWord"
+            "reading": "String",
+            "span": "super::super::DualSpan",
+            "term": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -15318,6 +15236,23 @@
             "reading": "String",
             "span": "super::DualSpan",
             "tags": "Vec<super::Tag>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::WordDetails": {
+          "fields": {
+            "hits": "Vec<super::JapaneseLookupHit>",
+            "meta": "super::TermMeta",
+            "reading": "String",
+            "sections": "Vec<DictionarySection>",
+            "span": "super::DualSpan",
+            "term": "String",
+            "term_tags": "Vec<super::Tag>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -15651,7 +15586,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -15837,7 +15772,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -15918,7 +15853,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -16166,34 +16101,22 @@
           "non_exhaustive": false,
           "struct_kind": "plain"
         },
-        "tachibana::Card": {
+        "tachibana::Catalog": {
           "fields": {},
           "generics": "",
           "has_private_fields": true,
           "kind": "struct",
           "methods": {
-            "meta": "fn(&self) -> &TermMeta",
-            "sections": "fn(&self) -> &[Section]",
-            "term_tags": "fn(&self) -> &[Tag]",
-            "word": "fn(&self) -> &ResolvedWord",
-            "word_id": "fn(&self) -> WordId"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
-        "tachibana::Cards": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "cards": "fn(&self) -> &[Card]",
-            "context_status": "fn(&self) -> ContextStatus",
-            "first": "fn(&self) -> Option<&Card>",
-            "highlight": "fn(&self) -> Option<Utf8Span>",
-            "is_truncated": "fn(&self) -> bool",
-            "limits_reached": "fn(&self) -> &[LimitReason]",
-            "token": "fn(&self) -> Option<&AnalyzedToken>"
+            "collect_garbage": "fn(&self) -> Result<(), Error>",
+            "delete": "fn(&self, &DictionaryId) -> Result<(), Error>",
+            "import_file": "fn(&self, impl AsRef<Path>, &ImportOptions) -> Result<DictionaryInfo, Error>",
+            "import_reader": "fn(&self, impl Read + Seek, &ImportOptions, impl FnMut(ImportProgress)) -> Result<DictionaryInfo, Error>",
+            "list": "fn(&self) -> Result<Vec<InstalledDictionary>, Error>",
+            "open": "fn(impl AsRef<Path>) -> Result<Self, Error>",
+            "open_store": "fn(HostStore) -> Result<Self, Error>",
+            "rename": "fn(&self, &DictionaryId, Option<&str>) -> Result<(), Error>",
+            "set_enabled": "fn(&self, &DictionaryId, bool) -> Result<(), Error>",
+            "set_order": "fn(&self, &[DictionaryId]) -> Result<(), Error>"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
@@ -16300,6 +16223,41 @@
             "Pitch": "unit",
             "Terms": "unit"
           }
+        },
+        "tachibana::DictionaryMetadata": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "attribution": "fn(&self) -> &str",
+            "author": "fn(&self) -> Option<&str>",
+            "description": "fn(&self) -> &str",
+            "download_url": "fn(&self) -> Option<&str>",
+            "format": "fn(&self) -> u32",
+            "index_url": "fn(&self) -> Option<&str>",
+            "is_updatable": "fn(&self) -> bool",
+            "raw_json": "fn(&self) -> &RawValue",
+            "revision": "fn(&self) -> &str",
+            "title": "fn(&self) -> &str"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
+        "tachibana::DictionarySection": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "articles": "fn(&self) -> &[Article]",
+            "dictionary_id": "fn(&self) -> &DictionaryId",
+            "snapshot_id": "fn(&self) -> &SnapshotId",
+            "tags": "fn(&self) -> &[Tag]",
+            "title": "fn(&self) -> &str"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
         },
         "tachibana::Engine": {
           "fields": {},
@@ -16731,26 +16689,6 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::Importer": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "collect_garbage": "fn(&self) -> Result<(), Error>",
-            "delete": "fn(&self, &DictionaryId) -> Result<(), Error>",
-            "import_file": "fn(&self, impl AsRef<Path>, &ImportOptions) -> Result<DictionaryInfo, Error>",
-            "import_reader": "fn(&self, impl Read + Seek, &ImportOptions, impl FnMut(ImportProgress)) -> Result<DictionaryInfo, Error>",
-            "list": "fn(&self) -> Result<Vec<InstalledDictionary>, Error>",
-            "open": "fn(impl AsRef<Path>) -> Result<Self, Error>",
-            "open_store": "fn(HostStore) -> Result<Self, Error>",
-            "rename": "fn(&self, &DictionaryId, Option<&str>) -> Result<(), Error>",
-            "set_enabled": "fn(&self, &DictionaryId, bool) -> Result<(), Error>",
-            "set_order": "fn(&self, &[DictionaryId]) -> Result<(), Error>"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
         "tachibana::InstalledDictionary": {
           "fields": {
             "attribution": "String",
@@ -16793,10 +16731,37 @@
             "MaxWords": "unit"
           }
         },
-        "tachibana::LoadedCards": {
+        "tachibana::LoadedResolution": {
+          "fields": {},
           "generics": "",
-          "kind": "type_alias",
-          "target": "Cards"
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "context_status": "fn(&self) -> ContextStatus",
+            "first": "fn(&self) -> Option<&LoadedWord>",
+            "highlight": "fn(&self) -> Option<Utf8Span>",
+            "is_truncated": "fn(&self) -> bool",
+            "limits_reached": "fn(&self) -> &[LimitReason]",
+            "token": "fn(&self) -> Option<&AnalyzedToken>",
+            "words": "fn(&self) -> &[LoadedWord]"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
+        "tachibana::LoadedWord": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "meta": "fn(&self) -> &TermMeta",
+            "sections": "fn(&self) -> &[DictionarySection]",
+            "term_tags": "fn(&self) -> &[Tag]",
+            "word": "fn(&self) -> &OwnedWord",
+            "word_id": "fn(&self) -> WordId"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
         },
         "tachibana::LookupOutcome": {
           "generics": "<'r, 's>",
@@ -16824,22 +16789,22 @@
           "kind": "struct",
           "methods": {
             "analyze": "fn(&self, &str) -> Result<Analysis, Error>",
-            "at": "fn<'s, 't>(self: &'s Self, &'t str, impl Into<TextPosition>) -> TapQuery<'s, 't>",
-            "at_utf16": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> TapQuery<'s, 't>",
-            "at_utf8": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> TapQuery<'s, 't>",
+            "at": "fn<'s, 't>(self: &'s Self, &'t str, impl Into<TextPosition>) -> PositionQuery<'s, 't>",
+            "at_utf16": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> PositionQuery<'s, 't>",
+            "at_utf8": "fn<'s, 't>(self: &'s Self, &'t str, usize) -> PositionQuery<'s, 't>",
             "context_analyzer": "fn(&self) -> Option<&dyn ContextAnalyzer>",
             "dictionaries": "fn(&self) -> impl ExactSizeIterator<Item = &DictionaryInfo>",
             "frequency_dictionary": "fn(&self) -> Option<&FrequencyDictionary>",
             "load_article": "fn(&self, &EntryRef) -> Result<Entry, Error>",
             "load_resource": "fn(&self, &SnapshotId, &str) -> Result<Option<Vec<u8>>, Error>",
-            "load_selected": "fn(&self, &OwnedResolution, &[WordId]) -> Result<LoadedCards, Error>",
-            "load_selected_with_cancellation": "fn(&self, &OwnedResolution, &[WordId], &CancellationToken) -> Result<LoadedCards, Error>",
+            "load_selected": "fn(&self, &OwnedResolution, &[WordId]) -> Result<LoadedResolution, Error>",
+            "load_selected_with_cancellation": "fn(&self, &OwnedResolution, &[WordId], &CancellationToken) -> Result<LoadedResolution, Error>",
             "lookup_at": "fn(&self, &str, impl Into<TextPosition>, &LookupAtOptions, &CancellationToken) -> Result<LookupAtResults, Error>",
             "lookup_exact": "fn(&self, &str, u32) -> Result<LookupResults, Error>",
             "lookup_headword": "fn(&self, &str, u32) -> Result<LookupResults, Error>",
             "lookup_japanese": "fn(&self, &str, &JapaneseLookupOptions, &CancellationToken) -> Result<JapaneseLookupResults, Error>",
             "lookup_japanese_at": "fn(&self, &str, impl Into<TextPosition>, &JapaneseLookupOptions, &CancellationToken) -> Result<JapaneseLookupResults, Error>",
-            "metadata": "fn(&self, &SnapshotId) -> Result<&Metadata, Error>",
+            "metadata": "fn(&self, &SnapshotId) -> Result<&DictionaryMetadata, Error>",
             "prepare": "fn<'s, 't>(self: &'s Self, &'t str) -> Result<PreparedText<'s, 't>, Error>",
             "reader_options": "fn(&self) -> JapaneseLookupOptions",
             "resolve_form_of": "fn(&self, &EntryRef, &FormOfOptions, &CancellationToken) -> Result<FormOfResolution, Error>",
@@ -16927,26 +16892,6 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::Metadata": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "attribution": "fn(&self) -> &str",
-            "author": "fn(&self) -> Option<&str>",
-            "description": "fn(&self) -> &str",
-            "download_url": "fn(&self) -> Option<&str>",
-            "format": "fn(&self) -> u32",
-            "index_url": "fn(&self) -> Option<&str>",
-            "is_updatable": "fn(&self) -> bool",
-            "raw_json": "fn(&self) -> &RawValue",
-            "revision": "fn(&self) -> &str",
-            "title": "fn(&self) -> &str"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
         "tachibana::OwnedResolution": {
           "fields": {},
           "generics": "",
@@ -16959,10 +16904,27 @@
             "is_truncated": "fn(&self) -> bool",
             "limits_reached": "fn(&self) -> &[LimitReason]",
             "token": "fn(&self) -> Option<&AnalyzedToken>",
-            "words": "fn(&self) -> &[ResolvedWord]"
+            "words": "fn(&self) -> &[OwnedWord]"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
+        },
+        "tachibana::OwnedWord": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "entries": "fn(&self) -> &[MatchedEntry]",
+            "id": "fn(&self) -> WordId",
+            "primary_evidence": "fn(&self) -> &MatchEvidence",
+            "reading": "fn(&self) -> &str",
+            "span": "fn(&self) -> Utf8Span",
+            "term": "fn(&self) -> &str",
+            "uses_token_tags": "fn(&self) -> bool"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "tuple"
         },
         "tachibana::Pitch": {
           "fields": {
@@ -17008,15 +16970,33 @@
             }
           }
         },
+        "tachibana::PositionQuery": {
+          "fields": {},
+          "generics": "<'s, 't>",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "cancellation": "[impl<'s, 't>] fn(self, &CancellationToken) -> Self",
+            "candidates": "[impl<'s, 't>] fn(self) -> Result<CandidateSet, Error>",
+            "context": "[impl<'s, 't>] fn(self, ContextMode) -> Self",
+            "explain": "[impl<'s, 't>] fn(self) -> Result<Explanation, Error>",
+            "load": "[impl<'s, 't>] fn(self) -> Result<LoadedResolution, Error>",
+            "max_words": "[impl<'s, 't>] fn(self, u32) -> Self",
+            "resolve": "[impl<'s, 't>] fn(self) -> Result<Resolution<'s>, Error>",
+            "ruby": "[impl<'s, 't>] fn(self, &[Ruby]) -> Self"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
         "tachibana::PreparedText": {
           "fields": {},
           "generics": "<'s, 't>",
           "has_private_fields": true,
           "kind": "struct",
           "methods": {
-            "at": "[impl<'s>] fn(&self, impl Into<TextPosition>) -> TapQuery<'s, '_>",
-            "at_utf16": "[impl<'s>] fn(&self, usize) -> TapQuery<'s, '_>",
-            "at_utf8": "[impl<'s>] fn(&self, usize) -> TapQuery<'s, '_>",
+            "at": "[impl<'s>] fn(&self, impl Into<TextPosition>) -> PositionQuery<'s, '_>",
+            "at_utf16": "[impl<'s>] fn(&self, usize) -> PositionQuery<'s, '_>",
+            "at_utf8": "[impl<'s>] fn(&self, usize) -> PositionQuery<'s, '_>",
             "tokens": "[impl<'s>] fn(&self) -> Result<&[AnalyzedToken], Error>"
           },
           "non_exhaustive": false,
@@ -17035,33 +17015,16 @@
             "into_owned": "[impl<'s>] fn(self) -> OwnedResolution",
             "is_truncated": "[impl<'s>] fn(&self) -> bool",
             "limits_reached": "[impl<'s>] fn(&self) -> &[LimitReason]",
-            "load_cards": "fn(&self) -> Result<Cards, Error>",
-            "load_cards_with_cancellation": "fn(&self, &CancellationToken) -> Result<Cards, Error>",
-            "load_selected": "fn(&self, &[WordId]) -> Result<LoadedCards, Error>",
-            "load_selected_with_cancellation": "fn(&self, &[WordId], &CancellationToken) -> Result<LoadedCards, Error>",
+            "load": "fn(&self) -> Result<LoadedResolution, Error>",
+            "load_selected": "fn(&self, &[WordId]) -> Result<LoadedResolution, Error>",
+            "load_selected_with_cancellation": "fn(&self, &[WordId], &CancellationToken) -> Result<LoadedResolution, Error>",
+            "load_with_cancellation": "fn(&self, &CancellationToken) -> Result<LoadedResolution, Error>",
             "outcome": "[impl<'s>] fn(&self) -> LookupOutcome<'_, 's>",
             "token": "[impl<'s>] fn(&self) -> Option<&AnalyzedToken>",
             "words": "[impl<'s>] fn(&self) -> &[Word<'s>]"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
-        },
-        "tachibana::ResolvedWord": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "entries": "fn(&self) -> &[MatchedEntry]",
-            "id": "fn(&self) -> WordId",
-            "primary_evidence": "fn(&self) -> &MatchEvidence",
-            "reading": "fn(&self) -> &str",
-            "span": "fn(&self) -> Utf8Span",
-            "term": "fn(&self) -> &str",
-            "uses_token_tags": "fn(&self) -> bool"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "tuple"
         },
         "tachibana::Ruby": {
           "fields": {},
@@ -17070,21 +17033,6 @@
           "kind": "struct",
           "methods": {
             "new": "fn(Utf8Span, impl Into<String>) -> Self"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
-        "tachibana::Section": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "articles": "fn(&self) -> &[Article]",
-            "dictionary_id": "fn(&self) -> &DictionaryId",
-            "snapshot_id": "fn(&self) -> &SnapshotId",
-            "tags": "fn(&self) -> &[Tag]",
-            "title": "fn(&self) -> &str"
           },
           "non_exhaustive": false,
           "struct_kind": "plain"
@@ -17164,24 +17112,6 @@
           "kind": "struct",
           "methods": {},
           "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::TapQuery": {
-          "fields": {},
-          "generics": "<'s, 't>",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "cancellation": "[impl<'s, 't>] fn(self, &CancellationToken) -> Self",
-            "candidates": "[impl<'s, 't>] fn(self) -> Result<CandidateSet, Error>",
-            "context": "[impl<'s, 't>] fn(self, ContextMode) -> Self",
-            "explain": "[impl<'s, 't>] fn(self) -> Result<Explanation, Error>",
-            "load_cards": "[impl<'s, 't>] fn(self) -> Result<Cards, Error>",
-            "max_words": "[impl<'s, 't>] fn(self, u32) -> Self",
-            "resolve": "[impl<'s, 't>] fn(self) -> Result<Resolution<'s>, Error>",
-            "with_ruby": "[impl<'s, 't>] fn(self, &[Ruby]) -> Self"
-          },
-          "non_exhaustive": false,
           "struct_kind": "plain"
         },
         "tachibana::TermEntry": {
@@ -17283,7 +17213,7 @@
             "candidates": "[impl<'s>] fn(self) -> Result<CandidateSet, Error>",
             "exact": "[impl<'s>] fn(self) -> Self",
             "explain": "[impl<'s>] fn(self) -> Result<Explanation, Error>",
-            "load_cards": "[impl<'s>] fn(self) -> Result<Cards, Error>",
+            "load": "[impl<'s>] fn(self) -> Result<LoadedResolution, Error>",
             "matching": "[impl<'s>] fn(self, MatchMode) -> Self",
             "max_words": "[impl<'s>] fn(self, u32) -> Self",
             "resolve": "[impl<'s>] fn(self) -> Result<Resolution<'s>, Error>"
@@ -17360,8 +17290,8 @@
           "methods": {
             "entries": "fn(&self) -> &[MatchedEntry]",
             "id": "fn(&self) -> WordId",
-            "load_card": "fn(&self) -> Result<Card, Error>",
-            "load_card_with_cancellation": "fn(&self, &CancellationToken) -> Result<Card, Error>",
+            "load": "fn(&self) -> Result<LoadedWord, Error>",
+            "load_with_cancellation": "fn(&self, &CancellationToken) -> Result<LoadedWord, Error>",
             "primary_evidence": "fn(&self) -> &MatchEvidence",
             "reading": "fn(&self) -> &str",
             "span": "fn(&self) -> Utf8Span",
@@ -17388,7 +17318,7 @@
             "entries": "fn(&self) -> &[Entry]",
             "from_reader": "fn(impl Read + Seek) -> Result<Self, Error>",
             "lookup": "fn(&self, &str) -> impl Iterator<Item = &Entry>",
-            "metadata": "fn(&self) -> &Metadata",
+            "metadata": "fn(&self) -> &DictionaryMetadata",
             "open": "fn(impl AsRef<Path>) -> Result<Self, Error>"
           },
           "non_exhaustive": false,
@@ -17511,20 +17441,6 @@
           "type": "u32",
           "value": "2u32"
         },
-        "tachibana::contract::CardsResponse": {
-          "fields": {
-            "cards": "Vec<super::super::ReaderCard>",
-            "decision": "ReaderDecision",
-            "request_id": "u64",
-            "schema_version": "u32"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
         "tachibana::contract::ContractError": {
           "fields": {
             "code": "ContractErrorCode",
@@ -17600,6 +17516,38 @@
             "source_sha256": "String",
             "title": "String",
             "uninterpreted_banks": "Vec<String>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::DictionaryMetadata": {
+          "fields": {
+            "attribution": "String",
+            "description": "String",
+            "format": "u32",
+            "raw_json": "String",
+            "revision": "String",
+            "snapshot_id": "String",
+            "title": "String"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::DictionarySection": {
+          "fields": {
+            "articles": "Vec<super::Article>",
+            "dictionary_id": "String",
+            "snapshot_id": "String",
+            "tags": "Vec<super::Tag>",
+            "title": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -17828,6 +17776,25 @@
             }
           }
         },
+        "tachibana::contract::HostCatalog": {
+          "fields": {},
+          "generics": "",
+          "has_private_fields": true,
+          "kind": "struct",
+          "methods": {
+            "collect_garbage": "fn(&self) -> Result<(), ContractError>",
+            "delete": "fn(&self, &str) -> Result<(), ContractError>",
+            "import": "fn(&self, impl Read + Seek, &ImportRequest, &ImportJob, impl FnMut(ImportProgress)) -> Result<InstalledDictionary, ContractError>",
+            "list": "fn(&self) -> Result<Vec<InstalledDictionary>, ContractError>",
+            "open": "fn(impl AsRef<Path>) -> Result<Self, ContractError>",
+            "open_store": "fn(HostStore) -> Result<Self, ContractError>",
+            "rename": "fn(&self, &str, Option<&str>) -> Result<(), ContractError>",
+            "set_enabled": "fn(&self, &str, bool) -> Result<(), ContractError>",
+            "set_order": "fn(&self, &[String]) -> Result<(), ContractError>"
+          },
+          "non_exhaustive": false,
+          "struct_kind": "plain"
+        },
         "tachibana::contract::HostEngine": {
           "fields": {},
           "generics": "",
@@ -17871,25 +17838,6 @@
             "Off": "unit"
           }
         },
-        "tachibana::contract::HostInstaller": {
-          "fields": {},
-          "generics": "",
-          "has_private_fields": true,
-          "kind": "struct",
-          "methods": {
-            "collect_garbage": "fn(&self) -> Result<(), ContractError>",
-            "delete": "fn(&self, &str) -> Result<(), ContractError>",
-            "import": "fn(&self, impl Read + Seek, &ImportRequest, &ImportJob, impl FnMut(ImportProgress)) -> Result<InstalledDictionary, ContractError>",
-            "list": "fn(&self) -> Result<Vec<InstalledDictionary>, ContractError>",
-            "open": "fn(impl AsRef<Path>) -> Result<Self, ContractError>",
-            "open_store": "fn(HostStore) -> Result<Self, ContractError>",
-            "rename": "fn(&self, &str, Option<&str>) -> Result<(), ContractError>",
-            "set_enabled": "fn(&self, &str, bool) -> Result<(), ContractError>",
-            "set_order": "fn(&self, &[String]) -> Result<(), ContractError>"
-          },
-          "non_exhaustive": false,
-          "struct_kind": "plain"
-        },
         "tachibana::contract::HostSession": {
           "fields": {},
           "generics": "",
@@ -17897,19 +17845,19 @@
           "kind": "struct",
           "methods": {
             "analyze_text": "fn(&self, &AnalyzeTextRequest) -> Result<AnalyzeTextResponse, ContractError>",
-            "articles": "fn(&self, &ArticlesRequest) -> Result<ArticlesResponse, ContractError>",
             "cancel": "fn(&self, u64) -> bool",
             "dictionaries": "fn(&self) -> Vec<DictionaryInfo>",
             "has_context_analyzer": "fn(&self) -> bool",
             "has_frequency_dictionary": "fn(&self) -> bool",
             "load_article": "fn(&self, &ArticleRequest) -> Result<ArticleResponse, ContractError>",
+            "load_articles": "fn(&self, &ArticlesRequest) -> Result<ArticlesResponse, ContractError>",
             "load_resource": "fn(&self, &ResourceRequest) -> Result<ResourceResponse, ContractError>",
-            "load_selected": "fn(&self, &LoadSelectedRequest, &CancellationToken) -> Result<LoadedCardsResponse, ContractError>",
+            "load_selected": "fn(&self, &LoadSelectedRequest, &CancellationToken) -> Result<LoadSelectedResponse, ContractError>",
             "lookup_at": "fn(&self, &LookupAtRequest) -> Result<LookupAtResponse, ContractError>",
-            "lookup_cards": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<CardsResponse, ContractError>",
             "lookup_exact": "fn(&self, &ExactLookupRequest) -> Result<ExactLookupResponse, ContractError>",
             "lookup_japanese": "fn(&self, &JapaneseLookupRequest) -> Result<JapaneseLookupResponse, ContractError>",
             "lookup_japanese_at": "fn(&self, &JapaneseLookupAtRequest) -> Result<JapaneseLookupAtResponse, ContractError>",
+            "lookup_words": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<LookupWordsResponse, ContractError>",
             "metadata": "fn(&self, &MetadataRequest) -> Result<MetadataResponse, ContractError>",
             "release_resolution": "fn(&self, &ResolutionId) -> Result<(), ContractError>",
             "resolve": "fn(&self, &ResolveRequest, &CancellationToken) -> Result<ResolveResponse, ContractError>",
@@ -18133,10 +18081,13 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::LoadedCard": {
+        "tachibana::contract::LoadSelectedResponse": {
           "fields": {
-            "card": "super::super::ReaderCard",
-            "id": "SelectedWordId"
+            "decision": "LookupDecision",
+            "request_id": "u64",
+            "resolution_id": "ResolutionId",
+            "schema_version": "u32",
+            "words": "Vec<LoadedWord>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -18145,13 +18096,10 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::LoadedCardsResponse": {
+        "tachibana::contract::LoadedWord": {
           "fields": {
-            "cards": "Vec<LoadedCard>",
-            "decision": "ReaderDecision",
-            "request_id": "u64",
-            "resolution_id": "ResolutionId",
-            "schema_version": "u32"
+            "details": "super::super::WordDetails",
+            "id": "SelectedWordId"
           },
           "generics": "",
           "has_private_fields": false,
@@ -18207,6 +18155,22 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
+        "tachibana::contract::LookupDecision": {
+          "fields": {
+            "context_status": "String",
+            "highlight": "Option<super::super::DualSpan>",
+            "limits_reached": "Vec<String>",
+            "outcome": "String",
+            "resolved_position": "super::super::DualOffset",
+            "token": "Option<super::super::TokenInfo>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
         "tachibana::contract::LookupHit": {
           "fields": {
             "entry": "EntryRef",
@@ -18214,6 +18178,20 @@
             "reading": "String",
             "source": "SourceLocation",
             "term": "String"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::LookupWordsResponse": {
+          "fields": {
+            "decision": "LookupDecision",
+            "request_id": "u64",
+            "schema_version": "u32",
+            "words": "Vec<super::super::WordDetails>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -18270,23 +18248,6 @@
           "non_exhaustive": true,
           "struct_kind": "plain"
         },
-        "tachibana::contract::Metadata": {
-          "fields": {
-            "attribution": "String",
-            "description": "String",
-            "format": "u32",
-            "raw_json": "String",
-            "revision": "String",
-            "snapshot_id": "String",
-            "title": "String"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
         "tachibana::contract::MetadataRequest": {
           "fields": {
             "request_id": "u64",
@@ -18303,7 +18264,7 @@
         },
         "tachibana::contract::MetadataResponse": {
           "fields": {
-            "metadata": "super::Metadata",
+            "metadata": "super::DictionaryMetadata",
             "request_id": "u64"
           },
           "generics": "",
@@ -18333,65 +18294,6 @@
             "nasal": "Vec<u32>",
             "pattern": "Option<String>",
             "tags": "Vec<String>"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderCard": {
-          "fields": {
-            "meta": "super::TermMeta",
-            "sections": "Vec<ReaderSection>",
-            "term_tags": "Vec<super::Tag>",
-            "word": "ReaderWord"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderDecision": {
-          "fields": {
-            "context_status": "String",
-            "highlight": "Option<super::super::DualSpan>",
-            "limits_reached": "Vec<String>",
-            "outcome": "String",
-            "resolved_position": "super::super::DualOffset",
-            "token": "Option<super::super::TokenInfo>"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderSection": {
-          "fields": {
-            "articles": "Vec<super::Article>",
-            "dictionary_id": "String",
-            "snapshot_id": "String",
-            "tags": "Vec<super::Tag>",
-            "title": "String"
-          },
-          "generics": "",
-          "has_private_fields": false,
-          "kind": "struct",
-          "methods": {},
-          "non_exhaustive": true,
-          "struct_kind": "plain"
-        },
-        "tachibana::contract::ReaderWord": {
-          "fields": {
-            "hits": "Vec<super::JapaneseLookupHit>",
-            "reading": "String",
-            "span": "super::DualSpan",
-            "term": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -18434,7 +18336,7 @@
         },
         "tachibana::contract::ResolveResponse": {
           "fields": {
-            "decision": "ReaderDecision",
+            "decision": "LookupDecision",
             "request_id": "u64",
             "resolution_id": "ResolutionId",
             "schema_version": "u32",
@@ -18490,9 +18392,12 @@
         },
         "tachibana::contract::SelectedWord": {
           "fields": {
+            "hits": "Vec<super::super::JapaneseLookupHit>",
             "id": "SelectedWordId",
             "origins": "Vec<String>",
-            "word": "super::super::ReaderWord"
+            "reading": "String",
+            "span": "super::super::DualSpan",
+            "term": "String"
           },
           "generics": "",
           "has_private_fields": false,
@@ -18630,6 +18535,23 @@
             "reading": "String",
             "span": "super::DualSpan",
             "tags": "Vec<super::Tag>"
+          },
+          "generics": "",
+          "has_private_fields": false,
+          "kind": "struct",
+          "methods": {},
+          "non_exhaustive": true,
+          "struct_kind": "plain"
+        },
+        "tachibana::contract::WordDetails": {
+          "fields": {
+            "hits": "Vec<super::JapaneseLookupHit>",
+            "meta": "super::TermMeta",
+            "reading": "String",
+            "sections": "Vec<DictionarySection>",
+            "span": "super::DualSpan",
+            "term": "String",
+            "term_tags": "Vec<super::Tag>"
           },
           "generics": "",
           "has_private_fields": false,
@@ -18963,7 +18885,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -19149,7 +19071,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"
@@ -19230,7 +19152,7 @@
           "has_private_fields": false,
           "kind": "struct",
           "methods": {
-            "truncated": "fn(&self) -> bool"
+            "is_truncated": "fn(&self) -> bool"
           },
           "non_exhaustive": true,
           "struct_kind": "plain"

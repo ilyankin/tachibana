@@ -309,7 +309,7 @@ impl From<crate::meta::Tag> for Tag {
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 #[non_exhaustive]
-pub struct Metadata {
+pub struct DictionaryMetadata {
     /// Identifier of the snapshot these metadata belong to.
     pub snapshot_id: String,
     /// Dictionary title from `index.json`.
@@ -326,8 +326,11 @@ pub struct Metadata {
     pub raw_json: String,
 }
 
-impl Metadata {
-    pub(super) fn from_engine(snapshot_id: &SnapshotId, metadata: &native::Metadata) -> Self {
+impl DictionaryMetadata {
+    pub(super) fn from_engine(
+        snapshot_id: &SnapshotId,
+        metadata: &native::DictionaryMetadata,
+    ) -> Self {
         Self {
             snapshot_id: snapshot_id.to_string(),
             title: metadata.title().to_owned(),
@@ -571,7 +574,7 @@ pub enum GlossaryItem {
 
 /// Phase-2 full dictionary article DTO loaded by [`EntryRef`].
 ///
-/// Omits raw source JSON because `glossary` already preserves structured term data, cutting reader card payloads by ~47%.
+/// Omits raw source JSON because `glossary` already preserves structured term data, cutting loaded word payloads by ~47%.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(tsify::Tsify))]
 #[cfg_attr(feature = "typescript", tsify(large_number_types_as_bigints))]

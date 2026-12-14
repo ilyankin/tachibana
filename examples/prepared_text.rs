@@ -15,10 +15,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let passage = "🍡日本語を習っている。";
     let document = session.prepare(passage)?;
 
-    // Coordinate indexing and any analyzer tokens are reused across taps on the same document.
+    // Coordinate indexing and any analyzer tokens are reused across lookups on the same document.
     for utf16_offset in [2, 6] {
-        let popup = document.at_utf16(utf16_offset).max_words(3).load_cards()?;
-        let terms: Vec<_> = popup.cards().iter().map(|c| c.word().term()).collect();
+        let loaded = document.at_utf16(utf16_offset).max_words(3).load()?;
+        let terms: Vec<_> = loaded.words().iter().map(|w| w.word().term()).collect();
         println!("UTF-16 offset {utf16_offset}: {terms:?}");
     }
 

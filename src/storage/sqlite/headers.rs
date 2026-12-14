@@ -122,16 +122,16 @@ fn header_tags(raw: &str) -> Vec<HeaderTag> {
 mod tests {
     use super::Reader;
     use crate::{
-        CancellationToken, EntryId, Error, Importer, engine::header_batch::install,
+        CancellationToken, Catalog, EntryId, Error, engine::header_batch::install,
         storage::Location,
     };
     use rusqlite::functions::FunctionFlags;
     use serde_json::json;
 
     fn snapshot(root: &std::path::Path) -> Reader {
-        let importer = Importer::open(root).unwrap();
+        let catalog = Catalog::open(root).unwrap();
         let info = install(
-            &importer,
+            &catalog,
             "Batch fixture",
             json!([
                 [

@@ -8,8 +8,8 @@ use std::{
 };
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, Error, FrequencyDictionary, FrequencyMode, ImportOptions, Importer,
-    contract::{HostEngine, HostInstaller, JapaneseLookupRequest},
+    Catalog, Engine, Error, FrequencyDictionary, FrequencyMode, ImportOptions,
+    contract::{HostCatalog, HostEngine, JapaneseLookupRequest},
     search::{JapaneseLookupLimit, JapaneseLookupOptions, JapaneseRanking},
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
@@ -230,7 +230,7 @@ fn frequency_ranking_precedes_sql_limits_and_is_explicit_and_session_local() {
         ]),
     );
     let store = temporary.path().join("store");
-    Importer::open(&store)
+    Catalog::open(&store)
         .unwrap()
         .import_file(source, &ImportOptions::default())
         .unwrap();
@@ -356,7 +356,7 @@ fn routed_store(root: &Path, frequency: &Path) -> (Engine, String) {
         ]),
     );
     let store = root.join("store");
-    let importer = Importer::open(&store).unwrap();
+    let importer = Catalog::open(&store).unwrap();
     importer
         .import_file(source, &ImportOptions::default())
         .unwrap();
@@ -472,7 +472,7 @@ fn a_frequency_zip_is_parsed_unless_the_same_archive_is_installed_with_a_usable_
     let (engine, id) = routed_store(temporary.path(), &path);
 
     // A switched-off dictionary is still the same archive: the installed index is reused.
-    HostInstaller::open(temporary.path().join("store"))
+    HostCatalog::open(temporary.path().join("store"))
         .unwrap()
         .set_enabled(&id, false)
         .unwrap();
@@ -525,7 +525,7 @@ fn a_frequency_zip_is_parsed_unless_the_same_archive_is_installed_with_a_usable_
         json!([["猫", "freq", 3], ["犬", "freq", 1]]),
     );
     let root = temporary.path().join("undirected-store");
-    Importer::open(&root)
+    Catalog::open(&root)
         .unwrap()
         .import_file(&undirected_path, &ImportOptions::default())
         .unwrap();
@@ -557,7 +557,7 @@ fn a_frequency_zip_is_parsed_unless_the_same_archive_is_installed_with_a_usable_
         json!([["猫", "freq", 3]]),
     );
     let root = temporary.path().join("invalid-store");
-    Importer::open(&root)
+    Catalog::open(&root)
         .unwrap()
         .import_file(&invalid, &ImportOptions::default())
         .unwrap();

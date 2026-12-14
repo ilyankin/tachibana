@@ -39,14 +39,14 @@ In the `search-at` example, UTF-16 offset 2 points to 食 after the emoji. The s
 position is UTF-8 byte offset 4. Spans are half-open. An offset inside a character
 or surrogate pair is invalid.
 
-## Reader cards and Sudachi
+## Reader lookup and Sudachi
 
-`tachibana reader <store> <offset> <text>` calls `HostSession::lookup_cards` (host contract v2).
+`tachibana reader <store> <offset> <text>` calls `HostSession::lookup_words` (host contract v2).
 Use `--context-mode automatic|disabled|required` to control morphological analysis, `--max-words <N>`
 to cap displayed words after grouping and recovery, `--ruby START..END=READING` to pass book ruby,
 and `--explain` to attach native stage-by-stage diagnostics (`tachibana::diagnostics::Explanation`).
 Supply `--context <system.dic>` for analyzer-backed ranking and `decision.token`.
-JSON output puts the `CardsResponse` in `result.response` beside `result.text`, `result.budgets`
+JSON output puts the `LookupWordsResponse` in `result.response` beside `result.text`, `result.budgets`
 (`word_cap`, `word_cap_reached`, `retrieval_limits_reached`), and optional `result.diagnostics`.
 
 In `eval-cards`, `--limit` and `--word-hits` control pre-grouping retrieval hit budgets rather than

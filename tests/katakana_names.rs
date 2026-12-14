@@ -7,8 +7,8 @@ use std::sync::{
 };
 use tachibana::CancellationToken;
 use tachibana::{
-    AnalyzedToken, ContextAnalyzer, ContextMode, Engine, Error, ImportOptions, Importer,
-    Utf8Offset, Utf8Span,
+    AnalyzedToken, Catalog, ContextAnalyzer, ContextMode, Engine, Error, ImportOptions, Utf8Offset,
+    Utf8Span,
     contract::{CoordinateUnit, HostEngine, JapaneseLookupAtRequest, ResolveRequest},
     search::{JapaneseLookupOptions, JapaneseRanking, NormalizationOptions},
 };
@@ -64,7 +64,7 @@ fn setup(rows: Value) -> (tempfile::TempDir, Engine) {
         &[("term_bank_1.json", serde_json::to_vec(&rows).unwrap())],
     );
     let root = directory.path().join("store");
-    Importer::open(&root)
+    Catalog::open(&root)
         .unwrap()
         .import_file(archive, &ImportOptions::default())
         .unwrap();
@@ -256,7 +256,7 @@ fn reader_filters_katakana_names_with_context_and_recall_preserves_all_paths() {
     disabled.context = Some(ContextMode::Disabled);
     let plain = session.resolve(&disabled, &cancel).unwrap();
     session.release_resolution(&plain.resolution_id).unwrap();
-    assert_eq!(plain.words[0].word.term, "富む");
+    assert_eq!(plain.words[0].term, "富む");
 
     // Low-level Recall keeps filter_katakana_names off and preserves all paths.
     let recall_opts = JapaneseLookupOptions::recall();

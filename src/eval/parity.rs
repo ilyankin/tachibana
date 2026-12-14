@@ -1,7 +1,7 @@
 //! Full, local reader snapshots. A row is a SHA-256 digest, a tab and compact JSON.
 //! Only the header and one tap need to be in memory. Ordered arrays keep every rank and duplicate.
 
-use crate::{Error, contract::DictionaryInfo, importer::hex_digest};
+use crate::{Error, catalog::hex_digest, contract::DictionaryInfo};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, io::Write};

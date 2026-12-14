@@ -46,7 +46,7 @@ impl Taps {
         let request = self.request(id, tap);
         let cancel = CancellationToken::default();
         Ok(if self.cards {
-            serde_json::to_vec(&self.session.lookup_cards(&request, &cancel)?)?
+            serde_json::to_vec(&self.session.lookup_words(&request, &cancel)?)?
         } else {
             let resolved = self.session.resolve(&request, &cancel)?;
             let encoded = serde_json::to_vec(&resolved)?;
@@ -60,7 +60,7 @@ impl Taps {
         let request = self.request(id, tap);
         let cancel = CancellationToken::default();
         if self.cards {
-            std::hint::black_box(self.session.lookup_cards(&request, &cancel)?);
+            std::hint::black_box(self.session.lookup_words(&request, &cancel)?);
         } else {
             let resolved = self.session.resolve(&request, &cancel)?;
             self.session.release_resolution(&resolved.resolution_id)?;

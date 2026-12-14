@@ -1,26 +1,26 @@
 use std::{collections::HashMap, sync::Arc};
 
 use crate::{
-    AnalyzedToken, DictionaryId, DictionaryInfo, Entry, EntryRef, Error, ResolvedWord, SnapshotId,
+    AnalyzedToken, DictionaryId, DictionaryInfo, Entry, EntryRef, Error, OwnedWord, SnapshotId,
     SourcedFrequency, Tag, TermMeta, WordId, resolution::grammar::PART_OF_SPEECH,
 };
 
 const NAME: &str = "name";
-/// Tag category of the conjugation form, which cards convey through match transformations.
+/// Tag category of the conjugation form, which loaded words convey through match transformations.
 pub(crate) const RULE: &str = "rule";
 
 /// The articles, tags and metadata of a selected word.
 #[derive(Debug, Clone)]
-pub struct Card {
-    word: ResolvedWord,
+pub struct LoadedWord {
+    word: OwnedWord,
     meta: TermMeta,
     term_tags: Vec<Tag>,
-    sections: Vec<Section>,
+    sections: Vec<DictionarySection>,
 }
 
-impl Card {
+impl LoadedWord {
     /// The word and its retained match evidence.
-    pub fn word(&self) -> &ResolvedWord {
+    pub fn word(&self) -> &OwnedWord {
         &self.word
     }
 
@@ -40,14 +40,14 @@ impl Card {
     }
 
     /// The dictionaries contributing articles, in session order.
-    pub fn sections(&self) -> &[Section] {
+    pub fn sections(&self) -> &[DictionarySection] {
         &self.sections
     }
 }
 
 /// The articles and definition tags from a single pinned dictionary snapshot.
 #[derive(Debug, Clone)]
-pub struct Section {
+pub struct DictionarySection {
     dictionary_id: DictionaryId,
     snapshot_id: SnapshotId,
     title: String,
@@ -55,7 +55,7 @@ pub struct Section {
     articles: Vec<Article>,
 }
 
-impl Section {
+impl DictionarySection {
     /// The dictionary's stable identifier.
     pub fn dictionary_id(&self) -> &DictionaryId {
         &self.dictionary_id
@@ -102,13 +102,13 @@ impl Article {
 }
 
 pub(super) fn assemble(
-    word: &ResolvedWord,
+    word: &OwnedWord,
     token: Option<&AnalyzedToken>,
     mut meta: TermMeta,
     bodies: &HashMap<EntryRef, Arc<Entry>>,
     banks: &HashMap<SnapshotId, Vec<Tag>>,
     dictionaries: &HashMap<SnapshotId, &DictionaryInfo>,
-) -> Result<Card, Error> {
+) -> Result<LoadedWord, Error> {
     // Equal display values from the same source make one badge, even if the rows have different reading restrictions.
     let mut frequencies: Vec<SourcedFrequency> = Vec::new();
     for frequency in meta.frequencies.drain(..) {
@@ -122,7 +122,7 @@ pub(super) fn assemble(
     }
     meta.frequencies = frequencies;
 
-    let mut sections: Vec<Section> = Vec::new();
+    let mut sections: Vec<DictionarySection> = Vec::new();
     let mut ranked_term_tags = Vec::new();
     for matched in word.entries() {
         let entry = matched.entry();
@@ -133,7 +133,7 @@ pub(super) fn assemble(
                 let dictionary = dictionaries
                     .get(snapshot)
                     .ok_or_else(|| Error::SnapshotUnavailable(snapshot.clone()))?;
-                sections.push_mut(Section {
+                sections.push_mut(DictionarySection {
                     dictionary_id: dictionary.dictionary_id.clone(),
                     snapshot_id: snapshot.clone(),
                     title: dictionary.title.clone(),
@@ -186,7 +186,7 @@ pub(super) fn assemble(
         sort_term_tags(&mut term_tags);
     }
 
-    Ok(Card {
+    Ok(LoadedWord {
         word: word.clone(),
         meta,
         term_tags,
@@ -229,7 +229,7 @@ fn new_tag(name: &str, category: &str, order: i64) -> Tag {
     }
 }
 
-/// Builds the analyzer's tags for a token. Cards add only categories absent from the dictionary tags.
+/// Builds the analyzer's tags for a token. Loaded words add only categories absent from dictionary tags.
 pub(crate) fn token_tags(token: &AnalyzedToken) -> Vec<Tag> {
     if !token.has_word() {
         return Vec::new();

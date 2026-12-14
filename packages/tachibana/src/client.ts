@@ -5,7 +5,6 @@ import type {
   AnalyzeTextResponse,
   ArticleResponse,
   ArticlesResponse,
-  CardsResponse,
   ChangeEvent,
   DictionarySource,
   EntryRef,
@@ -22,15 +21,16 @@ import type {
   JapaneseLookupAtResponse,
   JapaneseLookupInput,
   JapaneseLookupResponse,
-  LoadedCardsResponse,
   LoadSelectedInput,
+  LoadSelectedResponse,
   LookupAtInput,
   LookupAtResponse,
+  LookupWordsResponse,
   MetadataResponse,
   OpenOptions,
   ResolutionId,
+  ResolveInput,
   ResolveResponse,
-  ResolveTapInput,
   SudachiInstallOptions,
   SudachiProgress,
   SudachiSource,
@@ -170,39 +170,39 @@ export class Tachibana {
   // ---------------------------------------------------------------------------
 
   /**
-   * Resolves a reader tap once without loading article bodies.
+   * Resolves a lookup position once without loading article bodies.
    *
    * Returns an opaque `resolution_id` bound to the active session and worker generation. Pass it to
    * {@link loadSelected} to load any subset of words, and call {@link releaseResolution} when done.
    * `position` defaults to UTF-16 code units (matching JS `string` indices and DOM ranges).
    */
-  async resolve(input: ResolveTapInput): Promise<ResolveResponse> {
+  async resolve(input: ResolveInput): Promise<ResolveResponse> {
     return await this.coordinator.call<ResolveResponse>("resolve", [
       {
         schema_version: HOST_CONTRACT_SCHEMA_VERSION,
-        request_id: this.allocRequestId(input.request_id),
+        request_id: this.allocRequestId(input.requestId),
         text: input.text,
         position: input.position,
         unit: input.unit ?? "Utf16CodeUnits",
         context: input.context,
-        max_words: input.max_words,
+        max_words: input.maxWords,
         ruby: input.ruby ?? [],
       },
     ]);
   }
 
   /**
-   * Loads a selected subset of cards from a pinned resolution handle in original selection order.
+   * Loads a selected subset of words from a pinned resolution handle in original selection order.
    *
    * Never implicitly re-resolves or replays against a replacement worker generation.
    */
-  async loadSelected(input: LoadSelectedInput): Promise<LoadedCardsResponse> {
-    return await this.coordinator.call<LoadedCardsResponse>("loadSelected", [
+  async loadSelected(input: LoadSelectedInput): Promise<LoadSelectedResponse> {
+    return await this.coordinator.call<LoadSelectedResponse>("loadSelected", [
       {
         schema_version: HOST_CONTRACT_SCHEMA_VERSION,
-        request_id: this.allocRequestId(input.request_id),
-        resolution_id: input.resolution_id,
-        word_ids: input.word_ids,
+        request_id: this.allocRequestId(input.requestId),
+        resolution_id: input.resolutionId,
+        word_ids: input.wordIds,
       },
     ]);
   }
@@ -217,20 +217,20 @@ export class Tachibana {
   }
 
   /**
-   * Resolves a reader tap and loads all selected cards in one call without retaining a handle.
+   * Resolves a lookup position and loads all selected words in one call without retaining a handle.
    *
    * `position` defaults to UTF-16 code units (matching JS `string` indices and DOM ranges).
    */
-  async lookupCards(input: ResolveTapInput): Promise<CardsResponse> {
-    return await this.coordinator.call<CardsResponse>("lookupCards", [
+  async lookupWords(input: ResolveInput): Promise<LookupWordsResponse> {
+    return await this.coordinator.call<LookupWordsResponse>("lookupWords", [
       {
         schema_version: HOST_CONTRACT_SCHEMA_VERSION,
-        request_id: this.allocRequestId(input.request_id),
+        request_id: this.allocRequestId(input.requestId),
         text: input.text,
         position: input.position,
         unit: input.unit ?? "Utf16CodeUnits",
         context: input.context,
-        max_words: input.max_words,
+        max_words: input.maxWords,
         ruby: input.ruby ?? [],
       },
     ]);
@@ -240,7 +240,7 @@ export class Tachibana {
   async lookupExact(input: ExactLookupInput): Promise<ExactLookupResponse> {
     return await this.coordinator.call<ExactLookupResponse>("lookupExact", [
       {
-        request_id: this.allocRequestId(input.request_id),
+        request_id: this.allocRequestId(input.requestId),
         query: input.query,
         limit: input.limit ?? 20,
       },
@@ -251,7 +251,7 @@ export class Tachibana {
   async lookupAt(input: LookupAtInput): Promise<LookupAtResponse> {
     return await this.coordinator.call<LookupAtResponse>("lookupAt", [
       {
-        request_id: this.allocRequestId(input.request_id),
+        request_id: this.allocRequestId(input.requestId),
         text: input.text,
         position: input.position,
         unit: input.unit ?? "Utf16CodeUnits",
@@ -264,7 +264,7 @@ export class Tachibana {
   async lookupJapanese(input: JapaneseLookupInput): Promise<JapaneseLookupResponse> {
     return await this.coordinator.call<JapaneseLookupResponse>("lookupJapanese", [
       {
-        request_id: this.allocRequestId(input.request_id),
+        request_id: this.allocRequestId(input.requestId),
         query: input.query,
         options: input.options,
       },
@@ -275,7 +275,7 @@ export class Tachibana {
   async lookupJapaneseAt(input: JapaneseLookupAtInput): Promise<JapaneseLookupAtResponse> {
     return await this.coordinator.call<JapaneseLookupAtResponse>("lookupJapaneseAt", [
       {
-        request_id: this.allocRequestId(input.request_id),
+        request_id: this.allocRequestId(input.requestId),
         text: input.text,
         position: input.position,
         unit: input.unit ?? "Utf16CodeUnits",
@@ -288,7 +288,7 @@ export class Tachibana {
   async analyzeText(input: AnalyzeTextInput): Promise<AnalyzeTextResponse> {
     return await this.coordinator.call<AnalyzeTextResponse>("analyzeText", [
       {
-        request_id: this.allocRequestId(input.request_id),
+        request_id: this.allocRequestId(input.requestId),
         text: input.text,
       },
     ]);
@@ -298,7 +298,7 @@ export class Tachibana {
   async resolveFormOf(input: FormOfInput): Promise<FormOfResponse> {
     return await this.coordinator.call<FormOfResponse>("resolveFormOf", [
       {
-        request_id: this.allocRequestId(input.request_id),
+        request_id: this.allocRequestId(input.requestId),
         entry: input.entry,
         options: input.options,
       },
@@ -314,7 +314,7 @@ export class Tachibana {
 
   /** Loads multiple article bodies in one batch call. */
   async loadArticles(entries: EntryRef[], requestId?: bigint): Promise<ArticlesResponse> {
-    return await this.coordinator.call<ArticlesResponse>("articles", [
+    return await this.coordinator.call<ArticlesResponse>("loadArticles", [
       { request_id: this.allocRequestId(requestId), entries },
     ]);
   }
@@ -340,7 +340,7 @@ export class Tachibana {
   /** Fetches aggregated frequency, pitch, and IPA metadata for the requested `(term, reading)` keys. */
   async termMeta(input: TermMetaInput): Promise<TermMetaResponse> {
     return await this.coordinator.call<TermMetaResponse>("termMeta", [
-      { request_id: this.allocRequestId(input.request_id), keys: input.keys },
+      { request_id: this.allocRequestId(input.requestId), keys: input.keys },
     ]);
   }
 

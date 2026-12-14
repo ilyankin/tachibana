@@ -9,9 +9,9 @@ use tachibana::{
     AnalysisMode, AnalyzedToken, AnalyzedUnit, CancellationToken, ContextAnalysis, ContextAnalyzer,
     ContextMode, Engine, Error, Utf8Span,
     contract::{
-        AnalyzeTextRequest, CardsResponse, ContractErrorCode, CoordinateUnit, HostEngine,
-        HostInstaller, HostSession, ImportJob, JapaneseLookupAtRequest, MAX_LOOKUP_TEXT_BYTES,
-        ReaderCard, ResolveRequest, Ruby, Span, Tag,
+        AnalyzeTextRequest, ContractErrorCode, CoordinateUnit, HostCatalog, HostEngine,
+        HostSession, ImportJob, JapaneseLookupAtRequest, LookupWordsResponse,
+        MAX_LOOKUP_TEXT_BYTES, ResolveRequest, Ruby, Span, Tag, WordDetails,
     },
     search::{JapaneseLookupLimit, JapaneseLookupOptions},
 };
@@ -29,7 +29,7 @@ fn readings(session: &HostSession, text: &str) -> Vec<String> {
 
 /// Installs one dictionary per `(title, term rows, tag bank)`, in this order.
 pub(super) fn install(root: &Path, dictionaries: &[(&str, Value, Value)]) {
-    let installer = HostInstaller::open(root).unwrap();
+    let installer = HostCatalog::open(root).unwrap();
     for (title, rows, tags) in dictionaries {
         let zip = root.with_file_name(format!("{title}.zip"));
         common::write_zip(
@@ -61,9 +61,9 @@ fn tap_with_context(text: &str, position: u32, context: ContextMode) -> ResolveR
     request
 }
 
-fn lookup_cards(session: &HostSession, request: &ResolveRequest) -> CardsResponse {
+fn lookup_words(session: &HostSession, request: &ResolveRequest) -> LookupWordsResponse {
     session
-        .lookup_cards(request, &CancellationToken::default())
+        .lookup_words(request, &CancellationToken::default())
         .unwrap()
 }
 
@@ -105,7 +105,7 @@ fn analyzed(root: &Path, tokens: Tokens) -> HostSession {
     HostEngine::from(engine).session().unwrap()
 }
 
-fn tags(card: &ReaderCard) -> Vec<(&str, &str, i64, i64)> {
+fn tags(card: &WordDetails) -> Vec<(&str, &str, i64, i64)> {
     card.term_tags
         .iter()
         .map(|tag| {
@@ -119,11 +119,11 @@ fn tags(card: &ReaderCard) -> Vec<(&str, &str, i64, i64)> {
         .collect()
 }
 
-fn terms(response: &CardsResponse) -> Vec<(&str, &str)> {
+fn terms(response: &LookupWordsResponse) -> Vec<(&str, &str)> {
     response
-        .cards
+        .words
         .iter()
-        .map(|card| (card.word.term.as_str(), card.word.reading.as_str()))
+        .map(|card| (card.term.as_str(), card.reading.as_str()))
         .collect()
 }
 
@@ -160,8 +160,8 @@ fn variation_selectors_stay_in_reader_highlights_in_both_coordinate_units() {
             ] {
                 let request =
                     ResolveRequest::new(11, text.clone(), position.try_into().unwrap(), unit);
-                let response = lookup_cards(&session, &request);
-                let word = &response.cards[0].word;
+                let response = lookup_words(&session, &request);
+                let word = &response.words[0];
                 assert_eq!(word.term, "食べる", "{selector:?}, {unit:?}, {position}");
                 assert_eq!(
                     word.span.utf8,
@@ -204,7 +204,7 @@ fn empty_ruby_bases_are_ignored_without_stalling_the_reader() {
                 base: Span::new(cat_start, cat_end),
                 reading: "ねこ".into(),
             }];
-            let expected = lookup_cards(&session, &request);
+            let expected = lookup_words(&session, &request);
             // An empty base before a later nonempty base used to keep `at` fixed forever.
             for at in [0, cat_start, cat_end, end] {
                 request.ruby.insert(
@@ -215,11 +215,11 @@ fn empty_ruby_bases_are_ignored_without_stalling_the_reader() {
                     },
                 );
             }
-            assert_eq!(lookup_cards(&session, &request), expected);
+            assert_eq!(lookup_words(&session, &request), expected);
             request.ruby.retain(|ruby| ruby.base.is_empty());
-            let empty_only = lookup_cards(&session, &request);
+            let empty_only = lookup_words(&session, &request);
             request.ruby.clear();
-            assert_eq!(empty_only, lookup_cards(&session, &request));
+            assert_eq!(empty_only, lookup_words(&session, &request));
         }
         send.send(()).unwrap();
     });
@@ -263,14 +263,14 @@ fn sentence_analysis_failure_preserves_dictionary_cards_under_automatic_and_fail
     let failing = HostEngine::from(engine).session().unwrap();
     let cancel = CancellationToken::default();
 
-    let disabled_expected = lookup_cards(
+    let disabled_expected = lookup_words(
         &plain,
         &tap_with_context("猫です", 0, ContextMode::Disabled),
     );
-    assert!(!disabled_expected.cards.is_empty());
+    assert!(!disabled_expected.words.is_empty());
 
     // Disabled never calls the analyzer.
-    let disabled = lookup_cards(
+    let disabled = lookup_words(
         &failing,
         &tap_with_context("猫です", 0, ContextMode::Disabled),
     );
@@ -278,11 +278,11 @@ fn sentence_analysis_failure_preserves_dictionary_cards_under_automatic_and_fail
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
 
     // Automatic calls the analyzer, records Failed status, and keeps Disabled card selection.
-    let auto = lookup_cards(
+    let auto = lookup_words(
         &failing,
         &tap_with_context("猫です", 0, ContextMode::Automatic),
     );
-    assert_eq!(auto.cards, disabled_expected.cards);
+    assert_eq!(auto.words, disabled_expected.words);
     assert_eq!(
         auto.decision.highlight,
         disabled_expected.decision.highlight
@@ -292,7 +292,7 @@ fn sentence_analysis_failure_preserves_dictionary_cards_under_automatic_and_fail
 
     // Required retries the uncached failure and surfaces ContextAnalysis.
     let err = failing
-        .lookup_cards(
+        .lookup_words(
             &tap_with_context("猫です", 0, ContextMode::Required),
             &cancel,
         )
@@ -374,7 +374,7 @@ fn a_tap_and_the_tokens_of_the_same_text_analyze_it_once() {
     )
     .session()
     .unwrap();
-    let tapped = lookup_cards(&session, &tap_with_context("猫", 0, ContextMode::Required));
+    let tapped = lookup_words(&session, &tap_with_context("猫", 0, ContextMode::Required));
     assert!(tapped.decision.token.is_some());
     let tokens = session
         .analyze_text(&AnalyzeTextRequest::new(2, "猫".to_owned()))
@@ -408,7 +408,7 @@ fn analyze_text_gives_sentence_readings_whatever_the_mode_and_missing_readings_s
         ContextMode::Automatic,
         ContextMode::Required,
     ] {
-        let response = lookup_cards(&session, &tap_with_context("猫です", 0, mode));
+        let response = lookup_words(&session, &tap_with_context("猫です", 0, mode));
         assert_eq!(
             response
                 .decision
@@ -449,17 +449,17 @@ fn tags_keep_their_names_and_take_everything_else_from_the_bank() {
         .unwrap()
         .session()
         .unwrap();
-    let response = lookup_cards(&session, &tap("猫", 0));
+    let response = lookup_words(&session, &tap("猫", 0));
     // P is one tag with the lowest order and the highest score of the two banks; a name no bank has stays as it is.
     assert_eq!(
-        tags(&response.cards[0]),
+        tags(&response.words[0]),
         [
             ("P", "popular", -10, 10),
             ("ichi", "frequent", -5, 0),
             ("zzz", "", 0, 0)
         ]
     );
-    assert_eq!(response.cards[0].term_tags[0].notes, "popular term");
+    assert_eq!(response.words[0].term_tags[0].notes, "popular term");
 }
 
 #[test]
@@ -491,12 +491,12 @@ fn a_section_defines_each_definition_tag_of_its_articles_once_from_its_own_bank(
         .unwrap()
         .session()
         .unwrap();
-    let response = lookup_cards(&session, &tap("猫", 0));
-    let sections = &response.cards[0].sections;
+    let response = lookup_words(&session, &tap("猫", 0));
+    let sections = &response.words[0].sections;
     assert_eq!(sections.len(), 2);
     // Each name once, in the order of first use; a name the bank lacks keeps empty fields; the bank of the section
     // gives the notes, not the bank of another dictionary.
-    let defined = |section: &tachibana::contract::ReaderSection| -> Vec<(String, String)> {
+    let defined = |section: &tachibana::contract::DictionarySection| -> Vec<(String, String)> {
         section
             .tags
             .iter()
@@ -604,8 +604,8 @@ fn a_token_no_dictionary_has_gets_no_card_but_the_word_of_the_analyzer() {
             ("が", "が", "が", "ガ", "助詞"),
         ]),
     );
-    let response = lookup_cards(&session, &tap("犬が", 0));
-    assert!(response.cards.is_empty());
+    let response = lookup_words(&session, &tap("犬が", 0));
+    assert!(response.words.is_empty());
     let token = response.decision.token.unwrap();
     assert_eq!(token.lemma, "犬");
     assert!(!token.oov);
@@ -631,10 +631,10 @@ fn without_an_analyzer_the_response_has_no_token_and_the_cards_have_the_tags_of_
         .unwrap()
         .session()
         .unwrap();
-    let response = lookup_cards(&session, &tap("猫です", 0));
+    let response = lookup_words(&session, &tap("猫です", 0));
     assert_eq!(response.decision.token, None);
     assert_eq!(terms(&response), [("猫", "ねこ")]);
-    assert_eq!(tags(&response.cards[0]), [("P", "", 0, 0)]);
+    assert_eq!(tags(&response.words[0]), [("P", "", 0, 0)]);
 }
 
 /// 買わ of 買わなかった: a verb in the imperfective form, with 買う in the dictionary.
@@ -673,15 +673,15 @@ fn the_categories_the_dictionary_fills_stay_its_own_and_the_form_is_left_to_the_
         .unwrap()
         .with_context_analyzer(Arc::new(Negative));
     let session = HostEngine::from(engine).session().unwrap();
-    let response = lookup_cards(&session, &tap("買わなかった", 0));
+    let response = lookup_words(&session, &tap("買わなかった", 0));
     assert_eq!(terms(&response), [("買う", "かう")]);
     // The dictionary has a part of speech (v5), so 動詞 and 五段 do not join it, and the form 未然形 is the business of
     // the hit's chain of forms.
     assert_eq!(
-        tags(&response.cards[0]),
+        tags(&response.words[0]),
         [("v5", "partOfSpeech", -3, 0), ("P", "", 0, 0)]
     );
-    assert!(!response.cards[0].word.hits[0].transformations.is_empty());
+    assert!(!response.words[0].hits[0].transformations.is_empty());
     // The token has them all.
     let token = response.decision.token.unwrap();
     assert_eq!(token.lemma, "買う");
@@ -730,7 +730,7 @@ fn homophones_of_the_normalized_form_do_not_hide_its_headword() {
         &root,
         Tokens(vec![("ニャンコ", "ニャンコ", "猫", "ネコ", "名詞")]),
     );
-    let response = lookup_cards(&session, &tap("ニャンコ", 0));
+    let response = lookup_words(&session, &tap("ニャンコ", 0));
     assert_eq!(terms(&response), [("猫", "ねこ")]);
 }
 
@@ -753,7 +753,7 @@ fn disabled_context_keeps_the_cards_of_the_dictionaries_and_gives_no_token() {
             ("は", "は", "は", "ワ", "助詞"),
         ]),
     );
-    let response = lookup_cards(
+    let response = lookup_words(
         &session,
         &tap_with_context("これは", 0, ContextMode::Disabled),
     );
@@ -888,7 +888,7 @@ fn any_inflected_form_of_the_analyzer_is_a_tag_of_the_token() {
         .unwrap()
         .with_context_analyzer(Arc::new(Stem));
     let session = HostEngine::from(engine).session().unwrap();
-    let response = lookup_cards(&session, &tap("高さ", 0));
+    let response = lookup_words(&session, &tap("高さ", 0));
     // The form is the analyzer's own name for it, whichever it is; no list of forms limits it.
     assert_eq!(
         token_tags(&response.decision.token.unwrap().tags),
@@ -982,7 +982,7 @@ fn a_word_in_the_attributive_form_is_not_given_a_conjugation_form() {
         .unwrap()
         .with_context_analyzer(Arc::new(Attributive));
     let session = HostEngine::from(engine).session().unwrap();
-    let response = lookup_cards(&session, &tap("食べる人", 0));
+    let response = lookup_words(&session, &tap("食べる人", 0));
     // 連体形 is spelled as the dictionary form, so only the part of speech and the class are tags.
     assert_eq!(
         token_tags(&response.decision.token.unwrap().tags),
@@ -1009,13 +1009,13 @@ fn cards_that_cover_the_token_stay_and_take_its_part_of_speech() {
             ("です", "です", "です", "デス", "助動詞"),
         ]),
     );
-    let response = lookup_cards(&session, &tap("猫です", 0));
+    let response = lookup_words(&session, &tap("猫です", 0));
     assert_eq!(terms(&response), [("猫", "ねこ")]);
     // Every token carries its own reading for a sentence furigana.
     assert_eq!(readings(&session, "猫です"), ["ねこ", "です"]);
-    assert_eq!(response.cards[0].sections[0].title, "A");
+    assert_eq!(response.words[0].sections[0].title, "A");
     assert_eq!(
-        tags(&response.cards[0]),
+        tags(&response.words[0]),
         [("P", "", 0, 0), ("名詞", "partOfSpeech", 0, 0)]
     );
 }
@@ -1039,9 +1039,9 @@ fn cards_for_a_part_of_the_token_go_and_the_word_of_the_analyzer_is_what_is_left
             ("は", "は", "は", "ワ", "助詞"),
         ]),
     );
-    let response = lookup_cards(&session, &tap("これは", 0));
+    let response = lookup_words(&session, &tap("これは", 0));
     // 子 is only the first character of これ.
-    assert!(response.cards.is_empty());
+    assert!(response.words.is_empty());
     let token = response.decision.token.unwrap();
     assert_eq!(token.lemma, "これ");
     assert_eq!(token_tags(&token.tags), [("代名詞", "partOfSpeech", 0)]);
@@ -1069,16 +1069,13 @@ fn the_normalized_form_of_a_token_gets_a_card_for_each_reading() {
         &root,
         Tokens(vec![("ニャンコ", "ニャンコ", "猫", "ネコ", "名詞")]),
     );
-    let response = lookup_cards(&session, &tap("ニャンコ", 0));
+    let response = lookup_words(&session, &tap("ニャンコ", 0));
     // The reading of the analyzer goes first; the other reading of the headword has its own card, with its own hits.
     assert_eq!(terms(&response), [("猫", "ねこ"), ("猫", "みょう")]);
-    assert!(response.cards.iter().all(|card| card.word.hits.len() == 1));
-    assert_eq!(
-        response.decision.highlight,
-        Some(response.cards[0].word.span)
-    );
-    assert_eq!(response.cards[0].word.span.utf8.end, 12);
-    assert_eq!(tags(&response.cards[1]), [("名詞", "partOfSpeech", 0, 0)]);
+    assert!(response.words.iter().all(|card| card.hits.len() == 1));
+    assert_eq!(response.decision.highlight, Some(response.words[0].span));
+    assert_eq!(response.words[0].span.utf8.end, 12);
+    assert_eq!(tags(&response.words[1]), [("名詞", "partOfSpeech", 0, 0)]);
 }
 
 /// 国際連合 as one token, split by the analyzer into the units 国際 and 連合.
@@ -1135,15 +1132,12 @@ fn a_fragment_that_is_a_unit_of_the_token_stays_and_has_no_tags_of_the_token() {
         .unwrap()
         .with_context_analyzer(Arc::new(Compound));
     let session = HostEngine::from(engine).session().unwrap();
-    let response = lookup_cards(&session, &tap("国際連合", 0));
+    let response = lookup_words(&session, &tap("国際連合", 0));
     // 国際 is a unit of 国際連合 and stays; 国 is only the first character of the token and goes.
     assert_eq!(terms(&response), [("国際", "こくさい")]);
-    assert_eq!(
-        response.decision.highlight,
-        Some(response.cards[0].word.span)
-    );
+    assert_eq!(response.decision.highlight, Some(response.words[0].span));
     // The tags of the token are the tags of the whole token, not of a fragment; they are in the token.
-    assert!(response.cards[0].term_tags.is_empty());
+    assert!(response.words[0].term_tags.is_empty());
     let token = response.decision.token.unwrap();
     assert_eq!(token.lemma, "国際連合");
     assert_eq!(token.span.utf8.end, 12);
@@ -1188,8 +1182,21 @@ fn many_ruby_bases_preserve_reader_results_in_both_coordinate_units() {
         let actual = session.resolve(&request, &cancel).unwrap();
         session.release_resolution(&actual.resolution_id).unwrap();
         assert_eq!(actual.decision, expected.decision);
-        assert_eq!(actual.words[0].word, expected.words[0].word);
-        assert_eq!(actual.words[0].word.term, "猫");
+        assert_eq!(
+            (
+                &actual.words[0].term,
+                &actual.words[0].reading,
+                actual.words[0].span,
+                &actual.words[0].hits,
+            ),
+            (
+                &expected.words[0].term,
+                &expected.words[0].reading,
+                expected.words[0].span,
+                &expected.words[0].hits,
+            )
+        );
+        assert_eq!(actual.words[0].term, "猫");
     }
 }
 
@@ -1219,12 +1226,12 @@ fn extended_promotes_full_katakana_word_and_preserves_remaining_order() {
     let request = tap_with_context("プランが", "プ".len() as u32, ContextMode::Disabled);
     let resolved = session.resolve(&request, &cancel).unwrap();
     session.release_resolution(&resolved.resolution_id).unwrap();
-    let cards = lookup_cards(&session, &request);
+    let cards = lookup_words(&session, &request);
 
     let word_terms: Vec<_> = resolved
         .words
         .iter()
-        .map(|word| (word.word.term.as_str(), word.word.reading.as_str()))
+        .map(|word| (word.term.as_str(), word.reading.as_str()))
         .collect();
     assert_eq!(
         word_terms,
@@ -1237,10 +1244,7 @@ fn extended_promotes_full_katakana_word_and_preserves_remaining_order() {
         ]
     );
     assert_eq!(terms(&cards), word_terms);
-    assert_eq!(
-        resolved.decision.highlight,
-        Some(resolved.words[0].word.span)
-    );
+    assert_eq!(resolved.decision.highlight, Some(resolved.words[0].span));
     assert_eq!(cards.decision.highlight, resolved.decision.highlight);
     let highlight = resolved.decision.highlight.unwrap();
     assert_eq!(
@@ -1286,14 +1290,11 @@ fn extended_promotes_literal_word_over_particle_capturing_folded_hit() {
     let request = tap_with_context("あると", 0, ContextMode::Disabled);
     let resolved = session.resolve(&request, &cancel).unwrap();
     session.release_resolution(&resolved.resolution_id).unwrap();
-    let cards = lookup_cards(&session, &request);
+    let cards = lookup_words(&session, &request);
 
-    assert_eq!(resolved.words[0].word.term, "ある");
+    assert_eq!(resolved.words[0].term, "ある");
     assert_eq!(terms(&cards), [("ある", "ある"), ("アルト", "アルト")]);
-    assert_eq!(
-        resolved.decision.highlight,
-        Some(resolved.words[0].word.span)
-    );
+    assert_eq!(resolved.decision.highlight, Some(resolved.words[0].span));
     assert_eq!(cards.decision.highlight, resolved.decision.highlight);
     let highlight = resolved.decision.highlight.unwrap();
     assert_eq!(
@@ -1342,8 +1343,8 @@ fn extended_promotes_full_katakana_word_without_short_fragment_entry() {
         .resolve(&request, &CancellationToken::default())
         .unwrap();
     session.release_resolution(&resolved.resolution_id).unwrap();
-    assert_eq!(resolved.words[0].word.term, "プラン");
-    assert_eq!(resolved.words[1].word.term, "蘭画");
+    assert_eq!(resolved.words[0].term, "プラン");
+    assert_eq!(resolved.words[1].term, "蘭画");
 
     let mut at_request = JapaneseLookupAtRequest::new(
         2,
@@ -1425,50 +1426,47 @@ fn extended_promotes_nested_compound_verb_and_skips_ordinary_inflections() {
     let compound_req = tap_with_context("出て来ていた", 0, ContextMode::Disabled);
     let resolved = session.resolve(&compound_req, &cancel).unwrap();
     session.release_resolution(&resolved.resolution_id).unwrap();
-    let cards = lookup_cards(&session, &compound_req);
-    assert_eq!(resolved.words[0].word.term, "出て来る");
-    assert_eq!(resolved.words[1].word.term, "出る");
-    assert_eq!(cards.cards[0].word.term, "出て来る");
-    assert_eq!(
-        resolved.decision.highlight,
-        Some(resolved.words[0].word.span)
-    );
+    let cards = lookup_words(&session, &compound_req);
+    assert_eq!(resolved.words[0].term, "出て来る");
+    assert_eq!(resolved.words[1].term, "出る");
+    assert_eq!(cards.words[0].term, "出て来る");
+    assert_eq!(resolved.decision.highlight, Some(resolved.words[0].span));
     assert_eq!(cards.decision.highlight, resolved.decision.highlight);
 
     // Literal kanji homophone must not override a deinflected verb on a kana-only surface.
-    let homophone = lookup_cards(
+    let homophone = lookup_words(
         &session,
         &tap_with_context("きやすい", 0, ContextMode::Disabled),
     );
-    assert_eq!(homophone.cards[0].word.term, "来る");
+    assert_eq!(homophone.words[0].term, "来る");
 
     // Ordinary Causative inflection keeps the base verb first.
-    let causative = lookup_cards(
+    let causative = lookup_words(
         &session,
         &tap_with_context("笑わせよう", 0, ContextMode::Disabled),
     );
-    assert_eq!(causative.cards[0].word.term, "笑う");
+    assert_eq!(causative.words[0].term, "笑う");
 
     // Suppletive potential できる -> する promotes 出来る (both inflected and literal), while regular
     // potential forms (話せる -> 話す) keep the base verb first.
-    let dekiru_inflected = lookup_cards(
+    let dekiru_inflected = lookup_words(
         &session,
         &tap_with_context("できなかった", 0, ContextMode::Disabled),
     );
-    assert_eq!(dekiru_inflected.cards[0].word.term, "出来る");
-    assert_eq!(dekiru_inflected.cards[1].word.term, "する");
+    assert_eq!(dekiru_inflected.words[0].term, "出来る");
+    assert_eq!(dekiru_inflected.words[1].term, "する");
 
-    let dekiru_literal = lookup_cards(
+    let dekiru_literal = lookup_words(
         &session,
         &tap_with_context("できる", 0, ContextMode::Disabled),
     );
-    assert_eq!(dekiru_literal.cards[0].word.term, "出来る");
+    assert_eq!(dekiru_literal.words[0].term, "出来る");
 
-    let regular_potential = lookup_cards(
+    let regular_potential = lookup_words(
         &session,
         &tap_with_context("話せない", 0, ContextMode::Disabled),
     );
-    assert_eq!(regular_potential.cards[0].word.term, "話す");
+    assert_eq!(regular_potential.words[0].term, "話す");
 
     // Recall uses source order (shorter deinflection path first) without extended promotion.
     let recall = session
@@ -1511,38 +1509,38 @@ fn extended_promotes_local_particle_on_second_tap_of_final_particle_pair() {
         .unwrap();
 
     // Second tap on な in かな？ promotes local な; first tap on か keeps かな.
-    let second_kana = lookup_cards(
+    let second_kana = lookup_words(
         &session,
         &tap_with_context("かな？", "か".len() as u32, ContextMode::Disabled),
     );
-    assert_eq!(second_kana.cards[0].word.term, "な");
-    assert_eq!(second_kana.cards[1].word.term, "かな");
+    assert_eq!(second_kana.words[0].term, "な");
+    assert_eq!(second_kana.words[1].term, "かな");
 
-    let first_kana = lookup_cards(
+    let first_kana = lookup_words(
         &session,
         &tap_with_context("かな？", 0, ContextMode::Disabled),
     );
-    assert_eq!(first_kana.cards[0].word.term, "かな");
+    assert_eq!(first_kana.words[0].term, "かな");
 
     // Quoted かなと思っ and だよね。 also promote the local particle on the final char.
-    let quoted_kana = lookup_cards(
+    let quoted_kana = lookup_words(
         &session,
         &tap_with_context("かなと思う", "か".len() as u32, ContextMode::Disabled),
     );
-    assert_eq!(quoted_kana.cards[0].word.term, "な");
+    assert_eq!(quoted_kana.words[0].term, "な");
 
-    let dayone = lookup_cards(
+    let dayone = lookup_words(
         &session,
         &tap_with_context("だよね。", "だよ".len() as u32, ContextMode::Disabled),
     );
-    assert_eq!(dayone.cards[0].word.term, "ね");
+    assert_eq!(dayone.words[0].term, "ね");
 
     // A lexical word ending in かな (さかな。) keeps the full word.
-    let fish = lookup_cards(
+    let fish = lookup_words(
         &session,
         &tap_with_context("さかな。", "さか".len() as u32, ContextMode::Disabled),
     );
-    assert_eq!(fish.cards[0].word.term, "さかな");
+    assert_eq!(fish.words[0].term, "さかな");
 
     // Recall keeps the enclosing pair without extended promotion.
     let recall = session

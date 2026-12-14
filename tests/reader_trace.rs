@@ -9,8 +9,8 @@ use std::{
     },
 };
 use tachibana::{
-    AnalyzedToken, Cards, ContextAnalyzer, ContextStatus, Engine, Error, LimitReason, MatchMode,
-    MatchOrigin, OwnedResolution, Ruby, Utf8Span,
+    AnalyzedToken, ContextAnalyzer, ContextStatus, Engine, Error, LimitReason, LoadedResolution,
+    MatchMode, MatchOrigin, OwnedResolution, Ruby, Utf8Span,
     diagnostics::{Explanation, Reason, Stage},
     search::{ContextFallback, JapaneseLookupLimit},
 };
@@ -57,10 +57,10 @@ fn compare_selections(ordinary: &OwnedResolution, explained: &OwnedResolution) {
     }
 }
 
-fn compare_cards(ordinary: &Cards, explained: &Cards) {
+fn compare_cards(ordinary: &LoadedResolution, explained: &LoadedResolution) {
     assert_eq!(ordinary.highlight(), explained.highlight());
-    assert_eq!(ordinary.cards().len(), explained.cards().len());
-    for (a, b) in ordinary.cards().iter().zip(explained.cards()) {
+    assert_eq!(ordinary.words().len(), explained.words().len());
+    for (a, b) in ordinary.words().iter().zip(explained.words()) {
         assert_eq!(a.word().term(), b.word().term());
         assert_eq!(a.word().reading(), b.word().reading());
         assert_eq!(a.word().span(), b.word().span());
@@ -201,7 +201,7 @@ fn tap_explains_recovery_filter_and_auxiliary_promotion_with_their_evidence() {
         .unwrap();
     let text = "食べました";
     let ruby = [Ruby::new(Utf8Span::new(text, 6..12).unwrap(), "まし")];
-    let tap = || session.at_utf8(text, 6).with_ruby(&ruby);
+    let tap = || session.at_utf8(text, 6).ruby(&ruby);
     let explanation = tap().explain().unwrap();
     let selected = explanation.resolution();
     let ordinary = tap().resolve().unwrap();
@@ -212,7 +212,7 @@ fn tap_explains_recovery_filter_and_auxiliary_promotion_with_their_evidence() {
         .map(|word| word.id())
         .collect::<Vec<_>>();
     compare_cards(
-        &tap().load_cards().unwrap(),
+        &tap().load().unwrap(),
         &session.load_selected(selected, &ids).unwrap(),
     );
     check_lineage(&explanation);
@@ -331,7 +331,7 @@ fn ruby_order_and_highlight_keep_original_evidence_span() {
     let session = engine.session().unwrap();
     let text = "🍡皆な";
     let ruby = [Ruby::new(Utf8Span::new(text, 4..7).unwrap(), "みん")];
-    let explanation = session.at_utf8(text, 4).with_ruby(&ruby).explain().unwrap();
+    let explanation = session.at_utf8(text, 4).ruby(&ruby).explain().unwrap();
     assert_eq!(explanation.pre_filter_groups()[0].reading(), "みんな");
     let word = &explanation.resolution().words()[0];
     assert_eq!(word.primary_evidence().span().range(), 4..7);
@@ -348,7 +348,7 @@ fn ruby_order_and_highlight_keep_original_evidence_span() {
     );
     let doc = session.prepare(text).unwrap();
     assert_eq!(
-        doc.at_utf16(2).with_ruby(&ruby).explain().unwrap().events(),
+        doc.at_utf16(2).ruby(&ruby).explain().unwrap().events(),
         events
     );
 }

@@ -26,9 +26,9 @@ existing dictionary installations open without reimport.
 
 ## Open or verify an installation
 
-`Importer::open` creates `.snapshots.lock` before catalog publication. The reader opens
+`Catalog::open` creates `.snapshots.lock` before catalog publication. The reader opens
 the file read-only and takes a shared lock. Keep it when copying an installation.
-If an older installation lacks the file, open it once with `Importer::open` while it
+If an older installation lacks the file, open it once with `Catalog::open` while it
 is writable. The reader returns an I/O error until the lock file exists.
 
 Before moving a copy to read-only media, close the hosts and switch the catalog to
@@ -38,7 +38,7 @@ Before moving a copy to read-only media, close the hosts and switch the catalog 
 |---|---|
 | `InvalidStore` | The SQLite `application_id` does not match. Reimport the ZIP into a fresh installation. |
 | `SchemaVersion` | The SQLite `user_version` differs from [`SCHEMA_VERSION`](../src/storage.rs). Reimport the ZIP. |
-| `CorruptData` | The catalog is missing despite existing snapshots, or a database is damaged. Restore a matching backup. Opening the importer or installer with a missing catalog preserves the snapshots and skips cleanup. |
+| `CorruptData` | The catalog is missing despite existing snapshots, or a database is damaged. Restore a matching backup. Opening `Catalog` or `HostCatalog` with a missing catalog database preserves the snapshots and skips cleanup. |
 
 Directory opens check SQLite headers and file lengths. A partial page or a snapshot
 page-count mismatch gives `CorruptData`. To scan all pages, call `Engine::verify_integrity`
@@ -49,7 +49,7 @@ snapshots checked. The CLI exits with a nonzero status on failure. Valid changes
 values or unused bytes can pass these checks.
 
 The scan holds a shared snapshot lock until it completes. Dictionary removal, garbage
-collection, and `HostInstaller::open` wait for it. `FileStore` supports the same scan.
+collection, and `HostCatalog::open` wait for it. `FileStore` supports the same scan.
 The VFS adapter detects partial pages at open because `FileStore` exposes no physical file length.
 
 ## Publish and collect snapshots
@@ -59,8 +59,8 @@ from staging through commit. The final catalog transaction switches the active
 version. A competing writer can time out. If the process stops before commit, the
 previous version stays active and unused directories can remain.
 
-`HostInstaller::collect_garbage` removes unused directories and snapshots outside
-the active set. `HostInstaller::open` also runs cleanup. Cleanup takes an exclusive
+`HostCatalog::collect_garbage` removes unused directories and snapshots outside
+the active set. `HostCatalog::open` also runs cleanup. Cleanup takes an exclusive
 `.import.lock` and skips its pass while an import holds the lock, including imports
 in other processes. Readers hold a shared `.snapshots.lock` while opening files.
 Removal and cleanup take it exclusively. On Unix, open sessions can still read
@@ -74,11 +74,11 @@ See the [snapshot decision](decisions/0002-sqlite-snapshots.md).
 
 Implement `FileStore` over the SQLite VFS with `path`, `exists`, `remove`, and `list`.
 Wrap it with `HostStore::new`. Share clones of that store between
-`Importer::open_store`, `Engine::open_store`, `HostInstaller::open_store`, and
+`Catalog::open_store`, `Engine::open_store`, `HostCatalog::open_store`, and
 `HostEngine::open_store`.
 
-Pass a `Read + Seek` ZIP source to `Importer::import_reader` or
-`HostInstaller::import(source, &request, &job, observe)`. The progress observer
+Pass a `Read + Seek` ZIP source to `Catalog::import_reader` or
+`HostCatalog::import(source, &request, &job, observe)`. The progress observer
 runs on the import thread. Set `ImportRequest::replace` to the installed dictionary
 ID to publish a new version. The host adapter writes directly to the UUID path,
 uses a catalog without WAL, and exposes the snapshot after commit. Cleanup defers
