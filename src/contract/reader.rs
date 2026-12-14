@@ -1,10 +1,10 @@
 //! Reader cards, dictionary sections, tag chips and ruby preferences.
 
+use super::ruby::by_ruby;
 use super::{
     Article, ContractError, CoordinateUnit, DictionaryInfo, DualOffset, DualSpan, EntryRef,
-    JapaneseLookupAtResponse, JapaneseLookupHit, Span, Tag, TermMeta, convert_span,
+    JapaneseLookupAtResponse, JapaneseLookupHit, Span, Tag, TermMeta,
 };
-use super::{coordinates::checked_u32_span, ruby};
 use crate::japanese_lookup::READER_LOOKUP_LIMIT;
 use crate::{ContextRanking, JapaneseLookupLimit, JapaneseLookupOptions};
 use serde::{Deserialize, Serialize};
@@ -280,21 +280,16 @@ impl ReaderLookupResponse {
         text: &str,
         ruby: &[(DualSpan, &str)],
     ) -> Result<Self, ContractError> {
-        let mut words: Vec<ReaderWord> = Vec::new();
-        for found in response.hits {
-            let word = words
-                .iter_mut()
-                .find(|word| word.term == found.hit.term && word.reading == found.hit.reading);
-            match word {
-                Some(word) => word.hits.push(found),
-                None => words.push(ReaderWord {
-                    term: found.hit.term.clone(),
-                    reading: found.hit.reading.clone(),
-                    span: found.span,
-                    hits: vec![found],
-                }),
-            }
-        }
+        let mut words =
+            crate::resolution::group_hits(response.hits, |h| (&h.hit.term, &h.hit.reading))
+                .into_iter()
+                .map(|hits| ReaderWord {
+                    term: hits[0].hit.term.clone(),
+                    reading: hits[0].hit.reading.clone(),
+                    span: hits[0].span,
+                    hits,
+                })
+                .collect();
         if !ruby.is_empty() {
             words = by_ruby(words, text, ruby, response.request_id)?;
         }
@@ -476,62 +471,6 @@ pub(crate) fn merge_tags(tags: &mut Vec<Tag>, extra: impl IntoIterator<Item = Ta
         }
     }
     tags.sort_by(|a, b| a.order.cmp(&b.order).then_with(|| a.name.cmp(&b.name)));
-}
-
-/// Order confirmed words ahead of contradicted ones pairwise, leaving unjudged words in place.
-///
-/// Confirmed uninflected words extend their span over trailing okurigana that continue the ruby reading.
-fn by_ruby(
-    mut words: Vec<ReaderWord>,
-    text: &str,
-    ruby: &[(DualSpan, &str)],
-    request_id: u64,
-) -> Result<Vec<ReaderWord>, ContractError> {
-    let ruby: Vec<ruby::Ruby> = ruby
-        .iter()
-        .map(|(base, reading)| ruby::Ruby {
-            base: base.utf8.start as usize..base.utf8.end as usize,
-            reading,
-        })
-        .collect();
-    let mut places = Vec::new();
-    let mut confirmed = Vec::new();
-    let mut contradicted = Vec::new();
-    for (place, word) in words.iter_mut().enumerate() {
-        let first = &word.hits[0];
-        let inflected = !first.normalizations.is_empty() || !first.transformations.is_empty();
-        let span = word.span.utf8.start as usize..word.span.utf8.end as usize;
-        match ruby::agreement(text, span, &word.reading, inflected, &ruby) {
-            ruby::Agreement::Agrees { end } => {
-                let covered = Span::new(
-                    word.span.utf8.start,
-                    checked_u32_span(end, Some(request_id))?,
-                );
-                word.span = convert_span(text, covered, CoordinateUnit::Utf8Bytes)
-                    .map_err(|error| error.for_request(request_id))?;
-                places.push(place);
-                confirmed.push(place);
-            }
-            ruby::Agreement::Contradicts => {
-                places.push(place);
-                contradicted.push(place);
-            }
-            ruby::Agreement::Unknown => {}
-        }
-    }
-    let mut slots: Vec<Option<ReaderWord>> = words.into_iter().map(Some).collect();
-    let moved: Vec<ReaderWord> = confirmed
-        .iter()
-        .chain(&contradicted)
-        .map(|&place| slots[place].take().expect("each word moves once"))
-        .collect();
-    for (place, word) in places.into_iter().zip(moved) {
-        slots[place] = Some(word);
-    }
-    Ok(slots
-        .into_iter()
-        .map(|word| word.expect("every place is filled"))
-        .collect())
 }
 
 pub(super) fn reader_card(

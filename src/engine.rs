@@ -377,13 +377,6 @@ impl LookupSession {
 
     /// Select the reader profile once, after primary analysis. The resolver uses the returned
     /// context for token and unit access even if ranking made a secondary spelling probe.
-    #[cfg_attr(
-        not(all(test, feature = "import", not(target_family = "wasm"))),
-        expect(
-            dead_code,
-            reason = "Task 5 connects the native resolver to reader candidates"
-        )
-    )]
     pub(crate) fn reader_candidates(
         &self,
         text: &str,
@@ -580,13 +573,6 @@ impl LookupSession {
 
     /// Fetch selection data once per distinct reference, without reading article bodies.
     /// Validate each snapshot before issuing SQL. Callers keep their own ranking and multiplicity.
-    #[cfg_attr(
-        not(all(test, feature = "import", not(target_family = "wasm"))),
-        expect(
-            dead_code,
-            reason = "The native resolver will consume these headers in Task 5"
-        )
-    )]
     pub(crate) fn entry_headers(
         &self,
         refs: &[EntryRef],

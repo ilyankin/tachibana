@@ -30,8 +30,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-/// Entries fetched for the lemma or the normalized form of a token the dictionaries have no card for.
-const LEMMA_LOOKUP_HITS: u32 = 64;
+use crate::resolution::LEMMA_LOOKUP_HITS;
 
 /// Which frequency dictionary of the installation ranks lookups.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -882,7 +881,7 @@ fn convert_japanese_results(
     Ok((hits, results.limits_reached, results.stats, results.context))
 }
 
-fn convert_japanese_hit(
+pub(crate) fn convert_japanese_hit(
     map: &TextCoordinateMap,
     found: &native::JapaneseLookupHit,
     request_id: Option<u64>,

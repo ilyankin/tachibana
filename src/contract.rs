@@ -54,3 +54,6 @@ pub use requests::{
     TagsRequest, TagsResponse, TermMetaRequest, TermMetaResponse,
 };
 pub use runtime::{HostEngine, HostEngineOptions, HostFrequency, HostSession};
+
+#[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+pub(crate) use runtime::convert_japanese_hit;

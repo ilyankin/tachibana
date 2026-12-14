@@ -56,6 +56,8 @@ mod meta;
 mod model;
 mod query;
 mod ranking;
+mod resolution;
+mod result;
 mod storage;
 mod text;
 
@@ -92,4 +94,7 @@ pub use meta::{
 };
 pub use model::{Entry, FormOf, Glossary, GlossaryKind, Metadata, SourceLocation, TermEntry};
 pub use query::{Analysis, ContextMode, ContextStatus};
+pub use result::{
+    LimitReason, MatchEvidence, MatchOrigin, MatchedEntry, OwnedResolution, ResolvedWord,
+};
 pub use text::{TextCoordinateMap, TextPosition, Utf8Offset, Utf8Span, Utf16Offset, Utf16Span};

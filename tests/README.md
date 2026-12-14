@@ -5,6 +5,8 @@ Run from the repository root with the toolchain in [`rust-toolchain.toml`](../ru
 | What to run | Command |
 |---|---|
 | [Reader card evaluation](../docs/evaluation/README.md#compare-reader-cards) | `cargo test --locked --features eval --test it card_evaluation::` |
+| [Native reader selection](../src/resolution/reader_resolution.rs) | `cargo test --locked -p tachibana --all-features --lib reader_resolution::` |
+| [V1 reader snapshots](reader_parity.rs) | `cargo test --locked --features eval,uniffi --test it reader_parity::` |
 | Markdown lookup cases | `cargo test --locked --features eval --test cases` |
 | One case by input | `cargo test --locked --features eval --test cases -- 食べなかった` |
 | One Rust test module | `cargo test --locked --features eval,uniffi --test it contract_compatibility::` |
@@ -41,6 +43,19 @@ full module-qualified name with `--exact`.
 The [contract fixtures](fixtures/) pin wire values, exact scores, spans, and
 error codes. The [evaluation fixtures](fixtures/eval/README.md) are checked in,
 so schema and split tests run without external dictionaries.
+
+## Compare reader selection with v1
+
+Run both reader suites above. The [v1 snapshots](fixtures/reader-parity/v1-sha256.txt)
+preserve duplicate articles and the missing lemma limit. Keep those observations when
+changing [native selection](../src/resolution.rs).
+
+The native tests compare hits and ruby-adjusted groups before filtering, then check word
+order, highlight, token bounds, limits and evidence against v1 cards from a separate session.
+For 国際連合, each 国際 row keeps both the recovered span and the nested unit span.
+For やってみてーな。, both みる rows survive. A match can move to a different
+dictionary section without losing its original rank. The native session must read zero
+article bodies during selection.
 
 ## Markdown cases
 
