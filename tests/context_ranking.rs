@@ -931,7 +931,7 @@ fn a_transient_analyzer_failure_is_retried_on_the_next_request() {
 
 #[test]
 fn invalid_taps_never_reach_the_analyzer() {
-    use crate::reader_cards::FailingAnalyzer;
+    use crate::reader_words::FailingAnalyzer;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tachibana::Utf16Offset;
 

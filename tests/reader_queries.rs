@@ -1,5 +1,5 @@
 //! Public query builders, retrieval profiles and presentation limits.
-use crate::reader_cards::install;
+use crate::reader_words::install;
 use serde_json::{Value, json};
 use std::{assert_matches, sync::Arc};
 use tachibana::{

@@ -1,4 +1,4 @@
-//! Measure host v2 including card conversion, then trace a separate execution.
+//! Measure host v2 including word conversion, then trace a separate execution.
 //! The replay session has its own one-text analyzer cache and cannot prime the timed session.
 use super::{Case, Target, Variant, invalid, metrics, score, summarize_latencies};
 use crate::{
@@ -135,7 +135,7 @@ pub(super) fn run(
     for target in targets {
         let text = &target.case.source_text;
         let map = TextCoordinateMap::new(text);
-        let mut taps = Vec::with_capacity(target.positions.len());
+        let mut outcomes = Vec::with_capacity(target.positions.len());
         for &byte in &target.positions {
             id += 1;
             let offset =
@@ -206,10 +206,10 @@ pub(super) fn run(
             }
             let mut tap = score::measure(target, wire, &selection)?;
             tap.resolved_rank = target.resolved_rank(&selection);
-            if tap.resolved_rank != tap.card_rank {
+            if tap.resolved_rank != tap.shown_rank {
                 return Err(invalid(
                     target.case,
-                    &format!("native selection and loaded card ranks disagree at byte {byte}"),
+                    &format!("native selection and loaded word ranks disagree at byte {byte}"),
                 ));
             }
             tap.replay_diverged = diverged;
@@ -228,14 +228,14 @@ pub(super) fn run(
                     })
                     .map(|index| index + 1);
             }
-            taps.push(tap);
+            outcomes.push(tap);
         }
         cases.push(Case {
             id: target.case.id.clone(),
             split: target.case.split,
             negative: target.case.is_negative(),
             in_dictionary: target.case.in_dictionary(),
-            taps,
+            positions: outcomes,
         });
     }
     Ok(metrics::summarize(

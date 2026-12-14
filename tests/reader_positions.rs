@@ -27,7 +27,7 @@ fn both_lookup_paths_select_the_second_cat_in_either_unit() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("store");
     let rows = json!([["猫", "ねこ", null, "", 0, ["cat"], 1, ""]]);
-    crate::reader_cards::install(&root, &[("test", rows, json!([]))]);
+    crate::reader_words::install(&root, &[("test", rows, json!([]))]);
     let session = Engine::open(&root).unwrap().session().unwrap();
     let text = "🍡猫と猫";
     let (_, last_cat) = text.split_once('と').unwrap();

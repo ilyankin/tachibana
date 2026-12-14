@@ -35,7 +35,7 @@ pub(crate) enum CommandOutput {
     At(PositionResult),
     List(Vec<DictionaryInfo>),
     Eval(Box<eval::EvalReport>),
-    EvalCards(Box<eval::cards::Report>),
+    EvalWords(Box<eval::words::Report>),
 }
 
 #[derive(Serialize)]
@@ -485,7 +485,7 @@ pub(crate) fn execute(
                 units: unit_views,
             })
         }
-        Command::EvalCards {
+        Command::EvalWords {
             compare_with,
             parity_output,
             store,
@@ -510,10 +510,10 @@ pub(crate) fn execute(
             )?;
             if frequency.is_some() && !attached {
                 return Err(
-                    "card evaluation requires an effective frequency mode for --frequency".into(),
+                    "word evaluation requires an effective frequency mode for --frequency".into(),
                 );
             }
-            let mut options = eval::cards::Options::default();
+            let mut options = eval::words::Options::default();
             options.check_utf16 = check_utf16;
             options.limit = limit.unwrap_or(options.limit);
             options.word_hits = word_hits;
@@ -524,9 +524,9 @@ pub(crate) fn execute(
                 if output.as_deref() == Some(&path) || compare_with.as_deref() == Some(&path) {
                     return Err("use a separate file for --parity-output".into());
                 }
-                eval::cards::evaluate_with_parity(&engine, &dataset, &options, path.as_ref())?
+                eval::words::evaluate_with_parity(&engine, &dataset, &options, path.as_ref())?
             } else {
-                eval::cards::evaluate(&engine, &dataset, &options)?
+                eval::words::evaluate(&engine, &dataset, &options)?
             };
             if let Some(path) = compare_with {
                 let previous = serde_json::from_slice(&fs::read(path)?)?;
@@ -536,7 +536,7 @@ pub(crate) fn execute(
                 fs::write(&path, serde_json::to_vec_pretty(&report)?)?;
                 writeln!(diagnostics, "saved report: {path}")?;
             }
-            CommandOutput::EvalCards(Box::new(report))
+            CommandOutput::EvalWords(Box::new(report))
         }
         Command::Eval {
             store,

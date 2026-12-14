@@ -49,9 +49,10 @@ Supply `--context <system.dic>` for analyzer-backed ranking and `decision.token`
 JSON output puts the `LookupWordsResponse` in `result.response` beside `result.text`, `result.budgets`
 (`word_cap`, `word_cap_reached`, `retrieval_limits_reached`), and optional `result.diagnostics`.
 
-In `eval-cards`, `--limit` and `--word-hits` control pre-grouping retrieval hit budgets rather than
-display word caps. `eval-cards` emits `reader-cards-v3` and accepts `reader-cards-v1`,
-`reader-cards-v2`, and `reader-cards-v3` reports in `--compare-with`.
+In `eval-words`, `--limit` and `--word-hits` control pre-grouping retrieval hit budgets rather than
+display word caps. `eval-words` emits `reader-words-v1` and accepts `reader-words-v1` and the earlier `reader-cards-v1`,
+`-v2` and `-v3` reports in `--compare-with`. Datasets and reports with the earlier field names (`card_labels`,
+`tap_span`, `card_*`, `cards`, `taps`) still load.
 
 Use `--frequency <zip>` to load frequency data. In `search`, `search-at`, `reader`,
 and `eval`, `--frequency-mode rank|occurrence` overrides the ZIP's `frequencyMode`.

@@ -223,10 +223,10 @@ pub(crate) enum Command {
         store: String,
     },
     /// Score final reader words and compare them with grouped words before filtering.
-    EvalCards {
+    EvalWords {
         /// SQLite installation matching the labeled snapshots.
         store: String,
-        /// EvalDataset JSONL with optional card_labels.
+        /// EvalDataset JSONL with optional reader_labels.
         dataset: String,
         /// Save the full report without the CLI envelope.
         #[arg(long)]
@@ -515,7 +515,7 @@ impl Command {
             Self::At { .. } => "at",
             Self::List { .. } => "list",
             Self::Eval { .. } => "eval",
-            Self::EvalCards { .. } => "eval-cards",
+            Self::EvalWords { .. } => "eval-words",
         }
     }
 }

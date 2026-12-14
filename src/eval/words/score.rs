@@ -26,7 +26,7 @@ pub struct ShownWord {
 }
 
 impl ShownWord {
-    /// Multiple hits can refer to one row on different spans. Count repeats only within a card.
+    /// Multiple hits can refer to one row on different spans. Count repeats only within a word.
     pub fn has_repeated_article(&self) -> bool {
         let mut seen = std::collections::HashSet::new();
         self.articles.iter().any(|key| !seen.insert(key))
@@ -55,19 +55,21 @@ pub struct PositionOutcome {
     pub first_word: Option<String>,
     /// A direct hit has its own span, which grouping may replace with another hit's span.
     pub hit_found: bool,
-    /// Correct dictionary article anywhere on this card, ignoring its displayed span.
+    /// Correct dictionary article anywhere on this word, ignoring its displayed span.
     pub article_rank: Option<usize>,
     /// One-based position among grouped words before article loading.
     pub word_rank: Option<usize>,
-    /// One-based position of the first card containing an accepted article on an accepted span.
-    pub card_rank: Option<usize>,
+    /// One-based position of the first word containing an accepted article on an accepted span.
+    #[serde(alias = "card_rank")]
+    pub shown_rank: Option<usize>,
     pub span_exact: bool,
     pub highlight_exact: bool,
     pub spelling_correct: Option<bool>,
     pub sense_correct: Option<bool>,
     pub false_positive: bool,
     pub forbidden_hit: bool,
-    pub cards: Vec<ShownWord>,
+    #[serde(alias = "cards")]
+    pub shown: Vec<ShownWord>,
 }
 
 impl Target<'_> {
@@ -124,7 +126,7 @@ pub(super) fn measure(
     selection: &OwnedResolution,
 ) -> Result<PositionOutcome, ContractError> {
     let case = target.case;
-    let labels = &case.card_labels;
+    let labels = &case.reader_labels;
     let decision = response.decision;
     if let Some(span) = decision.highlight {
         target.check_span(span)?;
@@ -133,11 +135,11 @@ pub(super) fn measure(
         target.check_span(token.span)?;
     }
     let mut forbidden_hit = false;
-    let mut card_rank = None;
+    let mut shown_rank = None;
     let mut article_rank = None;
     let mut first_article = false;
     let mut false_positive = target.expects_empty() && !response.words.is_empty();
-    let mut cards = Vec::new();
+    let mut shown = Vec::new();
     for (index, word) in response.words.into_iter().enumerate() {
         target.check_span(word.span)?;
         let mut accepted = false;
@@ -164,26 +166,26 @@ pub(super) fn measure(
             article_rank.get_or_insert(index + 1);
         }
         if accepted && target.span(word.span) {
-            card_rank.get_or_insert(index + 1);
+            shown_rank.get_or_insert(index + 1);
         }
         forbidden_hit |= target.forbidden(&word);
         if case.is_negative() && index == 0 {
             false_positive |= (!case.accepted_spans.is_empty() && !target.span(word.span))
                 || (!case.accepted_entries.is_empty() && !accepted);
         }
-        cards.push(ShownWord {
+        shown.push(ShownWord {
             term: word.term,
             reading: word.reading,
             span: word.span,
             articles,
         });
     }
-    let span_exact = cards.first().is_some_and(|card| target.span(card.span));
+    let span_exact = shown.first().is_some_and(|word| target.span(word.span));
     let highlight_exact = decision.highlight.is_some_and(|span| target.span(span));
     let spelling_correct = (!labels.preferred_spellings.is_empty()).then(|| {
-        cards
+        shown
             .first()
-            .is_some_and(|card| labels.preferred_spellings.contains(&card.term))
+            .is_some_and(|word| labels.preferred_spellings.contains(&word.term))
     });
     let limits_reached = selection
         .limits_reached()
@@ -207,13 +209,13 @@ pub(super) fn measure(
         word_rank: None,
         hit_found: false,
         article_rank,
-        card_rank,
+        shown_rank,
         span_exact,
         highlight_exact,
         spelling_correct,
         sense_correct: labels.sense_annotated.then_some(first_article),
         false_positive: case.is_negative() && (false_positive || forbidden_hit),
         forbidden_hit,
-        cards,
+        shown,
     })
 }

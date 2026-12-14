@@ -1131,7 +1131,7 @@ fn can_explicitly_or_inline_resolve_a_deinflected_entry_with_shared_budgets() {
 }
 
 #[test]
-fn long_vowel_alternatives_keep_original_tap_spans_and_obey_the_option() {
+fn long_vowel_alternatives_keep_original_position_spans_and_obey_the_option() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(
@@ -1482,7 +1482,7 @@ fn every_class_is_found_again_by_its_dictionary_rule() {
 }
 
 #[test]
-fn zuru_forms_keep_the_dictionary_class_and_original_tap_spans() {
+fn zuru_forms_keep_the_dictionary_class_and_original_position_spans() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("store");
     install(

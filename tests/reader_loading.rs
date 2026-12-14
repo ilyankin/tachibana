@@ -1,5 +1,5 @@
 //! Public reader API, detached selections and pinned dictionary installations.
-use crate::{common, reader_cards::install};
+use crate::{common, reader_words::install};
 use serde_json::json;
 use std::{assert_matches, sync::Arc};
 use tachibana::{

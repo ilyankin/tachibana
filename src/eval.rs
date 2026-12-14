@@ -1,7 +1,7 @@
 //! Reproducible quality and latency evaluation harness (see `docs/evaluation/README.md`).
 
-pub mod cards;
 pub mod parity;
+pub mod words;
 
 use crate::{
     CancellationToken, DictionaryInfo, Engine, Error, FormOfPath, FrequencyInfo,
@@ -142,8 +142,9 @@ pub struct EvalCase {
     pub reviewer: String,
     pub source_ref: String,
     pub usage_terms: String,
-    #[serde(default, skip_serializing_if = "cards::Labels::is_empty")]
-    pub card_labels: cards::Labels,
+    #[serde(default, skip_serializing_if = "words::Labels::is_empty")]
+    #[serde(alias = "card_labels")]
+    pub reader_labels: words::Labels,
 }
 
 impl EvalCase {

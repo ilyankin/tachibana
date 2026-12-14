@@ -1,5 +1,5 @@
 //! Verify that explanations observe the native decision made in the same execution.
-use crate::reader_cards::install;
+use crate::reader_words::install;
 use serde_json::{Value, json};
 use std::{
     collections::HashSet,

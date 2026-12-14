@@ -4,8 +4,8 @@ use std::sync::Arc;
 use tachibana::{
     Catalog, Engine, ImportOptions,
     eval::{
-        cards::{Options, evaluate},
         parse_dataset_jsonl,
+        words::{Options, evaluate},
     },
 };
 
@@ -71,7 +71,7 @@ fn lemma_recovery_and_token_only_answers_are_scored_after_word_filtering() {
     polite["domain"] = json!("prose");
     polite["accepted_spans"] = json!([[3, 9]]);
     polite["accepted_entries"] = json!([{"bank":1,"row":4,"term":"ます","reading":"ます"}]);
-    polite["card_labels"] = json!({"sense_annotated":true,"tap_span":[3,9]});
+    polite["reader_labels"] = json!({"sense_annotated":true,"position_span":[3,9]});
     let empty = case(&snapshot, "empty", "時間がある", 6);
     let mut forbidden = empty.clone();
     forbidden["id"] = json!("moth");
@@ -89,13 +89,13 @@ fn lemma_recovery_and_token_only_answers_are_scored_after_word_filtering() {
     let report = evaluate(&engine, &data, &options).unwrap();
     assert_eq!(report.excluded_ids, ["skip"]);
     let current = &report.variants["reader_contextual"];
-    let recovered = &current.cases[0].taps[0];
+    let recovered = &current.cases[0].positions[0];
     assert_eq!(recovered.word_rank, None);
     assert_eq!(recovered.resolved_rank, Some(1));
-    assert_eq!(recovered.resolved_rank, recovered.card_rank);
+    assert_eq!(recovered.resolved_rank, recovered.shown_rank);
     assert!(!recovered.hit_found);
     let metrics = &current.overall;
-    assert_eq!(metrics.card_top_1.count, 1);
+    assert_eq!(metrics.shown_top_1.count, 1);
     assert_eq!(metrics.sense_top_1.count, 1);
     assert_eq!(metrics.recovered.count, 1);
     assert_eq!(metrics.token_only.count, 2);
@@ -104,13 +104,13 @@ fn lemma_recovery_and_token_only_answers_are_scored_after_word_filtering() {
     assert_eq!(metrics.correct_empty.total, 1);
     assert_eq!(metrics.false_positive.total, 2);
     assert_eq!(metrics.false_positive.count, 0);
-    let tap = &current.cases[1].taps[0];
-    assert!(tap.cards.is_empty());
+    let tap = &current.cases[1].positions[0];
+    assert!(tap.shown.is_empty());
     assert_eq!(tap.token.as_ref().unwrap().lemma, "が");
     assert_eq!(tap.highlight.unwrap().utf16.start, 2);
     let off = &report.variants["reader_contextual_without_particle_filter"].overall;
     assert_eq!(off.false_positive.count, 2);
-    assert_eq!(off.card_top_1.count, 0);
+    assert_eq!(off.shown_top_1.count, 0);
     assert_eq!(off.sense_top_1.count, 0);
 }
 
@@ -129,16 +129,16 @@ fn a_grouped_word_can_contain_the_answer_but_lead_with_another_sense() {
     row["domain"] = json!("prose");
     row["accepted_spans"] = json!([[0, 6]]);
     row["accepted_entries"] = json!([{"bank":1,"row":2,"term":"ます","reading":"ます"}]);
-    row["card_labels"] = json!({"sense_annotated":true,"preferred_spellings":["ます"]});
+    row["reader_labels"] = json!({"sense_annotated":true,"preferred_spellings":["ます"]});
     let mut gap = row.clone();
     gap["id"] = json!("gap");
     gap["accepted_entries"] = json!([]);
-    gap["card_labels"] = json!({});
+    gap["reader_labels"] = json!({});
     let engine = Engine::open(dir.path().join("store")).unwrap();
     let result = evaluate(&engine, &dataset(&[row, gap]), &Options::default()).unwrap();
     let metrics = &result.variants["reader_extended"].overall;
-    assert_eq!(metrics.card_top_1.count, 1);
-    assert_eq!(metrics.card_top_1.total, 1);
+    assert_eq!(metrics.shown_top_1.count, 1);
+    assert_eq!(metrics.shown_top_1.total, 1);
     assert_eq!(metrics.spelling_top_1.count, 1);
     assert_eq!(metrics.sense_top_1.count, 0);
     assert_eq!(metrics.sense_top_1.total, 1);
@@ -164,11 +164,14 @@ fn a_matching_bank_and_row_in_another_dictionary_cannot_earn_credit() {
     let mut data = dataset(&[row]);
     let result = evaluate(&engine, &data, &options).unwrap();
     assert_eq!(
-        result.variants["reader_extended"].overall.card_top_1.count,
+        result.variants["reader_extended"].overall.shown_top_1.count,
         0
     );
     let full = evaluate(&engine, &data, &Options::default()).unwrap();
-    assert_eq!(full.variants["reader_extended"].overall.card_top_1.count, 1);
+    assert_eq!(
+        full.variants["reader_extended"].overall.shown_top_1.count,
+        1
+    );
     data.cases[0].dictionary_snapshot.revision = "unknown".into();
     assert!(evaluate(&engine, &data, &options).is_err());
 }
@@ -192,11 +195,11 @@ fn grouping_hides_a_shorter_valid_span_without_losing_the_article() {
     assert_eq!(metrics.hit_recall.count, 1);
     assert_eq!(metrics.grouped_span_miss.count, 1);
     assert_eq!(metrics.repeated_article_top_1.count, 0);
-    assert_eq!(extended.cases[0].taps[0].resolved_rank, None);
-    assert_eq!(extended.cases[0].taps[0].cards[0].articles.len(), 1);
+    assert_eq!(extended.cases[0].positions[0].resolved_rank, None);
+    assert_eq!(extended.cases[0].positions[0].shown[0].articles.len(), 1);
     assert_eq!(metrics.word_recall.count, 0);
     assert_eq!(metrics.article_top_1.count, 1);
-    assert_eq!(metrics.card_top_1.count, 0);
+    assert_eq!(metrics.shown_top_1.count, 0);
 }
 
 #[test]
@@ -219,9 +222,9 @@ fn filtering_a_labeled_homophone_registers_a_loss_and_an_unexpected_empty() {
     let metrics = &result.variants["reader_contextual"].overall;
     assert_eq!(metrics.lost.count, 1);
     assert_eq!(metrics.incorrect_empty.count, 1);
-    assert_eq!(metrics.card_span.count, 0);
+    assert_eq!(metrics.shown_span.count, 0);
     assert_eq!(metrics.highlight_span.count, 1);
-    assert_eq!(result.comparisons[0].card_top_1.regressed, ["moth"]);
+    assert_eq!(result.comparisons[0].shown_top_1.regressed, ["moth"]);
 }
 
 #[test]
@@ -245,7 +248,7 @@ fn a_forbidden_alternative_is_visible_even_when_the_right_particle_leads() {
         .with_context_analyzer(Arc::new(Fixed));
     let result = evaluate(&engine, &dataset(&[row]), &Options::default()).unwrap();
     let metrics = &result.variants["reader_contextual"].overall;
-    assert_eq!(metrics.card_top_1.count, 1);
+    assert_eq!(metrics.shown_top_1.count, 1);
     assert_eq!(metrics.forbidden_hit.count, 1);
     assert_eq!(metrics.false_positive.total, 0);
 }
@@ -269,7 +272,7 @@ fn reader_contrasts_are_tuning_only_and_keep_both_sides_of_homophones() {
         ] {
             let get = |id: &str| data.cases.iter().find(|c| c.id == id).unwrap();
             let (a, b) = (get(first), get(other));
-            assert!(a.card_labels.sense_annotated && b.card_labels.sense_annotated);
+            assert!(a.reader_labels.sense_annotated && b.reader_labels.sense_annotated);
             assert_eq!(a.accepted_readings, b.accepted_readings);
             assert!(
                 a.accepted_entries
@@ -323,13 +326,13 @@ fn divergent_replay_never_supplies_a_word_rank_for_the_timed_answer() {
             }));
         let report = evaluate(&engine, &data, &Options::default()).unwrap();
         let variant = &report.variants["reader_contextual"];
-        let tap = &variant.cases[0].taps[0];
+        let tap = &variant.cases[0].positions[0];
         assert!(tap.replay_diverged);
         assert_eq!(variant.overall.replay_divergences, 1);
-        assert_eq!(tap.card_rank, Some(1));
+        assert_eq!(tap.shown_rank, Some(1));
         assert_eq!(tap.resolved_rank, Some(1));
         assert_eq!(tap.word_rank, None);
-        assert_eq!(variant.overall.card_recall.count, 1);
+        assert_eq!(variant.overall.shown_recall.count, 1);
         assert_eq!(variant.overall.word_recall.total, 0);
         assert_eq!(variant.overall.hit_recall.total, 0);
         assert_eq!(variant.overall.recovered.total, 0);
@@ -347,7 +350,7 @@ fn divergent_replay_never_supplies_a_word_rank_for_the_timed_answer() {
 
 #[test]
 fn old_reports_compare_only_host_results_and_new_reports_check_native_inputs() {
-    use tachibana::eval::cards::Report;
+    use tachibana::eval::words::Report;
     let dir = tempfile::tempdir().unwrap();
     let snapshot = install(
         dir.path(),
@@ -362,7 +365,7 @@ fn old_reports_compare_only_host_results_and_new_reports_check_native_inputs() {
     )
     .unwrap();
     let now = serde_json::to_value(&report).unwrap();
-    assert_eq!(now["schema"], "reader-cards-v3");
+    assert_eq!(now["schema"], "reader-words-v1");
     assert_eq!(now["measured_call"], "HostSession::lookup_words");
     assert!(now.get("native_v2").is_none());
     // Legacy reader-cards-v2 migration report compares against its native_v2 section.
@@ -384,7 +387,7 @@ fn old_reports_compare_only_host_results_and_new_reports_check_native_inputs() {
     let mut legacy = now.clone();
     legacy.as_object_mut().unwrap().remove("schema");
     legacy.as_object_mut().unwrap().remove("measured_call");
-    let old_tap = legacy["variants"]["reader_extended"]["cases"][0]["taps"][0]
+    let old_tap = legacy["variants"]["reader_extended"]["cases"][0]["positions"][0]
         .as_object_mut()
         .unwrap();
     for key in ["resolved_rank", "replay_diverged", "lemma_hits_exhausted"] {
@@ -400,11 +403,11 @@ fn old_reports_compare_only_host_results_and_new_reports_check_native_inputs() {
     for (path, value) in [
         ("/variants/reader_extended/reader_options/limit", json!(7)),
         (
-            "/variants/reader_extended/cases/0/taps/0/position/utf16",
+            "/variants/reader_extended/cases/0/positions/0/position/utf16",
             json!(1),
         ),
         (
-            "/variants/reader_extended/cases/0/taps/0/resolved_rank",
+            "/variants/reader_extended/cases/0/positions/0/resolved_rank",
             json!(2),
         ),
         ("/options/limit", json!(7)),
@@ -433,4 +436,64 @@ fn old_reports_compare_only_host_results_and_new_reports_check_native_inputs() {
     let mut future = now;
     future["schema"] = json!("reader-cards-v777");
     assert!(serde_json::from_value::<Report>(future).is_err());
+}
+
+/// Rename object keys recursively, as an older writer would have emitted them.
+fn with_earlier_names(value: &mut Value) {
+    const PAIRS: [(&str, &str); 9] = [
+        ("shown_top_1", "card_top_1"),
+        ("shown_top_3", "card_top_3"),
+        ("shown_recall", "card_recall"),
+        ("shown_span", "card_span"),
+        ("shown_rank", "card_rank"),
+        ("all_positions_top_1", "all_taps_top_1"),
+        ("shown", "cards"),
+        ("positions", "taps"),
+        ("position_span", "tap_span"),
+    ];
+    match value {
+        Value::Object(map) => {
+            for (new, old) in PAIRS {
+                if let Some(inner) = map.remove(new) {
+                    map.insert(old.to_owned(), inner);
+                }
+            }
+            map.values_mut().for_each(with_earlier_names);
+        }
+        Value::Array(items) => items.iter_mut().for_each(with_earlier_names),
+        _ => {}
+    }
+}
+
+#[test]
+fn earlier_field_names_still_load() {
+    let dir = tempfile::tempdir().unwrap();
+    let snapshot = install(
+        dir.path(),
+        "earlier",
+        json!([["猫", "ねこ", "", "", 0, ["cat"], 1, ""]]),
+    );
+    let mut row = case(&snapshot, "cat", "猫", 0);
+    row["domain"] = json!("prose");
+    row["accepted_spans"] = json!([[0, 3]]);
+    row["accepted_entries"] = json!([{"bank":1,"row":1,"term":"猫","reading":"ねこ"}]);
+    row["card_labels"] = json!({"tap_span":[0, 3]});
+    let data = dataset(&[row]);
+    assert_eq!(data.cases[0].reader_labels.position_span, Some([0, 3]));
+
+    let engine = Engine::open(dir.path().join("store")).unwrap();
+    let mut report = evaluate(&engine, &data, &Options::default()).unwrap();
+    let mut earlier = serde_json::to_value(&report).unwrap();
+    earlier["schema"] = json!("reader-cards-v3");
+    with_earlier_names(&mut earlier);
+    let text = earlier.to_string();
+    assert!(
+        text.contains("\"card_top_1\"")
+            && text.contains("\"taps\"")
+            && !text.contains("\"positions\"")
+    );
+    let old: tachibana::eval::words::Report = serde_json::from_str(&text).unwrap();
+    assert_eq!(old.variants["reader_extended"].cases[0].positions.len(), 1);
+    report.compare_with(&old).unwrap();
+    assert!(!report.previous.is_empty());
 }

@@ -15,15 +15,15 @@ kana and kanji articles when they express the same meaning.
    and primary UTF-8 byte position. Keep both ends of each half-open span on scalar boundaries.
 2. For positives, list acceptable displayed spans and articles. Bank and row numbers start
    at one. Copy the exact term and reading. A positive without articles records a coverage gap.
-3. Set optional `card_labels.tap_span` only where every character shares the same answer.
+3. Set optional `reader_labels.position_span` only where every character shares the same answer.
    In 食べました the stem 食べ and the auxiliary まし can invite different taps. The tap range
    must include the primary position and fit inside every acceptable displayed span.
-4. Set `card_labels.sense_annotated` only when the accepted rows distinguish the intended
+4. Set `reader_labels.sense_annotated` only when the accepted rows distinguish the intended
    meaning. A row with several definitions cannot distinguish them. Use
-   `card_labels.preferred_spellings` for a separate headword preference.
-5. Use `domain=negative` with empty answer and forbidden lists to require no cards.
+   `reader_labels.preferred_spellings` for a separate headword preference.
+5. Use `domain=negative` with empty answer and forbidden lists to require no words.
    A forbidden lemma or span instead rules out that match anywhere in the popup.
    If both lists are supplied, both constraints must match the same card.
-6. Run the [card evaluation](../../../docs/evaluation/README.md#compare-reader-cards).
+6. Run the [word evaluation](../../../docs/evaluation/README.md#compare-reader-words).
    Check the affected IDs and denominators. Correct label errors against the archive and source
    sentence. Keep disagreements with the reader visible for review.

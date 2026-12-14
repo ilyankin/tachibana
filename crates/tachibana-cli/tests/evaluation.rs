@@ -219,7 +219,7 @@ fn make_case(
         accepted_lemmas: lemmas.into_iter().map(str::to_owned).collect(),
         accepted_readings: readings.into_iter().map(str::to_owned).collect(),
         accepted_entries: entries,
-        card_labels: Default::default(),
+        reader_labels: Default::default(),
         forbidden_spans,
         forbidden_lemmas: forbidden_lemmas.into_iter().map(str::to_owned).collect(),
         dictionary_snapshot: snapshot.clone(),
@@ -628,13 +628,13 @@ fn eval_words_scores_each_annotated_character_but_counts_a_word_once() {
         "source_text":"🍡食べる", "position":4, "offset_unit":"utf8_bytes",
         "accepted_spans":[[4,13]], "accepted_lemmas":["食べる"], "accepted_readings":["たべる"],
         "accepted_entries":[{"bank":1,"row":1,"term":"食べる","reading":"たべる"}],
-        "card_labels":{"tap_span":[4,13],"preferred_spellings":["食べる"]},
+        "reader_labels":{"position_span":[4,13],"preferred_spellings":["食べる"]},
         "dictionary_snapshot":snapshot,"phenomena":["verb"],"annotation_status":"verified",
         "reviewer":"test","source_ref":"test","usage_terms":"CC0"
     });
     let run = || {
         Command::new(env!("CARGO_BIN_EXE_tachibana"))
-            .arg("eval-cards")
+            .arg("eval-words")
             .arg(&store)
             .arg(&dataset)
             .arg("--output")
@@ -653,26 +653,29 @@ fn eval_words_scores_each_annotated_character_but_counts_a_word_once() {
         String::from_utf8_lossy(&output.stderr)
     );
     let json: Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(json["command"], "eval-cards");
+    assert_eq!(json["command"], "eval-words");
     let file: Value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
     assert_eq!(file, json["result"]);
-    assert_eq!(file["schema"], "reader-cards-v3");
+    assert_eq!(file["schema"], "reader-words-v1");
     assert_eq!(file["measured_call"], "HostSession::lookup_words");
     let extended = &file["variants"]["reader_extended"];
     assert_eq!(extended["overall"]["replay_divergences"], 0);
-    assert_eq!(extended["cases"][0]["taps"].as_array().unwrap().len(), 3);
-    for tap in extended["cases"][0]["taps"].as_array().unwrap() {
+    assert_eq!(
+        extended["cases"][0]["positions"].as_array().unwrap().len(),
+        3
+    );
+    for tap in extended["cases"][0]["positions"].as_array().unwrap() {
         assert_eq!(tap["resolved_rank"], 1);
-        assert_eq!(tap["resolved_rank"], tap["card_rank"]);
+        assert_eq!(tap["resolved_rank"], tap["shown_rank"]);
         assert_eq!(tap["replay_diverged"], false);
     }
     let metrics = &extended["by_split"]["held_out"];
-    assert_eq!(metrics["card_top_1"]["count"], 1);
-    assert_eq!(metrics["card_top_1"]["total"], 1);
+    assert_eq!(metrics["shown_top_1"]["count"], 1);
+    assert_eq!(metrics["shown_top_1"]["total"], 1);
     assert_eq!(metrics["all_character_span"]["total"], 3);
     assert_eq!(metrics["spelling_top_1"]["count"], 1);
     assert_eq!(metrics["sense_top_1"]["total"], 0);
-    assert_eq!(extended["cases"][0]["taps"][2]["position"]["utf16"], 4);
+    assert_eq!(extended["cases"][0]["positions"][2]["position"]["utf16"], 4);
     let dump = std::fs::read_to_string(&parity).unwrap();
     let records: Vec<Value> = dump
         .lines()
@@ -700,7 +703,7 @@ fn eval_words_scores_each_annotated_character_but_counts_a_word_once() {
     assert_eq!(std::fs::read_to_string(&parity).unwrap(), dump);
     let compare = || {
         Command::new(env!("CARGO_BIN_EXE_tachibana"))
-            .arg("eval-cards")
+            .arg("eval-words")
             .arg(&store)
             .arg(&dataset)
             .arg("--compare-with")
@@ -710,8 +713,8 @@ fn eval_words_scores_each_annotated_character_but_counts_a_word_once() {
             .unwrap()
     };
     let mut prior = file.clone();
-    prior["variants"]["reader_extended"]["cases"][0]["taps"][0]["resolved_rank"] = json!(2);
-    prior["variants"]["reader_extended"]["cases"][0]["taps"][0]["card_rank"] = json!(2);
+    prior["variants"]["reader_extended"]["cases"][0]["positions"][0]["resolved_rank"] = json!(2);
+    prior["variants"]["reader_extended"]["cases"][0]["positions"][0]["shown_rank"] = json!(2);
     std::fs::write(&report, prior.to_string()).unwrap();
     let compared = compare();
     assert!(
@@ -721,29 +724,29 @@ fn eval_words_scores_each_annotated_character_but_counts_a_word_once() {
     );
     let compared: Value = serde_json::from_slice(&compared.stdout).unwrap();
     assert_eq!(
-        compared["result"]["previous"][0]["card_top_1"]["improved"],
+        compared["result"]["previous"][0]["shown_top_1"]["improved"],
         json!(["eat"])
     );
     assert_eq!(
-        compared["result"]["previous"][0]["card_top_3"]["improved"],
+        compared["result"]["previous"][0]["shown_top_3"]["improved"],
         json!([])
     );
-    prior["variants"]["reader_extended"]["cases"][0]["taps"] = json!([]);
+    prior["variants"]["reader_extended"]["cases"][0]["positions"] = json!([]);
     std::fs::write(&report, prior.to_string()).unwrap();
     let broken = compare();
     assert!(!broken.status.success());
-    assert!(String::from_utf8_lossy(&broken.stderr).contains("taps"));
+    assert!(String::from_utf8_lossy(&broken.stderr).contains("positions"));
     std::fs::write(&report, file.to_string()).unwrap();
     label["id"] = json!("new-label");
     std::fs::write(&dataset, label.to_string()).unwrap();
     let changed = compare();
     assert!(!changed.status.success());
     assert!(String::from_utf8_lossy(&changed.stderr).contains("dataset"));
-    label["card_labels"]["tap_span"] = json!([0, 13]);
+    label["reader_labels"]["position_span"] = json!([0, 13]);
     std::fs::write(&dataset, label.to_string()).unwrap();
     let invalid = run();
     assert!(!invalid.status.success());
-    assert!(String::from_utf8_lossy(&invalid.stderr).contains("tap_span"));
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("position_span"));
 }
 
 #[test]
@@ -755,7 +758,7 @@ fn eval_words_distinguishes_hit_budgets_and_matches_mixed_unicode_v2_host() {
 
     let bin = env!("CARGO_BIN_EXE_tachibana");
     let help = Command::new(bin)
-        .args(["eval-cards", "--help"])
+        .args(["eval-words", "--help"])
         .output()
         .unwrap();
     assert!(help.status.success());
@@ -828,7 +831,7 @@ fn eval_words_distinguishes_hit_budgets_and_matches_mixed_unicode_v2_host() {
 
     let out = Command::new(bin)
         .args([
-            "eval-cards",
+            "eval-words",
             store.to_str().unwrap(),
             dataset.to_str().unwrap(),
             "--check-utf16",
@@ -847,15 +850,15 @@ fn eval_words_distinguishes_hit_budgets_and_matches_mixed_unicode_v2_host() {
     );
     let json: Value = serde_json::from_slice(&out.stdout).unwrap();
     let result = &json["result"];
-    assert_eq!(result["schema"], "reader-cards-v3");
+    assert_eq!(result["schema"], "reader-words-v1");
     assert_eq!(result["measured_call"], "HostSession::lookup_words");
     assert_eq!(result["options"]["limit"], 16);
     assert_eq!(result["options"]["without_particle_filter"], false);
     assert_eq!(result["options"]["normalized_spelling"], false);
-    let tap = &result["variants"]["reader_extended"]["cases"][0]["taps"][0];
+    let tap = &result["variants"]["reader_extended"]["cases"][0]["positions"][0];
     assert_eq!(tap["position"]["utf8"], 4);
     assert_eq!(tap["position"]["utf16"], 2);
     assert_eq!(tap["resolved_rank"], 1);
-    assert_eq!(tap["card_rank"], 1);
+    assert_eq!(tap["shown_rank"], 1);
     assert_eq!(tap["replay_diverged"], false);
 }

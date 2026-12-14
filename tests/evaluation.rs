@@ -296,7 +296,7 @@ fn make_case(
         accepted_lemmas: lemmas.into_iter().map(str::to_owned).collect(),
         accepted_readings: readings.into_iter().map(str::to_owned).collect(),
         accepted_entries: entries,
-        card_labels: Default::default(),
+        reader_labels: Default::default(),
         forbidden_spans,
         forbidden_lemmas: forbidden_lemmas.into_iter().map(str::to_owned).collect(),
         dictionary_snapshot: snapshot.clone(),

@@ -1,5 +1,5 @@
-//! Evaluate what a reader displays. Use the same cases as lookup evaluation, but rank visible
-//! cards and check the articles the host actually loads. Keep lookup-only diagnostics separate.
+//! Evaluate what a reader displays. Use the same cases as lookup evaluation, but rank the visible
+//! words and check the articles the host actually loads. Keep lookup-only diagnostics separate.
 
 mod metrics;
 mod native;
@@ -29,7 +29,8 @@ pub use score::{ArticleKey, PositionOutcome, ShownWord};
 #[serde(default, deny_unknown_fields)]
 pub struct Labels {
     /// Every scalar start in this UTF-8 range shares the primary tap's answers.
-    pub tap_span: Option<[usize; 2]>,
+    #[serde(alias = "tap_span")]
+    pub position_span: Option<[usize; 2]>,
     /// Accepted entries identify the intended sense at dictionary-row granularity.
     pub sense_annotated: bool,
     /// Orthographic preferences, independent of the accepted article IDs.
@@ -75,6 +76,8 @@ pub enum ReportSchema {
     V2,
     #[serde(rename = "reader-cards-v3")]
     V3,
+    #[serde(rename = "reader-words-v1")]
+    V4,
 }
 
 /// Legacy migration section retained for comparing against `reader-cards-v2` baselines.
@@ -126,7 +129,8 @@ pub struct Case {
     pub negative: bool,
     pub in_dictionary: bool,
     /// Primary tap first, followed by the other labeled positions in source order.
-    pub taps: Vec<PositionOutcome>,
+    #[serde(alias = "taps")]
+    pub positions: Vec<PositionOutcome>,
 }
 
 fn invalid(case: &EvalCase, reason: &str) -> ContractError {
@@ -157,7 +161,7 @@ impl<'a> Target<'a> {
                     && d.source_sha256 == pin.source_sha256
             })
             .ok_or_else(|| invalid(case, "does not match an installed dictionary snapshot"))?;
-        let labels = &case.card_labels;
+        let labels = &case.reader_labels;
         if (labels.sense_annotated && !case.in_dictionary())
             || (case.is_negative() && !labels.is_empty())
             || labels
@@ -169,10 +173,10 @@ impl<'a> Target<'a> {
                 .iter()
                 .any(|e| e.bank == 0 || e.row == 0 || e.term.is_empty())
         {
-            return Err(invalid(case, "invalid article or card labels"));
+            return Err(invalid(case, "invalid article or word labels"));
         }
         let mut positions = vec![case.position];
-        if let Some([start, end]) = labels.tap_span {
+        if let Some([start, end]) = labels.position_span {
             let range = Utf8Span::new(&case.source_text, start..end)?.range();
             if !range.contains(&case.position)
                 || case
@@ -182,7 +186,7 @@ impl<'a> Target<'a> {
             {
                 return Err(invalid(
                     case,
-                    "tap_span must contain the primary tap and lie in every accepted span",
+                    "position_span must contain the primary tap and lie in every accepted span",
                 ));
             }
             positions.extend(
@@ -237,7 +241,7 @@ impl Options {
                 profiles.push(("reader_contextual_normalized_spelling", variant));
             }
         } else if self.without_particle_filter || self.normalized_spelling {
-            return Err(Error::InvalidLookupOptions("card experiments require an analyzer").into());
+            return Err(Error::InvalidLookupOptions("word experiments require an analyzer").into());
         }
         Ok(profiles)
     }
@@ -308,7 +312,7 @@ fn evaluate_inner(
         }
     }
     if targets.is_empty() {
-        return Err(Error::InvalidArchive("no verified card cases".into()).into());
+        return Err(Error::InvalidArchive("no verified word cases".into()).into());
     }
     let profiles = options.profiles(context, has_frequency)?;
     if let Some(out) = parity.as_deref_mut() {
@@ -341,7 +345,7 @@ fn evaluate_inner(
     }
     let comparisons = metrics::compare(&variants)?;
     Ok(Report {
-        schema: ReportSchema::V3,
+        schema: ReportSchema::V4,
         measured_call: Some("HostSession::lookup_words".into()),
         native_v2: None,
         comparisons,
@@ -357,13 +361,13 @@ fn evaluate_inner(
 
 impl Report {
     /// Compare like-for-like profiles only. Reimporting the same archive can change snapshot IDs.
-    /// Accepts `reader-cards-v1`, `reader-cards-v2`, and `reader-cards-v3` baselines.
+    /// Accepts `reader-words-v1` and the earlier `reader-cards-v1`, `-v2` and `-v3` baselines.
     pub fn compare_with(&mut self, old: &Self) -> Result<(), Error> {
         if self.metadata.dataset_sha256 != old.metadata.dataset_sha256
             || self.excluded_ids != old.excluded_ids
         {
             return Err(Error::InvalidLookupOptions(
-                "card dataset or verified cases differ",
+                "word dataset or verified cases differ",
             ));
         }
         if self.metadata.dictionaries != old.metadata.dictionaries
@@ -373,7 +377,7 @@ impl Report {
             || (self.metadata.has_context_analyzer && self.options.analyzer_sha256.is_none())
         {
             return Err(Error::InvalidLookupOptions(
-                "card comparisons require identical dictionaries, frequency and analyzer hashes",
+                "word comparisons require identical dictionaries, frequency and analyzer hashes",
             ));
         }
         // Coordinate replay affects verification only, not the reader policy.
@@ -383,7 +387,7 @@ impl Report {
             || self.options.normalized_spelling != old.options.normalized_spelling
         {
             return Err(Error::InvalidLookupOptions(
-                "card evaluation options differ",
+                "word evaluation options differ",
             ));
         }
         for report in [&*self, old] {
@@ -391,11 +395,11 @@ impl Report {
         }
         let old_variants = match old.schema {
             ReportSchema::V2 => &old.native_v2.as_ref().expect("validated V2").variants,
-            ReportSchema::V1 | ReportSchema::V3 => &old.variants,
+            ReportSchema::V1 | ReportSchema::V3 | ReportSchema::V4 => &old.variants,
         };
         let current_variants = match self.schema {
             ReportSchema::V2 => &self.native_v2.as_ref().expect("validated V2").variants,
-            ReportSchema::V1 | ReportSchema::V3 => &self.variants,
+            ReportSchema::V1 | ReportSchema::V3 | ReportSchema::V4 => &self.variants,
         };
         let previous = pair_profiles(old_variants, current_variants)?;
         self.previous = previous;
@@ -409,22 +413,22 @@ fn validate_report_schema(report: &Report) -> Result<(), Error> {
         ReportSchema::V1 => {
             if report.native_v2.is_some() {
                 return Err(Error::InvalidLookupOptions(
-                    "card report schema and native results disagree",
+                    "word report schema and native results disagree",
                 ));
             }
         }
         ReportSchema::V2 => {
             let Some(native) = &report.native_v2 else {
                 return Err(Error::InvalidLookupOptions(
-                    "card report schema and native results disagree",
+                    "word report schema and native results disagree",
                 ));
             };
             check_native(&report.variants, &native.variants)?;
         }
-        ReportSchema::V3 => {
+        ReportSchema::V3 | ReportSchema::V4 => {
             if report.native_v2.is_some() {
                 return Err(Error::InvalidLookupOptions(
-                    "card report schema and native results disagree",
+                    "word report schema and native results disagree",
                 ));
             }
             check_resolved_ranks(&report.variants)?;
@@ -438,11 +442,11 @@ fn check_resolved_ranks(variants: &BTreeMap<String, Variant>) -> Result<(), Erro
         if run
             .cases
             .iter()
-            .flat_map(|case| &case.taps)
-            .any(|t| t.resolved_rank != t.card_rank)
+            .flat_map(|case| &case.positions)
+            .any(|t| t.resolved_rank != t.shown_rank)
         {
             return Err(Error::InvalidLookupOptions(
-                "native resolution and card ranks differ",
+                "native resolution and word ranks differ",
             ));
         }
     }
@@ -454,12 +458,12 @@ fn check_native(
     native: &BTreeMap<String, Variant>,
 ) -> Result<(), Error> {
     if host.keys().ne(native.keys()) {
-        return Err(Error::InvalidLookupOptions("native card variants differ"));
+        return Err(Error::InvalidLookupOptions("native word variants differ"));
     }
     for (name, run) in native {
         if run.reader_options != host[name].reader_options {
             return Err(Error::InvalidLookupOptions(
-                "native card profile settings differ",
+                "native word profile settings differ",
             ));
         }
         metrics::check_cases(&host[name], run)?;
@@ -472,13 +476,13 @@ fn pair_profiles(
     current: &BTreeMap<String, Variant>,
 ) -> Result<Vec<Comparison>, Error> {
     if current.keys().ne(old.keys()) {
-        return Err(Error::InvalidLookupOptions("card variants differ"));
+        return Err(Error::InvalidLookupOptions("word variants differ"));
     }
     let mut previous = Vec::new();
     for (name, new) in current {
         let baseline = &old[name];
         if new.reader_options != baseline.reader_options {
-            return Err(Error::InvalidLookupOptions("card profile settings differ"));
+            return Err(Error::InvalidLookupOptions("word profile settings differ"));
         }
         previous.extend(metrics::paired(name, name, baseline, new)?);
     }

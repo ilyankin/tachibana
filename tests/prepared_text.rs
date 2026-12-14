@@ -1,5 +1,5 @@
 //! A prepared document shares validated analysis and coordinates across reader queries.
-use crate::reader_cards::{Compound, install};
+use crate::reader_words::{Compound, install};
 use serde_json::json;
 use std::{
     assert_matches,

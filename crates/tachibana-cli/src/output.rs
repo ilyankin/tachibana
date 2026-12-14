@@ -161,7 +161,7 @@ pub(crate) fn write(
         }
         CommandOutput::Analyze(result) => analysis(output, result)?,
         CommandOutput::Reader(result) => reader(output, result, unit)?,
-        CommandOutput::EvalCards(report) => write_words_summary(output, report)?,
+        CommandOutput::EvalWords(report) => write_words_summary(output, report)?,
         CommandOutput::Eval(report) => write_eval_summary(output, report)?,
     }
     Ok(())
@@ -673,7 +673,7 @@ fn display_span(span: DualSpan, unit: CoordinateUnit) -> Span {
     }
 }
 
-fn write_words_summary(output: &mut impl Write, report: &eval::cards::Report) -> io::Result<()> {
+fn write_words_summary(output: &mut impl Write, report: &eval::words::Report) -> io::Result<()> {
     let fraction = |r: eval::CountAndRate| {
         if r.total == 0 {
             "n/a".to_owned()
@@ -683,7 +683,7 @@ fn write_words_summary(output: &mut impl Write, report: &eval::cards::Report) ->
     };
     writeln!(
         output,
-        "Reader cards | dataset {} | excluded {}",
+        "Reader words | dataset {} | excluded {}",
         report.metadata.dataset_sha256,
         report.excluded_ids.len()
     )?;
@@ -711,12 +711,12 @@ fn write_words_summary(output: &mut impl Write, report: &eval::cards::Report) ->
         for (split, m) in &variant.by_split {
             writeln!(
                 output,
-                "  {split:?} | words@1 {} | cards@1 {} | cards@3 {} | recall {} | span {} | highlight {} | FP {}",
+                "  {split:?} | words@1 {} | shown@1 {} | shown@3 {} | recall {} | span {} | highlight {} | FP {}",
                 fraction(m.word_top_1),
-                fraction(m.card_top_1),
-                fraction(m.card_top_3),
-                fraction(m.card_recall),
-                fraction(m.card_span),
+                fraction(m.shown_top_1),
+                fraction(m.shown_top_3),
+                fraction(m.shown_recall),
+                fraction(m.shown_span),
                 fraction(m.highlight_span),
                 fraction(m.false_positive)
             )?;
@@ -747,9 +747,9 @@ fn write_words_summary(output: &mut impl Write, report: &eval::cards::Report) ->
         for (name, variant) in &native.variants {
             writeln!(
                 output,
-                "{name} reference v1 | words@1 {} | cards@1 {} | replay divergences (v1/v2) {}/{}",
+                "{name} reference v1 | words@1 {} | shown@1 {} | replay divergences (v1/v2) {}/{}",
                 fraction(report.variants[name].overall.word_top_1),
-                fraction(report.variants[name].overall.card_top_1),
+                fraction(report.variants[name].overall.shown_top_1),
                 report.variants[name].overall.replay_divergences,
                 variant.overall.replay_divergences
             )?;
@@ -758,11 +758,11 @@ fn write_words_summary(output: &mut impl Write, report: &eval::cards::Report) ->
     for comparison in previous {
         writeln!(
             output,
-            "{} {:?} vs previous | cards@1 +{} -{} | negatives +{} -{}",
+            "{} {:?} vs previous | shown@1 +{} -{} | negatives +{} -{}",
             comparison.variant,
             comparison.split,
-            comparison.card_top_1.improved.len(),
-            comparison.card_top_1.regressed.len(),
+            comparison.shown_top_1.improved.len(),
+            comparison.shown_top_1.regressed.len(),
             comparison.negative_correct.improved.len(),
             comparison.negative_correct.regressed.len()
         )?;

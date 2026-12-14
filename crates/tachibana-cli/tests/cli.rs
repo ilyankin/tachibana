@@ -276,7 +276,7 @@ fn cli_clap_checks_flag_dependencies_before_accessing_files() {
         ),
         (
             vec![
-                "eval-cards",
+                "eval-words",
                 missing,
                 "unused.jsonl",
                 "--without-particle-filter",
@@ -285,7 +285,7 @@ fn cli_clap_checks_flag_dependencies_before_accessing_files() {
         ),
         (
             vec![
-                "eval-cards",
+                "eval-words",
                 missing,
                 "unused.jsonl",
                 "--normalized-spelling",

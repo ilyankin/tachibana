@@ -6,7 +6,7 @@
 use crate::{
     common,
     particle_homophones::Fixed,
-    reader_cards::{Compound, FailingAnalyzer, install, tap},
+    reader_words::{Compound, FailingAnalyzer, install, tap},
 };
 use serde::Serialize;
 use serde_json::{Value, json};

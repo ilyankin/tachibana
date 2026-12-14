@@ -8,7 +8,7 @@ Run from the repository root with the toolchain in [`rust-toolchain.toml`](../ru
 | [Examples (reader-only)](../examples/) | `cargo check --locked -p tachibana --examples --no-default-features` |
 | [Host v2 and UniFFI](bindings/check.sh) | `bash tests/bindings/check.sh` on macOS with Swift, JDK 21, Kotlin and `JNA_JAR` set to the JNA 5.17.0 JAR |
 | [Reader explanations](reader_trace.rs) | `cargo test --locked --features eval,uniffi --test it reader_trace::` |
-| [Reader card evaluation](../docs/evaluation/README.md#compare-reader-cards) | `cargo test --locked --features eval --test it card_evaluation::` |
+| [Reader word evaluation](../docs/evaluation/README.md#compare-reader-words) | `cargo test --locked --features eval --test it word_evaluation::` |
 | [Native reader selection](../src/resolution/reader_resolution.rs) | `cargo test --locked -p tachibana --all-features --lib reader_resolution::` |
 | [Lazy body reads](../src/engine/lazy_body.rs) | `cargo test --locked -p tachibana --all-features --lib lazy_body` |
 | [Query modes and display limits](reader_queries.rs) | `cargo test --locked --features eval,uniffi --test it reader_queries::` |
@@ -59,7 +59,7 @@ so schema and split tests run without external dictionaries.
 
 Run the selection, lazy loading and parity suites above. The [v1 snapshots](fixtures/reader-parity/v1-sha256.txt)
 preserve direct-lookup digests and v1 baseline history. `tests/reader_parity.rs` verifies those
-direct digests alongside v2 selection, deduplicated cards, `LemmaHits` reporting, token-scoped
+direct digests alongside v2 selection, deduplicated words, `LemmaHits` reporting, token-scoped
 cancellation, and `Automatic` fallback parity.
 
 The native tests in `src/resolution/reader_resolution.rs` compare native selection and word loading

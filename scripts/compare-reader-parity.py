@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare two private eval-cards snapshots. Emit JSON Lines locally, one changed field per line."""
+"""Compare two private eval-words snapshots. Emit JSON Lines locally, one changed field per line."""
 
 import argparse
 import hashlib
