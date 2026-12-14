@@ -12,28 +12,30 @@ use std::{
     time::{Duration, Instant},
 };
 use tachibana::{
-    ContextAnalyzer, Engine, FrequencyDictionary, FrequencySource,
-    contract::{
-        CoordinateUnit, HostEngine, HostSession, ReaderLookupOptions, ReaderLookupProfile,
-        ReaderLookupRequest,
-    },
+    CancellationToken, ContextAnalyzer, ContextMode, Engine, FrequencyDictionary, FrequencySource,
+    contract::{CoordinateUnit, HostEngine, HostSession, ResolveRequest},
 };
 use tachibana_sudachi::SudachiAnalyzer;
 
 const USAGE: &str = "usage: reader_taps <installation> <corpus.txt> <system.dic> <frequency.zip> \
-[--cards] [--profile contextual|extended] [--lines N] [--all-chars] [--normalized-spelling true|false] \
-[--drop-particle-homophones true|false] digest|dump|time <seconds>";
+[--cards] [--context automatic|disabled|required] [--profile contextual|extended] \
+[--max-words N] [--lines N] [--all-chars] digest|dump|time <seconds>";
 
 struct Taps {
     session: HostSession,
-    config: ReaderLookupOptions,
+    context: ContextMode,
+    max_words: Option<u32>,
     cards: bool,
     taps: Vec<(String, u32)>,
 }
 
 impl Taps {
-    fn request(id: u64, (text, position): &(String, u32)) -> ReaderLookupRequest {
-        ReaderLookupRequest::new(id, text.clone(), *position, CoordinateUnit::Utf8Bytes)
+    fn request(&self, id: u64, (text, position): &(String, u32)) -> ResolveRequest {
+        let mut request =
+            ResolveRequest::new(id, text.clone(), *position, CoordinateUnit::Utf8Bytes);
+        request.context = Some(self.context);
+        request.max_words = self.max_words;
+        request
     }
 
     fn response(
@@ -41,35 +43,28 @@ impl Taps {
         id: u64,
         tap: &(String, u32),
     ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-        let request = Self::request(id, tap);
+        let request = self.request(id, tap);
+        let cancel = CancellationToken::default();
         Ok(if self.cards {
-            serde_json::to_vec(
-                &self
-                    .session
-                    .lookup_reader_cards(&request.clone().with_options(self.config.clone()))?,
-            )?
+            serde_json::to_vec(&self.session.lookup_cards(&request, &cancel)?)?
         } else {
-            serde_json::to_vec(
-                &self
-                    .session
-                    .lookup_reader(&request.clone().with_options(self.config.clone()))?,
-            )?
+            let resolved = self.session.resolve(&request, &cancel)?;
+            let encoded = serde_json::to_vec(&resolved)?;
+            self.session.release_resolution(&resolved.resolution_id)?;
+            encoded
         })
     }
 
     /// One lookup without serializing it, so that `time` measures the engine only.
     fn lookup(&self, id: u64, tap: &(String, u32)) -> Result<(), Box<dyn std::error::Error>> {
-        let request = Self::request(id, tap);
+        let request = self.request(id, tap);
+        let cancel = CancellationToken::default();
         if self.cards {
-            std::hint::black_box(
-                self.session
-                    .lookup_reader_cards(&request.clone().with_options(self.config.clone()))?,
-            );
+            std::hint::black_box(self.session.lookup_cards(&request, &cancel)?);
         } else {
-            std::hint::black_box(
-                self.session
-                    .lookup_reader(&request.clone().with_options(self.config.clone()))?,
-            );
+            let resolved = self.session.resolve(&request, &cancel)?;
+            self.session.release_resolution(&resolved.resolution_id)?;
+            std::hint::black_box(resolved);
         }
         Ok(())
     }
@@ -77,29 +72,31 @@ impl Taps {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut positional = Vec::new();
-    let (mut cards, mut profile, mut lines) = (false, ReaderLookupProfile::Contextual, 3000);
-    let mut drop_homophones = None;
-    let mut normalized_spelling = None;
+    let (mut cards, mut context, mut lines) = (false, ContextMode::Automatic, 3000);
+    let mut max_words = None;
     let mut all_chars = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--cards" => cards = true,
             "--all-chars" => all_chars = true,
-            "--normalized-spelling" => {
-                normalized_spelling = Some(args.next().ok_or(USAGE)?.parse()?)
-            }
-            "--profile" => {
-                profile = match args.next().as_deref() {
-                    Some("contextual") => ReaderLookupProfile::Contextual,
-                    Some("extended") => ReaderLookupProfile::Extended,
+            "--context" => {
+                context = match args.next().as_deref() {
+                    Some("automatic") => ContextMode::Automatic,
+                    Some("disabled") => ContextMode::Disabled,
+                    Some("required") => ContextMode::Required,
                     _ => return Err(USAGE.into()),
                 }
             }
-            "--lines" => lines = args.next().ok_or(USAGE)?.parse()?,
-            "--drop-particle-homophones" => {
-                drop_homophones = Some(args.next().ok_or(USAGE)?.parse()?);
+            "--profile" => {
+                context = match args.next().as_deref() {
+                    Some("contextual") => ContextMode::Automatic,
+                    Some("extended") => ContextMode::Disabled,
+                    _ => return Err(USAGE.into()),
+                }
             }
+            "--max-words" => max_words = Some(args.next().ok_or(USAGE)?.parse()?),
+            "--lines" => lines = args.next().ok_or(USAGE)?.parse()?,
             _ => positional.push(arg),
         }
     }
@@ -112,10 +109,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let engine = Engine::open(store)?
         .with_context_analyzer(analyzer.clone())
         .with_frequency(FrequencySource::Archive(Arc::new(frequency)));
-    let mut config = ReaderLookupOptions::default();
-    config.profile = profile;
-    config.normalized_spelling = normalized_spelling;
-    config.drop_particle_homophones = drop_homophones;
     let mut taps = Vec::new();
     let reader = std::io::BufReader::new(std::fs::File::open(corpus)?);
     for line in reader.lines().take(lines) {
@@ -138,7 +131,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let taps = Taps {
         session: HostEngine::from(engine).session()?,
-        config,
+        context,
+        max_words,
         cards,
         taps,
     };

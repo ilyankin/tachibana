@@ -744,3 +744,118 @@ fn eval_cards_scores_each_annotated_character_but_counts_a_word_once() {
     assert!(!invalid.status.success());
     assert!(String::from_utf8_lossy(&invalid.stderr).contains("tap_span"));
 }
+
+#[test]
+fn eval_cards_distinguishes_hit_budgets_and_matches_mixed_unicode_v2_host() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../../tests/fixtures/contract-v2.json")).unwrap();
+    assert_eq!(fixture["tap"]["text"], "🍡生");
+    assert_eq!(fixture["tap"]["position"], 2);
+
+    let bin = env!("CARGO_BIN_EXE_tachibana");
+    let help = Command::new(bin)
+        .args(["eval-cards", "--help"])
+        .output()
+        .unwrap();
+    assert!(help.status.success());
+    let help_text = String::from_utf8(help.stdout).unwrap();
+    assert!(
+        help_text.contains("hit budget") && help_text.contains("word cap"),
+        "{help_text}"
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("store");
+    let archive = dir.path().join("unicode-fixture.zip");
+    {
+        let mut writer = ZipWriter::new(File::create(&archive).unwrap());
+        let opts = SimpleFileOptions::default();
+        writer.start_file("index.json", opts).unwrap();
+        writer
+            .write_all(
+                &serde_json::to_vec(&json!({
+                    "title": "Unicode Fixture",
+                    "revision": "1",
+                    "format": 3
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        writer.start_file("term_bank_1.json", opts).unwrap();
+        writer
+            .write_all(
+                &serde_json::to_vec(&json!([
+                    ["生", "せい", null, "", 10, ["life"], 1, ""],
+                    ["生", "しょう", null, "", 5, ["birth"], 2, ""]
+                ]))
+                .unwrap(),
+            )
+            .unwrap();
+        writer.finish().unwrap();
+    }
+    let installed = Importer::open(&store)
+        .unwrap()
+        .import_file(&archive, &ImportOptions::default())
+        .unwrap();
+    let snapshot = DictionarySnapshotRef {
+        title: installed.title,
+        revision: installed.revision,
+        source_sha256: installed.source_sha256,
+    };
+
+    let dataset = dir.path().join("unicode.jsonl");
+    let case = json!({
+        "id": "unicode-tap",
+        "domain": "prose",
+        "document_id": "unicode-doc",
+        "split": "held_out",
+        "source_text": fixture["tap"]["text"],
+        "position": 4,
+        "offset_unit": "utf8_bytes",
+        "accepted_spans": [[4, 7]],
+        "accepted_lemmas": ["生"],
+        "accepted_readings": ["せい"],
+        "accepted_entries": [{"bank": 1, "row": 1, "term": "生", "reading": "せい"}],
+        "dictionary_snapshot": snapshot,
+        "phenomena": ["unicode"],
+        "annotation_status": "verified",
+        "reviewer": "test",
+        "source_ref": "contract-v2",
+        "usage_terms": "CC0"
+    });
+    std::fs::write(&dataset, case.to_string()).unwrap();
+
+    let out = Command::new(bin)
+        .args([
+            "eval-cards",
+            store.to_str().unwrap(),
+            dataset.to_str().unwrap(),
+            "--check-utf16",
+            "--limit",
+            "16",
+            "--format",
+            "json",
+            "-q",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let result = &json["result"];
+    assert_eq!(result["schema"], "reader-cards-v2");
+    assert_eq!(result["options"]["limit"], 16);
+    assert_eq!(result["options"]["without_particle_filter"], false);
+    assert_eq!(result["options"]["normalized_spelling"], false);
+    let native = &result["native_v2"];
+    assert_eq!(native["measured_call"], "HostSession::lookup_cards");
+    let tap = &native["variants"]["reader_extended"]["cases"][0]["taps"][0];
+    assert_eq!(tap["position"]["utf8"], 4);
+    assert_eq!(tap["position"]["utf16"], 2);
+    assert_eq!(tap["resolved_rank"], 1);
+    assert_eq!(tap["card_rank"], 1);
+    assert_eq!(tap["replay_diverged"], false);
+}

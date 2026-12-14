@@ -17,9 +17,10 @@ use std::{
     sync::Arc,
 };
 use tachibana::contract::{
-    CoordinateUnit, HostEngine, HostEngineOptions, HostInstaller, ImportJob, ReaderLookupRequest,
+    CONTRACT_SCHEMA_VERSION, CardsResponse, ContractErrorCode, CoordinateUnit, HostEngine,
+    HostEngineOptions, HostInstaller, ImportJob, LoadSelectedRequest, ResolveRequest,
 };
-use tachibana::{Engine, FileStore, HostStore};
+use tachibana::{CancellationToken, Engine, FileStore, HostStore};
 use wasm_bindgen_test::wasm_bindgen_test;
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -204,21 +205,27 @@ fn a_dictionary_is_installed_tapped_and_deleted_in_webassembly() {
 
     let engine = HostEngine::open_store(store.clone(), &HostEngineOptions::default()).unwrap();
     let session = engine.session().unwrap();
+    let cancel = CancellationToken::default();
     let text = "パンを食べました";
     let response = session
-        .lookup_reader(&ReaderLookupRequest::new(
-            1,
-            text,
-            text.find('食').unwrap() as u32,
-            CoordinateUnit::Utf8Bytes,
-        ))
+        .resolve(
+            &ResolveRequest::new(
+                1,
+                text,
+                text.find('食').unwrap() as u32,
+                CoordinateUnit::Utf8Bytes,
+            ),
+            &cancel,
+        )
         .unwrap();
-    assert_eq!(response.words[0].term, "食べる");
-    let highlight = response.highlight.unwrap().utf8;
+    assert_eq!(response.schema_version, CONTRACT_SCHEMA_VERSION);
+    assert_eq!(response.words[0].word.term, "食べる");
+    let highlight = response.decision.highlight.unwrap().utf8;
     assert_eq!(
         &text[highlight.start as usize..highlight.end as usize],
         "食べました"
     );
+    session.release_resolution(&response.resolution_id).unwrap();
 
     installer.delete(&installed.dictionary_id).unwrap();
     assert_eq!(files().len(), 2, "the open session keeps the snapshot");
@@ -231,64 +238,102 @@ fn a_dictionary_is_installed_tapped_and_deleted_in_webassembly() {
 #[wasm_bindgen_test]
 fn typescript_reader_cards_preserve_64_bit_integers() {
     use tachibana::contract::{
-        Article, EntryRef, Frequency, ReaderCardsResponse, SourceLocation, Tag,
+        Article, EntryRef, Frequency, LoadedCardsResponse, ResolutionId, ResolveResponse,
+        SourceLocation, Tag,
     };
     use tsify::Tsify;
 
     clear_files();
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/contract-v2.json")).unwrap();
+    let tap: ResolveRequest = serde_json::from_value(fixture["tap"].clone()).unwrap();
+    assert_eq!(tap.request_id, u64::MAX);
+    assert_eq!(tap.text, "🍡生");
+    assert_eq!(tap.position, 2);
+    assert_eq!(tap.unit, CoordinateUnit::Utf16CodeUnits);
+
     let store = memory_store(Rc::new(RefCell::new(0)));
     let installer = HostInstaller::open_store(store.clone()).unwrap();
     installer
         .import(
-            Cursor::new(zip_rows(json!([[
-                "猫",
-                "ねこ",
-                null,
-                "",
-                0,
-                ["cat"],
-                i64::MIN,
-                ""
-            ]]))),
+            Cursor::new(zip_rows(json!([
+                ["生", "せい", null, "", 10, ["life"], i64::MIN, ""],
+                ["生", "しょう", null, "", 5, ["birth"], 2, ""],
+                ["生", "なま", null, "", 1, ["raw"], 3, ""]
+            ]))),
             &tachibana::contract::ImportRequest::default(),
             &ImportJob::new(),
             |_| {},
         )
         .unwrap();
     let engine = HostEngine::open_store(store, &HostEngineOptions::default()).unwrap();
-    let request = ReaderLookupRequest::new(u64::MAX, "猫", 0, CoordinateUnit::Utf16CodeUnits);
-    let request =
-        ReaderLookupRequest::from_js(request.into_js().expect("encode u64::MAX")).unwrap();
-    let response = engine
-        .session()
-        .unwrap()
-        .lookup_reader_cards(&request)
-        .unwrap();
-    let decoded =
-        ReaderCardsResponse::from_js(response.into_js().expect("encode reader cards")).unwrap();
+    let session = engine.session().unwrap();
+    let cancel = CancellationToken::default();
+
+    let req = ResolveRequest::from_js(tap.into_js().expect("encode u64::MAX")).unwrap();
+    let resolved = session.resolve(&req, &cancel).unwrap();
+    let decoded_resolved =
+        ResolveResponse::from_js(resolved.clone().into_js().expect("encode resolve")).unwrap();
+    assert_eq!(decoded_resolved, resolved);
+    assert_eq!(decoded_resolved.schema_version, CONTRACT_SCHEMA_VERSION);
+    assert_eq!(decoded_resolved.request_id, u64::MAX);
+    assert_eq!(decoded_resolved.decision.resolved_position.utf8, 4);
+    assert_eq!(decoded_resolved.decision.resolved_position.utf16, 2);
+    assert_eq!(decoded_resolved.words.len(), 3);
+
+    // Duplicate/reordered subset [2, 0, 0] collapses to selection order [0, 2].
+    let load = LoadSelectedRequest::new(
+        u64::MAX,
+        resolved.resolution_id.clone(),
+        vec![
+            resolved.words[2].id.clone(),
+            resolved.words[0].id.clone(),
+            resolved.words[0].id.clone(),
+        ],
+    );
+    let load = LoadSelectedRequest::from_js(load.into_js().unwrap()).unwrap();
+    let subset = session.load_selected(&load, &cancel).unwrap();
+    let decoded_subset = LoadedCardsResponse::from_js(subset.clone().into_js().unwrap()).unwrap();
+    assert_eq!(decoded_subset, subset);
+    assert_eq!(decoded_subset.cards.len(), 2);
+    assert_eq!(decoded_subset.cards[0].id, resolved.words[0].id);
+    assert_eq!(decoded_subset.cards[1].id, resolved.words[2].id);
+
+    // Empty subset succeeds and preserves the original highlight.
+    let empty_load = LoadSelectedRequest::new(9, resolved.resolution_id.clone(), vec![]);
+    let empty_subset = session.load_selected(&empty_load, &cancel).unwrap();
+    assert!(empty_subset.cards.is_empty());
+    assert_eq!(empty_subset.decision.highlight, resolved.decision.highlight);
+
+    // Eager lookup_cards matches full selection and preserves i64::MIN and u64::MAX.
+    let eager = session.lookup_cards(&req, &cancel).unwrap();
+    let decoded = CardsResponse::from_js(eager.clone().into_js().unwrap()).unwrap();
+    assert_eq!(decoded, eager);
     assert_eq!(decoded.request_id, u64::MAX);
+    assert_eq!(decoded.cards[0], subset.cards[0].card);
+    assert_eq!(decoded.cards[2], subset.cards[1].card);
     let article = &decoded.cards[0].sections[0].articles[0];
     assert_eq!(article.sequence, i64::MIN);
     assert_eq!(article.source.bank, 1);
-    assert_eq!(decoded, response);
 
-    use tachibana::contract::{CardsResponse, LoadSelectedRequest, ResolutionId, ResolveRequest};
-    let req = ResolveRequest::new(u64::MAX, "猫", 0, CoordinateUnit::Utf16CodeUnits);
-    let req = ResolveRequest::from_js(req.into_js().unwrap()).unwrap();
-    let session = engine.session().unwrap();
-    let cancel = Default::default();
-    let r = session.resolve(&req, &cancel).unwrap();
-    let load = LoadSelectedRequest::new(u64::MAX, r.resolution_id, vec![r.words[0].id.clone()]);
-    let load = LoadSelectedRequest::from_js(load.into_js().unwrap()).unwrap();
-    let subset = session.load_selected(&load, &cancel).unwrap();
-    let eager = session.lookup_cards(&req, &cancel).unwrap();
-    let decoded = CardsResponse::from_js(eager.into_js().unwrap()).unwrap();
-    assert_eq!(decoded.request_id, u64::MAX);
-    assert_eq!(decoded.cards[0], subset.cards[0].card);
-    assert_eq!(decoded.cards[0].sections[0].articles[0].sequence, i64::MIN);
+    // Idempotent release invalidates subsequent loads; unsupported schema versions fail.
+    session.release_resolution(&resolved.resolution_id).unwrap();
+    session.release_resolution(&resolved.resolution_id).unwrap();
+    assert_eq!(
+        session.load_selected(&load, &cancel).unwrap_err().code,
+        ContractErrorCode::StaleResolution
+    );
+    let mut bad_version = req.clone();
+    bad_version.schema_version = 1;
+    assert_eq!(
+        session.resolve(&bad_version, &cancel).unwrap_err().code,
+        ContractErrorCode::UnsupportedContractVersion
+    );
+
     assert!(ResolutionId::DECL.contains("sequence: bigint"));
     assert!(CardsResponse::DECL.contains("request_id: bigint"));
-    assert!(ReaderCardsResponse::DECL.contains("request_id: bigint"));
+    assert!(ResolveResponse::DECL.contains("request_id: bigint"));
+    assert!(LoadedCardsResponse::DECL.contains("request_id: bigint"));
     assert!(EntryRef::DECL.contains("entry_id: bigint"));
     assert!(SourceLocation::DECL.contains("bank: bigint"));
     assert!(Article::DECL.contains("sequence: bigint"));
@@ -335,9 +380,10 @@ fn repeated_store_updates_keep_live_sessions_and_collect_unused_snapshots() {
         } else {
             text[..offset].encode_utf16().count()
         } as u32;
-        let request = ReaderLookupRequest::new(round, text, position, unit);
+        let request = ResolveRequest::new(round, text, position, unit);
+        let cancel = CancellationToken::default();
         for session in [&held, &engine.session().unwrap()] {
-            let result = session.lookup_reader_cards(&request).unwrap();
+            let result = session.lookup_cards(&request, &cancel).unwrap();
             assert_eq!(result.cards[0].word.term, "食べる");
             assert_eq!(result.cards[0].sections.len(), 4);
             assert!(
@@ -400,15 +446,15 @@ fn wasm_checks_integrity_limits_and_preserves_snapshots_without_a_catalog() {
     let engine = HostEngine::open_store(store.clone(), &HostEngineOptions::default()).unwrap();
     assert_eq!(engine.verify_integrity().unwrap(), 1);
     let session = engine.session().unwrap();
-    let request = ReaderLookupRequest::new(99, "🍡食べる", 2, CoordinateUnit::Utf16CodeUnits)
-        .with_ruby(vec![Ruby {
-            base: Span::new(2, 5),
-            reading: "たべる".into(),
-        }]);
-    assert_eq!(
-        session.lookup_reader(&request).unwrap().words[0].term,
-        "食べる"
-    );
+    let cancel = CancellationToken::default();
+    let mut request = ResolveRequest::new(99, "🍡食べる", 2, CoordinateUnit::Utf16CodeUnits);
+    request.ruby = vec![Ruby {
+        base: Span::new(2, 5),
+        reading: "たべる".into(),
+    }];
+    let resolved = session.resolve(&request, &cancel).unwrap();
+    assert_eq!(resolved.words[0].word.term, "食べる");
+    session.release_resolution(&resolved.resolution_id).unwrap();
     let mut large = request.clone();
     large.ruby = vec![
         Ruby {
@@ -417,7 +463,7 @@ fn wasm_checks_integrity_limits_and_preserves_snapshots_without_a_catalog() {
         };
         MAX_LOOKUP_RUBY_COUNT as usize + 1
     ];
-    let error = session.lookup_reader(&large).unwrap_err();
+    let error = session.resolve(&large, &cancel).unwrap_err();
     assert_eq!(error.code, ContractErrorCode::LimitExceeded);
     assert_eq!(error.request_id, Some(99));
     drop(session);

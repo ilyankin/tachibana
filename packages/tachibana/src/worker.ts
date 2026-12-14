@@ -14,6 +14,7 @@ import type {
   SudachiProgress,
   WorkerInboundMessage,
   WorkerInitConfig,
+  WorkerInitResult,
   WorkerOutboundMessage,
 } from "./protocol.js";
 import {
@@ -38,7 +39,13 @@ function post(message: WorkerOutboundMessage, transfer?: Transferable[]): void {
   }
 }
 
-async function handleInit(config: WorkerInitConfig): Promise<void> {
+function createGenerationId(): string {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+async function handleInit(config: WorkerInitConfig): Promise<WorkerInitResult> {
   storageMode = config.storage;
   storageDirectory = config.directory;
 
@@ -66,6 +73,12 @@ async function handleInit(config: WorkerInitConfig): Promise<void> {
   } else {
     engine = WasmEngine.open_memory();
   }
+
+  const status = engine.status() as { contract_schema_version: number };
+  return {
+    workerGeneration: createGenerationId(),
+    contractSchemaVersion: status.contract_schema_version,
+  };
 }
 
 function requireEngine(): WasmEngine {
@@ -142,10 +155,15 @@ async function handleRpc(
       return { value: eng.lookup_japanese(args[0]) };
     case "lookupJapaneseAt":
       return { value: eng.lookup_japanese_at(args[0]) };
-    case "lookupReader":
-      return { value: eng.lookup_reader(args[0]) };
-    case "lookupReaderCards":
-      return { value: eng.lookup_reader_cards(args[0]) };
+    case "resolve":
+      return { value: eng.resolve(args[0]) };
+    case "loadSelected":
+      return { value: eng.load_selected(args[0]) };
+    case "releaseResolution":
+      eng.release_resolution(args[0]);
+      return { value: undefined };
+    case "lookupCards":
+      return { value: eng.lookup_cards(args[0]) };
     case "analyzeText":
       return { value: eng.analyze_text(args[0]) };
     case "resolveFormOf":
@@ -216,8 +234,8 @@ async function handleRpc(
 async function processMessage(msg: WorkerInboundMessage): Promise<void> {
   try {
     if (msg.kind === "init") {
-      await handleInit(msg.config);
-      post({ kind: "res", id: msg.id, ok: true, value: undefined });
+      const value = await handleInit(msg.config);
+      post({ kind: "res", id: msg.id, ok: true, value });
       return;
     }
     const { value, transfer } = await handleRpc(msg.id, msg.method, msg.args);

@@ -174,6 +174,7 @@ fn reader(
 ) -> Result<(), CliError> {
     let text = &result.text;
     let response = &result.response;
+    let decision = &response.decision;
     writeln!(output, "\n{text}")?;
     let shown = |span: DualSpan| {
         format!(
@@ -183,7 +184,7 @@ fn reader(
             &text[span.utf8.start as usize..span.utf8.end as usize]
         )
     };
-    match response.highlight {
+    match decision.highlight {
         Some(span) => writeln!(output, "highlight: {}", shown(span))?,
         None => writeln!(output, "  No matches found")?,
     }
@@ -254,7 +255,7 @@ fn reader(
             }
         }
     }
-    if let Some(token) = &response.token {
+    if let Some(token) = &decision.token {
         let tags: Vec<String> = token
             .tags
             .iter()
@@ -269,21 +270,51 @@ fn reader(
             if token.oov { " | oov" } else { "" }
         )?;
     }
-    if let Some(context) = &response.context {
+    writeln!(
+        output,
+        "outcome: {}; context: {}",
+        decision.outcome, decision.context_status
+    )?;
+    if result.budgets.word_cap_reached {
         writeln!(
             output,
-            "context: reordered={}; fallbacks: {}; promotions: {}",
-            context.reordered,
-            codes(context.fallbacks.iter().map(|code| code.as_str())),
-            codes(context.promotions.iter().map(|code| code.as_str()))
+            "Word cap reached: {}",
+            result
+                .budgets
+                .word_cap
+                .map_or_else(|| "MaxWords".to_owned(), |cap| format!("{cap} (MaxWords)"))
         )?;
     }
-    if !response.limits_reached.is_empty() {
+    if !result.budgets.retrieval_limits_reached.is_empty() {
         writeln!(
             output,
-            "Search limits reached: {}",
-            codes(response.limits_reached.iter().map(|code| code.as_str()))
+            "Retrieval hit budgets reached: [{}]",
+            result.budgets.retrieval_limits_reached.join(", ")
         )?;
+    }
+    if let Some(diagnostics) = &result.diagnostics {
+        writeln!(
+            output,
+            "\ndiagnostics: direct_hits={}; pre_filter_groups={}; events={}",
+            diagnostics.direct_hits,
+            diagnostics.pre_filter_groups.len(),
+            diagnostics.events.len()
+        )?;
+        for event in &diagnostics.events {
+            write!(output, "  [{}] {}", event.stage, event.reason)?;
+            if let Some(term) = &event.term {
+                write!(output, " {term}")?;
+            }
+            if let Some(span) = event.new_span.or(event.old_span) {
+                write!(output, " {}", shown(span))?;
+            }
+            if let (Some(old), Some(new)) = (event.old_rank, event.new_rank) {
+                write!(output, " rank {old}->{new}")?;
+            } else if let Some(new) = event.new_rank {
+                write!(output, " rank {new}")?;
+            }
+            writeln!(output)?;
+        }
     }
     Ok(())
 }

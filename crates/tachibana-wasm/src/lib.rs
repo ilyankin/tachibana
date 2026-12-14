@@ -16,13 +16,13 @@ use std::{io::Cursor, sync::Arc};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tachibana::{
-    ContextAnalyzer, HostStore,
+    CancellationToken, ContextAnalyzer, HostStore,
     contract::{
         AnalyzeTextRequest, ArticleRequest, ArticlesRequest, CONTRACT_SCHEMA_VERSION,
         ExactLookupRequest, FormOfRequest, HostEngine, HostEngineOptions, HostInstaller,
         HostSession, ImportJob, ImportPhase, ImportRequest, JapaneseLookupAtRequest,
-        JapaneseLookupRequest, LookupAtRequest, MetadataRequest, ReaderLookupRequest,
-        ResourceRequest, TagsRequest, TermMetaRequest,
+        JapaneseLookupRequest, LoadSelectedRequest, LookupAtRequest, MetadataRequest, ResolutionId,
+        ResolveRequest, ResourceRequest, TagsRequest, TermMetaRequest,
     },
 };
 use tachibana_sudachi::SudachiAnalyzer;
@@ -397,22 +397,43 @@ impl WasmEngine {
         into_js_dto(res)
     }
 
-    /// Runs a Phase-1 reader tap lookup (`ReaderLookupRequest` -> `ReaderLookupResponse`).
-    pub fn lookup_reader(&mut self, request: JsValue) -> Result<JsValue, JsValue> {
-        let req = from_js_dto::<ReaderLookupRequest>(request, "ReaderLookupRequest")?;
+    /// Resolves a reader tap without loading article bodies (`ResolveRequest` -> `ResolveResponse`).
+    pub fn resolve(&mut self, request: JsValue) -> Result<JsValue, JsValue> {
+        let req = from_js_dto::<ResolveRequest>(request, "ResolveRequest")?;
+        let cancel = CancellationToken::default();
         let res = self
             .ensure_session()?
-            .lookup_reader(&req)
+            .resolve(&req, &cancel)
             .map_err(into_js_error)?;
         into_js_dto(res)
     }
 
-    /// Runs a full reader tap lookup with articles, tags, and metadata (`ReaderLookupRequest` -> `ReaderCardsResponse`).
-    pub fn lookup_reader_cards(&mut self, request: JsValue) -> Result<JsValue, JsValue> {
-        let req = from_js_dto::<ReaderLookupRequest>(request, "ReaderLookupRequest")?;
+    /// Loads a selected subset of cards from a pinned resolution (`LoadSelectedRequest` -> `LoadedCardsResponse`).
+    pub fn load_selected(&mut self, request: JsValue) -> Result<JsValue, JsValue> {
+        let req = from_js_dto::<LoadSelectedRequest>(request, "LoadSelectedRequest")?;
+        let cancel = CancellationToken::default();
         let res = self
             .ensure_session()?
-            .lookup_reader_cards(&req)
+            .load_selected(&req, &cancel)
+            .map_err(into_js_error)?;
+        into_js_dto(res)
+    }
+
+    /// Releases a previously resolved handle (`ResolutionId`). Idempotent for the owning session.
+    pub fn release_resolution(&mut self, resolution_id: JsValue) -> Result<(), JsValue> {
+        let id = from_js_dto::<ResolutionId>(resolution_id, "ResolutionId")?;
+        self.ensure_session()?
+            .release_resolution(&id)
+            .map_err(into_js_error)
+    }
+
+    /// Resolves and loads all reader cards in one call without retaining a handle (`ResolveRequest` -> `CardsResponse`).
+    pub fn lookup_cards(&mut self, request: JsValue) -> Result<JsValue, JsValue> {
+        let req = from_js_dto::<ResolveRequest>(request, "ResolveRequest")?;
+        let cancel = CancellationToken::default();
+        let res = self
+            .ensure_session()?
+            .lookup_cards(&req, &cancel)
             .map_err(into_js_error)?;
         into_js_dto(res)
     }
@@ -496,8 +517,8 @@ mod tests {
     use serde_json::json;
     use std::io::Write;
     use tachibana::contract::{
-        ContractError, ContractErrorCode, CoordinateUnit, HostFrequency, InstalledDictionary,
-        ReaderCardsResponse,
+        CardsResponse, ContractError, ContractErrorCode, CoordinateUnit, HostFrequency,
+        InstalledDictionary, LoadedCardsResponse, ResolveResponse,
     };
     use wasm_bindgen_test::wasm_bindgen_test;
     use zip::{ZipWriter, write::SimpleFileOptions};
@@ -517,7 +538,9 @@ mod tests {
             .write_all(
                 &serde_json::to_vec(&json!([
                     ["食べる", "たべる", null, "v1", 0, ["to eat"], 1, ""],
-                    ["猫", "ねこ", null, "", 0, ["cat"], 2, ""]
+                    ["猫", "ねこ", null, "", 0, ["cat"], 2, ""],
+                    ["生", "せい", null, "", 10, ["life"], i64::MIN, ""],
+                    ["生", "しょう", null, "", 5, ["birth"], 4, ""]
                 ]))
                 .unwrap(),
             )
@@ -537,7 +560,7 @@ mod tests {
             .unwrap();
         let installed = InstalledDictionary::from_js(installed_js).unwrap();
         assert_eq!(installed.title, "TestDict");
-        assert_eq!(installed.entry_count, 2);
+        assert_eq!(installed.entry_count, 4);
 
         // Duplicate import returns a structured ContractError with AlreadyInstalled + conflict.
         let dup_err = engine
@@ -550,13 +573,110 @@ mod tests {
             installed.dictionary_id
         );
 
-        // Reader cards lookup with UTF-16 coordinates.
-        let req = ReaderLookupRequest::new(1, "😀食べました", 2, CoordinateUnit::Utf16CodeUnits);
-        let cards_js = engine
-            .lookup_reader_cards(req.into_js().unwrap().into())
+        // V2 resolve, subset load, eager parity, and release on the Task 10 mixed Unicode fixture.
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../../../tests/fixtures/contract-v2.json")).unwrap();
+        let req: ResolveRequest = serde_json::from_value(fixture["tap"].clone()).unwrap();
+        assert_eq!(req.request_id, u64::MAX);
+        assert_eq!(req.text, "🍡生");
+        assert_eq!(req.position, 2);
+
+        let resolved_js = engine
+            .resolve(req.clone().into_js().unwrap().into())
             .unwrap();
-        let cards = ReaderCardsResponse::from_js(cards_js).unwrap();
-        assert_eq!(cards.cards[0].word.term, "食べる");
+        let resolved = ResolveResponse::from_js(resolved_js).unwrap();
+        assert_eq!(resolved.schema_version, CONTRACT_SCHEMA_VERSION);
+        assert_eq!(resolved.request_id, u64::MAX);
+        assert_eq!(resolved.decision.resolved_position.utf8, 4);
+        assert_eq!(resolved.decision.resolved_position.utf16, 2);
+        assert_eq!(resolved.words.len(), 2);
+
+        let subset_req = LoadSelectedRequest::new(
+            u64::MAX,
+            resolved.resolution_id.clone(),
+            vec![
+                resolved.words[1].id.clone(),
+                resolved.words[0].id.clone(),
+                resolved.words[0].id.clone(),
+            ],
+        );
+        let subset_js = engine
+            .load_selected(subset_req.clone().into_js().unwrap().into())
+            .unwrap();
+        let subset = LoadedCardsResponse::from_js(subset_js).unwrap();
+        assert_eq!(subset.cards.len(), 2);
+        assert_eq!(subset.cards[0].id, resolved.words[0].id);
+        assert_eq!(subset.cards[1].id, resolved.words[1].id);
+        assert_eq!(
+            subset.cards[0].card.sections[0].articles[0].sequence,
+            i64::MIN
+        );
+
+        let cards_js = engine
+            .lookup_cards(req.clone().into_js().unwrap().into())
+            .unwrap();
+        let cards = CardsResponse::from_js(cards_js).unwrap();
+        assert_eq!(cards.request_id, u64::MAX);
+        assert_eq!(cards.decision, resolved.decision);
+        assert_eq!(cards.cards[0], subset.cards[0].card);
+        assert_eq!(cards.cards[1], subset.cards[1].card);
+
+        // Idempotent release invalidates future subset loads.
+        engine
+            .release_resolution(resolved.resolution_id.clone().into_js().unwrap().into())
+            .unwrap();
+        engine
+            .release_resolution(resolved.resolution_id.clone().into_js().unwrap().into())
+            .unwrap();
+        let stale_err = ContractError::from_js(
+            engine
+                .load_selected(subset_req.into_js().unwrap().into())
+                .unwrap_err(),
+        )
+        .unwrap();
+        assert_eq!(stale_err.code, ContractErrorCode::StaleResolution);
+        assert_eq!(stale_err.request_id, Some(u64::MAX));
+
+        // Unsupported contract schema version fails explicitly.
+        let mut old_req = ResolveRequest::new(7, "😀食べました", 2, CoordinateUnit::Utf16CodeUnits);
+        old_req.schema_version = 1;
+        let version_err = ContractError::from_js(
+            engine
+                .lookup_cards(old_req.into_js().unwrap().into())
+                .unwrap_err(),
+        )
+        .unwrap();
+        assert_eq!(
+            version_err.code,
+            ContractErrorCode::UnsupportedContractVersion
+        );
+        assert_eq!(version_err.request_id, Some(7));
+
+        // Reconfiguring the session invalidates live resolution handles as ForeignResolution.
+        let live_js = engine
+            .resolve(
+                ResolveRequest::new(8, "😀食べました", 2, CoordinateUnit::Utf16CodeUnits)
+                    .into_js()
+                    .unwrap()
+                    .into(),
+            )
+            .unwrap();
+        let live = ResolveResponse::from_js(live_js).unwrap();
+        assert_eq!(live.words[0].word.term, "食べる");
+        engine.set_enabled(&installed.dictionary_id, true).unwrap();
+        let foreign_err = ContractError::from_js(
+            engine
+                .load_selected(
+                    LoadSelectedRequest::new(9, live.resolution_id, vec![live.words[0].id.clone()])
+                        .into_js()
+                        .unwrap()
+                        .into(),
+                )
+                .unwrap_err(),
+        )
+        .unwrap();
+        assert_eq!(foreign_err.code, ContractErrorCode::ForeignResolution);
+        assert_eq!(foreign_err.request_id, Some(9));
 
         // Resource bytes come back as Uint8Array.
         let res_req = ResourceRequest::new(2, &installed.snapshot_id, "styles.css");

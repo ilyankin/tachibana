@@ -1,5 +1,11 @@
 import type { SerializedTachibanaError } from "./error.js";
 
+/** Multi-tab BroadcastChannel RPC protocol version. */
+export const RPC_PROTOCOL_VERSION = 2;
+
+/** Host contract schema version expected from the WASM engine (`CONTRACT_SCHEMA_VERSION`). */
+export const HOST_CONTRACT_SCHEMA_VERSION = 2;
+
 /** Storage mode for the SQLite dictionary installation and optional Sudachi cache. */
 export type StorageMode = "opfs" | "memory";
 
@@ -44,8 +50,10 @@ export type RpcMethod =
   | "lookupAt"
   | "lookupJapanese"
   | "lookupJapaneseAt"
-  | "lookupReader"
-  | "lookupReaderCards"
+  | "resolve"
+  | "loadSelected"
+  | "releaseResolution"
+  | "lookupCards"
   | "analyzeText"
   | "resolveFormOf"
   | "loadArticle"
@@ -60,6 +68,12 @@ export type RpcMethod =
   | "hasCachedSudachi"
   | "pauseStorage";
 
+/** Handle-dependent methods bound to a specific worker generation; never replayed on failover. */
+export const HANDLE_DEPENDENT_METHODS: ReadonlySet<RpcMethod> = new Set<RpcMethod>([
+  "loadSelected",
+  "releaseResolution",
+]);
+
 /** Idempotent read methods that can be retried transparently if the leader tab disconnects. */
 export const IDEMPOTENT_READ_METHODS: ReadonlySet<RpcMethod> = new Set<RpcMethod>([
   "list",
@@ -70,8 +84,8 @@ export const IDEMPOTENT_READ_METHODS: ReadonlySet<RpcMethod> = new Set<RpcMethod
   "lookupAt",
   "lookupJapanese",
   "lookupJapaneseAt",
-  "lookupReader",
-  "lookupReaderCards",
+  "resolve",
+  "lookupCards",
   "analyzeText",
   "resolveFormOf",
   "loadArticle",
@@ -106,6 +120,12 @@ export interface WorkerInitConfig {
   readonly autoLoadSudachi?: boolean;
 }
 
+/** Handshake payload returned by the Worker after opening storage. */
+export interface WorkerInitResult {
+  readonly workerGeneration: string;
+  readonly contractSchemaVersion: number;
+}
+
 /** Messages sent from the client (leader tab) to the Dedicated Worker. */
 export type WorkerInboundMessage =
   | { readonly kind: "init"; readonly id: string; readonly config: WorkerInitConfig }
@@ -124,12 +144,26 @@ export type WorkerOutboundMessage =
 
 /** Messages exchanged between tabs over `BroadcastChannel`. */
 export type BroadcastMessage =
-  | { readonly kind: "ping"; readonly from: string }
-  | { readonly kind: "leader-ready"; readonly leaderId: string }
+  | {
+      readonly kind: "ping";
+      readonly from: string;
+      readonly rpcVersion?: number;
+      readonly contractSchemaVersion?: number;
+    }
+  | {
+      readonly kind: "leader-ready";
+      readonly leaderId: string;
+      readonly rpcVersion?: number;
+      readonly contractSchemaVersion?: number;
+      readonly workerGeneration?: string;
+    }
   | {
       readonly kind: "rpc-req";
       readonly from: string;
       readonly reqId: string;
+      readonly rpcVersion?: number;
+      readonly contractSchemaVersion?: number;
+      readonly workerGeneration?: string;
       readonly method: RpcMethod;
       readonly args: unknown[];
     }
@@ -137,6 +171,9 @@ export type BroadcastMessage =
       readonly kind: "rpc-res";
       readonly to: string;
       readonly reqId: string;
+      readonly rpcVersion?: number;
+      readonly contractSchemaVersion?: number;
+      readonly workerGeneration?: string;
       readonly ok: true;
       readonly value: unknown;
     }
@@ -144,6 +181,9 @@ export type BroadcastMessage =
       readonly kind: "rpc-res";
       readonly to: string;
       readonly reqId: string;
+      readonly rpcVersion?: number;
+      readonly contractSchemaVersion?: number;
+      readonly workerGeneration?: string;
       readonly ok: false;
       readonly error: SerializedTachibanaError;
     }

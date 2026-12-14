@@ -173,13 +173,15 @@ pub(crate) enum Command {
         #[arg(long)]
         utf16: bool,
     },
-    /// Show reader cards for a tap as the host application receives them.
+    /// Show reader cards for a tap using the v2 host contract.
     ///
-    /// Profile, limit, and extra hits (`word_hits`) follow `ReaderLookupOptions`. The default profile is
-    /// Automatic. With --context, the response includes the analyzer token (`token`). JSON contains the host
-    /// response in `result.response` and the source text in `result.text`.
+    /// Uses automatic context when `--context` is supplied unless overridden with `--context-mode`.
+    /// `--max-words` sets a display word cap after recovery and grouping, distinct from the SDK's
+    /// internal retrieval hit budgets. Pass `--explain` to attach native observer diagnostics.
+    /// JSON contains the v2 host response in `result.response`, explicit budget flags in
+    /// `result.budgets`, and the source text in `result.text`.
     #[command(
-        after_long_help = "Examples:\n  tachibana reader data/kolobok 0 '猫です'\n  tachibana reader data/kolobok --context system.dic --frequency frequency.zip 0 'これは猫です'\n  tachibana reader data/kolobok --profile recall --word-hits 0 3 '食べなかった'\n  tachibana reader data/kolobok --ruby '0..3=みん' 0 '皆なの前'\n  tachibana --format json reader data/kolobok 0 '猫'"
+        after_long_help = "Examples:\n  tachibana reader data/kolobok 0 '猫です'\n  tachibana reader data/kolobok --context system.dic --frequency frequency.zip 0 'これは猫です'\n  tachibana reader data/kolobok --max-words 3 --explain 0 '食べなかった'\n  tachibana reader data/kolobok --ruby '0..3=みん' 0 '皆なの前'\n  tachibana --format json reader data/kolobok 0 '猫'"
     )]
     Reader {
         /// SQLite installation directory.
@@ -252,10 +254,10 @@ pub(crate) enum Command {
         /// Also run Contextual with the normalized spelling tie-breaker.
         #[arg(long, requires = "context")]
         normalized_spelling: bool,
-        /// Hit limit before grouping. Defaults to the reader setting.
+        /// Retrieval hit budget before grouping (not a display word cap). Defaults to the reader setting.
         #[arg(long)]
         limit: Option<u32>,
-        /// Maximum supplemental hits per word. Zero disables supplementation.
+        /// Supplemental hit budget per word from other dictionaries (not a display word cap). Zero disables supplementation.
         #[arg(long)]
         word_hits: Option<u32>,
     },
@@ -360,27 +362,24 @@ pub(crate) enum Command {
     },
 }
 
-/// Reader profile of the `reader` command.
+/// Context analysis mode of the `reader` command.
 #[derive(Clone, Copy, Default, ValueEnum)]
-pub enum ReaderProfile {
-    /// Use Contextual when an analyzer is loaded and Extended otherwise.
+pub enum ReaderContextMode {
+    /// Use the analyzer when loaded; fall back to dictionary-only lookup otherwise.
     #[default]
     Automatic,
-    /// Use the Extended profile regardless of whether an analyzer is loaded.
-    Extended,
-    /// Requires --context.
-    Contextual,
-    /// Return all morphological candidates in source order.
-    Recall,
+    /// Skip morphological analysis even when an analyzer is loaded.
+    Disabled,
+    /// Require an analyzer and fail if missing or analysis fails.
+    Required,
 }
 
-impl From<ReaderProfile> for tachibana::contract::ReaderLookupProfile {
-    fn from(profile: ReaderProfile) -> Self {
-        match profile {
-            ReaderProfile::Automatic => Self::Automatic,
-            ReaderProfile::Extended => Self::Extended,
-            ReaderProfile::Contextual => Self::Contextual,
-            ReaderProfile::Recall => Self::Recall,
+impl From<ReaderContextMode> for tachibana::ContextMode {
+    fn from(mode: ReaderContextMode) -> Self {
+        match mode {
+            ReaderContextMode::Automatic => Self::Automatic,
+            ReaderContextMode::Disabled => Self::Disabled,
+            ReaderContextMode::Required => Self::Required,
         }
     }
 }
@@ -392,17 +391,17 @@ pub(crate) struct ReaderOptions {
     /// The default unit is UTF-8 bytes. OFFSET and --ruby ranges use the same unit.
     #[arg(long)]
     pub utf16: bool,
-    /// Reader profile.
+    /// Context analysis mode.
     #[arg(long, value_enum, default_value = "automatic")]
-    pub profile: ReaderProfile,
-    /// Hit limit before hits are grouped into cards. Defaults to 16.
-    #[arg(long, value_name = "N")]
-    pub limit: Option<u32>,
-    /// Per-word hit limit when adding hits from other dictionaries. Defaults to the profile setting.
+    pub context_mode: ReaderContextMode,
+    /// Display word cap applied after recovery and grouping (distinct from retrieval hit budgets).
     ///
-    /// Use 0 to return only the hits from the initial lookup.
+    /// Must be positive when specified. Omit to return all selected words within retrieval hit budgets.
     #[arg(long, value_name = "N")]
-    pub word_hits: Option<u32>,
+    pub max_words: Option<u32>,
+    /// Attach native observer diagnostics (direct hits, pre-filter groups, and stage trace events).
+    #[arg(long)]
+    pub explain: bool,
     /// Load a Yomitan frequency ZIP archive and use FrequencyGuarded ranking.
     #[arg(long, value_name = "FREQUENCY.ZIP")]
     pub frequency: Option<String>,
@@ -419,36 +418,6 @@ pub(crate) struct ReaderOptions {
     /// Cards with a reading that matches the ruby rank ahead of conflicting cards.
     #[arg(long = "ruby", value_name = "START..END=READING")]
     pub ruby: Vec<String>,
-    /// Filter katakana personal names. Defaults to the profile setting.
-    #[arg(long, value_name = "BOOL", requires = "context")]
-    pub filter_katakana_names: Option<bool>,
-    /// Use nested mode A/B units. Defaults to the profile setting.
-    #[arg(long, value_name = "BOOL", requires = "context")]
-    pub nested_context: Option<bool>,
-    /// Rank unchanged tokens by reading. Defaults to the profile setting.
-    #[arg(long, value_name = "BOOL", requires = "context")]
-    pub reading_ranking: Option<bool>,
-    /// Experimentally break homophone ties with the analyzer's normalized spelling.
-    #[arg(long, value_name = "BOOL", requires = "context")]
-    pub normalized_spelling: Option<bool>,
-    /// Apply ranking rules for pairs such as ので and case particle で followed by は. Defaults to the profile
-    /// setting.
-    #[arg(long, value_name = "BOOL", requires = "context")]
-    pub particle_pairs: Option<bool>,
-    /// Promote かな, よね, かよ, or かね on a tap at the first final particle. Defaults to the profile setting.
-    #[arg(long, value_name = "BOOL", requires = "context")]
-    pub final_particle_pairs: Option<bool>,
-    /// Prioritize kana expressions with kanji headwords (いつも, なんでもない). Defaults to the profile setting.
-    #[arg(long, value_name = "BOOL", requires = "context")]
-    pub kana_expressions: Option<bool>,
-    /// Keep the analyzer token when a normalized hit spans a particle (は + いつ as ハイツ). Defaults to the profile
-    /// setting.
-    #[arg(long, value_name = "BOOL", requires = "context")]
-    pub particle_capture: Option<bool>,
-    /// Drop the homophones of a tapped particle or auxiliary that no dictionary lists (蛾 for が). Defaults to the
-    /// profile setting.
-    #[arg(long, value_name = "BOOL", requires = "context")]
-    pub drop_particle_homophones: Option<bool>,
 }
 
 impl ReaderOptions {

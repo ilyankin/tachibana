@@ -1,9 +1,11 @@
 import { Coordinator } from "./coordinator.js";
+import { HOST_CONTRACT_SCHEMA_VERSION } from "./protocol.js";
 import type {
   AnalyzeTextInput,
   AnalyzeTextResponse,
   ArticleResponse,
   ArticlesResponse,
+  CardsResponse,
   ChangeEvent,
   DictionarySource,
   EntryRef,
@@ -20,13 +22,15 @@ import type {
   JapaneseLookupAtResponse,
   JapaneseLookupInput,
   JapaneseLookupResponse,
+  LoadedCardsResponse,
+  LoadSelectedInput,
   LookupAtInput,
   LookupAtResponse,
   MetadataResponse,
   OpenOptions,
-  ReaderCardsResponse,
-  ReaderLookupResponse,
-  ReaderTapInput,
+  ResolutionId,
+  ResolveResponse,
+  ResolveTapInput,
   SudachiInstallOptions,
   SudachiProgress,
   SudachiSource,
@@ -166,34 +170,68 @@ export class Tachibana {
   // ---------------------------------------------------------------------------
 
   /**
-   * Looks up a reader tap and returns ready-to-render cards with articles, tags, frequency,
-   * pitch accents, IPA, and optional Sudachi context analysis.
+   * Resolves a reader tap once without loading article bodies.
    *
+   * Returns an opaque `resolution_id` bound to the active session and worker generation. Pass it to
+   * {@link loadSelected} to load any subset of words, and call {@link releaseResolution} when done.
    * `position` defaults to UTF-16 code units (matching JS `string` indices and DOM ranges).
    */
-  async lookupReaderCards(input: ReaderTapInput): Promise<ReaderCardsResponse> {
-    return await this.coordinator.call<ReaderCardsResponse>("lookupReaderCards", [
+  async resolve(input: ResolveTapInput): Promise<ResolveResponse> {
+    return await this.coordinator.call<ResolveResponse>("resolve", [
       {
+        schema_version: HOST_CONTRACT_SCHEMA_VERSION,
         request_id: this.allocRequestId(input.request_id),
         text: input.text,
         position: input.position,
         unit: input.unit ?? "Utf16CodeUnits",
+        context: input.context,
+        max_words: input.max_words,
         ruby: input.ruby ?? [],
-        options: input.options,
       },
     ]);
   }
 
-  /** Phase-1 reader tap lookup returning grouped headwords and highlight span without article bodies. */
-  async lookupReader(input: ReaderTapInput): Promise<ReaderLookupResponse> {
-    return await this.coordinator.call<ReaderLookupResponse>("lookupReader", [
+  /**
+   * Loads a selected subset of cards from a pinned resolution handle in original selection order.
+   *
+   * Never implicitly re-resolves or replays against a replacement worker generation.
+   */
+  async loadSelected(input: LoadSelectedInput): Promise<LoadedCardsResponse> {
+    return await this.coordinator.call<LoadedCardsResponse>("loadSelected", [
       {
+        schema_version: HOST_CONTRACT_SCHEMA_VERSION,
+        request_id: this.allocRequestId(input.request_id),
+        resolution_id: input.resolution_id,
+        word_ids: input.word_ids,
+      },
+    ]);
+  }
+
+  /**
+   * Releases a resolution handle owned by the active session and worker generation.
+   *
+   * Idempotent for handles from the active session; rejects foreign or replaced-worker handles.
+   */
+  async releaseResolution(resolutionId: ResolutionId): Promise<void> {
+    await this.coordinator.call<void>("releaseResolution", [resolutionId]);
+  }
+
+  /**
+   * Resolves a reader tap and loads all selected cards in one call without retaining a handle.
+   *
+   * `position` defaults to UTF-16 code units (matching JS `string` indices and DOM ranges).
+   */
+  async lookupCards(input: ResolveTapInput): Promise<CardsResponse> {
+    return await this.coordinator.call<CardsResponse>("lookupCards", [
+      {
+        schema_version: HOST_CONTRACT_SCHEMA_VERSION,
         request_id: this.allocRequestId(input.request_id),
         text: input.text,
         position: input.position,
         unit: input.unit ?? "Utf16CodeUnits",
+        context: input.context,
+        max_words: input.max_words,
         ruby: input.ruby ?? [],
-        options: input.options,
       },
     ]);
   }

@@ -275,7 +275,21 @@ fn cli_clap_checks_flag_dependencies_before_accessing_files() {
             "--context",
         ),
         (
-            vec!["reader", missing, "--reading-ranking", "true", "0", "猫"],
+            vec![
+                "eval-cards",
+                missing,
+                "unused.jsonl",
+                "--without-particle-filter",
+            ],
+            "--context",
+        ),
+        (
+            vec![
+                "eval-cards",
+                missing,
+                "unused.jsonl",
+                "--normalized-spelling",
+            ],
             "--context",
         ),
     ] {
@@ -591,9 +605,12 @@ fn cli_reader_prints_the_cards_of_the_contract_for_a_tap() {
     let response = &result["response"];
     assert_eq!(response["cards"][0]["word"]["term"], "猫");
     assert_eq!(response["cards"][0]["word"]["reading"], "ねこ");
-    assert_eq!(response["highlight"]["utf8"], json!({"start": 0, "end": 3}));
+    assert_eq!(
+        response["decision"]["highlight"]["utf8"],
+        json!({"start": 0, "end": 3})
+    );
     // Without an analyzer there is no token.
-    assert!(response["token"].is_null());
+    assert!(response["decision"]["token"].is_null());
 
     let text = run(&["-q", "reader", &store, "0", "猫です"]);
     assert!(text.status.success());

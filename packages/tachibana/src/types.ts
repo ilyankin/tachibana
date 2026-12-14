@@ -6,7 +6,9 @@ export type {
   ArticleResponse,
   ArticlesRequest,
   ArticlesResponse,
+  CardsResponse,
   ContextFallback,
+  ContextMode,
   ContextPolicies,
   ContextPromotion,
   ContextRanking,
@@ -51,6 +53,9 @@ export type {
   JapaneseLookupResponse,
   JapaneseLookupStats,
   JapaneseRanking,
+  LoadedCard,
+  LoadedCardsResponse,
+  LoadSelectedRequest,
   LookupAtHit,
   LookupAtLimit,
   LookupAtOptions,
@@ -69,15 +74,16 @@ export type {
   Pitch,
   PitchAccent,
   ReaderCard,
-  ReaderCardsResponse,
-  ReaderLookupOptions,
-  ReaderLookupProfile,
-  ReaderLookupRequest,
-  ReaderLookupResponse,
+  ReaderDecision,
   ReaderSection,
   ReaderWord,
+  ResolutionId,
+  ResolveRequest,
+  ResolveResponse,
   ResourceRequest,
   Ruby,
+  SelectedWord,
+  SelectedWordId,
   SourceLocation,
   Span,
   Tag,
@@ -97,14 +103,16 @@ export type { ChangeEvent, ChangeReason, StorageMode, SudachiProgress } from "./
 export type { SudachiInstallOptions, SudachiSource } from "./sudachi-opfs.js";
 
 import type {
+  ContextMode,
   CoordinateUnit,
   EntryRef,
   FormOfOptions,
   ImportProgress,
   JapaneseLookupOptions,
   LookupAtOptions,
-  ReaderLookupOptions,
+  ResolutionId,
   Ruby,
+  SelectedWordId,
   TermKey,
 } from "../wasm/tachibana_wasm.js";
 import type { StorageMode } from "./protocol.js";
@@ -144,13 +152,21 @@ export interface InstallOptions {
   onProgress?: (progress: ImportProgress) => void;
 }
 
-/** Ergonomic input for `lookupReader` and `lookupReaderCards` (`unit` defaults to `"Utf16CodeUnits"`). */
-export interface ReaderTapInput {
+/** Ergonomic input for `resolve` and `lookupCards` (`unit` defaults to `"Utf16CodeUnits"`). */
+export interface ResolveTapInput {
   text: string;
   position: number;
   unit?: CoordinateUnit;
+  context?: ContextMode;
+  max_words?: number;
   ruby?: Ruby[];
-  options?: ReaderLookupOptions;
+  request_id?: bigint;
+}
+
+/** Ergonomic input for `loadSelected`. */
+export interface LoadSelectedInput {
+  resolution_id: ResolutionId;
+  word_ids: SelectedWordId[];
   request_id?: bigint;
 }
 
