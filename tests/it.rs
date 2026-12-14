@@ -36,6 +36,7 @@ mod promoted_policies;
 mod reader_cancellation;
 mod reader_cards;
 mod reader_parity;
+mod reader_positions;
 mod session_meta;
 mod storage_integrity;
 mod term_meta_import;

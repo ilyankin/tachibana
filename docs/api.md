@@ -52,12 +52,13 @@ The limit must be positive. Check `truncated` for omitted matches. See
 [`LookupSession`](../src/engine.rs) and [exact lookup](../src/lookup.rs).
 
 ```rust,no_run
-use tachibana::{CancellationToken, Engine, LookupAtOptions, Utf8Offset};
+use tachibana::{CancellationToken, Engine, LookupAtOptions, Utf8Span};
 
 fn main() -> Result<(), tachibana::Error> {
     let session = Engine::open("data/dictionaries")?.session()?;
-    let text = "🍡日本へ行く。";
-    let position = Utf8Offset::new(text, 7)?;
+    let text = "🍡猫と猫";
+    let (_, last_cat) = text.split_once('と').unwrap();
+    let position = Utf8Span::of(text, last_cat).unwrap().start();
     let cancel = CancellationToken::default();
     let result = session.lookup_at(text, position, &LookupAtOptions::default(), &cancel)?;
     for found in &result.hits {
@@ -68,11 +69,17 @@ fn main() -> Result<(), tachibana::Error> {
 }
 ```
 
-Both positional APIs accept `TextPosition` from `Utf8Offset` or `Utf16Offset`.
-Each call validates the offset against the input text. Point to a scalar inside the
-text. A UTF-16 offset in a surrogate pair or at the end of the input returns
-`InvalidUtf16Position`. Returned spans are half-open. `TextCoordinateMap` indexes scalar
-boundaries in both units and converts offsets in logarithmic time.
+Use [`Utf8Span::of(text, part)`](../src/text.rs) when you already have a slice of the input.
+It identifies the exact occurrence. In the example, the second 猫 starts at byte 10
+and UTF-16 unit 4. Empty slices and separately allocated copies return `None`.
+Use `Utf8Span::new(text, start..end)` for explicit ranges, including empty ones.
+
+`lookup_at` and `lookup_japanese_at` accept `Utf8Offset`, `Utf16Offset` or `TextPosition`.
+Each call checks the offset against the supplied text before analysis. A tap must start
+a Unicode scalar. The end of the text is a valid span boundary and an invalid tap.
+Invalid UTF-8 taps return `InvalidPosition`. Invalid UTF-16 taps, including positions
+inside surrogate pairs, return `InvalidUtf16Position`. `TextCoordinateMap` indexes
+scalar boundaries in both units and converts offsets in logarithmic time.
 
 Exact tap lookup counts Unicode scalars, including combining accents U+0300–U+036F
 and variation selectors. Letters, numbers, and Japanese voicing marks form candidates.

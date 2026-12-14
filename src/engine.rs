@@ -497,8 +497,9 @@ impl LookupSession {
     /// The same linguistic pipeline over source fragments containing the tapped
     /// scalar. Each result retains the span of its original inflected source form.
     ///
-    /// `position` is a UTF-8 byte or a UTF-16 code-unit offset ([`TextPosition`]); a UTF-16 position inside a
-    /// surrogate pair or at the end of the text is [`Error::InvalidUtf16Position`].
+    /// `position` must point to the start of a Unicode scalar in `text`. Invalid taps, including the end of
+    /// the input, return [`Error::InvalidPosition`] for UTF-8 or [`Error::InvalidUtf16Position`] for UTF-16
+    /// before context analysis runs.
     pub fn lookup_japanese_at(
         &self,
         text: &str,
@@ -582,19 +583,18 @@ impl LookupSession {
     /// to its left. Longer fragments first, then earlier starts, installation/row
     /// order. Returns headers and original spans; never reads article bodies.
     ///
-    /// `position` must be a UTF-8 boundary strictly inside this text. Whitespace,
-    /// punctuation and emoji are boundaries. This is not linguistic segmentation:
-    /// deinflection is available separately through `lookup_japanese_at`.
-    /// Normalization is not implemented. FormOf traversal is explicit through
-    /// `resolve_form_of`, preserving this hit's original span.
+    /// Pass a UTF-8 byte or UTF-16 code-unit offset at the start of a scalar in `text`.
+    /// Whitespace, punctuation and emoji separate words. Use [`Self::lookup_japanese_at`]
+    /// for normalization and deinflection or [`Self::resolve_form_of`] to follow dictionary links.
     ///
     /// ```no_run
-    /// use tachibana::{CancellationToken, Engine, LookupAtOptions, Utf8Offset};
+    /// use tachibana::{CancellationToken, Engine, LookupAtOptions, Utf8Span};
     /// # fn main() -> Result<(), tachibana::Error> {
     /// let session = Engine::open("data/dictionaries")?.session()?;
     /// let cancel = CancellationToken::default();
-    /// let text = "🍡日本へ行く。";
-    /// let position = Utf8Offset::new(text, 7)?; // 本, after the emoji and 日.
+    /// let text = "🍡猫と猫";
+    /// let (_, last_cat) = text.split_once('と').unwrap();
+    /// let position = Utf8Span::of(text, last_cat).unwrap().start();
     /// for found in session.lookup_at(text, position, &LookupAtOptions::default(), &cancel)?.hits {
     ///     println!("{} → {}", &text[found.span.range()], found.hit.term);
     /// }

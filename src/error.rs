@@ -82,7 +82,7 @@ pub enum Error {
     InvalidId(String),
     /// Lookup result limit was zero or too large to add a probe row.
     InvalidLimit,
-    /// UTF-8 byte offset is out of bounds or not on a Unicode scalar boundary.
+    /// UTF-8 byte offset is out of bounds, at end-of-text for a lookup, or inside a Unicode scalar.
     InvalidPosition {
         /// Invalid UTF-8 byte offset.
         offset: usize,

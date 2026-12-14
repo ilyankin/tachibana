@@ -927,6 +927,40 @@ fn a_transient_analyzer_failure_is_retried_on_the_next_request() {
 }
 
 #[test]
+fn invalid_taps_never_reach_the_analyzer() {
+    use crate::reader_cards::FailingAnalyzer;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tachibana::Utf16Offset;
+
+    let dir = tempfile::tempdir().unwrap();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let session = session(dir.path(), Some(Arc::new(FailingAnalyzer(calls.clone()))));
+    let text = "🍡猫";
+    let options = context_options();
+    let cancel = CancellationToken::default();
+    for byte in [1, text.len()] {
+        let offset = Utf8Offset::new("1234567", byte).unwrap();
+        assert_matches!(
+            session.lookup_japanese_at(text, offset, &options, &cancel),
+            Err(Error::InvalidPosition { offset }) if offset == byte
+        );
+    }
+    for unit in [1, text.encode_utf16().count()] {
+        let offset = Utf16Offset::new("abc", unit).unwrap();
+        assert_matches!(
+            session.lookup_japanese_at(text, offset, &options, &cancel),
+            Err(Error::InvalidUtf16Position { offset }) if offset == unit
+        );
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    let cat = Utf16Offset::new(text, 2).unwrap();
+    session
+        .lookup_japanese_at(text, cat, &options, &cancel)
+        .unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[test]
 fn session_caches_context_analysis_for_repeated_taps_in_the_same_text() {
     use std::sync::atomic::{AtomicUsize, Ordering};
 

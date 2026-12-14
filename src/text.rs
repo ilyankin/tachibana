@@ -42,6 +42,16 @@ pub struct Utf8Span {
 }
 
 impl Utf8Span {
+    /// Finds the byte span of a nonempty slice borrowed from `text`.
+    /// Returns `None` for empty slices and strings outside the storage of `text`.
+    pub fn of(text: &str, part: &str) -> Option<Self> {
+        if part.is_empty() {
+            return None;
+        }
+        let range = text.substr_range(part)?;
+        Self::new(text, range.into()).ok()
+    }
+
     /// Validates that `range` is non-reversed and both endpoints lie on UTF-8 char boundaries in `text`.
     /// Returns [`Error::InvalidSpan`] otherwise.
     pub fn new(text: &str, range: Range<usize>) -> Result<Self, Error> {
@@ -152,11 +162,17 @@ impl From<Utf16Offset> for TextPosition {
 }
 
 impl TextPosition {
-    /// The UTF-8 byte offset of this position in `text`. A UTF-16 position at the end of the text is
-    /// [`Error::InvalidUtf16Position`]; a UTF-8 one is checked by the lookup itself.
+    /// Validates that this position starts a scalar in `text` and returns its UTF-8 byte offset.
+    /// Reports invalid positions in their original coordinate units.
     pub(crate) fn to_utf8(self, text: &str) -> Result<Utf8Offset, Error> {
         match self {
-            Self::Utf8(offset) => Ok(offset),
+            Self::Utf8(offset) => {
+                let byte = offset.get();
+                if byte == text.len() {
+                    return Err(Error::InvalidPosition { offset: byte });
+                }
+                Utf8Offset::new(text, byte)
+            }
             Self::Utf16(offset) => {
                 let utf8 = offset.to_utf8(text)?;
                 if utf8.get() >= text.len() {
@@ -390,4 +406,20 @@ fn utf16_unit_to_utf8_byte(text: &str, target_unit: usize) -> Result<usize, Erro
     Err(Error::InvalidUtf16Position {
         offset: target_unit,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::assert_matches;
+
+    use super::*;
+
+    #[test]
+    fn text_position_rechecks_utf8_boundaries_on_conversion() {
+        let text = "🍡猫と猫";
+        for byte in [1, text.len(), text.len() + 1] {
+            let position = TextPosition::from(Utf8Offset::new("abcdefghijklmn", byte).unwrap());
+            assert_matches!(position.to_utf8(text), Err(Error::InvalidPosition { offset }) if offset == byte);
+        }
+    }
 }

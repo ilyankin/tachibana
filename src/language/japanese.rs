@@ -24,10 +24,9 @@ pub(crate) fn candidates(
 ) -> Result<Candidates, Error> {
     let is_word = |ch| is_word_char(ch) || (symbols && is_normalized_symbol(ch));
     let position = position.get();
-    Utf8Offset::new(text, position)?;
-    let tapped = text[position..]
-        .chars()
-        .next()
+    let tapped = text
+        .get(position..)
+        .and_then(|suffix| suffix.chars().next())
         .ok_or(Error::InvalidPosition { offset: position })?;
     let mut output = Candidates {
         spans: Vec::new(),
