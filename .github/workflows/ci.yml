@@ -49,7 +49,9 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc -p tachibana --no-deps --locked --features import,zstd-c,typescript,uniffi
       - if: matrix.profile == 'all' && matrix.os == 'ubuntu-24.04'
-        run: python3 -m unittest discover -s scripts/tests
+        run: |
+          python3 -m unittest discover -s scripts/tests
+          python3 scripts/check-api-baseline.py check --rust --wire --uniffi
 
   reader-bindings:
     runs-on: macos-15
@@ -152,6 +154,8 @@ jobs:
           npm run test:unit
           npm run test:e2e
           npm pack --dry-run
+      - name: Verify generated TypeScript and WASM API baseline
+        run: python3 scripts/check-api-baseline.py check --ts
 
   mobile:
     name: ${{ matrix.platform }}

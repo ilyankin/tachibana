@@ -20,6 +20,7 @@ Run from the repository root with the toolchain in [`rust-toolchain.toml`](../ru
 | Markdown lookup cases | `cargo test --locked --features eval --test cases` |
 | One case by input | `cargo test --locked --features eval --test cases -- 食べなかった` |
 | One Rust test module | `cargo test --locked --features eval,uniffi --test it contract_compatibility::` |
+| [SemVer 2.0 API baseline](fixtures/api-v2/README.md) | `python3 scripts/check-api-baseline.py check --rust --wire --uniffi` (and `--ts` after npm build) |
 | Workspace tests | `cargo test --workspace --all-features --locked` |
 | CLI integration | `cargo test --locked -p tachibana-cli --test it cli::` |
 | Script tests | `python3 -m unittest discover -s scripts/tests` |

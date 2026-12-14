@@ -1,0 +1,6427 @@
+{
+  "npm_ts": {
+    "client.d.ts": {
+      "classes": {
+        "Tachibana": {
+          "analyzeText": "(input: AnalyzeTextInput): Promise<AnalyzeTextResponse>",
+          "cancelImport": "(): Promise<void>",
+          "close": "(): Promise<void>",
+          "collectGarbage": "(): Promise<void>",
+          "configure": "(options: HostEngineOptions): Promise<void>",
+          "delete": "(dictionaryId: string): Promise<void>",
+          "deleteSudachi": "(): Promise<void>",
+          "get isLeader": "(): boolean",
+          "get tabId": "(): string",
+          "hasCachedSudachi": "(): Promise<boolean>",
+          "install": "(source: DictionarySource, options?: InstallOptions): Promise<InstalledDictionary>",
+          "installSudachi": "(source: SudachiSource, options?: SudachiInstallOptions): Promise<WasmStatus>",
+          "list": "(): Promise<InstalledDictionary[]>",
+          "loadArticle": "(entry: EntryRef, requestId?: bigint): Promise<ArticleResponse>",
+          "loadArticles": "(entries: EntryRef[], requestId?: bigint): Promise<ArticlesResponse>",
+          "loadCachedSudachi": "(options?: { onProgress?: (progress: SudachiProgress) => void; }): Promise<WasmStatus>",
+          "loadResource": "(snapshotId: string, path: string, requestId?: bigint): Promise<Uint8Array | null>",
+          "loadSelected": "(input: LoadSelectedInput): Promise<LoadedCardsResponse>",
+          "lookupAt": "(input: LookupAtInput): Promise<LookupAtResponse>",
+          "lookupCards": "(input: ResolveTapInput): Promise<CardsResponse>",
+          "lookupExact": "(input: ExactLookupInput): Promise<ExactLookupResponse>",
+          "lookupJapanese": "(input: JapaneseLookupInput): Promise<JapaneseLookupResponse>",
+          "lookupJapaneseAt": "(input: JapaneseLookupAtInput): Promise<JapaneseLookupAtResponse>",
+          "metadata": "(snapshotId: string, requestId?: bigint): Promise<MetadataResponse>",
+          "onChange": "(listener: (event: ChangeEvent) => void): () => void",
+          "releaseResolution": "(resolutionId: ResolutionId): Promise<void>",
+          "rename": "(dictionaryId: string, title?: string | null): Promise<void>",
+          "resolve": "(input: ResolveTapInput): Promise<ResolveResponse>",
+          "resolveFormOf": "(input: FormOfInput): Promise<FormOfResponse>",
+          "setEnabled": "(dictionaryId: string, enabled: boolean): Promise<void>",
+          "setOrder": "(ids: string[]): Promise<void>",
+          "static open": "(options?: OpenOptions): Promise<Tachibana>",
+          "status": "(): Promise<WasmStatus>",
+          "tags": "(snapshotId: string, requestId?: bigint): Promise<TagsResponse>",
+          "termMeta": "(input: TermMetaInput): Promise<TermMetaResponse>",
+          "unloadSudachi": "(): Promise<void>",
+          "verifyIntegrity": "(): Promise<bigint>"
+        }
+      },
+      "constants": {},
+      "functions": {},
+      "interfaces": {},
+      "reexports": [],
+      "types": {}
+    },
+    "error.d.ts": {
+      "classes": {
+        "TachibanaError": {
+          "constructor": "(code: TachibanaErrorCode, message: string, options?: { requestId?: bigint; conflict?: InstallConflict; })",
+          "readonly code": ": TachibanaErrorCode",
+          "readonly conflict": "?: InstallConflict",
+          "readonly requestId": "?: bigint",
+          "static fromUnknown": "(err: unknown, fallbackCode?: TachibanaErrorCode): TachibanaError",
+          "toPayload": "(): SerializedTachibanaError"
+        }
+      },
+      "constants": {},
+      "functions": {
+        "isSerializedError": "(value: unknown): value is SerializedTachibanaError | ContractError"
+      },
+      "interfaces": {
+        "SerializedTachibanaError": {
+          "code": {
+            "optional": false,
+            "type": "TachibanaErrorCode"
+          },
+          "conflict": {
+            "optional": true,
+            "type": "InstallConflict"
+          },
+          "message": {
+            "optional": false,
+            "type": "string"
+          },
+          "request_id": {
+            "optional": true,
+            "type": "bigint"
+          }
+        }
+      },
+      "reexports": [],
+      "types": {
+        "TachibanaErrorCode": {
+          "union": [
+            "\"DownloadFailed\"",
+            "\"LeaderDisconnected\"",
+            "\"OpfsUnavailable\"",
+            "\"WorkerClosed\"",
+            "ContractErrorCode"
+          ]
+        }
+      }
+    },
+    "index.d.ts": {
+      "classes": {},
+      "constants": {},
+      "functions": {},
+      "interfaces": {},
+      "reexports": [
+        "export type * from \"./types.js\";",
+        "export { HOST_CONTRACT_SCHEMA_VERSION, RPC_PROTOCOL_VERSION } from \"./protocol.js\";",
+        "export { Tachibana } from \"./client.js\";",
+        "export { TachibanaError, isSerializedError } from \"./error.js\";"
+      ],
+      "types": {}
+    },
+    "protocol.d.ts": {
+      "classes": {},
+      "constants": {
+        "HANDLE_DEPENDENT_METHODS": ": ReadonlySet<RpcMethod>",
+        "HOST_CONTRACT_SCHEMA_VERSION": "= 2",
+        "IDEMPOTENT_READ_METHODS": ": ReadonlySet<RpcMethod>",
+        "MUTATION_CHANGE_REASON": ": Partial<Record<RpcMethod, ChangeReason>>",
+        "RPC_PROTOCOL_VERSION": "= 2"
+      },
+      "functions": {},
+      "interfaces": {
+        "ChangeEvent": {
+          "reason": {
+            "optional": false,
+            "type": "ChangeReason"
+          },
+          "sourceTabId": {
+            "optional": false,
+            "type": "string"
+          }
+        },
+        "SudachiProgress": {
+          "loadedBytes": {
+            "optional": false,
+            "type": "number"
+          },
+          "phase": {
+            "optional": false,
+            "type": "\"downloading\" | \"writing\" | \"loading\" | \"done\""
+          },
+          "totalBytes": {
+            "optional": false,
+            "type": "number"
+          }
+        },
+        "WorkerInitConfig": {
+          "autoLoadSudachi": {
+            "optional": true,
+            "type": "boolean"
+          },
+          "directory": {
+            "optional": false,
+            "type": "string"
+          },
+          "initialCapacity": {
+            "optional": true,
+            "type": "number"
+          },
+          "storage": {
+            "optional": false,
+            "type": "StorageMode"
+          },
+          "wasmUrl": {
+            "optional": true,
+            "type": "string"
+          }
+        },
+        "WorkerInitResult": {
+          "contractSchemaVersion": {
+            "optional": false,
+            "type": "number"
+          },
+          "workerGeneration": {
+            "optional": false,
+            "type": "string"
+          }
+        }
+      },
+      "reexports": [],
+      "types": {
+        "BroadcastMessage": {
+          "union": [
+            "{ readonly kind: \"changed\"; readonly from: string; readonly reason: ChangeReason; }",
+            "{ readonly kind: \"leader-ready\"; readonly leaderId: string; readonly rpcVersion?: number; readonly contractSchemaVersion?: number; readonly workerGeneration?: string; }",
+            "{ readonly kind: \"ping\"; readonly from: string; readonly rpcVersion?: number; readonly contractSchemaVersion?: number; }",
+            "{ readonly kind: \"rpc-progress\"; readonly to: string; readonly reqId: string; readonly progress: unknown; }",
+            "{ readonly kind: \"rpc-req\"; readonly from: string; readonly reqId: string; readonly rpcVersion?: number; readonly contractSchemaVersion?: number; readonly workerGeneration?: string; readonly method: RpcMethod; readonly args: unknown[]; }",
+            "{ readonly kind: \"rpc-res\"; readonly to: string; readonly reqId: string; readonly rpcVersion?: number; readonly contractSchemaVersion?: number; readonly workerGeneration?: string; readonly ok: false; readonly error: SerializedTachibanaError; }",
+            "{ readonly kind: \"rpc-res\"; readonly to: string; readonly reqId: string; readonly rpcVersion?: number; readonly contractSchemaVersion?: number; readonly workerGeneration?: string; readonly ok: true; readonly value: unknown; }"
+          ]
+        },
+        "ChangeReason": {
+          "union": [
+            "\"collectGarbage\"",
+            "\"configure\"",
+            "\"delete\"",
+            "\"install\"",
+            "\"rename\"",
+            "\"setEnabled\"",
+            "\"setOrder\"",
+            "\"sudachi\""
+          ]
+        },
+        "RpcMethod": {
+          "union": [
+            "\"analyzeText\"",
+            "\"articles\"",
+            "\"collectGarbage\"",
+            "\"configure\"",
+            "\"delete\"",
+            "\"deleteSudachi\"",
+            "\"hasCachedSudachi\"",
+            "\"install\"",
+            "\"installSudachi\"",
+            "\"list\"",
+            "\"loadArticle\"",
+            "\"loadCachedSudachi\"",
+            "\"loadResource\"",
+            "\"loadSelected\"",
+            "\"lookupAt\"",
+            "\"lookupCards\"",
+            "\"lookupExact\"",
+            "\"lookupJapanese\"",
+            "\"lookupJapaneseAt\"",
+            "\"metadata\"",
+            "\"pauseStorage\"",
+            "\"releaseResolution\"",
+            "\"rename\"",
+            "\"resolve\"",
+            "\"resolveFormOf\"",
+            "\"setEnabled\"",
+            "\"setOrder\"",
+            "\"status\"",
+            "\"tags\"",
+            "\"termMeta\"",
+            "\"unloadSudachi\"",
+            "\"verifyIntegrity\""
+          ]
+        },
+        "StorageMode": {
+          "union": [
+            "\"memory\"",
+            "\"opfs\""
+          ]
+        },
+        "WorkerInboundMessage": {
+          "union": [
+            "{ readonly kind: \"init\"; readonly id: string; readonly config: WorkerInitConfig; }",
+            "{ readonly kind: \"rpc\"; readonly id: string; readonly method: RpcMethod; readonly args: unknown[]; }"
+          ]
+        },
+        "WorkerOutboundMessage": {
+          "union": [
+            "{ readonly kind: \"progress\"; readonly id: string; readonly progress: unknown; }",
+            "{ readonly kind: \"res\"; readonly id: string; readonly ok: false; readonly error: SerializedTachibanaError; }",
+            "{ readonly kind: \"res\"; readonly id: string; readonly ok: true; readonly value: unknown; }"
+          ]
+        }
+      }
+    },
+    "sudachi-opfs.d.ts": {
+      "classes": {},
+      "constants": {},
+      "functions": {
+        "deleteCachedSudachiOpfs": "(directory: string): Promise<void>",
+        "hasCachedSudachiOpfs": "(directory: string): Promise<boolean>",
+        "loadCachedSudachiFromOpfs": "<T extends SudachiUploadSink>(directory: string, createUpload: (totalBytes: number) => T, onProgress?: (progress: SudachiProgress) => void): Promise<T>",
+        "streamSudachiSource": "<T extends SudachiUploadSink>(source: SudachiSource, options: SudachiInstallOptions, storage: StorageMode, directory: string, createUpload: (totalBytes: number) => T): Promise<T>"
+      },
+      "interfaces": {
+        "SudachiInstallOptions": {
+          "decompression": {
+            "optional": true,
+            "type": "\"auto\" | \"gzip\" | \"none\""
+          },
+          "onProgress": {
+            "optional": true,
+            "type": "(progress: SudachiProgress) => void"
+          },
+          "persist": {
+            "optional": true,
+            "type": "boolean"
+          }
+        },
+        "SudachiUploadSink": {
+          "free": {
+            "optional": false,
+            "type": "(): void"
+          },
+          "push_chunk": {
+            "optional": false,
+            "type": "(chunk: Uint8Array): void"
+          }
+        }
+      },
+      "reexports": [],
+      "types": {
+        "SudachiSource": {
+          "union": [
+            "ArrayBuffer",
+            "Blob",
+            "URL",
+            "Uint8Array",
+            "string"
+          ]
+        }
+      }
+    },
+    "types.d.ts": {
+      "classes": {},
+      "constants": {},
+      "functions": {},
+      "interfaces": {
+        "AnalyzeTextInput": {
+          "request_id": {
+            "optional": true,
+            "type": "bigint"
+          },
+          "text": {
+            "optional": false,
+            "type": "string"
+          }
+        },
+        "ExactLookupInput": {
+          "limit": {
+            "optional": true,
+            "type": "number"
+          },
+          "query": {
+            "optional": false,
+            "type": "string"
+          },
+          "request_id": {
+            "optional": true,
+            "type": "bigint"
+          }
+        },
+        "FormOfInput": {
+          "entry": {
+            "optional": false,
+            "type": "EntryRef"
+          },
+          "options": {
+            "optional": true,
+            "type": "FormOfOptions"
+          },
+          "request_id": {
+            "optional": true,
+            "type": "bigint"
+          }
+        },
+        "InstallOptions": {
+          "onProgress": {
+            "optional": true,
+            "type": "(progress: ImportProgress) => void"
+          },
+          "replace": {
+            "optional": true,
+            "type": "string"
+          }
+        },
+        "JapaneseLookupAtInput": {
+          "options": {
+            "optional": false,
+            "type": "JapaneseLookupOptions"
+          },
+          "position": {
+            "optional": false,
+            "type": "number"
+          },
+          "request_id": {
+            "optional": true,
+            "type": "bigint"
+          },
+          "text": {
+            "optional": false,
+            "type": "string"
+          },
+          "unit": {
+            "optional": true,
+            "type": "CoordinateUnit"
+          }
+        },
+        "JapaneseLookupInput": {
+          "options": {
+            "optional": false,
+            "type": "JapaneseLookupOptions"
+          },
+          "query": {
+            "optional": false,
+            "type": "string"
+          },
+          "request_id": {
+            "optional": true,
+            "type": "bigint"
+          }
+        },
+        "LoadSelectedInput": {
+          "request_id": {
+            "optional": true,
+            "type": "bigint"
+          },
+          "resolution_id": {
+            "optional": false,
+            "type": "ResolutionId"
+          },
+          "word_ids": {
+            "optional": false,
+            "type": "SelectedWordId[]"
+          }
+        },
+        "LookupAtInput": {
+          "options": {
+            "optional": true,
+            "type": "LookupAtOptions"
+          },
+          "position": {
+            "optional": false,
+            "type": "number"
+          },
+          "request_id": {
+            "optional": true,
+            "type": "bigint"
+          },
+          "text": {
+            "optional": false,
+            "type": "string"
+          },
+          "unit": {
+            "optional": true,
+            "type": "CoordinateUnit"
+          }
+        },
+        "OpenOptions": {
+          "autoLoadSudachi": {
+            "optional": true,
+            "type": "boolean"
+          },
+          "directory": {
+            "optional": true,
+            "type": "string"
+          },
+          "initialCapacity": {
+            "optional": true,
+            "type": "number"
+          },
+          "storage": {
+            "optional": true,
+            "type": "StorageMode"
+          },
+          "wasmUrl": {
+            "optional": true,
+            "type": "string | URL"
+          },
+          "workerUrl": {
+            "optional": true,
+            "type": "string | URL"
+          }
+        },
+        "ResolveTapInput": {
+          "context": {
+            "optional": true,
+            "type": "ContextMode"
+          },
+          "max_words": {
+            "optional": true,
+            "type": "number"
+          },
+          "position": {
+            "optional": false,
+            "type": "number"
+          },
+          "request_id": {
+            "optional": true,
+            "type": "bigint"
+          },
+          "ruby": {
+            "optional": true,
+            "type": "Ruby[]"
+          },
+          "text": {
+            "optional": false,
+            "type": "string"
+          },
+          "unit": {
+            "optional": true,
+            "type": "CoordinateUnit"
+          }
+        },
+        "TermMetaInput": {
+          "keys": {
+            "optional": false,
+            "type": "TermKey[]"
+          },
+          "request_id": {
+            "optional": true,
+            "type": "bigint"
+          }
+        }
+      },
+      "reexports": [
+        "export type { AnalyzeTextRequest, AnalyzeTextResponse, Article, ArticleRequest, ArticleResponse, ArticlesRequest, ArticlesResponse, CardsResponse, ContextFallback, ContextMode, ContextPolicies, ContextPromotion, ContextRanking, ContractError, ContractErrorCode, CoordinateUnit, DeinflectionStep, DictionaryInfo, DictionaryKind, DualOffset, DualSpan, EntryRef, ExactLookupRequest, ExactLookupResponse, FormOfLimit, FormOfLink, FormOfOptions, FormOfOutcome, FormOfPath, FormOfRequest, FormOfResponse, FormOfStep, Frequency, FrequencyMode, GlossaryItem, HostEngineOptions, HostFrequency, ImportPhase, ImportProgress, ImportRequest, Inflection, InflectionClass, InstallConflict, InstalledDictionary, Ipa, JapaneseLookupAtRequest, JapaneseLookupAtResponse, JapaneseLookupHit, JapaneseLookupLimit, JapaneseLookupOptions, JapaneseLookupRequest, JapaneseLookupResponse, JapaneseLookupStats, JapaneseRanking, LoadedCard, LoadedCardsResponse, LoadSelectedRequest, LookupAtHit, LookupAtLimit, LookupAtOptions, LookupAtRequest, LookupAtResponse, LookupHit, MatchKind, Metadata, MetadataRequest, MetadataResponse, MetaSource, MorphologyGroups, NormalizationOptions, NormalizationRule, NormalizationStep, Pitch, PitchAccent, ReaderCard, ReaderDecision, ReaderSection, ReaderWord, ResolutionId, ResolveRequest, ResolveResponse, ResourceRequest, Ruby, SelectedWord, SelectedWordId, SourceLocation, Span, Tag, TagsRequest, TagsResponse, TermKey, TermMeta, TermMetaRequest, TermMetaResponse, TokenInfo, TransformationRanking, WasmStatus, } from \"../wasm/tachibana_wasm.js\";",
+        "export type { ChangeEvent, ChangeReason, StorageMode, SudachiProgress } from \"./protocol.js\";",
+        "export type { SudachiInstallOptions, SudachiSource } from \"./sudachi-opfs.js\";",
+        "export type { TachibanaErrorCode, SerializedTachibanaError } from \"./error.js\";"
+      ],
+      "types": {
+        "DictionarySource": {
+          "union": [
+            "ArrayBuffer",
+            "Blob",
+            "Uint8Array"
+          ]
+        }
+      }
+    },
+    "worker.d.ts": {
+      "classes": {},
+      "constants": {},
+      "functions": {},
+      "interfaces": {},
+      "reexports": [
+        "export {};"
+      ],
+      "types": {}
+    }
+  },
+  "schema": "tachibana-client-declarations-v2",
+  "uniffi_kotlin": {
+    "data_classes": {
+      "AnalyzeTextRequest": {
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "text": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "AnalyzeTextResponse": {
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "tokens": {
+          "default": null,
+          "type": "List<TokenInfo>"
+        }
+      },
+      "Article": {
+        "definitionTags": {
+          "default": null,
+          "type": "List<kotlin.String>"
+        },
+        "effectiveReading": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "entry": {
+          "default": null,
+          "type": "EntryRef"
+        },
+        "glossary": {
+          "default": null,
+          "type": "List<GlossaryItem>"
+        },
+        "reading": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "rules": {
+          "default": null,
+          "type": "List<kotlin.String>"
+        },
+        "score": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "scoreF64": {
+          "default": null,
+          "type": "kotlin.Double?"
+        },
+        "sequence": {
+          "default": null,
+          "type": "kotlin.Long"
+        },
+        "source": {
+          "default": null,
+          "type": "SourceLocation"
+        },
+        "term": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "termTags": {
+          "default": null,
+          "type": "List<kotlin.String>"
+        }
+      },
+      "ArticleRequest": {
+        "entry": {
+          "default": null,
+          "type": "EntryRef"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        }
+      },
+      "ArticleResponse": {
+        "article": {
+          "default": null,
+          "type": "Article"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        }
+      },
+      "ArticlesRequest": {
+        "entries": {
+          "default": null,
+          "type": "List<EntryRef>"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        }
+      },
+      "ArticlesResponse": {
+        "articles": {
+          "default": null,
+          "type": "List<Article>"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        }
+      },
+      "CardsResponse": {
+        "cards": {
+          "default": null,
+          "type": "List<ReaderCard>"
+        },
+        "decision": {
+          "default": null,
+          "type": "ReaderDecision"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "schemaVersion": {
+          "default": null,
+          "type": "kotlin.UInt"
+        }
+      },
+      "ContextPolicies": {
+        "dropParticleHomophones": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        },
+        "filterKatakanaNames": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        },
+        "finalParticlePairs": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        },
+        "kanaExpressions": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        },
+        "nestedUnits": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        },
+        "particleCapture": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        },
+        "particlePairs": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        },
+        "readingRanking": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        },
+        "rerank": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        }
+      },
+      "ContextRanking": {
+        "fallbacks": {
+          "default": null,
+          "type": "List<ContextFallback>"
+        },
+        "promotions": {
+          "default": "listOf()",
+          "type": "List<ContextPromotion>"
+        },
+        "reordered": {
+          "default": null,
+          "type": "kotlin.Boolean"
+        }
+      },
+      "ContractError": {
+        "code": {
+          "default": null,
+          "type": "ContractErrorCode"
+        },
+        "conflict": {
+          "default": "null",
+          "type": "InstallConflict?"
+        },
+        "message": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong?"
+        }
+      },
+      "DeinflectionStep": {
+        "from": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "inflection": {
+          "default": null,
+          "type": "Inflection"
+        },
+        "requiredClass": {
+          "default": null,
+          "type": "InflectionClass"
+        },
+        "to": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "DictionaryInfo": {
+        "dictionaryId": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "entryCount": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "formOfCount": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "frequencyMode": {
+          "default": null,
+          "type": "FrequencyMode?"
+        },
+        "kinds": {
+          "default": null,
+          "type": "List<DictionaryKind>"
+        },
+        "resourceCount": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "revision": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "snapshotId": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "sourceSha256": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "title": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "uninterpretedBanks": {
+          "default": null,
+          "type": "List<kotlin.String>"
+        }
+      },
+      "DualOffset": {
+        "utf16": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "utf8": {
+          "default": null,
+          "type": "kotlin.UInt"
+        }
+      },
+      "DualSpan": {
+        "utf16": {
+          "default": null,
+          "type": "Span"
+        },
+        "utf8": {
+          "default": null,
+          "type": "Span"
+        }
+      },
+      "EntryRef": {
+        "entryId": {
+          "default": null,
+          "type": "kotlin.Long"
+        },
+        "snapshotId": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "ExactLookupRequest": {
+        "limit": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "query": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        }
+      },
+      "ExactLookupResponse": {
+        "hits": {
+          "default": null,
+          "type": "List<LookupHit>"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "truncated": {
+          "default": null,
+          "type": "kotlin.Boolean"
+        }
+      },
+      "FormOfLink": {
+        "position": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "rules": {
+          "default": null,
+          "type": "List<kotlin.String>"
+        },
+        "source": {
+          "default": null,
+          "type": "EntryRef"
+        },
+        "term": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "FormOfOptions": {
+        "maxDepth": {
+          "default": "8u",
+          "type": "kotlin.UInt"
+        },
+        "maxLinks": {
+          "default": "64u",
+          "type": "kotlin.UInt"
+        },
+        "maxTargets": {
+          "default": "128u",
+          "type": "kotlin.UInt"
+        }
+      },
+      "FormOfPath": {
+        "outcome": {
+          "default": null,
+          "type": "FormOfOutcome"
+        },
+        "steps": {
+          "default": null,
+          "type": "List<FormOfStep>"
+        }
+      },
+      "FormOfRequest": {
+        "entry": {
+          "default": null,
+          "type": "EntryRef"
+        },
+        "options": {
+          "default": "FormOfOptions()",
+          "type": "FormOfOptions"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        }
+      },
+      "FormOfResponse": {
+        "limitsReached": {
+          "default": null,
+          "type": "List<FormOfLimit>"
+        },
+        "linksRead": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "paths": {
+          "default": null,
+          "type": "List<FormOfPath>"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "targetsFollowed": {
+          "default": null,
+          "type": "kotlin.UInt"
+        }
+      },
+      "FormOfStep": {
+        "link": {
+          "default": null,
+          "type": "FormOfLink"
+        },
+        "target": {
+          "default": null,
+          "type": "LookupHit"
+        }
+      },
+      "Frequency": {
+        "display": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "source": {
+          "default": null,
+          "type": "MetaSource"
+        },
+        "value": {
+          "default": null,
+          "type": "kotlin.Long?"
+        }
+      },
+      "HostEngineOptions": {
+        "frequency": {
+          "default": null,
+          "type": "HostFrequency"
+        }
+      },
+      "ImportProgress": {
+        "entries": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "metaRows": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "phase": {
+          "default": null,
+          "type": "ImportPhase"
+        },
+        "processedBytes": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "totalBytes": {
+          "default": null,
+          "type": "kotlin.ULong"
+        }
+      },
+      "ImportRequest": {
+        "replace": {
+          "default": "null",
+          "type": "kotlin.String?"
+        }
+      },
+      "InstallConflict": {
+        "archiveRevision": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "archiveTitle": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "customTitle": {
+          "default": "null",
+          "type": "kotlin.String?"
+        },
+        "dictionaryId": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "revision": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "title": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "InstalledDictionary": {
+        "attribution": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "author": {
+          "default": "null",
+          "type": "kotlin.String?"
+        },
+        "customTitle": {
+          "default": "null",
+          "type": "kotlin.String?"
+        },
+        "dictionaryId": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "downloadUrl": {
+          "default": "null",
+          "type": "kotlin.String?"
+        },
+        "enabled": {
+          "default": null,
+          "type": "kotlin.Boolean"
+        },
+        "entryCount": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "frequencyMode": {
+          "default": null,
+          "type": "FrequencyMode?"
+        },
+        "indexUrl": {
+          "default": "null",
+          "type": "kotlin.String?"
+        },
+        "isUpdatable": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        },
+        "kinds": {
+          "default": null,
+          "type": "List<DictionaryKind>"
+        },
+        "metaCount": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "revision": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "sizeBytes": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "snapshotId": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "sourceSha256": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "title": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "Ipa": {
+        "reading": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "source": {
+          "default": null,
+          "type": "MetaSource"
+        },
+        "transcriptions": {
+          "default": null,
+          "type": "List<kotlin.String>"
+        }
+      },
+      "JapaneseLookupAtRequest": {
+        "options": {
+          "default": null,
+          "type": "JapaneseLookupOptions"
+        },
+        "position": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "text": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "unit": {
+          "default": null,
+          "type": "CoordinateUnit"
+        }
+      },
+      "JapaneseLookupAtResponse": {
+        "context": {
+          "default": "null",
+          "type": "ContextRanking?"
+        },
+        "hits": {
+          "default": null,
+          "type": "List<JapaneseLookupHit>"
+        },
+        "limitsReached": {
+          "default": null,
+          "type": "List<JapaneseLookupLimit>"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "resolvedPosition": {
+          "default": null,
+          "type": "DualOffset"
+        },
+        "stats": {
+          "default": null,
+          "type": "JapaneseLookupStats"
+        },
+        "textUtf16Len": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "textUtf8Len": {
+          "default": null,
+          "type": "kotlin.UInt"
+        }
+      },
+      "JapaneseLookupHit": {
+        "formOf": {
+          "default": null,
+          "type": "List<FormOfPath>"
+        },
+        "hit": {
+          "default": null,
+          "type": "LookupHit"
+        },
+        "normalizations": {
+          "default": null,
+          "type": "List<NormalizationStep>"
+        },
+        "span": {
+          "default": null,
+          "type": "DualSpan"
+        },
+        "transformations": {
+          "default": null,
+          "type": "List<DeinflectionStep>"
+        }
+      },
+      "JapaneseLookupOptions": {
+        "context": {
+          "default": "ContextPolicies()",
+          "type": "ContextPolicies"
+        },
+        "diversifySpans": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        },
+        "formOf": {
+          "default": "null",
+          "type": "FormOfOptions?"
+        },
+        "forwardSpanChars": {
+          "default": "0u",
+          "type": "kotlin.UInt"
+        },
+        "limit": {
+          "default": "20u",
+          "type": "kotlin.UInt"
+        },
+        "maxCandidates": {
+          "default": "4096u",
+          "type": "kotlin.UInt"
+        },
+        "maxDepth": {
+          "default": "6u",
+          "type": "kotlin.UInt"
+        },
+        "maxSourceCandidates": {
+          "default": "1024u",
+          "type": "kotlin.UInt"
+        },
+        "maxWordChars": {
+          "default": "32u",
+          "type": "kotlin.UInt"
+        },
+        "morphology": {
+          "default": "MorphologyGroups()",
+          "type": "MorphologyGroups"
+        },
+        "normalization": {
+          "default": "null",
+          "type": "NormalizationOptions?"
+        },
+        "ranking": {
+          "default": null,
+          "type": "JapaneseRanking"
+        },
+        "transformationRanking": {
+          "default": null,
+          "type": "TransformationRanking"
+        },
+        "wordHits": {
+          "default": "0u",
+          "type": "kotlin.UInt"
+        }
+      },
+      "JapaneseLookupRequest": {
+        "options": {
+          "default": null,
+          "type": "JapaneseLookupOptions"
+        },
+        "query": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        }
+      },
+      "JapaneseLookupResponse": {
+        "context": {
+          "default": "null",
+          "type": "ContextRanking?"
+        },
+        "hits": {
+          "default": null,
+          "type": "List<JapaneseLookupHit>"
+        },
+        "limitsReached": {
+          "default": null,
+          "type": "List<JapaneseLookupLimit>"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "stats": {
+          "default": null,
+          "type": "JapaneseLookupStats"
+        },
+        "textUtf16Len": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "textUtf8Len": {
+          "default": null,
+          "type": "kotlin.UInt"
+        }
+      },
+      "JapaneseLookupStats": {
+        "candidatesGenerated": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "candidatesSearched": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "formOfLinksRead": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "formOfTargetsFollowed": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "katakanaNameCandidatesFiltered": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "sourceCandidates": {
+          "default": null,
+          "type": "kotlin.UInt"
+        }
+      },
+      "LoadSelectedRequest": {
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "resolutionId": {
+          "default": null,
+          "type": "ResolutionId"
+        },
+        "schemaVersion": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "wordIds": {
+          "default": null,
+          "type": "List<SelectedWordId>"
+        }
+      },
+      "LoadedCard": {
+        "card": {
+          "default": null,
+          "type": "ReaderCard"
+        },
+        "id": {
+          "default": null,
+          "type": "SelectedWordId"
+        }
+      },
+      "LoadedCardsResponse": {
+        "cards": {
+          "default": null,
+          "type": "List<LoadedCard>"
+        },
+        "decision": {
+          "default": null,
+          "type": "ReaderDecision"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "resolutionId": {
+          "default": null,
+          "type": "ResolutionId"
+        },
+        "schemaVersion": {
+          "default": null,
+          "type": "kotlin.UInt"
+        }
+      },
+      "LookupAtHit": {
+        "hit": {
+          "default": null,
+          "type": "LookupHit"
+        },
+        "span": {
+          "default": null,
+          "type": "DualSpan"
+        }
+      },
+      "LookupAtOptions": {
+        "limit": {
+          "default": "20u",
+          "type": "kotlin.UInt"
+        },
+        "maxCandidates": {
+          "default": "1024u",
+          "type": "kotlin.UInt"
+        },
+        "maxWordChars": {
+          "default": "32u",
+          "type": "kotlin.UInt"
+        }
+      },
+      "LookupAtRequest": {
+        "options": {
+          "default": "LookupAtOptions()",
+          "type": "LookupAtOptions"
+        },
+        "position": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "text": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "unit": {
+          "default": null,
+          "type": "CoordinateUnit"
+        }
+      },
+      "LookupAtResponse": {
+        "candidatesSearched": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "hits": {
+          "default": null,
+          "type": "List<LookupAtHit>"
+        },
+        "limitsReached": {
+          "default": null,
+          "type": "List<LookupAtLimit>"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "resolvedPosition": {
+          "default": null,
+          "type": "DualOffset"
+        },
+        "textUtf16Len": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "textUtf8Len": {
+          "default": null,
+          "type": "kotlin.UInt"
+        }
+      },
+      "LookupHit": {
+        "entry": {
+          "default": null,
+          "type": "EntryRef"
+        },
+        "matchedAs": {
+          "default": null,
+          "type": "MatchKind"
+        },
+        "reading": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "source": {
+          "default": null,
+          "type": "SourceLocation"
+        },
+        "term": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "MetaSource": {
+        "dictionaryId": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "snapshotId": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "title": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "Metadata": {
+        "attribution": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "description": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "format": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "rawJson": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "revision": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "snapshotId": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "title": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "MetadataRequest": {
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "snapshotId": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "MetadataResponse": {
+        "metadata": {
+          "default": null,
+          "type": "Metadata"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        }
+      },
+      "MorphologyGroups": {
+        "auxiliary": {
+          "default": "true",
+          "type": "kotlin.Boolean"
+        },
+        "connective": {
+          "default": "true",
+          "type": "kotlin.Boolean"
+        },
+        "extended": {
+          "default": "true",
+          "type": "kotlin.Boolean"
+        },
+        "kansai": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        },
+        "stem": {
+          "default": "true",
+          "type": "kotlin.Boolean"
+        }
+      },
+      "NormalizationOptions": {
+        "combiningVoicing": {
+          "default": null,
+          "type": "kotlin.Boolean"
+        },
+        "emphaticSequences": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        },
+        "halfwidthKatakana": {
+          "default": null,
+          "type": "kotlin.Boolean"
+        },
+        "hiraganaToKatakana": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        },
+        "iterationMarks": {
+          "default": null,
+          "type": "kotlin.Boolean"
+        },
+        "kanaScriptBoundary": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        },
+        "kanjiVariants": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        },
+        "katakanaToHiragana": {
+          "default": null,
+          "type": "kotlin.Boolean"
+        },
+        "nfkc": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        },
+        "prolongedSound": {
+          "default": null,
+          "type": "kotlin.Boolean"
+        },
+        "variationSelectors": {
+          "default": "false",
+          "type": "kotlin.Boolean"
+        }
+      },
+      "NormalizationStep": {
+        "from": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "rule": {
+          "default": null,
+          "type": "NormalizationRule"
+        },
+        "to": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "Pitch": {
+        "accents": {
+          "default": null,
+          "type": "List<PitchAccent>"
+        },
+        "reading": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "source": {
+          "default": null,
+          "type": "MetaSource"
+        }
+      },
+      "PitchAccent": {
+        "devoice": {
+          "default": null,
+          "type": "List<kotlin.UInt>"
+        },
+        "downstep": {
+          "default": null,
+          "type": "kotlin.UInt?"
+        },
+        "nasal": {
+          "default": null,
+          "type": "List<kotlin.UInt>"
+        },
+        "pattern": {
+          "default": null,
+          "type": "kotlin.String?"
+        },
+        "tags": {
+          "default": null,
+          "type": "List<kotlin.String>"
+        }
+      },
+      "ReaderCard": {
+        "meta": {
+          "default": null,
+          "type": "TermMeta"
+        },
+        "sections": {
+          "default": null,
+          "type": "List<ReaderSection>"
+        },
+        "termTags": {
+          "default": null,
+          "type": "List<Tag>"
+        },
+        "word": {
+          "default": null,
+          "type": "ReaderWord"
+        }
+      },
+      "ReaderDecision": {
+        "contextStatus": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "highlight": {
+          "default": null,
+          "type": "DualSpan?"
+        },
+        "limitsReached": {
+          "default": null,
+          "type": "List<kotlin.String>"
+        },
+        "outcome": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "resolvedPosition": {
+          "default": null,
+          "type": "DualOffset"
+        },
+        "token": {
+          "default": null,
+          "type": "TokenInfo?"
+        }
+      },
+      "ReaderSection": {
+        "articles": {
+          "default": null,
+          "type": "List<Article>"
+        },
+        "dictionaryId": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "snapshotId": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "tags": {
+          "default": null,
+          "type": "List<Tag>"
+        },
+        "title": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "ReaderWord": {
+        "hits": {
+          "default": null,
+          "type": "List<JapaneseLookupHit>"
+        },
+        "reading": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "span": {
+          "default": null,
+          "type": "DualSpan"
+        },
+        "term": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "ResolutionId": {
+        "generation": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "sequence": {
+          "default": null,
+          "type": "kotlin.ULong"
+        }
+      },
+      "ResolveRequest": {
+        "context": {
+          "default": "null",
+          "type": "ContextMode?"
+        },
+        "maxWords": {
+          "default": "null",
+          "type": "kotlin.UInt?"
+        },
+        "position": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "ruby": {
+          "default": "listOf()",
+          "type": "List<Ruby>"
+        },
+        "schemaVersion": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "text": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "unit": {
+          "default": null,
+          "type": "CoordinateUnit"
+        }
+      },
+      "ResolveResponse": {
+        "decision": {
+          "default": null,
+          "type": "ReaderDecision"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "resolutionId": {
+          "default": null,
+          "type": "ResolutionId"
+        },
+        "schemaVersion": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "words": {
+          "default": null,
+          "type": "List<SelectedWord>"
+        }
+      },
+      "ResourceRequest": {
+        "path": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "snapshotId": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "ResourceResponse": {
+        "bytes": {
+          "default": null,
+          "type": "kotlin.ByteArray?"
+        },
+        "path": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "snapshotId": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "Ruby": {
+        "base": {
+          "default": null,
+          "type": "Span"
+        },
+        "reading": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "SelectedWord": {
+        "id": {
+          "default": null,
+          "type": "SelectedWordId"
+        },
+        "origins": {
+          "default": null,
+          "type": "List<kotlin.String>"
+        },
+        "word": {
+          "default": null,
+          "type": "ReaderWord"
+        }
+      },
+      "SelectedWordId": {
+        "index": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "resolutionId": {
+          "default": null,
+          "type": "ResolutionId"
+        }
+      },
+      "SourceLocation": {
+        "bank": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "row": {
+          "default": null,
+          "type": "kotlin.ULong"
+        }
+      },
+      "Span": {
+        "end": {
+          "default": null,
+          "type": "kotlin.UInt"
+        },
+        "start": {
+          "default": null,
+          "type": "kotlin.UInt"
+        }
+      },
+      "Tag": {
+        "category": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "name": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "notes": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "order": {
+          "default": null,
+          "type": "kotlin.Long"
+        },
+        "score": {
+          "default": null,
+          "type": "kotlin.Long"
+        }
+      },
+      "TagsRequest": {
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "snapshotId": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "TagsResponse": {
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        },
+        "tags": {
+          "default": null,
+          "type": "List<Tag>"
+        }
+      },
+      "TermKey": {
+        "reading": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "term": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "TermMeta": {
+        "frequencies": {
+          "default": null,
+          "type": "List<Frequency>"
+        },
+        "ipa": {
+          "default": null,
+          "type": "List<Ipa>"
+        },
+        "pitches": {
+          "default": null,
+          "type": "List<Pitch>"
+        },
+        "reading": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "term": {
+          "default": null,
+          "type": "kotlin.String"
+        }
+      },
+      "TermMetaRequest": {
+        "keys": {
+          "default": null,
+          "type": "List<TermKey>"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        }
+      },
+      "TermMetaResponse": {
+        "items": {
+          "default": null,
+          "type": "List<TermMeta>"
+        },
+        "requestId": {
+          "default": null,
+          "type": "kotlin.ULong"
+        }
+      },
+      "TokenInfo": {
+        "lemma": {
+          "default": null,
+          "type": "kotlin.String"
+        },
+        "oov": {
+          "default": null,
+          "type": "kotlin.Boolean"
+        },
+        "reading": {
+          "default": "\"\"",
+          "type": "kotlin.String"
+        },
+        "span": {
+          "default": null,
+          "type": "DualSpan"
+        },
+        "tags": {
+          "default": null,
+          "type": "List<Tag>"
+        }
+      }
+    },
+    "enum_classes": {
+      "ContextFallback": [
+        "INFLECTION_POS_CONFLICT",
+        "ANALYZER_OOV",
+        "UNSUPPORTED_NORMALIZED_SPAN",
+        "PARTICLE_INSIDE_LITERAL_WORD",
+        "SUFFIX_INSIDE_LITERAL_WORD",
+        "LITERAL_FORM_OF_FRAGMENT",
+        "SAME_ARTICLE_NORMALIZATION"
+      ],
+      "ContextMode": [
+        "AUTOMATIC",
+        "DISABLED",
+        "REQUIRED"
+      ],
+      "ContextPromotion": [
+        "DICTIONARY_EXPRESSION_AT_START",
+        "NESTED_UNITS_AT_TAP",
+        "PARTICLE_BEFORE_SPLIT_PAIR"
+      ],
+      "ContractErrorCode": [
+        "INVALID_POSITION",
+        "INVALID_SPAN",
+        "INVALID_LIMIT",
+        "INVALID_LOOKUP_OPTIONS",
+        "INVALID_ARGUMENT",
+        "INVALID_ID",
+        "SNAPSHOT_UNAVAILABLE",
+        "ENTRY_NOT_FOUND",
+        "UNKNOWN_DICTIONARY",
+        "CANCELLED",
+        "CORRUPT_DATA",
+        "STORAGE",
+        "IO",
+        "CONTEXT_ANALYSIS",
+        "INVALID_ARCHIVE",
+        "UNSUPPORTED_FORMAT",
+        "LIMIT_EXCEEDED",
+        "DISK_FULL",
+        "ALREADY_INSTALLED",
+        "SCHEMA_VERSION",
+        "UNSUPPORTED_CONTRACT_VERSION",
+        "INVALID_WORD_ID",
+        "FOREIGN_RESOLUTION",
+        "STALE_RESOLUTION",
+        "RESOLUTION_CAPACITY",
+        "RESPONSE_TOO_LARGE"
+      ],
+      "CoordinateUnit": [
+        "UTF8_BYTES",
+        "UTF16_CODE_UNITS"
+      ],
+      "DictionaryKind": [
+        "TERMS",
+        "FREQUENCY",
+        "PITCH",
+        "IPA",
+        "KANJI"
+      ],
+      "FormOfLimit": [
+        "DEPTH",
+        "LINKS",
+        "TARGETS"
+      ],
+      "FrequencyMode": [
+        "RANK",
+        "OCCURRENCE"
+      ],
+      "ImportPhase": [
+        "IDLE",
+        "TERMS",
+        "META",
+        "RESOURCES",
+        "READY_TO_PUBLISH",
+        "PUBLISHING",
+        "DONE"
+      ],
+      "Inflection": [
+        "POLITE",
+        "POLITE_PAST",
+        "POLITE_NEGATIVE",
+        "POLITE_NEGATIVE_PAST",
+        "POLITE_VOLITIONAL",
+        "POLITE_TE",
+        "PAST",
+        "TE",
+        "NEGATIVE",
+        "ADJECTIVE_POLITE",
+        "POTENTIAL",
+        "PASSIVE",
+        "CAUSATIVE",
+        "CAUSATIVE_PASSIVE",
+        "DESIDERATIVE",
+        "VOLITIONAL",
+        "IMPERATIVE",
+        "PROGRESSIVE",
+        "COMPLETION",
+        "PREPARATION",
+        "CONJECTURAL",
+        "APPARENT_DESIRE",
+        "CONTINUATIVE",
+        "ADVERBIAL",
+        "NEGATIVE_CONTINUATIVE",
+        "ATTRIBUTIVE",
+        "APPEARANCE",
+        "CONDITIONAL",
+        "CONTRACTED_CONDITIONAL",
+        "PAST_CONDITIONAL",
+        "REPRESENTATIVE",
+        "CONTRACTED_TE_WA",
+        "SIMULTANEOUS",
+        "EXCESSIVE",
+        "SHORT_CAUSATIVE",
+        "POLITE_IMPERATIVE",
+        "CLASSICAL_NEGATIVE",
+        "NEGATIVE_VOLITIONAL",
+        "NOMINALIZED",
+        "SEEMING",
+        "CONTEMPTUOUS",
+        "POLITE_REQUEST",
+        "NEGATIVE_REQUEST",
+        "ATTEMPT",
+        "DIRECTIONAL_AWAY",
+        "DIRECTIONAL_TOWARD",
+        "BENEFACTIVE",
+        "FAVOR_RECEIVED",
+        "FAVOR_ASKED",
+        "RESULTATIVE",
+        "EMPHATIC_NEGATIVE",
+        "PROHIBITIVE",
+        "SOUND_CHANGE",
+        "N_CONTRACTION",
+        "KANSAI_NEGATIVE",
+        "POLITE_NEGATIVE_TE",
+        "EASY",
+        "HARD",
+        "OBLIGATION",
+        "DEGREE",
+        "TENDENCY",
+        "LEFT_AS_IS",
+        "HONORIFIC",
+        "HUMBLE"
+      ],
+      "InflectionClass": [
+        "ICHIDAN",
+        "GODAN",
+        "SURU",
+        "KURU",
+        "I_ADJECTIVE",
+        "ZURU"
+      ],
+      "JapaneseLookupLimit": [
+        "WORD_LENGTH",
+        "SOURCE_CANDIDATES",
+        "CANDIDATES",
+        "DEPTH",
+        "RESULTS",
+        "RANKING_CANDIDATES",
+        "FORM_OF_DEPTH",
+        "FORM_OF_LINKS",
+        "FORM_OF_TARGETS",
+        "WORD_HITS"
+      ],
+      "JapaneseRanking": [
+        "SOURCE_ORDER",
+        "LEXICAL",
+        "FREQUENCY",
+        "FREQUENCY_GUARDED"
+      ],
+      "LookupAtLimit": [
+        "WORD_LENGTH",
+        "CANDIDATES",
+        "RESULTS"
+      ],
+      "MatchKind": [
+        "TERM",
+        "READING",
+        "BOTH"
+      ],
+      "NormalizationRule": [
+        "HALFWIDTH_KATAKANA",
+        "COMBINING_VOICING",
+        "KATAKANA_TO_HIRAGANA",
+        "HIRAGANA_TO_KATAKANA",
+        "ITERATION_MARKS",
+        "PROLONGED_SOUND",
+        "EMPHATIC_SEQUENCE",
+        "NFKC",
+        "KANJI_VARIANT",
+        "VARIATION_SELECTOR",
+        "POLITE_PREFIX",
+        "FULLWIDTH_ALPHANUMERIC",
+        "MIDDLE_DOT",
+        "KANJI_NUMERAL",
+        "COLLOQUIAL_AUXILIARY"
+      ],
+      "TransformationRanking": [
+        "PATH_LENGTH",
+        "WEIGHTED_TIE_BREAK"
+      ]
+    },
+    "sealed_classes": {
+      "FormOfOutcome": {
+        "Cycle": "object",
+        "DepthLimit": {
+          "link": {
+            "default": null,
+            "type": "uniffi.tachibana.FormOfLink"
+          }
+        },
+        "LinkLimit": {
+          "source": {
+            "default": null,
+            "type": "uniffi.tachibana.EntryRef"
+          }
+        },
+        "MissingTarget": {
+          "link": {
+            "default": null,
+            "type": "uniffi.tachibana.FormOfLink"
+          }
+        },
+        "TargetLimit": {
+          "link": {
+            "default": null,
+            "type": "uniffi.tachibana.FormOfLink"
+          }
+        },
+        "Terminal": "object"
+      },
+      "GlossaryItem": {
+        "FormOf": {
+          "rules": {
+            "default": null,
+            "type": "List<kotlin.String>"
+          },
+          "term": {
+            "default": null,
+            "type": "kotlin.String"
+          }
+        },
+        "Image": {
+          "path": {
+            "default": null,
+            "type": "kotlin.String"
+          },
+          "rawJson": {
+            "default": null,
+            "type": "kotlin.String"
+          }
+        },
+        "StructuredContent": {
+          "rawJson": {
+            "default": null,
+            "type": "kotlin.String"
+          }
+        },
+        "Text": {
+          "text": {
+            "default": null,
+            "type": "kotlin.String"
+          }
+        },
+        "Unknown": {
+          "rawJson": {
+            "default": null,
+            "type": "kotlin.String"
+          }
+        }
+      },
+      "HostFrequency": {
+        "Installed": {
+          "mode": {
+            "default": null,
+            "type": "uniffi.tachibana.FrequencyMode?"
+          },
+          "preferred": {
+            "default": null,
+            "type": "kotlin.String?"
+          }
+        },
+        "Off": "object"
+      }
+    }
+  },
+  "uniffi_swift": {
+    "enums": {
+      "ContextFallback": {
+        "analyzerOov": "unit",
+        "inflectionPosConflict": "unit",
+        "literalFormOfFragment": "unit",
+        "particleInsideLiteralWord": "unit",
+        "sameArticleNormalization": "unit",
+        "suffixInsideLiteralWord": "unit",
+        "unsupportedNormalizedSpan": "unit"
+      },
+      "ContextMode": {
+        "automatic": "unit",
+        "disabled": "unit",
+        "required": "unit"
+      },
+      "ContextPromotion": {
+        "dictionaryExpressionAtStart": "unit",
+        "nestedUnitsAtTap": "unit",
+        "particleBeforeSplitPair": "unit"
+      },
+      "ContractErrorCode": {
+        "alreadyInstalled": "unit",
+        "cancelled": "unit",
+        "contextAnalysis": "unit",
+        "corruptData": "unit",
+        "diskFull": "unit",
+        "entryNotFound": "unit",
+        "foreignResolution": "unit",
+        "invalidArchive": "unit",
+        "invalidArgument": "unit",
+        "invalidId": "unit",
+        "invalidLimit": "unit",
+        "invalidLookupOptions": "unit",
+        "invalidPosition": "unit",
+        "invalidSpan": "unit",
+        "invalidWordId": "unit",
+        "io": "unit",
+        "limitExceeded": "unit",
+        "resolutionCapacity": "unit",
+        "responseTooLarge": "unit",
+        "schemaVersion": "unit",
+        "snapshotUnavailable": "unit",
+        "staleResolution": "unit",
+        "storage": "unit",
+        "unknownDictionary": "unit",
+        "unsupportedContractVersion": "unit",
+        "unsupportedFormat": "unit"
+      },
+      "CoordinateUnit": {
+        "utf16CodeUnits": "unit",
+        "utf8Bytes": "unit"
+      },
+      "DictionaryKind": {
+        "frequency": "unit",
+        "ipa": "unit",
+        "kanji": "unit",
+        "pitch": "unit",
+        "terms": "unit"
+      },
+      "FormOfLimit": {
+        "depth": "unit",
+        "links": "unit",
+        "targets": "unit"
+      },
+      "FormOfOutcome": {
+        "cycle": "unit",
+        "depthLimit": {
+          "link": "FormOfLink"
+        },
+        "linkLimit": {
+          "source": "EntryRef"
+        },
+        "missingTarget": {
+          "link": "FormOfLink"
+        },
+        "targetLimit": {
+          "link": "FormOfLink"
+        },
+        "terminal": "unit"
+      },
+      "FrequencyMode": {
+        "occurrence": "unit",
+        "rank": "unit"
+      },
+      "GlossaryItem": {
+        "formOf": {
+          "rules": "[String]",
+          "term": "String"
+        },
+        "image": {
+          "path": "String",
+          "rawJson": "String"
+        },
+        "structuredContent": {
+          "rawJson": "String"
+        },
+        "text": {
+          "text": "String"
+        },
+        "unknown": {
+          "rawJson": "String"
+        }
+      },
+      "HostFrequency": {
+        "installed": {
+          "mode": "FrequencyMode?",
+          "preferred": "String?"
+        },
+        "off": "unit"
+      },
+      "ImportPhase": {
+        "done": "unit",
+        "idle": "unit",
+        "meta": "unit",
+        "publishing": "unit",
+        "readyToPublish": "unit",
+        "resources": "unit",
+        "terms": "unit"
+      },
+      "Inflection": {
+        "adjectivePolite": "unit",
+        "adverbial": "unit",
+        "apparentDesire": "unit",
+        "appearance": "unit",
+        "attempt": "unit",
+        "attributive": "unit",
+        "benefactive": "unit",
+        "causative": "unit",
+        "causativePassive": "unit",
+        "classicalNegative": "unit",
+        "completion": "unit",
+        "conditional": "unit",
+        "conjectural": "unit",
+        "contemptuous": "unit",
+        "continuative": "unit",
+        "contractedConditional": "unit",
+        "contractedTeWa": "unit",
+        "degree": "unit",
+        "desiderative": "unit",
+        "directionalAway": "unit",
+        "directionalToward": "unit",
+        "easy": "unit",
+        "emphaticNegative": "unit",
+        "excessive": "unit",
+        "favorAsked": "unit",
+        "favorReceived": "unit",
+        "hard": "unit",
+        "honorific": "unit",
+        "humble": "unit",
+        "imperative": "unit",
+        "kansaiNegative": "unit",
+        "leftAsIs": "unit",
+        "nContraction": "unit",
+        "negative": "unit",
+        "negativeContinuative": "unit",
+        "negativeRequest": "unit",
+        "negativeVolitional": "unit",
+        "nominalized": "unit",
+        "obligation": "unit",
+        "passive": "unit",
+        "past": "unit",
+        "pastConditional": "unit",
+        "polite": "unit",
+        "politeImperative": "unit",
+        "politeNegative": "unit",
+        "politeNegativePast": "unit",
+        "politeNegativeTe": "unit",
+        "politePast": "unit",
+        "politeRequest": "unit",
+        "politeTe": "unit",
+        "politeVolitional": "unit",
+        "potential": "unit",
+        "preparation": "unit",
+        "progressive": "unit",
+        "prohibitive": "unit",
+        "representative": "unit",
+        "resultative": "unit",
+        "seeming": "unit",
+        "shortCausative": "unit",
+        "simultaneous": "unit",
+        "soundChange": "unit",
+        "te": "unit",
+        "tendency": "unit",
+        "volitional": "unit"
+      },
+      "InflectionClass": {
+        "godan": "unit",
+        "iAdjective": "unit",
+        "ichidan": "unit",
+        "kuru": "unit",
+        "suru": "unit",
+        "zuru": "unit"
+      },
+      "JapaneseLookupLimit": {
+        "candidates": "unit",
+        "depth": "unit",
+        "formOfDepth": "unit",
+        "formOfLinks": "unit",
+        "formOfTargets": "unit",
+        "rankingCandidates": "unit",
+        "results": "unit",
+        "sourceCandidates": "unit",
+        "wordHits": "unit",
+        "wordLength": "unit"
+      },
+      "JapaneseRanking": {
+        "frequency": "unit",
+        "frequencyGuarded": "unit",
+        "lexical": "unit",
+        "sourceOrder": "unit"
+      },
+      "LookupAtLimit": {
+        "candidates": "unit",
+        "results": "unit",
+        "wordLength": "unit"
+      },
+      "MatchKind": {
+        "both": "unit",
+        "reading": "unit",
+        "term": "unit"
+      },
+      "NormalizationRule": {
+        "colloquialAuxiliary": "unit",
+        "combiningVoicing": "unit",
+        "emphaticSequence": "unit",
+        "fullwidthAlphanumeric": "unit",
+        "halfwidthKatakana": "unit",
+        "hiraganaToKatakana": "unit",
+        "iterationMarks": "unit",
+        "kanjiNumeral": "unit",
+        "kanjiVariant": "unit",
+        "katakanaToHiragana": "unit",
+        "middleDot": "unit",
+        "nfkc": "unit",
+        "politePrefix": "unit",
+        "prolongedSound": "unit",
+        "variationSelector": "unit"
+      },
+      "TransformationRanking": {
+        "pathLength": "unit",
+        "weightedTieBreak": "unit"
+      }
+    },
+    "structs": {
+      "AnalyzeTextRequest": {
+        "fields": {
+          "requestId": "UInt64",
+          "text": "String"
+        },
+        "init_params": {
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "text": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "AnalyzeTextResponse": {
+        "fields": {
+          "requestId": "UInt64",
+          "tokens": "[TokenInfo]"
+        },
+        "init_params": {
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "tokens": {
+            "default": null,
+            "type": "[TokenInfo]"
+          }
+        }
+      },
+      "Article": {
+        "fields": {
+          "definitionTags": "[String]",
+          "effectiveReading": "String",
+          "entry": "EntryRef",
+          "glossary": "[GlossaryItem]",
+          "reading": "String",
+          "rules": "[String]",
+          "score": "String",
+          "scoreF64": "Double?",
+          "sequence": "Int64",
+          "source": "SourceLocation",
+          "term": "String",
+          "termTags": "[String]"
+        },
+        "init_params": {
+          "definitionTags": {
+            "default": null,
+            "type": "[String]"
+          },
+          "effectiveReading": {
+            "default": null,
+            "type": "String"
+          },
+          "entry": {
+            "default": null,
+            "type": "EntryRef"
+          },
+          "glossary": {
+            "default": null,
+            "type": "[GlossaryItem]"
+          },
+          "reading": {
+            "default": null,
+            "type": "String"
+          },
+          "rules": {
+            "default": null,
+            "type": "[String]"
+          },
+          "score": {
+            "default": null,
+            "type": "String"
+          },
+          "scoreF64": {
+            "default": null,
+            "type": "Double?"
+          },
+          "sequence": {
+            "default": null,
+            "type": "Int64"
+          },
+          "source": {
+            "default": null,
+            "type": "SourceLocation"
+          },
+          "term": {
+            "default": null,
+            "type": "String"
+          },
+          "termTags": {
+            "default": null,
+            "type": "[String]"
+          }
+        }
+      },
+      "ArticleRequest": {
+        "fields": {
+          "entry": "EntryRef",
+          "requestId": "UInt64"
+        },
+        "init_params": {
+          "entry": {
+            "default": null,
+            "type": "EntryRef"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          }
+        }
+      },
+      "ArticleResponse": {
+        "fields": {
+          "article": "Article",
+          "requestId": "UInt64"
+        },
+        "init_params": {
+          "article": {
+            "default": null,
+            "type": "Article"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          }
+        }
+      },
+      "ArticlesRequest": {
+        "fields": {
+          "entries": "[EntryRef]",
+          "requestId": "UInt64"
+        },
+        "init_params": {
+          "entries": {
+            "default": null,
+            "type": "[EntryRef]"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          }
+        }
+      },
+      "ArticlesResponse": {
+        "fields": {
+          "articles": "[Article]",
+          "requestId": "UInt64"
+        },
+        "init_params": {
+          "articles": {
+            "default": null,
+            "type": "[Article]"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          }
+        }
+      },
+      "CardsResponse": {
+        "fields": {
+          "cards": "[ReaderCard]",
+          "decision": "ReaderDecision",
+          "requestId": "UInt64",
+          "schemaVersion": "UInt32"
+        },
+        "init_params": {
+          "cards": {
+            "default": null,
+            "type": "[ReaderCard]"
+          },
+          "decision": {
+            "default": null,
+            "type": "ReaderDecision"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "schemaVersion": {
+            "default": null,
+            "type": "UInt32"
+          }
+        }
+      },
+      "ContextPolicies": {
+        "fields": {
+          "dropParticleHomophones": "Bool",
+          "filterKatakanaNames": "Bool",
+          "finalParticlePairs": "Bool",
+          "kanaExpressions": "Bool",
+          "nestedUnits": "Bool",
+          "particleCapture": "Bool",
+          "particlePairs": "Bool",
+          "readingRanking": "Bool",
+          "rerank": "Bool"
+        },
+        "init_params": {
+          "dropParticleHomophones": {
+            "default": "false",
+            "type": "Bool"
+          },
+          "filterKatakanaNames": {
+            "default": "false",
+            "type": "Bool"
+          },
+          "finalParticlePairs": {
+            "default": "false",
+            "type": "Bool"
+          },
+          "kanaExpressions": {
+            "default": "false",
+            "type": "Bool"
+          },
+          "nestedUnits": {
+            "default": "false",
+            "type": "Bool"
+          },
+          "particleCapture": {
+            "default": "false",
+            "type": "Bool"
+          },
+          "particlePairs": {
+            "default": "false",
+            "type": "Bool"
+          },
+          "readingRanking": {
+            "default": "false",
+            "type": "Bool"
+          },
+          "rerank": {
+            "default": "false",
+            "type": "Bool"
+          }
+        }
+      },
+      "ContextRanking": {
+        "fields": {
+          "fallbacks": "[ContextFallback]",
+          "promotions": "[ContextPromotion]",
+          "reordered": "Bool"
+        },
+        "init_params": {
+          "fallbacks": {
+            "default": null,
+            "type": "[ContextFallback]"
+          },
+          "promotions": {
+            "default": "[]",
+            "type": "[ContextPromotion]"
+          },
+          "reordered": {
+            "default": null,
+            "type": "Bool"
+          }
+        }
+      },
+      "ContractError": {
+        "fields": {
+          "code": "ContractErrorCode",
+          "conflict": "InstallConflict?",
+          "message": "String",
+          "requestId": "UInt64?"
+        },
+        "init_params": {
+          "code": {
+            "default": null,
+            "type": "ContractErrorCode"
+          },
+          "conflict": {
+            "default": "nil",
+            "type": "InstallConflict?"
+          },
+          "message": {
+            "default": null,
+            "type": "String"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64?"
+          }
+        }
+      },
+      "DeinflectionStep": {
+        "fields": {
+          "from": "String",
+          "inflection": "Inflection",
+          "requiredClass": "InflectionClass",
+          "to": "String"
+        },
+        "init_params": {
+          "from": {
+            "default": null,
+            "type": "String"
+          },
+          "inflection": {
+            "default": null,
+            "type": "Inflection"
+          },
+          "requiredClass": {
+            "default": null,
+            "type": "InflectionClass"
+          },
+          "to": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "DictionaryInfo": {
+        "fields": {
+          "dictionaryId": "String",
+          "entryCount": "UInt64",
+          "formOfCount": "UInt64",
+          "frequencyMode": "FrequencyMode?",
+          "kinds": "[DictionaryKind]",
+          "resourceCount": "UInt64",
+          "revision": "String",
+          "snapshotId": "String",
+          "sourceSha256": "String",
+          "title": "String",
+          "uninterpretedBanks": "[String]"
+        },
+        "init_params": {
+          "dictionaryId": {
+            "default": null,
+            "type": "String"
+          },
+          "entryCount": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "formOfCount": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "frequencyMode": {
+            "default": null,
+            "type": "FrequencyMode?"
+          },
+          "kinds": {
+            "default": null,
+            "type": "[DictionaryKind]"
+          },
+          "resourceCount": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "revision": {
+            "default": null,
+            "type": "String"
+          },
+          "snapshotId": {
+            "default": null,
+            "type": "String"
+          },
+          "sourceSha256": {
+            "default": null,
+            "type": "String"
+          },
+          "title": {
+            "default": null,
+            "type": "String"
+          },
+          "uninterpretedBanks": {
+            "default": null,
+            "type": "[String]"
+          }
+        }
+      },
+      "DualOffset": {
+        "fields": {
+          "utf16": "UInt32",
+          "utf8": "UInt32"
+        },
+        "init_params": {
+          "utf16": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "utf8": {
+            "default": null,
+            "type": "UInt32"
+          }
+        }
+      },
+      "DualSpan": {
+        "fields": {
+          "utf16": "Span",
+          "utf8": "Span"
+        },
+        "init_params": {
+          "utf16": {
+            "default": null,
+            "type": "Span"
+          },
+          "utf8": {
+            "default": null,
+            "type": "Span"
+          }
+        }
+      },
+      "EntryRef": {
+        "fields": {
+          "entryId": "Int64",
+          "snapshotId": "String"
+        },
+        "init_params": {
+          "entryId": {
+            "default": null,
+            "type": "Int64"
+          },
+          "snapshotId": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "ExactLookupRequest": {
+        "fields": {
+          "limit": "UInt32",
+          "query": "String",
+          "requestId": "UInt64"
+        },
+        "init_params": {
+          "limit": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "query": {
+            "default": null,
+            "type": "String"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          }
+        }
+      },
+      "ExactLookupResponse": {
+        "fields": {
+          "hits": "[LookupHit]",
+          "requestId": "UInt64",
+          "truncated": "Bool"
+        },
+        "init_params": {
+          "hits": {
+            "default": null,
+            "type": "[LookupHit]"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "truncated": {
+            "default": null,
+            "type": "Bool"
+          }
+        }
+      },
+      "FormOfLink": {
+        "fields": {
+          "position": "UInt32",
+          "rules": "[String]",
+          "source": "EntryRef",
+          "term": "String"
+        },
+        "init_params": {
+          "position": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "rules": {
+            "default": null,
+            "type": "[String]"
+          },
+          "source": {
+            "default": null,
+            "type": "EntryRef"
+          },
+          "term": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "FormOfOptions": {
+        "fields": {
+          "maxDepth": "UInt32",
+          "maxLinks": "UInt32",
+          "maxTargets": "UInt32"
+        },
+        "init_params": {
+          "maxDepth": {
+            "default": "UInt32(8)",
+            "type": "UInt32"
+          },
+          "maxLinks": {
+            "default": "UInt32(64)",
+            "type": "UInt32"
+          },
+          "maxTargets": {
+            "default": "UInt32(128)",
+            "type": "UInt32"
+          }
+        }
+      },
+      "FormOfPath": {
+        "fields": {
+          "outcome": "FormOfOutcome",
+          "steps": "[FormOfStep]"
+        },
+        "init_params": {
+          "outcome": {
+            "default": null,
+            "type": "FormOfOutcome"
+          },
+          "steps": {
+            "default": null,
+            "type": "[FormOfStep]"
+          }
+        }
+      },
+      "FormOfRequest": {
+        "fields": {
+          "entry": "EntryRef",
+          "options": "FormOfOptions",
+          "requestId": "UInt64"
+        },
+        "init_params": {
+          "entry": {
+            "default": null,
+            "type": "EntryRef"
+          },
+          "options": {
+            "default": "FormOfOptions()",
+            "type": "FormOfOptions"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          }
+        }
+      },
+      "FormOfResponse": {
+        "fields": {
+          "limitsReached": "[FormOfLimit]",
+          "linksRead": "UInt32",
+          "paths": "[FormOfPath]",
+          "requestId": "UInt64",
+          "targetsFollowed": "UInt32"
+        },
+        "init_params": {
+          "limitsReached": {
+            "default": null,
+            "type": "[FormOfLimit]"
+          },
+          "linksRead": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "paths": {
+            "default": null,
+            "type": "[FormOfPath]"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "targetsFollowed": {
+            "default": null,
+            "type": "UInt32"
+          }
+        }
+      },
+      "FormOfStep": {
+        "fields": {
+          "link": "FormOfLink",
+          "target": "LookupHit"
+        },
+        "init_params": {
+          "link": {
+            "default": null,
+            "type": "FormOfLink"
+          },
+          "target": {
+            "default": null,
+            "type": "LookupHit"
+          }
+        }
+      },
+      "Frequency": {
+        "fields": {
+          "display": "String",
+          "source": "MetaSource",
+          "value": "Int64?"
+        },
+        "init_params": {
+          "display": {
+            "default": null,
+            "type": "String"
+          },
+          "source": {
+            "default": null,
+            "type": "MetaSource"
+          },
+          "value": {
+            "default": null,
+            "type": "Int64?"
+          }
+        }
+      },
+      "HostEngineOptions": {
+        "fields": {
+          "frequency": "HostFrequency"
+        },
+        "init_params": {
+          "frequency": {
+            "default": null,
+            "type": "HostFrequency"
+          }
+        }
+      },
+      "ImportProgress": {
+        "fields": {
+          "entries": "UInt64",
+          "metaRows": "UInt64",
+          "phase": "ImportPhase",
+          "processedBytes": "UInt64",
+          "totalBytes": "UInt64"
+        },
+        "init_params": {
+          "entries": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "metaRows": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "phase": {
+            "default": null,
+            "type": "ImportPhase"
+          },
+          "processedBytes": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "totalBytes": {
+            "default": null,
+            "type": "UInt64"
+          }
+        }
+      },
+      "ImportRequest": {
+        "fields": {
+          "replace": "String?"
+        },
+        "init_params": {
+          "replace": {
+            "default": "nil",
+            "type": "String?"
+          }
+        }
+      },
+      "InstallConflict": {
+        "fields": {
+          "archiveRevision": "String",
+          "archiveTitle": "String",
+          "customTitle": "String?",
+          "dictionaryId": "String",
+          "revision": "String",
+          "title": "String"
+        },
+        "init_params": {
+          "archiveRevision": {
+            "default": null,
+            "type": "String"
+          },
+          "archiveTitle": {
+            "default": null,
+            "type": "String"
+          },
+          "customTitle": {
+            "default": "nil",
+            "type": "String?"
+          },
+          "dictionaryId": {
+            "default": null,
+            "type": "String"
+          },
+          "revision": {
+            "default": null,
+            "type": "String"
+          },
+          "title": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "InstalledDictionary": {
+        "fields": {
+          "attribution": "String",
+          "author": "String?",
+          "customTitle": "String?",
+          "dictionaryId": "String",
+          "downloadUrl": "String?",
+          "enabled": "Bool",
+          "entryCount": "UInt64",
+          "frequencyMode": "FrequencyMode?",
+          "indexUrl": "String?",
+          "isUpdatable": "Bool",
+          "kinds": "[DictionaryKind]",
+          "metaCount": "UInt64",
+          "revision": "String",
+          "sizeBytes": "UInt64",
+          "snapshotId": "String",
+          "sourceSha256": "String",
+          "title": "String"
+        },
+        "init_params": {
+          "attribution": {
+            "default": null,
+            "type": "String"
+          },
+          "author": {
+            "default": "nil",
+            "type": "String?"
+          },
+          "customTitle": {
+            "default": "nil",
+            "type": "String?"
+          },
+          "dictionaryId": {
+            "default": null,
+            "type": "String"
+          },
+          "downloadUrl": {
+            "default": "nil",
+            "type": "String?"
+          },
+          "enabled": {
+            "default": null,
+            "type": "Bool"
+          },
+          "entryCount": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "frequencyMode": {
+            "default": null,
+            "type": "FrequencyMode?"
+          },
+          "indexUrl": {
+            "default": "nil",
+            "type": "String?"
+          },
+          "isUpdatable": {
+            "default": "false",
+            "type": "Bool"
+          },
+          "kinds": {
+            "default": null,
+            "type": "[DictionaryKind]"
+          },
+          "metaCount": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "revision": {
+            "default": null,
+            "type": "String"
+          },
+          "sizeBytes": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "snapshotId": {
+            "default": null,
+            "type": "String"
+          },
+          "sourceSha256": {
+            "default": null,
+            "type": "String"
+          },
+          "title": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "Ipa": {
+        "fields": {
+          "reading": "String",
+          "source": "MetaSource",
+          "transcriptions": "[String]"
+        },
+        "init_params": {
+          "reading": {
+            "default": null,
+            "type": "String"
+          },
+          "source": {
+            "default": null,
+            "type": "MetaSource"
+          },
+          "transcriptions": {
+            "default": null,
+            "type": "[String]"
+          }
+        }
+      },
+      "JapaneseLookupAtRequest": {
+        "fields": {
+          "options": "JapaneseLookupOptions",
+          "position": "UInt32",
+          "requestId": "UInt64",
+          "text": "String",
+          "unit": "CoordinateUnit"
+        },
+        "init_params": {
+          "options": {
+            "default": null,
+            "type": "JapaneseLookupOptions"
+          },
+          "position": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "text": {
+            "default": null,
+            "type": "String"
+          },
+          "unit": {
+            "default": null,
+            "type": "CoordinateUnit"
+          }
+        }
+      },
+      "JapaneseLookupAtResponse": {
+        "fields": {
+          "context": "ContextRanking?",
+          "hits": "[JapaneseLookupHit]",
+          "limitsReached": "[JapaneseLookupLimit]",
+          "requestId": "UInt64",
+          "resolvedPosition": "DualOffset",
+          "stats": "JapaneseLookupStats",
+          "textUtf16Len": "UInt32",
+          "textUtf8Len": "UInt32"
+        },
+        "init_params": {
+          "context": {
+            "default": "nil",
+            "type": "ContextRanking?"
+          },
+          "hits": {
+            "default": null,
+            "type": "[JapaneseLookupHit]"
+          },
+          "limitsReached": {
+            "default": null,
+            "type": "[JapaneseLookupLimit]"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "resolvedPosition": {
+            "default": null,
+            "type": "DualOffset"
+          },
+          "stats": {
+            "default": null,
+            "type": "JapaneseLookupStats"
+          },
+          "textUtf16Len": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "textUtf8Len": {
+            "default": null,
+            "type": "UInt32"
+          }
+        }
+      },
+      "JapaneseLookupHit": {
+        "fields": {
+          "formOf": "[FormOfPath]",
+          "hit": "LookupHit",
+          "normalizations": "[NormalizationStep]",
+          "span": "DualSpan",
+          "transformations": "[DeinflectionStep]"
+        },
+        "init_params": {
+          "formOf": {
+            "default": null,
+            "type": "[FormOfPath]"
+          },
+          "hit": {
+            "default": null,
+            "type": "LookupHit"
+          },
+          "normalizations": {
+            "default": null,
+            "type": "[NormalizationStep]"
+          },
+          "span": {
+            "default": null,
+            "type": "DualSpan"
+          },
+          "transformations": {
+            "default": null,
+            "type": "[DeinflectionStep]"
+          }
+        }
+      },
+      "JapaneseLookupOptions": {
+        "fields": {
+          "context": "ContextPolicies",
+          "diversifySpans": "Bool",
+          "formOf": "FormOfOptions?",
+          "forwardSpanChars": "UInt32",
+          "limit": "UInt32",
+          "maxCandidates": "UInt32",
+          "maxDepth": "UInt32",
+          "maxSourceCandidates": "UInt32",
+          "maxWordChars": "UInt32",
+          "morphology": "MorphologyGroups",
+          "normalization": "NormalizationOptions?",
+          "ranking": "JapaneseRanking",
+          "transformationRanking": "TransformationRanking",
+          "wordHits": "UInt32"
+        },
+        "init_params": {
+          "context": {
+            "default": "ContextPolicies()",
+            "type": "ContextPolicies"
+          },
+          "diversifySpans": {
+            "default": "false",
+            "type": "Bool"
+          },
+          "formOf": {
+            "default": "nil",
+            "type": "FormOfOptions?"
+          },
+          "forwardSpanChars": {
+            "default": "UInt32(0)",
+            "type": "UInt32"
+          },
+          "limit": {
+            "default": "UInt32(20)",
+            "type": "UInt32"
+          },
+          "maxCandidates": {
+            "default": "UInt32(4096)",
+            "type": "UInt32"
+          },
+          "maxDepth": {
+            "default": "UInt32(6)",
+            "type": "UInt32"
+          },
+          "maxSourceCandidates": {
+            "default": "UInt32(1024)",
+            "type": "UInt32"
+          },
+          "maxWordChars": {
+            "default": "UInt32(32)",
+            "type": "UInt32"
+          },
+          "morphology": {
+            "default": "MorphologyGroups()",
+            "type": "MorphologyGroups"
+          },
+          "normalization": {
+            "default": "nil",
+            "type": "NormalizationOptions?"
+          },
+          "ranking": {
+            "default": null,
+            "type": "JapaneseRanking"
+          },
+          "transformationRanking": {
+            "default": null,
+            "type": "TransformationRanking"
+          },
+          "wordHits": {
+            "default": "UInt32(0)",
+            "type": "UInt32"
+          }
+        }
+      },
+      "JapaneseLookupRequest": {
+        "fields": {
+          "options": "JapaneseLookupOptions",
+          "query": "String",
+          "requestId": "UInt64"
+        },
+        "init_params": {
+          "options": {
+            "default": null,
+            "type": "JapaneseLookupOptions"
+          },
+          "query": {
+            "default": null,
+            "type": "String"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          }
+        }
+      },
+      "JapaneseLookupResponse": {
+        "fields": {
+          "context": "ContextRanking?",
+          "hits": "[JapaneseLookupHit]",
+          "limitsReached": "[JapaneseLookupLimit]",
+          "requestId": "UInt64",
+          "stats": "JapaneseLookupStats",
+          "textUtf16Len": "UInt32",
+          "textUtf8Len": "UInt32"
+        },
+        "init_params": {
+          "context": {
+            "default": "nil",
+            "type": "ContextRanking?"
+          },
+          "hits": {
+            "default": null,
+            "type": "[JapaneseLookupHit]"
+          },
+          "limitsReached": {
+            "default": null,
+            "type": "[JapaneseLookupLimit]"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "stats": {
+            "default": null,
+            "type": "JapaneseLookupStats"
+          },
+          "textUtf16Len": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "textUtf8Len": {
+            "default": null,
+            "type": "UInt32"
+          }
+        }
+      },
+      "JapaneseLookupStats": {
+        "fields": {
+          "candidatesGenerated": "UInt32",
+          "candidatesSearched": "UInt32",
+          "formOfLinksRead": "UInt32",
+          "formOfTargetsFollowed": "UInt32",
+          "katakanaNameCandidatesFiltered": "UInt32",
+          "sourceCandidates": "UInt32"
+        },
+        "init_params": {
+          "candidatesGenerated": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "candidatesSearched": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "formOfLinksRead": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "formOfTargetsFollowed": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "katakanaNameCandidatesFiltered": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "sourceCandidates": {
+            "default": null,
+            "type": "UInt32"
+          }
+        }
+      },
+      "LoadSelectedRequest": {
+        "fields": {
+          "requestId": "UInt64",
+          "resolutionId": "ResolutionId",
+          "schemaVersion": "UInt32",
+          "wordIds": "[SelectedWordId]"
+        },
+        "init_params": {
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "resolutionId": {
+            "default": null,
+            "type": "ResolutionId"
+          },
+          "schemaVersion": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "wordIds": {
+            "default": null,
+            "type": "[SelectedWordId]"
+          }
+        }
+      },
+      "LoadedCard": {
+        "fields": {
+          "card": "ReaderCard",
+          "id": "SelectedWordId"
+        },
+        "init_params": {
+          "card": {
+            "default": null,
+            "type": "ReaderCard"
+          },
+          "id": {
+            "default": null,
+            "type": "SelectedWordId"
+          }
+        }
+      },
+      "LoadedCardsResponse": {
+        "fields": {
+          "cards": "[LoadedCard]",
+          "decision": "ReaderDecision",
+          "requestId": "UInt64",
+          "resolutionId": "ResolutionId",
+          "schemaVersion": "UInt32"
+        },
+        "init_params": {
+          "cards": {
+            "default": null,
+            "type": "[LoadedCard]"
+          },
+          "decision": {
+            "default": null,
+            "type": "ReaderDecision"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "resolutionId": {
+            "default": null,
+            "type": "ResolutionId"
+          },
+          "schemaVersion": {
+            "default": null,
+            "type": "UInt32"
+          }
+        }
+      },
+      "LookupAtHit": {
+        "fields": {
+          "hit": "LookupHit",
+          "span": "DualSpan"
+        },
+        "init_params": {
+          "hit": {
+            "default": null,
+            "type": "LookupHit"
+          },
+          "span": {
+            "default": null,
+            "type": "DualSpan"
+          }
+        }
+      },
+      "LookupAtOptions": {
+        "fields": {
+          "limit": "UInt32",
+          "maxCandidates": "UInt32",
+          "maxWordChars": "UInt32"
+        },
+        "init_params": {
+          "limit": {
+            "default": "UInt32(20)",
+            "type": "UInt32"
+          },
+          "maxCandidates": {
+            "default": "UInt32(1024)",
+            "type": "UInt32"
+          },
+          "maxWordChars": {
+            "default": "UInt32(32)",
+            "type": "UInt32"
+          }
+        }
+      },
+      "LookupAtRequest": {
+        "fields": {
+          "options": "LookupAtOptions",
+          "position": "UInt32",
+          "requestId": "UInt64",
+          "text": "String",
+          "unit": "CoordinateUnit"
+        },
+        "init_params": {
+          "options": {
+            "default": "LookupAtOptions()",
+            "type": "LookupAtOptions"
+          },
+          "position": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "text": {
+            "default": null,
+            "type": "String"
+          },
+          "unit": {
+            "default": null,
+            "type": "CoordinateUnit"
+          }
+        }
+      },
+      "LookupAtResponse": {
+        "fields": {
+          "candidatesSearched": "UInt32",
+          "hits": "[LookupAtHit]",
+          "limitsReached": "[LookupAtLimit]",
+          "requestId": "UInt64",
+          "resolvedPosition": "DualOffset",
+          "textUtf16Len": "UInt32",
+          "textUtf8Len": "UInt32"
+        },
+        "init_params": {
+          "candidatesSearched": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "hits": {
+            "default": null,
+            "type": "[LookupAtHit]"
+          },
+          "limitsReached": {
+            "default": null,
+            "type": "[LookupAtLimit]"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "resolvedPosition": {
+            "default": null,
+            "type": "DualOffset"
+          },
+          "textUtf16Len": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "textUtf8Len": {
+            "default": null,
+            "type": "UInt32"
+          }
+        }
+      },
+      "LookupHit": {
+        "fields": {
+          "entry": "EntryRef",
+          "matchedAs": "MatchKind",
+          "reading": "String",
+          "source": "SourceLocation",
+          "term": "String"
+        },
+        "init_params": {
+          "entry": {
+            "default": null,
+            "type": "EntryRef"
+          },
+          "matchedAs": {
+            "default": null,
+            "type": "MatchKind"
+          },
+          "reading": {
+            "default": null,
+            "type": "String"
+          },
+          "source": {
+            "default": null,
+            "type": "SourceLocation"
+          },
+          "term": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "MetaSource": {
+        "fields": {
+          "dictionaryId": "String",
+          "snapshotId": "String",
+          "title": "String"
+        },
+        "init_params": {
+          "dictionaryId": {
+            "default": null,
+            "type": "String"
+          },
+          "snapshotId": {
+            "default": null,
+            "type": "String"
+          },
+          "title": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "Metadata": {
+        "fields": {
+          "attribution": "String",
+          "description": "String",
+          "format": "UInt32",
+          "rawJson": "String",
+          "revision": "String",
+          "snapshotId": "String",
+          "title": "String"
+        },
+        "init_params": {
+          "attribution": {
+            "default": null,
+            "type": "String"
+          },
+          "description": {
+            "default": null,
+            "type": "String"
+          },
+          "format": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "rawJson": {
+            "default": null,
+            "type": "String"
+          },
+          "revision": {
+            "default": null,
+            "type": "String"
+          },
+          "snapshotId": {
+            "default": null,
+            "type": "String"
+          },
+          "title": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "MetadataRequest": {
+        "fields": {
+          "requestId": "UInt64",
+          "snapshotId": "String"
+        },
+        "init_params": {
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "snapshotId": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "MetadataResponse": {
+        "fields": {
+          "metadata": "Metadata",
+          "requestId": "UInt64"
+        },
+        "init_params": {
+          "metadata": {
+            "default": null,
+            "type": "Metadata"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          }
+        }
+      },
+      "MorphologyGroups": {
+        "fields": {
+          "auxiliary": "Bool",
+          "connective": "Bool",
+          "extended": "Bool",
+          "kansai": "Bool",
+          "stem": "Bool"
+        },
+        "init_params": {
+          "auxiliary": {
+            "default": "true",
+            "type": "Bool"
+          },
+          "connective": {
+            "default": "true",
+            "type": "Bool"
+          },
+          "extended": {
+            "default": "true",
+            "type": "Bool"
+          },
+          "kansai": {
+            "default": "false",
+            "type": "Bool"
+          },
+          "stem": {
+            "default": "true",
+            "type": "Bool"
+          }
+        }
+      },
+      "NormalizationOptions": {
+        "fields": {
+          "combiningVoicing": "Bool",
+          "emphaticSequences": "Bool",
+          "halfwidthKatakana": "Bool",
+          "hiraganaToKatakana": "Bool",
+          "iterationMarks": "Bool",
+          "kanaScriptBoundary": "Bool",
+          "kanjiVariants": "Bool",
+          "katakanaToHiragana": "Bool",
+          "nfkc": "Bool",
+          "prolongedSound": "Bool",
+          "variationSelectors": "Bool"
+        },
+        "init_params": {
+          "combiningVoicing": {
+            "default": null,
+            "type": "Bool"
+          },
+          "emphaticSequences": {
+            "default": "false",
+            "type": "Bool"
+          },
+          "halfwidthKatakana": {
+            "default": null,
+            "type": "Bool"
+          },
+          "hiraganaToKatakana": {
+            "default": "false",
+            "type": "Bool"
+          },
+          "iterationMarks": {
+            "default": null,
+            "type": "Bool"
+          },
+          "kanaScriptBoundary": {
+            "default": "false",
+            "type": "Bool"
+          },
+          "kanjiVariants": {
+            "default": "false",
+            "type": "Bool"
+          },
+          "katakanaToHiragana": {
+            "default": null,
+            "type": "Bool"
+          },
+          "nfkc": {
+            "default": "false",
+            "type": "Bool"
+          },
+          "prolongedSound": {
+            "default": null,
+            "type": "Bool"
+          },
+          "variationSelectors": {
+            "default": "false",
+            "type": "Bool"
+          }
+        }
+      },
+      "NormalizationStep": {
+        "fields": {
+          "from": "String",
+          "rule": "NormalizationRule",
+          "to": "String"
+        },
+        "init_params": {
+          "from": {
+            "default": null,
+            "type": "String"
+          },
+          "rule": {
+            "default": null,
+            "type": "NormalizationRule"
+          },
+          "to": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "Pitch": {
+        "fields": {
+          "accents": "[PitchAccent]",
+          "reading": "String",
+          "source": "MetaSource"
+        },
+        "init_params": {
+          "accents": {
+            "default": null,
+            "type": "[PitchAccent]"
+          },
+          "reading": {
+            "default": null,
+            "type": "String"
+          },
+          "source": {
+            "default": null,
+            "type": "MetaSource"
+          }
+        }
+      },
+      "PitchAccent": {
+        "fields": {
+          "devoice": "[UInt32]",
+          "downstep": "UInt32?",
+          "nasal": "[UInt32]",
+          "pattern": "String?",
+          "tags": "[String]"
+        },
+        "init_params": {
+          "devoice": {
+            "default": null,
+            "type": "[UInt32]"
+          },
+          "downstep": {
+            "default": null,
+            "type": "UInt32?"
+          },
+          "nasal": {
+            "default": null,
+            "type": "[UInt32]"
+          },
+          "pattern": {
+            "default": null,
+            "type": "String?"
+          },
+          "tags": {
+            "default": null,
+            "type": "[String]"
+          }
+        }
+      },
+      "ReaderCard": {
+        "fields": {
+          "meta": "TermMeta",
+          "sections": "[ReaderSection]",
+          "termTags": "[Tag]",
+          "word": "ReaderWord"
+        },
+        "init_params": {
+          "meta": {
+            "default": null,
+            "type": "TermMeta"
+          },
+          "sections": {
+            "default": null,
+            "type": "[ReaderSection]"
+          },
+          "termTags": {
+            "default": null,
+            "type": "[Tag]"
+          },
+          "word": {
+            "default": null,
+            "type": "ReaderWord"
+          }
+        }
+      },
+      "ReaderDecision": {
+        "fields": {
+          "contextStatus": "String",
+          "highlight": "DualSpan?",
+          "limitsReached": "[String]",
+          "outcome": "String",
+          "resolvedPosition": "DualOffset",
+          "token": "TokenInfo?"
+        },
+        "init_params": {
+          "contextStatus": {
+            "default": null,
+            "type": "String"
+          },
+          "highlight": {
+            "default": null,
+            "type": "DualSpan?"
+          },
+          "limitsReached": {
+            "default": null,
+            "type": "[String]"
+          },
+          "outcome": {
+            "default": null,
+            "type": "String"
+          },
+          "resolvedPosition": {
+            "default": null,
+            "type": "DualOffset"
+          },
+          "token": {
+            "default": null,
+            "type": "TokenInfo?"
+          }
+        }
+      },
+      "ReaderSection": {
+        "fields": {
+          "articles": "[Article]",
+          "dictionaryId": "String",
+          "snapshotId": "String",
+          "tags": "[Tag]",
+          "title": "String"
+        },
+        "init_params": {
+          "articles": {
+            "default": null,
+            "type": "[Article]"
+          },
+          "dictionaryId": {
+            "default": null,
+            "type": "String"
+          },
+          "snapshotId": {
+            "default": null,
+            "type": "String"
+          },
+          "tags": {
+            "default": null,
+            "type": "[Tag]"
+          },
+          "title": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "ReaderWord": {
+        "fields": {
+          "hits": "[JapaneseLookupHit]",
+          "reading": "String",
+          "span": "DualSpan",
+          "term": "String"
+        },
+        "init_params": {
+          "hits": {
+            "default": null,
+            "type": "[JapaneseLookupHit]"
+          },
+          "reading": {
+            "default": null,
+            "type": "String"
+          },
+          "span": {
+            "default": null,
+            "type": "DualSpan"
+          },
+          "term": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "ResolutionId": {
+        "fields": {
+          "generation": "String",
+          "sequence": "UInt64"
+        },
+        "init_params": {
+          "generation": {
+            "default": null,
+            "type": "String"
+          },
+          "sequence": {
+            "default": null,
+            "type": "UInt64"
+          }
+        }
+      },
+      "ResolveRequest": {
+        "fields": {
+          "context": "ContextMode?",
+          "maxWords": "UInt32?",
+          "position": "UInt32",
+          "requestId": "UInt64",
+          "ruby": "[Ruby]",
+          "schemaVersion": "UInt32",
+          "text": "String",
+          "unit": "CoordinateUnit"
+        },
+        "init_params": {
+          "context": {
+            "default": "nil",
+            "type": "ContextMode?"
+          },
+          "maxWords": {
+            "default": "nil",
+            "type": "UInt32?"
+          },
+          "position": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "ruby": {
+            "default": "[]",
+            "type": "[Ruby]"
+          },
+          "schemaVersion": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "text": {
+            "default": null,
+            "type": "String"
+          },
+          "unit": {
+            "default": null,
+            "type": "CoordinateUnit"
+          }
+        }
+      },
+      "ResolveResponse": {
+        "fields": {
+          "decision": "ReaderDecision",
+          "requestId": "UInt64",
+          "resolutionId": "ResolutionId",
+          "schemaVersion": "UInt32",
+          "words": "[SelectedWord]"
+        },
+        "init_params": {
+          "decision": {
+            "default": null,
+            "type": "ReaderDecision"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "resolutionId": {
+            "default": null,
+            "type": "ResolutionId"
+          },
+          "schemaVersion": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "words": {
+            "default": null,
+            "type": "[SelectedWord]"
+          }
+        }
+      },
+      "ResourceRequest": {
+        "fields": {
+          "path": "String",
+          "requestId": "UInt64",
+          "snapshotId": "String"
+        },
+        "init_params": {
+          "path": {
+            "default": null,
+            "type": "String"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "snapshotId": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "ResourceResponse": {
+        "fields": {
+          "bytes": "Data?",
+          "path": "String",
+          "requestId": "UInt64",
+          "snapshotId": "String"
+        },
+        "init_params": {
+          "bytes": {
+            "default": null,
+            "type": "Data?"
+          },
+          "path": {
+            "default": null,
+            "type": "String"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "snapshotId": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "Ruby": {
+        "fields": {
+          "base": "Span",
+          "reading": "String"
+        },
+        "init_params": {
+          "base": {
+            "default": null,
+            "type": "Span"
+          },
+          "reading": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "SelectedWord": {
+        "fields": {
+          "id": "SelectedWordId",
+          "origins": "[String]",
+          "word": "ReaderWord"
+        },
+        "init_params": {
+          "id": {
+            "default": null,
+            "type": "SelectedWordId"
+          },
+          "origins": {
+            "default": null,
+            "type": "[String]"
+          },
+          "word": {
+            "default": null,
+            "type": "ReaderWord"
+          }
+        }
+      },
+      "SelectedWordId": {
+        "fields": {
+          "index": "UInt32",
+          "resolutionId": "ResolutionId"
+        },
+        "init_params": {
+          "index": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "resolutionId": {
+            "default": null,
+            "type": "ResolutionId"
+          }
+        }
+      },
+      "SourceLocation": {
+        "fields": {
+          "bank": "UInt64",
+          "row": "UInt64"
+        },
+        "init_params": {
+          "bank": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "row": {
+            "default": null,
+            "type": "UInt64"
+          }
+        }
+      },
+      "Span": {
+        "fields": {
+          "end": "UInt32",
+          "start": "UInt32"
+        },
+        "init_params": {
+          "end": {
+            "default": null,
+            "type": "UInt32"
+          },
+          "start": {
+            "default": null,
+            "type": "UInt32"
+          }
+        }
+      },
+      "Tag": {
+        "fields": {
+          "category": "String",
+          "name": "String",
+          "notes": "String",
+          "order": "Int64",
+          "score": "Int64"
+        },
+        "init_params": {
+          "category": {
+            "default": null,
+            "type": "String"
+          },
+          "name": {
+            "default": null,
+            "type": "String"
+          },
+          "notes": {
+            "default": null,
+            "type": "String"
+          },
+          "order": {
+            "default": null,
+            "type": "Int64"
+          },
+          "score": {
+            "default": null,
+            "type": "Int64"
+          }
+        }
+      },
+      "TagsRequest": {
+        "fields": {
+          "requestId": "UInt64",
+          "snapshotId": "String"
+        },
+        "init_params": {
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "snapshotId": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "TagsResponse": {
+        "fields": {
+          "requestId": "UInt64",
+          "tags": "[Tag]"
+        },
+        "init_params": {
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          },
+          "tags": {
+            "default": null,
+            "type": "[Tag]"
+          }
+        }
+      },
+      "TermKey": {
+        "fields": {
+          "reading": "String",
+          "term": "String"
+        },
+        "init_params": {
+          "reading": {
+            "default": null,
+            "type": "String"
+          },
+          "term": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "TermMeta": {
+        "fields": {
+          "frequencies": "[Frequency]",
+          "ipa": "[Ipa]",
+          "pitches": "[Pitch]",
+          "reading": "String",
+          "term": "String"
+        },
+        "init_params": {
+          "frequencies": {
+            "default": null,
+            "type": "[Frequency]"
+          },
+          "ipa": {
+            "default": null,
+            "type": "[Ipa]"
+          },
+          "pitches": {
+            "default": null,
+            "type": "[Pitch]"
+          },
+          "reading": {
+            "default": null,
+            "type": "String"
+          },
+          "term": {
+            "default": null,
+            "type": "String"
+          }
+        }
+      },
+      "TermMetaRequest": {
+        "fields": {
+          "keys": "[TermKey]",
+          "requestId": "UInt64"
+        },
+        "init_params": {
+          "keys": {
+            "default": null,
+            "type": "[TermKey]"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          }
+        }
+      },
+      "TermMetaResponse": {
+        "fields": {
+          "items": "[TermMeta]",
+          "requestId": "UInt64"
+        },
+        "init_params": {
+          "items": {
+            "default": null,
+            "type": "[TermMeta]"
+          },
+          "requestId": {
+            "default": null,
+            "type": "UInt64"
+          }
+        }
+      },
+      "TokenInfo": {
+        "fields": {
+          "lemma": "String",
+          "oov": "Bool",
+          "reading": "String",
+          "span": "DualSpan",
+          "tags": "[Tag]"
+        },
+        "init_params": {
+          "lemma": {
+            "default": null,
+            "type": "String"
+          },
+          "oov": {
+            "default": null,
+            "type": "Bool"
+          },
+          "reading": {
+            "default": "\"\"",
+            "type": "String"
+          },
+          "span": {
+            "default": null,
+            "type": "DualSpan"
+          },
+          "tags": {
+            "default": null,
+            "type": "[Tag]"
+          }
+        }
+      }
+    }
+  },
+  "wasm_ts": {
+    "classes": {
+      "SudachiUpload": {
+        "[Symbol.dispose]": "(): void",
+        "bytes_loaded": "(): number",
+        "constructor": "(total_bytes: number)",
+        "free": "(): void",
+        "push_chunk": "(chunk: Uint8Array | number[]): void"
+      },
+      "WasmEngine": {
+        "[Symbol.dispose]": "(): void",
+        "analyze_text": "(request: any): any",
+        "articles": "(request: any): any",
+        "collect_garbage": "(): void",
+        "configure": "(options: any): void",
+        "delete": "(dictionary_id: string): void",
+        "ensure_import_capacity": "(): Promise<void>",
+        "free": "(): void",
+        "install": "(zip: Uint8Array | number[], request: any, on_progress?: Function | null): any",
+        "list": "(): any",
+        "load_article": "(request: any): any",
+        "load_resource": "(request: any): Uint8Array | undefined",
+        "load_selected": "(request: any): any",
+        "load_sudachi": "(upload: SudachiUpload): void",
+        "lookup_at": "(request: any): any",
+        "lookup_cards": "(request: any): any",
+        "lookup_exact": "(request: any): any",
+        "lookup_japanese": "(request: any): any",
+        "lookup_japanese_at": "(request: any): any",
+        "metadata": "(request: any): any",
+        "pause_storage": "(): void",
+        "release_resolution": "(resolution_id: any): void",
+        "rename": "(dictionary_id: string, title?: string | null): void",
+        "resolve": "(request: any): any",
+        "resolve_form_of": "(request: any): any",
+        "set_enabled": "(dictionary_id: string, enabled: boolean): void",
+        "set_order": "(ids: string[]): void",
+        "static open_memory": "(): WasmEngine",
+        "static open_opfs": "(directory: string, initial_capacity?: number | null): Promise<WasmEngine>",
+        "status": "(): any",
+        "tags": "(request: any): any",
+        "term_meta": "(request: any): any",
+        "unload_sudachi": "(): void",
+        "verify_integrity": "(): bigint"
+      }
+    },
+    "constants": {},
+    "functions": {
+      "initSync": "(module: { module: SyncInitInput } | SyncInitInput): InitOutput"
+    },
+    "interfaces": {
+      "AnalyzeTextRequest": {
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "text": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "AnalyzeTextResponse": {
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "tokens": {
+          "optional": false,
+          "type": "TokenInfo[]"
+        }
+      },
+      "Article": {
+        "definition_tags": {
+          "optional": false,
+          "type": "string[]"
+        },
+        "effective_reading": {
+          "optional": false,
+          "type": "string"
+        },
+        "entry": {
+          "optional": false,
+          "type": "EntryRef"
+        },
+        "glossary": {
+          "optional": false,
+          "type": "GlossaryItem[]"
+        },
+        "reading": {
+          "optional": false,
+          "type": "string"
+        },
+        "rules": {
+          "optional": false,
+          "type": "string[]"
+        },
+        "score": {
+          "optional": false,
+          "type": "string"
+        },
+        "score_f64": {
+          "optional": false,
+          "type": "number | undefined"
+        },
+        "sequence": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "source": {
+          "optional": false,
+          "type": "SourceLocation"
+        },
+        "term": {
+          "optional": false,
+          "type": "string"
+        },
+        "term_tags": {
+          "optional": false,
+          "type": "string[]"
+        }
+      },
+      "ArticleRequest": {
+        "entry": {
+          "optional": false,
+          "type": "EntryRef"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        }
+      },
+      "ArticleResponse": {
+        "article": {
+          "optional": false,
+          "type": "Article"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        }
+      },
+      "ArticlesRequest": {
+        "entries": {
+          "optional": false,
+          "type": "EntryRef[]"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        }
+      },
+      "ArticlesResponse": {
+        "articles": {
+          "optional": false,
+          "type": "Article[]"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        }
+      },
+      "CardsResponse": {
+        "cards": {
+          "optional": false,
+          "type": "ReaderCard[]"
+        },
+        "decision": {
+          "optional": false,
+          "type": "ReaderDecision"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "schema_version": {
+          "optional": false,
+          "type": "number"
+        }
+      },
+      "ContextPolicies": {
+        "drop_particle_homophones": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "filter_katakana_names": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "final_particle_pairs": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "kana_expressions": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "nested_units": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "particle_capture": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "particle_pairs": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "reading_ranking": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "rerank": {
+          "optional": true,
+          "type": "boolean"
+        }
+      },
+      "ContextRanking": {
+        "fallbacks": {
+          "optional": false,
+          "type": "ContextFallback[]"
+        },
+        "promotions": {
+          "optional": true,
+          "type": "ContextPromotion[]"
+        },
+        "reordered": {
+          "optional": false,
+          "type": "boolean"
+        }
+      },
+      "ContractError": {
+        "code": {
+          "optional": false,
+          "type": "ContractErrorCode"
+        },
+        "conflict": {
+          "optional": true,
+          "type": "InstallConflict"
+        },
+        "message": {
+          "optional": false,
+          "type": "string"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint | undefined"
+        }
+      },
+      "DeinflectionStep": {
+        "from": {
+          "optional": false,
+          "type": "string"
+        },
+        "inflection": {
+          "optional": false,
+          "type": "Inflection"
+        },
+        "required_class": {
+          "optional": false,
+          "type": "InflectionClass"
+        },
+        "to": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "DictionaryInfo": {
+        "dictionary_id": {
+          "optional": false,
+          "type": "string"
+        },
+        "entry_count": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "form_of_count": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "frequency_mode": {
+          "optional": false,
+          "type": "FrequencyMode | undefined"
+        },
+        "kinds": {
+          "optional": false,
+          "type": "DictionaryKind[]"
+        },
+        "resource_count": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "revision": {
+          "optional": false,
+          "type": "string"
+        },
+        "snapshot_id": {
+          "optional": false,
+          "type": "string"
+        },
+        "source_sha256": {
+          "optional": false,
+          "type": "string"
+        },
+        "title": {
+          "optional": false,
+          "type": "string"
+        },
+        "uninterpreted_banks": {
+          "optional": false,
+          "type": "string[]"
+        }
+      },
+      "DualOffset": {
+        "utf16": {
+          "optional": false,
+          "type": "number"
+        },
+        "utf8": {
+          "optional": false,
+          "type": "number"
+        }
+      },
+      "DualSpan": {
+        "utf16": {
+          "optional": false,
+          "type": "Span"
+        },
+        "utf8": {
+          "optional": false,
+          "type": "Span"
+        }
+      },
+      "EntryRef": {
+        "entry_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "snapshot_id": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "ExactLookupRequest": {
+        "limit": {
+          "optional": false,
+          "type": "number"
+        },
+        "query": {
+          "optional": false,
+          "type": "string"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        }
+      },
+      "ExactLookupResponse": {
+        "hits": {
+          "optional": false,
+          "type": "LookupHit[]"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "truncated": {
+          "optional": false,
+          "type": "boolean"
+        }
+      },
+      "FormOfLink": {
+        "position": {
+          "optional": false,
+          "type": "number"
+        },
+        "rules": {
+          "optional": false,
+          "type": "string[]"
+        },
+        "source": {
+          "optional": false,
+          "type": "EntryRef"
+        },
+        "term": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "FormOfOptions": {
+        "max_depth": {
+          "optional": true,
+          "type": "number"
+        },
+        "max_links": {
+          "optional": true,
+          "type": "number"
+        },
+        "max_targets": {
+          "optional": true,
+          "type": "number"
+        }
+      },
+      "FormOfPath": {
+        "outcome": {
+          "optional": false,
+          "type": "FormOfOutcome"
+        },
+        "steps": {
+          "optional": false,
+          "type": "FormOfStep[]"
+        }
+      },
+      "FormOfRequest": {
+        "entry": {
+          "optional": false,
+          "type": "EntryRef"
+        },
+        "options": {
+          "optional": true,
+          "type": "FormOfOptions"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        }
+      },
+      "FormOfResponse": {
+        "limits_reached": {
+          "optional": false,
+          "type": "FormOfLimit[]"
+        },
+        "links_read": {
+          "optional": false,
+          "type": "number"
+        },
+        "paths": {
+          "optional": false,
+          "type": "FormOfPath[]"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "targets_followed": {
+          "optional": false,
+          "type": "number"
+        }
+      },
+      "FormOfStep": {
+        "link": {
+          "optional": false,
+          "type": "FormOfLink"
+        },
+        "target": {
+          "optional": false,
+          "type": "LookupHit"
+        }
+      },
+      "Frequency": {
+        "display": {
+          "optional": false,
+          "type": "string"
+        },
+        "source": {
+          "optional": false,
+          "type": "MetaSource"
+        },
+        "value": {
+          "optional": false,
+          "type": "bigint | undefined"
+        }
+      },
+      "HostEngineOptions": {
+        "frequency": {
+          "optional": true,
+          "type": "HostFrequency"
+        }
+      },
+      "ImportProgress": {
+        "entries": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "meta_rows": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "phase": {
+          "optional": false,
+          "type": "ImportPhase"
+        },
+        "processed_bytes": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "total_bytes": {
+          "optional": false,
+          "type": "bigint"
+        }
+      },
+      "ImportRequest": {
+        "replace": {
+          "optional": true,
+          "type": "string | undefined"
+        }
+      },
+      "InstallConflict": {
+        "archive_revision": {
+          "optional": false,
+          "type": "string"
+        },
+        "archive_title": {
+          "optional": false,
+          "type": "string"
+        },
+        "custom_title": {
+          "optional": true,
+          "type": "string"
+        },
+        "dictionary_id": {
+          "optional": false,
+          "type": "string"
+        },
+        "revision": {
+          "optional": false,
+          "type": "string"
+        },
+        "title": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "InstalledDictionary": {
+        "attribution": {
+          "optional": false,
+          "type": "string"
+        },
+        "author": {
+          "optional": true,
+          "type": "string"
+        },
+        "custom_title": {
+          "optional": true,
+          "type": "string"
+        },
+        "dictionary_id": {
+          "optional": false,
+          "type": "string"
+        },
+        "download_url": {
+          "optional": true,
+          "type": "string"
+        },
+        "enabled": {
+          "optional": false,
+          "type": "boolean"
+        },
+        "entry_count": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "frequency_mode": {
+          "optional": false,
+          "type": "FrequencyMode | undefined"
+        },
+        "index_url": {
+          "optional": true,
+          "type": "string"
+        },
+        "is_updatable": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "kinds": {
+          "optional": false,
+          "type": "DictionaryKind[]"
+        },
+        "meta_count": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "revision": {
+          "optional": false,
+          "type": "string"
+        },
+        "size_bytes": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "snapshot_id": {
+          "optional": false,
+          "type": "string"
+        },
+        "source_sha256": {
+          "optional": false,
+          "type": "string"
+        },
+        "title": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "Ipa": {
+        "reading": {
+          "optional": false,
+          "type": "string"
+        },
+        "source": {
+          "optional": false,
+          "type": "MetaSource"
+        },
+        "transcriptions": {
+          "optional": false,
+          "type": "string[]"
+        }
+      },
+      "JapaneseLookupAtRequest": {
+        "options": {
+          "optional": false,
+          "type": "JapaneseLookupOptions"
+        },
+        "position": {
+          "optional": false,
+          "type": "number"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "text": {
+          "optional": false,
+          "type": "string"
+        },
+        "unit": {
+          "optional": false,
+          "type": "CoordinateUnit"
+        }
+      },
+      "JapaneseLookupAtResponse": {
+        "context": {
+          "optional": true,
+          "type": "ContextRanking | undefined"
+        },
+        "hits": {
+          "optional": false,
+          "type": "JapaneseLookupHit[]"
+        },
+        "limits_reached": {
+          "optional": false,
+          "type": "JapaneseLookupLimit[]"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "resolved_position": {
+          "optional": false,
+          "type": "DualOffset"
+        },
+        "stats": {
+          "optional": false,
+          "type": "JapaneseLookupStats"
+        },
+        "text_utf16_len": {
+          "optional": false,
+          "type": "number"
+        },
+        "text_utf8_len": {
+          "optional": false,
+          "type": "number"
+        }
+      },
+      "JapaneseLookupHit": {
+        "form_of": {
+          "optional": false,
+          "type": "FormOfPath[]"
+        },
+        "hit": {
+          "optional": false,
+          "type": "LookupHit"
+        },
+        "normalizations": {
+          "optional": false,
+          "type": "NormalizationStep[]"
+        },
+        "span": {
+          "optional": false,
+          "type": "DualSpan"
+        },
+        "transformations": {
+          "optional": false,
+          "type": "DeinflectionStep[]"
+        }
+      },
+      "JapaneseLookupOptions": {
+        "context": {
+          "optional": true,
+          "type": "ContextPolicies"
+        },
+        "diversify_spans": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "form_of": {
+          "optional": true,
+          "type": "FormOfOptions | undefined"
+        },
+        "forward_span_chars": {
+          "optional": true,
+          "type": "number"
+        },
+        "limit": {
+          "optional": true,
+          "type": "number"
+        },
+        "max_candidates": {
+          "optional": true,
+          "type": "number"
+        },
+        "max_depth": {
+          "optional": true,
+          "type": "number"
+        },
+        "max_source_candidates": {
+          "optional": true,
+          "type": "number"
+        },
+        "max_word_chars": {
+          "optional": true,
+          "type": "number"
+        },
+        "morphology": {
+          "optional": true,
+          "type": "MorphologyGroups"
+        },
+        "normalization": {
+          "optional": true,
+          "type": "NormalizationOptions | undefined"
+        },
+        "ranking": {
+          "optional": true,
+          "type": "JapaneseRanking"
+        },
+        "transformation_ranking": {
+          "optional": true,
+          "type": "TransformationRanking"
+        },
+        "word_hits": {
+          "optional": true,
+          "type": "number"
+        }
+      },
+      "JapaneseLookupRequest": {
+        "options": {
+          "optional": false,
+          "type": "JapaneseLookupOptions"
+        },
+        "query": {
+          "optional": false,
+          "type": "string"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        }
+      },
+      "JapaneseLookupResponse": {
+        "context": {
+          "optional": true,
+          "type": "ContextRanking | undefined"
+        },
+        "hits": {
+          "optional": false,
+          "type": "JapaneseLookupHit[]"
+        },
+        "limits_reached": {
+          "optional": false,
+          "type": "JapaneseLookupLimit[]"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "stats": {
+          "optional": false,
+          "type": "JapaneseLookupStats"
+        },
+        "text_utf16_len": {
+          "optional": false,
+          "type": "number"
+        },
+        "text_utf8_len": {
+          "optional": false,
+          "type": "number"
+        }
+      },
+      "JapaneseLookupStats": {
+        "candidates_generated": {
+          "optional": false,
+          "type": "number"
+        },
+        "candidates_searched": {
+          "optional": false,
+          "type": "number"
+        },
+        "form_of_links_read": {
+          "optional": false,
+          "type": "number"
+        },
+        "form_of_targets_followed": {
+          "optional": false,
+          "type": "number"
+        },
+        "katakana_name_candidates_filtered": {
+          "optional": false,
+          "type": "number"
+        },
+        "source_candidates": {
+          "optional": false,
+          "type": "number"
+        }
+      },
+      "LoadSelectedRequest": {
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "resolution_id": {
+          "optional": false,
+          "type": "ResolutionId"
+        },
+        "schema_version": {
+          "optional": false,
+          "type": "number"
+        },
+        "word_ids": {
+          "optional": false,
+          "type": "SelectedWordId[]"
+        }
+      },
+      "LoadedCard": {
+        "card": {
+          "optional": false,
+          "type": "ReaderCard"
+        },
+        "id": {
+          "optional": false,
+          "type": "SelectedWordId"
+        }
+      },
+      "LoadedCardsResponse": {
+        "cards": {
+          "optional": false,
+          "type": "LoadedCard[]"
+        },
+        "decision": {
+          "optional": false,
+          "type": "ReaderDecision"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "resolution_id": {
+          "optional": false,
+          "type": "ResolutionId"
+        },
+        "schema_version": {
+          "optional": false,
+          "type": "number"
+        }
+      },
+      "LookupAtHit": {
+        "hit": {
+          "optional": false,
+          "type": "LookupHit"
+        },
+        "span": {
+          "optional": false,
+          "type": "DualSpan"
+        }
+      },
+      "LookupAtOptions": {
+        "limit": {
+          "optional": true,
+          "type": "number"
+        },
+        "max_candidates": {
+          "optional": true,
+          "type": "number"
+        },
+        "max_word_chars": {
+          "optional": true,
+          "type": "number"
+        }
+      },
+      "LookupAtRequest": {
+        "options": {
+          "optional": true,
+          "type": "LookupAtOptions"
+        },
+        "position": {
+          "optional": false,
+          "type": "number"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "text": {
+          "optional": false,
+          "type": "string"
+        },
+        "unit": {
+          "optional": false,
+          "type": "CoordinateUnit"
+        }
+      },
+      "LookupAtResponse": {
+        "candidates_searched": {
+          "optional": false,
+          "type": "number"
+        },
+        "hits": {
+          "optional": false,
+          "type": "LookupAtHit[]"
+        },
+        "limits_reached": {
+          "optional": false,
+          "type": "LookupAtLimit[]"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "resolved_position": {
+          "optional": false,
+          "type": "DualOffset"
+        },
+        "text_utf16_len": {
+          "optional": false,
+          "type": "number"
+        },
+        "text_utf8_len": {
+          "optional": false,
+          "type": "number"
+        }
+      },
+      "LookupHit": {
+        "entry": {
+          "optional": false,
+          "type": "EntryRef"
+        },
+        "matched_as": {
+          "optional": false,
+          "type": "MatchKind"
+        },
+        "reading": {
+          "optional": false,
+          "type": "string"
+        },
+        "source": {
+          "optional": false,
+          "type": "SourceLocation"
+        },
+        "term": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "MetaSource": {
+        "dictionary_id": {
+          "optional": false,
+          "type": "string"
+        },
+        "snapshot_id": {
+          "optional": false,
+          "type": "string"
+        },
+        "title": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "Metadata": {
+        "attribution": {
+          "optional": false,
+          "type": "string"
+        },
+        "description": {
+          "optional": false,
+          "type": "string"
+        },
+        "format": {
+          "optional": false,
+          "type": "number"
+        },
+        "raw_json": {
+          "optional": false,
+          "type": "string"
+        },
+        "revision": {
+          "optional": false,
+          "type": "string"
+        },
+        "snapshot_id": {
+          "optional": false,
+          "type": "string"
+        },
+        "title": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "MetadataRequest": {
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "snapshot_id": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "MetadataResponse": {
+        "metadata": {
+          "optional": false,
+          "type": "Metadata"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        }
+      },
+      "MorphologyGroups": {
+        "auxiliary": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "connective": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "extended": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "kansai": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "stem": {
+          "optional": true,
+          "type": "boolean"
+        }
+      },
+      "NormalizationOptions": {
+        "combining_voicing": {
+          "optional": false,
+          "type": "boolean"
+        },
+        "emphatic_sequences": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "halfwidth_katakana": {
+          "optional": false,
+          "type": "boolean"
+        },
+        "hiragana_to_katakana": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "iteration_marks": {
+          "optional": false,
+          "type": "boolean"
+        },
+        "kana_script_boundary": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "kanji_variants": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "katakana_to_hiragana": {
+          "optional": false,
+          "type": "boolean"
+        },
+        "nfkc": {
+          "optional": true,
+          "type": "boolean"
+        },
+        "prolonged_sound": {
+          "optional": false,
+          "type": "boolean"
+        },
+        "variation_selectors": {
+          "optional": true,
+          "type": "boolean"
+        }
+      },
+      "NormalizationStep": {
+        "from": {
+          "optional": false,
+          "type": "string"
+        },
+        "rule": {
+          "optional": false,
+          "type": "NormalizationRule"
+        },
+        "to": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "Pitch": {
+        "accents": {
+          "optional": false,
+          "type": "PitchAccent[]"
+        },
+        "reading": {
+          "optional": false,
+          "type": "string"
+        },
+        "source": {
+          "optional": false,
+          "type": "MetaSource"
+        }
+      },
+      "PitchAccent": {
+        "devoice": {
+          "optional": false,
+          "type": "number[]"
+        },
+        "downstep": {
+          "optional": false,
+          "type": "number | undefined"
+        },
+        "nasal": {
+          "optional": false,
+          "type": "number[]"
+        },
+        "pattern": {
+          "optional": false,
+          "type": "string | undefined"
+        },
+        "tags": {
+          "optional": false,
+          "type": "string[]"
+        }
+      },
+      "ReaderCard": {
+        "meta": {
+          "optional": false,
+          "type": "TermMeta"
+        },
+        "sections": {
+          "optional": false,
+          "type": "ReaderSection[]"
+        },
+        "term_tags": {
+          "optional": false,
+          "type": "Tag[]"
+        },
+        "word": {
+          "optional": false,
+          "type": "ReaderWord"
+        }
+      },
+      "ReaderDecision": {
+        "context_status": {
+          "optional": false,
+          "type": "string"
+        },
+        "highlight": {
+          "optional": false,
+          "type": "DualSpan | undefined"
+        },
+        "limits_reached": {
+          "optional": false,
+          "type": "string[]"
+        },
+        "outcome": {
+          "optional": false,
+          "type": "string"
+        },
+        "resolved_position": {
+          "optional": false,
+          "type": "DualOffset"
+        },
+        "token": {
+          "optional": false,
+          "type": "TokenInfo | undefined"
+        }
+      },
+      "ReaderSection": {
+        "articles": {
+          "optional": false,
+          "type": "Article[]"
+        },
+        "dictionary_id": {
+          "optional": false,
+          "type": "string"
+        },
+        "snapshot_id": {
+          "optional": false,
+          "type": "string"
+        },
+        "tags": {
+          "optional": false,
+          "type": "Tag[]"
+        },
+        "title": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "ReaderWord": {
+        "hits": {
+          "optional": false,
+          "type": "JapaneseLookupHit[]"
+        },
+        "reading": {
+          "optional": false,
+          "type": "string"
+        },
+        "span": {
+          "optional": false,
+          "type": "DualSpan"
+        },
+        "term": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "ResolutionId": {
+        "generation": {
+          "optional": false,
+          "type": "string"
+        },
+        "sequence": {
+          "optional": false,
+          "type": "bigint"
+        }
+      },
+      "ResolveRequest": {
+        "context": {
+          "optional": true,
+          "type": "ContextMode | undefined"
+        },
+        "max_words": {
+          "optional": true,
+          "type": "number | undefined"
+        },
+        "position": {
+          "optional": false,
+          "type": "number"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "ruby": {
+          "optional": true,
+          "type": "Ruby[]"
+        },
+        "schema_version": {
+          "optional": false,
+          "type": "number"
+        },
+        "text": {
+          "optional": false,
+          "type": "string"
+        },
+        "unit": {
+          "optional": false,
+          "type": "CoordinateUnit"
+        }
+      },
+      "ResolveResponse": {
+        "decision": {
+          "optional": false,
+          "type": "ReaderDecision"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "resolution_id": {
+          "optional": false,
+          "type": "ResolutionId"
+        },
+        "schema_version": {
+          "optional": false,
+          "type": "number"
+        },
+        "words": {
+          "optional": false,
+          "type": "SelectedWord[]"
+        }
+      },
+      "ResourceRequest": {
+        "path": {
+          "optional": false,
+          "type": "string"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "snapshot_id": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "ResourceResponse": {
+        "bytes": {
+          "optional": false,
+          "type": "number[] | undefined"
+        },
+        "path": {
+          "optional": false,
+          "type": "string"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "snapshot_id": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "Ruby": {
+        "base": {
+          "optional": false,
+          "type": "Span"
+        },
+        "reading": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "SelectedWord": {
+        "id": {
+          "optional": false,
+          "type": "SelectedWordId"
+        },
+        "origins": {
+          "optional": false,
+          "type": "string[]"
+        },
+        "word": {
+          "optional": false,
+          "type": "ReaderWord"
+        }
+      },
+      "SelectedWordId": {
+        "index": {
+          "optional": false,
+          "type": "number"
+        },
+        "resolution_id": {
+          "optional": false,
+          "type": "ResolutionId"
+        }
+      },
+      "SourceLocation": {
+        "bank": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "row": {
+          "optional": false,
+          "type": "bigint"
+        }
+      },
+      "Span": {
+        "end": {
+          "optional": false,
+          "type": "number"
+        },
+        "start": {
+          "optional": false,
+          "type": "number"
+        }
+      },
+      "Tag": {
+        "category": {
+          "optional": false,
+          "type": "string"
+        },
+        "name": {
+          "optional": false,
+          "type": "string"
+        },
+        "notes": {
+          "optional": false,
+          "type": "string"
+        },
+        "order": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "score": {
+          "optional": false,
+          "type": "bigint"
+        }
+      },
+      "TagsRequest": {
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "snapshot_id": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "TagsResponse": {
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        },
+        "tags": {
+          "optional": false,
+          "type": "Tag[]"
+        }
+      },
+      "TermKey": {
+        "reading": {
+          "optional": false,
+          "type": "string"
+        },
+        "term": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "TermMeta": {
+        "frequencies": {
+          "optional": false,
+          "type": "Frequency[]"
+        },
+        "ipa": {
+          "optional": false,
+          "type": "Ipa[]"
+        },
+        "pitches": {
+          "optional": false,
+          "type": "Pitch[]"
+        },
+        "reading": {
+          "optional": false,
+          "type": "string"
+        },
+        "term": {
+          "optional": false,
+          "type": "string"
+        }
+      },
+      "TermMetaRequest": {
+        "keys": {
+          "optional": false,
+          "type": "TermKey[]"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        }
+      },
+      "TermMetaResponse": {
+        "items": {
+          "optional": false,
+          "type": "TermMeta[]"
+        },
+        "request_id": {
+          "optional": false,
+          "type": "bigint"
+        }
+      },
+      "TokenInfo": {
+        "lemma": {
+          "optional": false,
+          "type": "string"
+        },
+        "oov": {
+          "optional": false,
+          "type": "boolean"
+        },
+        "reading": {
+          "optional": true,
+          "type": "string"
+        },
+        "span": {
+          "optional": false,
+          "type": "DualSpan"
+        },
+        "tags": {
+          "optional": false,
+          "type": "Tag[]"
+        }
+      },
+      "WasmStatus": {
+        "contract_schema_version": {
+          "optional": false,
+          "type": "number"
+        },
+        "dictionary_count": {
+          "optional": false,
+          "type": "number"
+        },
+        "directory": {
+          "optional": true,
+          "type": "string"
+        },
+        "has_frequency_dictionary": {
+          "optional": false,
+          "type": "boolean"
+        },
+        "has_sudachi": {
+          "optional": false,
+          "type": "boolean"
+        },
+        "pool_capacity": {
+          "optional": true,
+          "type": "number"
+        },
+        "pool_file_count": {
+          "optional": true,
+          "type": "number"
+        },
+        "storage": {
+          "optional": false,
+          "type": "string"
+        },
+        "sudachi_bytes": {
+          "optional": false,
+          "type": "bigint"
+        }
+      }
+    },
+    "reexports": [],
+    "types": {
+      "ContextFallback": {
+        "union": [
+          "\"AnalyzerOov\"",
+          "\"InflectionPosConflict\"",
+          "\"LiteralFormOfFragment\"",
+          "\"ParticleInsideLiteralWord\"",
+          "\"SameArticleNormalization\"",
+          "\"SuffixInsideLiteralWord\"",
+          "\"UnsupportedNormalizedSpan\""
+        ]
+      },
+      "ContextMode": {
+        "union": [
+          "\"Automatic\"",
+          "\"Disabled\"",
+          "\"Required\""
+        ]
+      },
+      "ContextPromotion": {
+        "union": [
+          "\"DictionaryExpressionAtStart\"",
+          "\"NestedUnitsAtTap\"",
+          "\"ParticleBeforeSplitPair\""
+        ]
+      },
+      "ContractErrorCode": {
+        "union": [
+          "\"AlreadyInstalled\"",
+          "\"Cancelled\"",
+          "\"ContextAnalysis\"",
+          "\"CorruptData\"",
+          "\"DiskFull\"",
+          "\"EntryNotFound\"",
+          "\"ForeignResolution\"",
+          "\"InvalidArchive\"",
+          "\"InvalidArgument\"",
+          "\"InvalidId\"",
+          "\"InvalidLimit\"",
+          "\"InvalidLookupOptions\"",
+          "\"InvalidPosition\"",
+          "\"InvalidSpan\"",
+          "\"InvalidWordId\"",
+          "\"Io\"",
+          "\"LimitExceeded\"",
+          "\"ResolutionCapacity\"",
+          "\"ResponseTooLarge\"",
+          "\"SchemaVersion\"",
+          "\"SnapshotUnavailable\"",
+          "\"StaleResolution\"",
+          "\"Storage\"",
+          "\"UnknownDictionary\"",
+          "\"UnsupportedContractVersion\"",
+          "\"UnsupportedFormat\""
+        ]
+      },
+      "CoordinateUnit": {
+        "union": [
+          "\"Utf16CodeUnits\"",
+          "\"Utf8Bytes\""
+        ]
+      },
+      "DictionaryKind": {
+        "union": [
+          "\"Frequency\"",
+          "\"Ipa\"",
+          "\"Kanji\"",
+          "\"Pitch\"",
+          "\"Terms\""
+        ]
+      },
+      "FormOfLimit": {
+        "union": [
+          "\"Depth\"",
+          "\"Links\"",
+          "\"Targets\""
+        ]
+      },
+      "FormOfOutcome": {
+        "union": [
+          "{ type: \"Cycle\" }",
+          "{ type: \"DepthLimit\"; link: FormOfLink }",
+          "{ type: \"LinkLimit\"; source: EntryRef }",
+          "{ type: \"MissingTarget\"; link: FormOfLink }",
+          "{ type: \"TargetLimit\"; link: FormOfLink }",
+          "{ type: \"Terminal\" }"
+        ]
+      },
+      "FrequencyMode": {
+        "union": [
+          "\"occurrence-based\"",
+          "\"rank-based\""
+        ]
+      },
+      "GlossaryItem": {
+        "union": [
+          "{ type: \"FormOf\"; term: string; rules: string[] }",
+          "{ type: \"Image\"; path: string; raw_json: string }",
+          "{ type: \"StructuredContent\"; raw_json: string }",
+          "{ type: \"Text\"; text: string }",
+          "{ type: \"Unknown\"; raw_json: string }"
+        ]
+      },
+      "HostFrequency": {
+        "union": [
+          "{ type: \"Installed\"; preferred?: string | undefined; mode?: FrequencyMode | undefined }",
+          "{ type: \"Off\" }"
+        ]
+      },
+      "ImportPhase": {
+        "union": [
+          "\"Done\"",
+          "\"Idle\"",
+          "\"Meta\"",
+          "\"Publishing\"",
+          "\"ReadyToPublish\"",
+          "\"Resources\"",
+          "\"Terms\""
+        ]
+      },
+      "Inflection": {
+        "union": [
+          "\"AdjectivePolite\"",
+          "\"Adverbial\"",
+          "\"ApparentDesire\"",
+          "\"Appearance\"",
+          "\"Attempt\"",
+          "\"Attributive\"",
+          "\"Benefactive\"",
+          "\"Causative\"",
+          "\"CausativePassive\"",
+          "\"ClassicalNegative\"",
+          "\"Completion\"",
+          "\"Conditional\"",
+          "\"Conjectural\"",
+          "\"Contemptuous\"",
+          "\"Continuative\"",
+          "\"ContractedConditional\"",
+          "\"ContractedTeWa\"",
+          "\"Degree\"",
+          "\"Desiderative\"",
+          "\"DirectionalAway\"",
+          "\"DirectionalToward\"",
+          "\"Easy\"",
+          "\"EmphaticNegative\"",
+          "\"Excessive\"",
+          "\"FavorAsked\"",
+          "\"FavorReceived\"",
+          "\"Hard\"",
+          "\"Honorific\"",
+          "\"Humble\"",
+          "\"Imperative\"",
+          "\"KansaiNegative\"",
+          "\"LeftAsIs\"",
+          "\"NContraction\"",
+          "\"Negative\"",
+          "\"NegativeContinuative\"",
+          "\"NegativeRequest\"",
+          "\"NegativeVolitional\"",
+          "\"Nominalized\"",
+          "\"Obligation\"",
+          "\"Passive\"",
+          "\"Past\"",
+          "\"PastConditional\"",
+          "\"Polite\"",
+          "\"PoliteImperative\"",
+          "\"PoliteNegative\"",
+          "\"PoliteNegativePast\"",
+          "\"PoliteNegativeTe\"",
+          "\"PolitePast\"",
+          "\"PoliteRequest\"",
+          "\"PoliteTe\"",
+          "\"PoliteVolitional\"",
+          "\"Potential\"",
+          "\"Preparation\"",
+          "\"Progressive\"",
+          "\"Prohibitive\"",
+          "\"Representative\"",
+          "\"Resultative\"",
+          "\"Seeming\"",
+          "\"ShortCausative\"",
+          "\"Simultaneous\"",
+          "\"SoundChange\"",
+          "\"Te\"",
+          "\"Tendency\"",
+          "\"Volitional\""
+        ]
+      },
+      "InflectionClass": {
+        "union": [
+          "\"Godan\"",
+          "\"IAdjective\"",
+          "\"Ichidan\"",
+          "\"Kuru\"",
+          "\"Suru\"",
+          "\"Zuru\""
+        ]
+      },
+      "InitInput": {
+        "union": [
+          "BufferSource",
+          "RequestInfo",
+          "Response",
+          "URL",
+          "WebAssembly.Module"
+        ]
+      },
+      "JapaneseLookupLimit": {
+        "union": [
+          "\"Candidates\"",
+          "\"Depth\"",
+          "\"FormOfDepth\"",
+          "\"FormOfLinks\"",
+          "\"FormOfTargets\"",
+          "\"RankingCandidates\"",
+          "\"Results\"",
+          "\"SourceCandidates\"",
+          "\"WordHits\"",
+          "\"WordLength\""
+        ]
+      },
+      "JapaneseRanking": {
+        "union": [
+          "\"Frequency\"",
+          "\"FrequencyGuarded\"",
+          "\"Lexical\"",
+          "\"SourceOrder\""
+        ]
+      },
+      "LookupAtLimit": {
+        "union": [
+          "\"Candidates\"",
+          "\"Results\"",
+          "\"WordLength\""
+        ]
+      },
+      "MatchKind": {
+        "union": [
+          "\"Both\"",
+          "\"Reading\"",
+          "\"Term\""
+        ]
+      },
+      "NormalizationRule": {
+        "union": [
+          "\"ColloquialAuxiliary\"",
+          "\"CombiningVoicing\"",
+          "\"EmphaticSequence\"",
+          "\"FullwidthAlphanumeric\"",
+          "\"HalfwidthKatakana\"",
+          "\"HiraganaToKatakana\"",
+          "\"IterationMarks\"",
+          "\"KanjiNumeral\"",
+          "\"KanjiVariant\"",
+          "\"KatakanaToHiragana\"",
+          "\"MiddleDot\"",
+          "\"Nfkc\"",
+          "\"PolitePrefix\"",
+          "\"ProlongedSound\"",
+          "\"VariationSelector\""
+        ]
+      },
+      "SyncInitInput": {
+        "union": [
+          "BufferSource",
+          "WebAssembly.Module"
+        ]
+      },
+      "TransformationRanking": {
+        "union": [
+          "\"PathLength\"",
+          "\"WeightedTieBreak\""
+        ]
+      }
+    }
+  }
+}

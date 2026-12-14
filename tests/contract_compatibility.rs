@@ -1,15 +1,17 @@
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::io::Cursor;
 use tachibana::{
-    ContextMode, DictionaryKind,
+    ContextMode, ContextStatus, DictionaryKind, FrequencyMode, LimitReason, MatchOrigin,
     contract::{
         AnalyzeTextRequest, AnalyzeTextResponse, Article, ArticleRequest, CONTRACT_SCHEMA_VERSION,
         ContractError, ContractErrorCode, CoordinateUnit, EntryRef, ExactLookupRequest,
         FormOfRequest, HostEngine, HostEngineOptions, HostFrequency, HostInstaller, ImportJob,
-        ImportPhase, JapaneseLookupAtRequest, JapaneseLookupRequest, LoadSelectedRequest,
-        LookupAtRequest, MetadataRequest, ReaderDecision, ResolveRequest, ResourceRequest, Ruby,
-        Span, TokenInfo,
+        ImportPhase, ImportRequest, JapaneseLookupAtRequest, JapaneseLookupRequest,
+        LoadSelectedRequest, LookupAtRequest, MetadataRequest, ReaderDecision, ResolveRequest,
+        ResourceRequest, Ruby, Span, TokenInfo,
     },
+    diagnostics::{Reason, Stage},
     search::{
         ContextFallback, ContextPolicies, ContextPromotion, FormOfLimit, FormOfOptions, Inflection,
         InflectionClass, JapaneseLookupLimit, JapaneseLookupOptions, JapaneseRanking,
@@ -564,4 +566,410 @@ fn v2_presets_and_unknown_response_codes_round_trip() {
         serialized(serde_json::from_value::<ReaderDecision>(future.clone()).unwrap()),
         future
     );
+}
+
+fn strip_eval_only_fields(value: &mut Value) {
+    if let Value::Object(map) = value {
+        map.remove("normalized_spelling");
+        map.remove("split_pairs");
+        map.remove("hiragana_to_katakana_min_chars");
+        for child in map.values_mut() {
+            strip_eval_only_fields(child);
+        }
+    }
+}
+
+fn current_wire_and_reasons() -> Value {
+    let stages = [
+        Stage::Analysis,
+        Stage::Retrieval,
+        Stage::Ranking,
+        Stage::Grouping,
+        Stage::Ruby,
+        Stage::Recovery,
+        Stage::Filtering,
+        Stage::SpanSelection,
+    ]
+    .into_iter()
+    .map(|stage| format!("{stage:?}"))
+    .collect::<Vec<_>>();
+
+    let context_statuses = [
+        ContextStatus::Disabled,
+        ContextStatus::Unavailable,
+        ContextStatus::Applied,
+        ContextStatus::Failed,
+    ];
+    let context_fallbacks = [
+        ContextFallback::InflectionPosConflict,
+        ContextFallback::AnalyzerOov,
+        ContextFallback::UnsupportedNormalizedSpan,
+        ContextFallback::ParticleInsideLiteralWord,
+        ContextFallback::SuffixInsideLiteralWord,
+        ContextFallback::LiteralFormOfFragment,
+        ContextFallback::SameArticleNormalization,
+    ];
+    let context_promotions = [
+        ContextPromotion::DictionaryExpressionAtStart,
+        ContextPromotion::NestedUnitsAtTap,
+        ContextPromotion::ParticleBeforeSplitPair,
+    ];
+    let japanese_limits = [
+        JapaneseLookupLimit::WordLength,
+        JapaneseLookupLimit::SourceCandidates,
+        JapaneseLookupLimit::Candidates,
+        JapaneseLookupLimit::Depth,
+        JapaneseLookupLimit::Results,
+        JapaneseLookupLimit::RankingCandidates,
+        JapaneseLookupLimit::FormOfDepth,
+        JapaneseLookupLimit::FormOfLinks,
+        JapaneseLookupLimit::FormOfTargets,
+        JapaneseLookupLimit::WordHits,
+    ];
+    let match_origins = [
+        MatchOrigin::Direct,
+        MatchOrigin::Normalized,
+        MatchOrigin::Lemma,
+        MatchOrigin::AuxiliaryLemma,
+    ];
+
+    let mut reason_codes = Vec::new();
+    for status in context_statuses {
+        reason_codes.push(Reason::PrimaryAnalysis(status).as_str());
+    }
+    for fallback in context_fallbacks {
+        reason_codes.push(Reason::ContextFallback(fallback).as_str());
+    }
+    for promotion in context_promotions {
+        reason_codes.push(Reason::ContextPromotion(promotion).as_str());
+    }
+    for limit in japanese_limits {
+        reason_codes.push(Reason::Limit(LimitReason::Lookup(limit)).as_str());
+    }
+    reason_codes.push(Reason::Limit(LimitReason::LemmaHits).as_str());
+    reason_codes.push(Reason::Limit(LimitReason::MaxWords).as_str());
+    for origin in match_origins {
+        reason_codes.push(Reason::RecoveryProbe(origin).as_str());
+        reason_codes.push(Reason::RecoveredHit(origin).as_str());
+    }
+    for reason in [
+        Reason::SpellingAnalysisFailed,
+        Reason::DictionaryHit,
+        Reason::LexicalRanking,
+        Reason::FrequencyRanking,
+        Reason::ContextProposal,
+        Reason::TappedAdjective,
+        Reason::WordHitExpansion,
+        Reason::RejectedDuplicatePath,
+        Reason::RejectedKatakanaName,
+        Reason::WordGroup,
+        Reason::RubyConfirmed,
+        Reason::RubyContradicted,
+        Reason::RubyReordered,
+        Reason::TappedToken,
+        Reason::RecoveryReading,
+        Reason::RejectedAuxiliaryPartOfSpeech,
+        Reason::RejectedInflectedClosedClass,
+        Reason::RejectedTokenFragment,
+        Reason::RejectedParticleHomophone,
+        Reason::DemotedParticleHomophone,
+        Reason::PreferredAuxiliary,
+        Reason::RecoveredWordFirst,
+        Reason::MergedWordEvidence,
+        Reason::RepeatedEntryEvidence,
+        Reason::SelectedWord,
+        Reason::HighlightWord,
+        Reason::HighlightToken,
+    ] {
+        reason_codes.push(reason.as_str());
+    }
+    reason_codes.sort_unstable();
+    reason_codes.dedup();
+
+    let contract_error_codes = [
+        ContractErrorCode::InvalidPosition,
+        ContractErrorCode::InvalidSpan,
+        ContractErrorCode::InvalidLimit,
+        ContractErrorCode::InvalidLookupOptions,
+        ContractErrorCode::InvalidArgument,
+        ContractErrorCode::InvalidId,
+        ContractErrorCode::SnapshotUnavailable,
+        ContractErrorCode::EntryNotFound,
+        ContractErrorCode::UnknownDictionary,
+        ContractErrorCode::Cancelled,
+        ContractErrorCode::CorruptData,
+        ContractErrorCode::Storage,
+        ContractErrorCode::Io,
+        ContractErrorCode::ContextAnalysis,
+        ContractErrorCode::InvalidArchive,
+        ContractErrorCode::UnsupportedFormat,
+        ContractErrorCode::LimitExceeded,
+        ContractErrorCode::DiskFull,
+        ContractErrorCode::AlreadyInstalled,
+        ContractErrorCode::SchemaVersion,
+        ContractErrorCode::UnsupportedContractVersion,
+        ContractErrorCode::InvalidWordId,
+        ContractErrorCode::ForeignResolution,
+        ContractErrorCode::StaleResolution,
+        ContractErrorCode::ResolutionCapacity,
+        ContractErrorCode::ResponseTooLarge,
+    ];
+    for code in contract_error_codes {
+        let encoded = serde_json::to_value(code).unwrap();
+        assert_eq!(encoded, json!(code.as_str()));
+        assert_eq!(
+            serde_json::from_value::<ContractErrorCode>(encoded).unwrap(),
+            code
+        );
+    }
+
+    let v1_codes: Value =
+        serde_json::from_str(include_str!("fixtures/contract-codes-v1.json")).unwrap();
+    let v2_codes: Value =
+        serde_json::from_str(include_str!("fixtures/contract-codes-v2.json")).unwrap();
+    let mut wire_codes: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    wire_codes.insert(
+        "ContractErrorCode".into(),
+        contract_error_codes
+            .iter()
+            .map(|c| c.as_str().to_owned())
+            .collect(),
+    );
+    wire_codes.insert(
+        "CoordinateUnit".into(),
+        [CoordinateUnit::Utf8Bytes, CoordinateUnit::Utf16CodeUnits]
+            .into_iter()
+            .map(|v| {
+                serde_json::to_value(v)
+                    .unwrap()
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect(),
+    );
+    wire_codes.insert(
+        "ContextMode".into(),
+        [
+            ContextMode::Automatic,
+            ContextMode::Disabled,
+            ContextMode::Required,
+        ]
+        .into_iter()
+        .map(|v| {
+            serde_json::to_value(v)
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect(),
+    );
+    wire_codes.insert(
+        "ContextStatus".into(),
+        v2_codes["context_status"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_owned())
+            .collect(),
+    );
+    wire_codes.insert(
+        "LookupOutcome".into(),
+        v2_codes["outcome"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_owned())
+            .collect(),
+    );
+    wire_codes.insert(
+        "LimitReason".into(),
+        japanese_limits
+            .iter()
+            .map(|l| l.as_str().to_owned())
+            .chain(["LemmaHits".to_owned(), "MaxWords".to_owned()])
+            .collect(),
+    );
+    wire_codes.insert(
+        "MatchOrigin".into(),
+        match_origins.iter().map(|o| format!("{o:?}")).collect(),
+    );
+    wire_codes.insert(
+        "FrequencyMode".into(),
+        [FrequencyMode::Rank, FrequencyMode::Occurrence]
+            .into_iter()
+            .map(|v| {
+                serde_json::to_value(v)
+                    .unwrap()
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect(),
+    );
+    for key in [
+        "InflectionClass",
+        "Inflection",
+        "NormalizationRule",
+        "JapaneseLookupLimit",
+        "LookupAtLimit",
+        "FormOfLimit",
+        "ContextFallback",
+        "ContextPromotion",
+        "JapaneseRanking",
+        "TransformationRanking",
+        "MatchKind",
+        "DictionaryKind",
+        "ImportPhase",
+    ] {
+        wire_codes.insert(
+            key.into(),
+            v1_codes[key]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_str().unwrap().to_owned())
+                .collect(),
+        );
+    }
+
+    let resolve_default = serialized(ResolveRequest::new(
+        0,
+        "",
+        0,
+        CoordinateUnit::Utf16CodeUnits,
+    ));
+    let load_selected_default = serialized(
+        serde_json::from_value::<LoadSelectedRequest>(json!({
+            "schema_version": CONTRACT_SCHEMA_VERSION,
+            "request_id": 0,
+            "resolution_id": {
+                "generation": "00000000-0000-4000-8000-000000000000",
+                "sequence": 0
+            },
+            "word_ids": []
+        }))
+        .unwrap(),
+    );
+    let mut wire_defaults = json!({
+        "ResolveRequest": resolve_default,
+        "LoadSelectedRequest": load_selected_default,
+        "HostEngineOptions": serialized(HostEngineOptions::default()),
+        "ImportRequest": serialized(ImportRequest::default()),
+        "LookupAtOptions": serialized(LookupAtOptions::default()),
+        "FormOfOptions": serialized(FormOfOptions::default()),
+        "JapaneseLookupOptions": serialized(JapaneseLookupOptions::default()),
+        "MorphologyGroups": serialized(MorphologyGroups::default()),
+        "ContextPolicies": serialized(ContextPolicies::default()),
+        "NormalizationOptions": serialized(NormalizationOptions::default()),
+    });
+    strip_eval_only_fields(&mut wire_defaults);
+
+    let option_presets_v2: Value =
+        serde_json::from_str(include_str!("fixtures/option-presets-v2.json")).unwrap();
+
+    let eval_only_uniffi = [
+        ("ContextPolicies", "normalized_spelling"),
+        ("ContextPolicies", "split_pairs"),
+        ("NormalizationOptions", "hiragana_to_katakana_min_chars"),
+    ];
+    let mut uniffi_defaults: BTreeMap<String, String> = BTreeMap::new();
+    for field in uniffi_record_fields() {
+        if eval_only_uniffi.contains(&(field.record.as_str(), field.name.as_str())) {
+            continue;
+        }
+        if let Some(default) = field.uniffi_default {
+            uniffi_defaults.insert(format!("{}.{}", field.record, field.name), default);
+        }
+    }
+
+    json!({
+        "schema": "tachibana-wire-and-reasons-v2",
+        "contract_schema_version": CONTRACT_SCHEMA_VERSION,
+        "diagnostic_stages": stages,
+        "diagnostic_reason_codes": reason_codes,
+        "wire_codes": wire_codes,
+        "wire_defaults": wire_defaults,
+        "option_presets_v2": option_presets_v2,
+        "uniffi_defaults": uniffi_defaults,
+    })
+}
+
+fn assert_defaults_compatible(prefix: &str, baseline: &Value, current: &Value) {
+    match (baseline, current) {
+        (Value::Object(bmap), Value::Object(cmap)) => {
+            for (k, bval) in bmap {
+                let cval = cmap
+                    .get(k)
+                    .unwrap_or_else(|| panic!("removed wire default field `{prefix}.{k}`"));
+                assert_defaults_compatible(&format!("{prefix}.{k}"), bval, cval);
+            }
+        }
+        _ => assert_eq!(current, baseline, "wire default `{prefix}` changed"),
+    }
+}
+
+#[test]
+fn v2_api_baseline_wire_and_reasons() {
+    let current = current_wire_and_reasons();
+    if let Ok(path) = std::env::var("TACHIBANA_WRITE_WIRE_SNAPSHOT") {
+        let mut pretty = serde_json::to_string_pretty(&current).unwrap();
+        pretty.push('\n');
+        std::fs::write(path, pretty).unwrap();
+        return;
+    }
+    let baseline_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/api-v2/wire-and-reasons.json");
+    let baseline: Value = serde_json::from_str(
+        &std::fs::read_to_string(&baseline_path)
+            .unwrap_or_else(|e| panic!("missing {}: {e}", baseline_path.display())),
+    )
+    .unwrap();
+    assert_eq!(
+        current["contract_schema_version"],
+        baseline["contract_schema_version"]
+    );
+    let current_stages = current["diagnostic_stages"].as_array().unwrap();
+    for stage in baseline["diagnostic_stages"].as_array().unwrap() {
+        assert!(
+            current_stages.contains(stage),
+            "removed diagnostic Stage {stage}"
+        );
+    }
+    let current_reasons = current["diagnostic_reason_codes"].as_array().unwrap();
+    for code in baseline["diagnostic_reason_codes"].as_array().unwrap() {
+        assert!(
+            current_reasons.contains(code),
+            "removed diagnostic reason code {code}"
+        );
+    }
+    for (enum_name, codes) in baseline["wire_codes"].as_object().unwrap() {
+        let cur_codes = current["wire_codes"][enum_name]
+            .as_array()
+            .unwrap_or_else(|| panic!("removed wire code enum `{enum_name}`"));
+        for code in codes.as_array().unwrap() {
+            assert!(
+                cur_codes.contains(code),
+                "removed wire code {enum_name}::{code}"
+            );
+        }
+    }
+    assert_defaults_compatible(
+        "wire_defaults",
+        &baseline["wire_defaults"],
+        &current["wire_defaults"],
+    );
+    assert_defaults_compatible(
+        "option_presets_v2",
+        &baseline["option_presets_v2"],
+        &current["option_presets_v2"],
+    );
+    for (field_key, default) in baseline["uniffi_defaults"].as_object().unwrap() {
+        assert_eq!(
+            current["uniffi_defaults"].get(field_key),
+            Some(default),
+            "UniFFI default `{field_key}` changed or removed"
+        );
+    }
 }
