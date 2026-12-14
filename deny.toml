@@ -35,6 +35,8 @@ ignore = false
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# The private workspace crates (publish = false) depend on each other and on vendored Sudachi by path.
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"
