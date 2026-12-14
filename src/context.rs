@@ -173,19 +173,17 @@ pub trait ContextAnalyzer: fmt::Debug + Send + Sync {
     }
 }
 
-/// Primary noun and the nested units under the tap, ordered for the reader.
-pub(crate) fn unit_spans(
-    text: &str,
-    position: Utf8Offset,
-    analysis: &ContextAnalysis,
-) -> Result<Vec<Utf8Span>, Error> {
+/// Validate the full stream before publishing it to the session cache, even for untapped units.
+pub(crate) fn validate_analysis(text: &str, analysis: &ContextAnalysis) -> Result<(), Error> {
     validate_tokens(text, &analysis.tokens)?;
     for unit in &analysis.units {
         validate_tokens(text, &unit.tokens)?;
-        if !analysis
+        // Validated, non-overlapping tokens are ordered by both span endpoints.
+        let parent = (unit.parent.start(), unit.parent.end());
+        if analysis
             .tokens
-            .iter()
-            .any(|token| token.span == unit.parent)
+            .binary_search_by_key(&parent, |token| (token.span.start(), token.span.end()))
+            .is_err()
             || unit.tokens.len() < 2
             || unit
                 .tokens
@@ -200,9 +198,7 @@ pub(crate) fn unit_spans(
                 .windows(2)
                 .any(|pair| pair[0].span.end() != pair[1].span.start())
             || unit.tokens.iter().any(|token| {
-                token.span.start() < unit.parent.start()
-                    || token.span.end() > unit.parent.end()
-                    || text[token.span.range()] != token.surface
+                token.span.start() < unit.parent.start() || token.span.end() > unit.parent.end()
             })
         {
             return Err(Error::InvalidLookupOptions(
@@ -210,20 +206,22 @@ pub(crate) fn unit_spans(
             ));
         }
     }
+    Ok(())
+}
+
+/// Primary noun and the nested units under the tap, ordered for the reader.
+pub(crate) fn unit_spans(position: Utf8Offset, analysis: &crate::Analysis) -> Vec<Utf8Span> {
     let tap = position.get();
-    let Some(parent) = analysis.tokens.iter().find(|token| {
-        token.begin() <= tap
-            && tap < token.end()
-            && !token.oov
-            && token.word() == pos::Word::Noun
-            && text[token.span.range()] == token.surface
-    }) else {
-        return Ok(Vec::new());
+    let Some(parent) = analysis
+        .token_at(position)
+        .filter(|token| !token.oov && token.word() == pos::Word::Noun)
+    else {
+        return Vec::new();
     };
     let mut spans = Vec::new();
     for mode in [AnalysisMode::A, AnalysisMode::B] {
         for unit in analysis
-            .units
+            .units()
             .iter()
             .filter(|unit| unit.parent == parent.span && unit.mode == mode)
         {
@@ -245,7 +243,7 @@ pub(crate) fn unit_spans(
             spans.insert(1.min(spans.len()), parent.span);
         }
     }
-    Ok(spans)
+    spans
 }
 
 /// A guard that kept the lexical/frequency order instead of the context proposal.
@@ -335,6 +333,32 @@ fn is_kana(word: &str) -> bool {
 
 use crate::language::kana::to_hiragana as hiragana;
 
+/// A normalized spelling may confirm a boundary. It never replaces the primary analysis.
+pub(crate) struct SpellingProbe<'a> {
+    pub(crate) analyzer: &'a dyn ContextAnalyzer,
+    pub(crate) cancellation: &'a crate::CancellationToken,
+    pub(crate) observe: &'a mut dyn FnMut(crate::query::AnalysisEvent),
+}
+
+impl SpellingProbe<'_> {
+    fn analyze(&mut self, spelling: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        self.cancellation.check()?;
+        let output = self.analyzer.analyze(spelling);
+        self.cancellation.check()?;
+        match output {
+            Ok(tokens) => {
+                validate_tokens(spelling, &tokens)?;
+                Ok(tokens)
+            }
+            Err(Error::ContextAnalysis(_)) => {
+                (self.observe)(crate::query::AnalysisEvent::SpellingFailed);
+                Ok(Vec::new())
+            }
+            Err(error) => Err(error),
+        }
+    }
+}
+
 /// Reorders `hits` in place by analyzer context. `tokens` must analyze `text`.
 pub(crate) fn rerank(
     text: &str,
@@ -342,9 +366,8 @@ pub(crate) fn rerank(
     tokens: &[AnalyzedToken],
     hits: &mut Vec<JapaneseLookupHit>,
     policies: &crate::ContextPolicies,
-    analyzer: &dyn ContextAnalyzer,
+    analyzer: &mut SpellingProbe<'_>,
 ) -> Result<ContextRanking, Error> {
-    validate_tokens(text, tokens)?;
     let candidates: Vec<_> = hits
         .iter()
         .map(|found| Candidate::new(text, found))
@@ -403,7 +426,8 @@ pub(crate) fn rerank(
     })
 }
 
-pub(crate) fn validate_tokens(text: &str, tokens: &[AnalyzedToken]) -> Result<(), Error> {
+fn validate_tokens(text: &str, tokens: &[AnalyzedToken]) -> Result<(), Error> {
+    let mut end = 0;
     for token in tokens {
         let range = token.span.range();
         if range.end > text.len()
@@ -415,6 +439,12 @@ pub(crate) fn validate_tokens(text: &str, tokens: &[AnalyzedToken]) -> Result<()
                 end: range.end,
             });
         }
+        if range.start < end || text[range.clone()] != token.surface {
+            return Err(Error::InvalidLookupOptions(
+                "analyzer tokens must match non-overlapping source slices in order",
+            ));
+        }
+        end = range.end;
     }
     Ok(())
 }

@@ -194,7 +194,9 @@ impl ContractError {
                 }
             }
             Error::Storage(_) => ContractErrorCode::Storage,
-            Error::ContextAnalysis(_) => ContractErrorCode::ContextAnalysis,
+            Error::ContextUnavailable | Error::ContextAnalysis(_) => {
+                ContractErrorCode::ContextAnalysis
+            }
             Error::Zip(_) => ContractErrorCode::InvalidArchive,
             // Only archives give malformed JSON and term rows: stored JSON fails as `InvalidStore`.
             Error::MissingTermBanks

@@ -486,9 +486,7 @@ impl HostSession {
                 }
                 if options.context.drop_particle_homophones && token.is_grammatical() {
                     let analyzed = self.analysis(&call, request)?;
-                    let tokens = analyzed
-                        .as_ref()
-                        .map_or(&[][..], |analyzed| &analyzed.tokens);
+                    let tokens = analyzed.as_ref().map_or(&[][..], native::Analysis::tokens);
                     analysis::drop_particle_homophones(
                         &mut cards,
                         &request.text,
@@ -545,7 +543,7 @@ impl HostSession {
         };
         let map = TextCoordinateMap::new(&request.text);
         let tokens = analysis
-            .tokens
+            .tokens()
             .iter()
             .map(|token| {
                 call.check()?;
@@ -564,7 +562,7 @@ impl HostSession {
         &self,
         call: &Call,
         request: &ReaderLookupRequest,
-    ) -> Result<Option<Arc<native::ContextAnalysis>>, ContractError> {
+    ) -> Result<Option<native::Analysis>, ContractError> {
         self.run(call, |session, _| {
             session.analyze_text(&request.text, false)
         })
@@ -591,11 +589,7 @@ impl HostSession {
             Some(request.request_id),
         )?;
         Ok(analysis
-            .tokens
-            .iter()
-            .find(|token| {
-                token.span.start().get() <= tap.get() && tap.get() < token.span.end().get()
-            })
+            .token_at(tap)
             .filter(|token| analysis::has_word(token))
             .cloned())
     }
@@ -610,7 +604,7 @@ impl HostSession {
         let analysis = self.run(call, |session, _| session.analyze_text(&request.text, true))?;
         Ok(analysis
             .iter()
-            .flat_map(|analysis| &analysis.units)
+            .flat_map(native::Analysis::units)
             .filter(|unit| unit.parent == token.span)
             .flat_map(|unit| unit.tokens.iter().map(|part| part.span))
             .collect())

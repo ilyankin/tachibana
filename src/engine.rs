@@ -2,20 +2,21 @@ use crate::meta::{
     self, MetaSource, SourcedFrequency, SourcedIpa, SourcedPitch, Tag, TermKey, TermMeta,
 };
 use crate::{
-    CancellationToken, ContextAnalyzer, DictionaryId, DictionaryKind, InflectionClass,
-    JapaneseLookupOptions, JapaneseLookupResults, TextPosition,
-};
-use crate::{
-    DictionaryInfo, Entry, EntryRef, Error, FormOfLink, FormOfOptions, FormOfResolution,
-    FrequencyDictionary, FrequencyMode, LookupAtOptions, LookupAtResults, LookupHit, LookupResults,
-    Metadata, SnapshotId,
+    Analysis, ContextMode, ContextStatus, DictionaryInfo, Entry, EntryRef, Error, FormOfLink,
+    FormOfOptions, FormOfResolution, FrequencyDictionary, FrequencyMode, LookupAtOptions,
+    LookupAtResults, LookupHit, LookupResults, Metadata, SnapshotId, Utf8Offset,
     installation::EntryHeader,
+    query::{AnalysisEvent, ReaderContext},
     ranking::RankedHit,
     storage::{
         Location, catalog,
         sqlite::{self, Reader},
         validate_path,
     },
+};
+use crate::{
+    CancellationToken, ContextAnalyzer, DictionaryId, DictionaryKind, InflectionClass,
+    JapaneseLookupOptions, JapaneseLookupResults, TextPosition,
 };
 use rusqlite::TransactionBehavior;
 use serde_json::value::RawValue;
@@ -279,7 +280,7 @@ pub struct LookupSession {
     context: Option<Arc<dyn ContextAnalyzer>>,
     /// Interior mutability without a lock: a session holds SQLite connections, which are `!Sync`, so it is
     /// confined to one thread at a time anyway (`HostSession` serializes access with its own mutex).
-    analysis_cache: RefCell<Option<(String, bool, Arc<crate::ContextAnalysis>)>>,
+    analysis_cache: RefCell<Option<(String, bool, Analysis)>>,
 }
 
 impl std::fmt::Debug for LookupSession {
@@ -310,41 +311,105 @@ impl LookupSession {
     pub fn context_analyzer(&self) -> Option<&dyn ContextAnalyzer> {
         self.context.as_deref()
     }
-    pub(crate) fn analyze_text(
+
+    /// Analyze the whole text, including any nested units the analyzer supplies.
+    /// Returns [`Error::ContextUnavailable`] without an analyzer and propagates analyzer errors.
+    pub fn analyze(&self, text: &str) -> Result<Analysis, Error> {
+        self.primary_analysis(text, true, None)
+    }
+
+    /// The v1 profile is chosen before analysis and treats a recoverable failure as absent tokens.
+    pub(crate) fn analyze_text(&self, text: &str, nested: bool) -> Result<Option<Analysis>, Error> {
+        match self.primary_analysis(text, nested, None) {
+            Ok(analysis) => Ok(Some(analysis)),
+            Err(Error::ContextUnavailable | Error::ContextAnalysis(_)) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn primary_analysis(
         &self,
         text: &str,
         nested: bool,
-    ) -> Result<Option<Arc<crate::ContextAnalysis>>, Error> {
-        let Some(analyzer) = self.context.as_deref() else {
-            return Ok(None);
-        };
+        cancel: Option<&CancellationToken>,
+    ) -> Result<Analysis, Error> {
+        let analyzer = self.context_analyzer().ok_or(Error::ContextUnavailable)?;
+        if let Some((cached_text, has_units, tokens)) = self.analysis_cache.borrow().as_ref()
+            && cached_text == text
+            && (!nested || *has_units)
         {
-            let cache = self.analysis_cache.borrow();
-            if let Some((cached_text, has_units, tokens)) = cache.as_ref()
-                && cached_text == text
-                && (!nested || *has_units)
-            {
-                return Ok(Some(tokens.clone()));
-            }
+            return Ok(tokens.clone());
         }
-        let analyzed = if nested {
+        let output = if nested {
             analyzer.analyze_with_units(text)
         } else {
-            analyzer.analyze(text).map(|tokens| crate::ContextAnalysis {
-                tokens,
-                units: Vec::new(),
-            })
+            analyzer.analyze(text).map(crate::ContextAnalysis::new)
         };
-        let tokens = match analyzed {
-            Ok(tokens) => Arc::new(tokens),
-            // An unavailable analyzer leaves the dictionary search complete. Do not cache failures: a later
-            // request for the same text may succeed after a transient analyzer error.
-            Err(Error::ContextAnalysis(_)) => return Ok(None),
-            Err(error) => return Err(error),
-        };
-        *self.analysis_cache.borrow_mut() = Some((text.to_owned(), nested, tokens.clone()));
-        Ok(Some(tokens))
+        if let Some(cancel) = cancel {
+            cancel.check()?;
+        }
+        let analysis = Analysis::checked(text, output?)?;
+        *self.analysis_cache.borrow_mut() = Some((text.to_owned(), nested, analysis.clone()));
+        Ok(analysis)
     }
+
+    fn reader_context(
+        &self,
+        text: &str,
+        mode: ContextMode,
+        cancel: &CancellationToken,
+    ) -> Result<ReaderContext, Error> {
+        cancel.check()?;
+        if mode == ContextMode::Disabled {
+            return Ok(ReaderContext::Disabled);
+        }
+        match self.primary_analysis(text, true, Some(cancel)) {
+            Ok(tokens) => Ok(ReaderContext::Applied(tokens)),
+            Err(Error::ContextUnavailable) if mode == ContextMode::Automatic => {
+                Ok(ReaderContext::Unavailable)
+            }
+            Err(Error::ContextAnalysis(_)) if mode == ContextMode::Automatic => {
+                Ok(ReaderContext::Failed)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Select the reader profile once, after primary analysis. The resolver uses the returned
+    /// context for token and unit access even if ranking made a secondary spelling probe.
+    #[cfg_attr(
+        not(all(test, feature = "import", not(target_family = "wasm"))),
+        expect(
+            dead_code,
+            reason = "Task 5 connects the native resolver to reader candidates"
+        )
+    )]
+    pub(crate) fn reader_candidates(
+        &self,
+        text: &str,
+        position: Utf8Offset,
+        mode: ContextMode,
+        cancel: &CancellationToken,
+        observe: &mut dyn FnMut(AnalysisEvent),
+    ) -> Result<(ReaderContext, JapaneseLookupResults), Error> {
+        let position = TextPosition::from(position).to_utf8(text)?;
+        let context = self.reader_context(text, mode, cancel)?;
+        let options = JapaneseLookupOptions::reader(
+            context.status() == ContextStatus::Applied,
+            self.frequency_dictionary().is_some(),
+        );
+        let result = crate::japanese_lookup::lookup_analyzed(
+            self,
+            text,
+            Some(position),
+            &options,
+            cancel,
+            context.analysis(),
+            observe,
+        )?;
+        Ok((context, result))
+    }
+
     /// Enabled dictionaries pinned in this session, in installation order.
     pub fn dictionaries(&self) -> impl ExactSizeIterator<Item = &DictionaryInfo> {
         self.readers.iter().map(|reader| &reader.info)
@@ -756,3 +821,6 @@ fn checked_limit(limit: u32) -> Result<usize, Error> {
 
 #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
 pub(crate) mod header_batch;
+
+#[cfg(test)]
+mod reader_context;

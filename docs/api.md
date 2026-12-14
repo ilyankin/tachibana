@@ -224,6 +224,21 @@ analysis and no canonical kanji spelling. Direct matches, place names, and other
 paths remain. It is off by default and requires a tap position and an analyzer.
 The result reports `katakana_name_candidates_filtered`.
 
+### Inspect tokens in native Rust
+
+In the 2.0 working tree, call [`session.analyze(text)?`](../src/engine.rs) to get a validated
+[`Analysis`](../src/query.rs). Use `tokens()` for the primary stream and `units()` for optional
+nested splits. `token_at(position)` takes a `Utf8Offset` in the original text. It can return
+punctuation and unknown words. Gaps, zero-width insertions and the end of the text have no token.
+
+Explicit analysis returns `Error::ContextUnavailable` when the session has no analyzer.
+`Error::ContextAnalysis` retains the analyzer's failure. A later call retries failed analysis.
+The session checks token order, source slices and nested partitions before caching a result.
+Cloning an analysis shares its data, which stays valid when the session analyzes another text.
+
+The [native reader tests](../src/engine/reader_context.rs) exercise `ContextMode` and
+`ContextStatus` internally. The v1 host still uses its existing reader profiles.
+
 ### Attach Sudachi
 
 Add [`tachibana-sudachi`](../crates/tachibana-sudachi/) as a Git or path dependency.
@@ -281,8 +296,8 @@ Read `context` for reordering, the guards that restored the original order, and
 promotions such as `DictionaryExpressionAtStart`. For example, a tap on the first
 token of `見に行く` can bring the dictionary expression to the front.
 
-When the analyzer returns `ContextAnalysis`, lookup keeps the dictionary and frequency
-order and leaves `context` empty. A later request retries analysis. Use a sentence
+When the analyzer returns `Error::ContextAnalysis`, low-level lookup keeps the chosen
+profile and leaves `context` empty. A later request retries analysis. Use a sentence
 or paragraph for context. Sudachi limits input to 49,149 UTF-8 bytes and normalized
 text to 65,535 bytes. Calling the analyzer directly reports an error if either limit
 is exceeded.

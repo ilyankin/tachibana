@@ -455,16 +455,35 @@ pub(crate) fn lookup(
     options: &JapaneseLookupOptions,
     cancellation: &CancellationToken,
 ) -> Result<JapaneseLookupResults, Error> {
+    validate_options(session, position, options, cancellation)?;
+    let analysis = if options.context.rerank || options.context.filter_katakana_names {
+        session.analyze_text(text, options.context.nested_units)?
+    } else {
+        None
+    };
+    lookup_analyzed(
+        session,
+        text,
+        position,
+        options,
+        cancellation,
+        analysis.as_ref(),
+        &mut |_| {},
+    )
+}
+
+fn validate_options(
+    session: &LookupSession,
+    position: Option<Utf8Offset>,
+    options: &JapaneseLookupOptions,
+    cancellation: &CancellationToken,
+) -> Result<(), Error> {
     // The limit plus one is the probe row of the ranked search; checked in u32, so that 32-bit targets agree.
     options
         .limit
         .checked_add(1)
         .filter(|_| options.limit > 0)
         .ok_or(Error::InvalidLimit)?;
-    let limit = options.limit as usize;
-    let max_word_chars = options.max_word_chars as usize;
-    let max_source_candidates = options.max_source_candidates as usize;
-    let max_candidates = options.max_candidates as usize;
     if !(1..=256).contains(&options.max_word_chars)
         || !(1..=65536).contains(&options.max_source_candidates)
         || !(1..=65536).contains(&options.max_candidates)
@@ -558,21 +577,33 @@ pub(crate) fn lookup(
             "katakana name filtering requires an attached context analyzer",
         ));
     }
+    Ok(())
+}
+
+/// Run a validated low-level query or a built-in reader profile with its already resolved analysis.
+pub(crate) fn lookup_analyzed(
+    session: &LookupSession,
+    text: &str,
+    position: Option<Utf8Offset>,
+    options: &JapaneseLookupOptions,
+    cancellation: &CancellationToken,
+    analysis: Option<&crate::Analysis>,
+    observe: &mut dyn FnMut(crate::query::AnalysisEvent),
+) -> Result<JapaneseLookupResults, Error> {
+    let limit = options.limit as usize;
+    let max_word_chars = options.max_word_chars as usize;
+    let max_source_candidates = options.max_source_candidates as usize;
+    let max_candidates = options.max_candidates as usize;
     let mut result = JapaneseLookupResults {
         hits: Vec::new(),
         limits_reached: Vec::new(),
         stats: JapaneseLookupStats::default(),
         context: None,
     };
-    let analysis = if options.context.rerank || options.context.filter_katakana_names {
-        session.analyze_text(text, options.context.nested_units)?
-    } else {
-        None
-    };
     let mut units = if let (true, Some(position), Some(analysis)) =
-        (options.context.nested_units, position, analysis.as_ref())
+        (options.context.nested_units, position, analysis)
     {
-        context::unit_spans(text, position, analysis)?
+        context::unit_spans(position, analysis)
     } else {
         Vec::new()
     };
@@ -648,8 +679,8 @@ pub(crate) fn lookup(
     result.stats.candidates_generated = u32::try_from(candidates.len()).unwrap_or(u32::MAX);
     if options.context.filter_katakana_names {
         cancellation.check()?;
-        if let Some(analysis) = &analysis {
-            let names = context::katakana_name_spans(text, &analysis.tokens)?;
+        if let Some(analysis) = analysis {
+            let names = context::katakana_name_spans(analysis);
             candidates.retain(|candidate| {
                 !names.contains(&candidate.span)
                     || !candidate
@@ -794,7 +825,7 @@ pub(crate) fn lookup(
     }
     if let (true, Some(position)) = (options.context.rerank, position) {
         cancellation.check()?;
-        if let (Some(analysis), Some(analyzer)) = (&analysis, session.context_analyzer()) {
+        if let (Some(analysis), Some(analyzer)) = (analysis, session.context_analyzer()) {
             let before: Vec<_> = result
                 .hits
                 .iter()
@@ -803,10 +834,14 @@ pub(crate) fn lookup(
             let mut ranking = context::rerank(
                 text,
                 position,
-                &analysis.tokens,
+                analysis.tokens(),
                 &mut result.hits,
                 &options.context,
-                analyzer,
+                &mut context::SpellingProbe {
+                    analyzer,
+                    cancellation,
+                    observe,
+                },
             )?;
             if !units.is_empty() {
                 if promote_units(&units, Some(position), &mut result.hits) {

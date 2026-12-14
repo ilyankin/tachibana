@@ -54,6 +54,7 @@ mod language;
 mod lookup;
 mod meta;
 mod model;
+mod query;
 mod ranking;
 mod storage;
 mod text;
@@ -90,4 +91,5 @@ pub use meta::{
     SourcedPitch, Tag, TermKey, TermMeta,
 };
 pub use model::{Entry, FormOf, Glossary, GlossaryKind, Metadata, SourceLocation, TermEntry};
+pub use query::{Analysis, ContextMode, ContextStatus};
 pub use text::{TextCoordinateMap, TextPosition, Utf8Offset, Utf8Span, Utf16Offset, Utf16Span};

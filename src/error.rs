@@ -121,6 +121,8 @@ pub enum Error {
     },
     /// Operation was stopped via a [`crate::CancellationToken`].
     Cancelled,
+    /// Explicit analysis or required context was requested without an attached analyzer.
+    ContextUnavailable,
     /// External morphological context analyzer returned an error.
     ContextAnalysis(Box<dyn std::error::Error + Send + Sync>),
     /// An import without a dictionary to replace found the archive's dictionary installed already.
@@ -209,6 +211,7 @@ impl fmt::Display for Error {
                 write!(f, "limit exceeded: {what} ({limit})")
             }
             Self::Cancelled => write!(f, "operation cancelled"),
+            Self::ContextUnavailable => f.write_str("no context analyzer is configured"),
             Self::ContextAnalysis(source) => write!(f, "context analysis failed: {source}"),
             Self::AlreadyInstalled(found) => write!(
                 f,

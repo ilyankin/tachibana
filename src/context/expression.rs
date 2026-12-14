@@ -6,13 +6,12 @@ use std::ops::Range;
 use crate::{Error, NormalizationRule, Utf8Offset};
 
 use super::{
-    AnalyzedToken, ContextAnalyzer, ContextPromotion,
+    AnalyzedToken, ContextPromotion, SpellingProbe,
     boundaries::Context,
     boundaries::tail_token,
     candidate::Candidate,
     hiragana,
     pos::{Particle, Word},
-    validate_tokens,
 };
 
 /// Reanalyze a spelling for confirmation only. The original spans and the candidate pool stay unchanged.
@@ -20,16 +19,10 @@ fn analyze_spelling(
     text: &str,
     span: Range<usize>,
     spelling: &str,
-    analyzer: &dyn ContextAnalyzer,
+    analyzer: &mut SpellingProbe<'_>,
 ) -> Result<Vec<AnalyzedToken>, Error> {
     let normalized = format!("{}{spelling}{}", &text[..span.start], &text[span.end..]);
-    let tokens = match analyzer.analyze(&normalized) {
-        Ok(tokens) => tokens,
-        Err(Error::ContextAnalysis(_)) => return Ok(Vec::new()),
-        Err(error) => return Err(error),
-    };
-    validate_tokens(&normalized, &tokens)?;
-    Ok(tokens)
+    analyzer.analyze(&normalized)
 }
 
 /// A noun before the split and a copula after it distinguish 素人みてーな顔 from 映画をみてーな.
@@ -39,7 +32,7 @@ pub(super) fn prefer_split_comparison(
     candidates: &[Candidate],
     context: &Context,
     order: &mut [usize],
-    analyzer: &dyn ContextAnalyzer,
+    analyzer: &mut SpellingProbe<'_>,
 ) -> Result<bool, Error> {
     let Some(index) = context.target_index() else {
         return Ok(false);
@@ -113,7 +106,7 @@ pub(super) fn prefer_tapped_adjective(
     candidates: &[Candidate<'_>],
     context: &Context<'_>,
     order: &mut [usize],
-    analyzer: &dyn ContextAnalyzer,
+    analyzer: &mut SpellingProbe<'_>,
 ) -> Result<(), Error> {
     let tap = position.get();
     let (Some(&first @ 1..), Some(token)) = (order.first(), context.target()) else {
