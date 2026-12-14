@@ -17,14 +17,17 @@ pub(super) struct Context<'t> {
     target_index: Option<usize>,
     /// Promote the entry whose reading matches the token reading after the boundary and lemma tiers.
     pub reading_ranking: bool,
+    normalized_spelling: bool,
 }
 
 impl<'t> Context<'t> {
     pub(super) fn new(
         position: Utf8Offset,
         tokens: &'t [AnalyzedToken],
-        reading_ranking: bool,
+        policies: &crate::ContextPolicies,
     ) -> Self {
+        let reading_ranking = policies.reading_ranking;
+        let normalized_spelling = policies.normalized_spelling;
         let tap = position.get();
         let Some(target) = tokens
             .iter()
@@ -37,6 +40,7 @@ impl<'t> Context<'t> {
                 lemmas: Vec::new(),
                 target_index: None,
                 reading_ranking,
+                normalized_spelling,
             };
         };
         let token = &tokens[target];
@@ -58,6 +62,7 @@ impl<'t> Context<'t> {
             lemmas,
             target_index: Some(target),
             reading_ranking,
+            normalized_spelling,
         }
     }
 
@@ -119,9 +124,7 @@ pub(super) fn extend_negative<'t>(context: &Context<'t>) -> Context<'t> {
             if before.end() != token.begin() {
                 break;
             }
-            let negative_adjective = token.is_negative_adjective()
-                && matches!(before.word(), Word::Auxiliary | Word::Adjective)
-                && before.is_renyokei();
+            let negative_adjective = token.continues_negative(before);
             let polite_negative = token.is_aru()
                 && token.is_non_independent()
                 && matches!(before.word(), Word::Adjective | Word::Auxiliary)
@@ -228,9 +231,16 @@ pub(super) fn extend_explained_tail<'t>(
         for candidate in candidates.iter().filter(|candidate| {
             candidate.span.start == start && candidate.steps.iter().any(explains_tail)
         }) {
+            // The prohibitive な of すんな is a final particle to the analyzer.
+            let prohibitive = candidate
+                .steps
+                .iter()
+                .any(|step| step.inflection == crate::Inflection::Prohibitive);
             let mut reached = context.tokens[target].end();
             for token in &context.tokens[target + 1..] {
-                if token.begin() != reached || !tail_token(token) || reached >= candidate.span.end {
+                let tail = tail_token(token)
+                    || (prohibitive && token.is_final_particle() && token.surface == "な");
+                if token.begin() != reached || !tail || reached >= candidate.span.end {
                     break;
                 }
                 reached = token.end();
@@ -431,20 +441,78 @@ fn matches_lemma(candidate: &Candidate, context: &Context) -> bool {
     })
 }
 
-/// Boundary tier, lemma tier, reading tier, then the original rank.
+/// At a tap after a polite prefix, an independent dictionary key can confirm the spelling of
+/// the noun (ご馳走 for ご + ちそう). A homophone such as 地層 has no such support.
+fn prefixed_headword(candidates: &[Candidate], context: &Context, target: &AnalyzedToken) -> bool {
+    let Some(index) = context.target_index().and_then(|i| i.checked_sub(1)) else {
+        return false;
+    };
+    let prefix = &context.tokens[index];
+    target.word() == Word::Noun
+        && !prefix.oov
+        && prefix.is_polite_prefix()
+        && prefix.end() == target.begin()
+        && candidates.iter().any(|c| {
+            c.span == (prefix.begin()..target.end())
+                && c.exact()
+                && c.term.strip_prefix(&prefix.surface) == Some(target.normalized.as_str())
+        })
+}
+
+/// Break ties only within a run of whole-token homophones. A longer expression, an inflected hit
+/// or a better reading keeps its slot even when the analyzer supplies a different spelling.
+fn prefer_spelling(candidates: &[Candidate], target: &AnalyzedToken, order: &mut [usize]) {
+    let whole = |i: usize| {
+        let c = &candidates[i];
+        c.span == target.span.range() && c.steps.is_empty()
+    };
+    for group in order.chunk_by_mut(|&a, &b| whole(a) && whole(b)) {
+        if group.len() > 1 {
+            group.sort_by_key(|&i| {
+                let c = &candidates[i];
+                !c.literal()
+                    && !c
+                        .entries
+                        .iter()
+                        .any(|&(term, _)| term == target.normalized || term == target.lemma)
+            });
+        }
+    }
+}
+
+/// Boundary, lemma, reading and optional normalized spelling, then the original rank.
 pub(super) fn proposal(candidates: &[Candidate], context: &Context) -> Vec<usize> {
-    let tiers: Vec<[bool; 3]> = candidates
+    // In すべき the reading ス names the classical stem. A confirmed deinflection to the
+    // normalized modern verb takes precedence over nouns read す.
+    let classical = context.target().filter(|target| target.is_classical_verb());
+    let tiers: Vec<[bool; 4]> = candidates
         .iter()
         .map(|c| {
             [
                 starts_at_boundary(c, context),
                 matches_lemma(c, context),
+                classical.is_some_and(|t| {
+                    t.normalized == c.term
+                        && c.steps
+                            .last()
+                            .is_some_and(|last| t.matches_class(last.required_class))
+                }),
                 matches_reading(c, context),
             ]
         })
         .collect();
     let mut order: Vec<usize> = (0..candidates.len()).collect();
     order.sort_by_key(|&i| tiers[i].map(Reverse));
+    if let Some(target) = context.target()
+        && !target.is_inflected()
+        && !target.normalized.is_empty()
+        && target.normalized != target.surface
+        && (context.normalized_spelling || prefixed_headword(candidates, context, target))
+    {
+        for tier in order.chunk_by_mut(|&a, &b| tiers[a] == tiers[b]) {
+            prefer_spelling(candidates, target, tier);
+        }
+    }
     order
 }
 
@@ -471,7 +539,11 @@ mod tests {
             token(text, 16..16),
         ];
         for tap in [4, 7] {
-            let context = Context::new(Utf8Offset::new(text, tap).unwrap(), &tokens, true);
+            let context = Context::new(
+                Utf8Offset::new(text, tap).unwrap(),
+                &tokens,
+                &crate::ContextPolicies::default(),
+            );
             assert_eq!(context.start, Some(4));
             assert_eq!(context.target_index(), Some(3));
             assert!(std::ptr::eq(context.target().unwrap(), &tokens[3]));
@@ -490,7 +562,11 @@ mod tests {
                 .map(|(byte, _)| byte)
                 .chain([text.len()])
             {
-                let context = Context::new(Utf8Offset::new(text, tap).unwrap(), &tokens, true);
+                let context = Context::new(
+                    Utf8Offset::new(text, tap).unwrap(),
+                    &tokens,
+                    &crate::ContextPolicies::default(),
+                );
                 assert!(context.target().is_none());
                 assert_eq!(context.target_index(), None);
                 assert_eq!(context.start, None);

@@ -486,3 +486,42 @@ fn at_the_start_of_a_compound_the_longest_dictionary_component_comes_first() {
         assert_eq!(terms, expected[..limit.min(2) as usize], "{limit}");
     }
 }
+
+#[test]
+fn nested_units_cannot_restore_a_fragment_of_a_number() {
+    #[derive(Debug)]
+    struct Number;
+    impl ContextAnalyzer for Number {
+        fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+            Ok(common::cases::tokens(text, "２5歳:名詞").unwrap())
+        }
+        fn analyze_with_units(&self, text: &str) -> Result<ContextAnalysis, Error> {
+            let tokens = self.analyze(text)?;
+            let parts = common::cases::tokens(text, "２:名詞 5歳:名詞").unwrap();
+            let unit = AnalyzedUnit::new(tokens[0].span, AnalysisMode::A, parts);
+            Ok(ContextAnalysis::new(tokens).with_units(vec![unit]))
+        }
+    }
+    let (_dir, engine) = setup(json!([
+        ["5歳", "ごさい", "", "", 0, ["five"], 1, ""],
+        ["２5歳", "にじゅうごさい", "", "", 0, ["twenty-five"], 2, ""],
+    ]));
+    let session = engine
+        .with_context_analyzer(Arc::new(Number))
+        .session()
+        .unwrap();
+    let text = "２5歳";
+    let mut options = JapaneseLookupOptions::extended();
+    options.context.rerank = true;
+    options.context.nested_units = true;
+    let result = session
+        .lookup_japanese_at(
+            text,
+            Utf8Offset::new(text, 4).unwrap(),
+            &options,
+            &CancellationToken::default(),
+        )
+        .unwrap();
+    assert_eq!(result.hits[0].hit.term, text);
+    assert!(result.hits.iter().all(|hit| hit.hit.term != "5歳"));
+}

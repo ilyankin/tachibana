@@ -104,6 +104,10 @@ pub struct ContextPolicies {
     /// `かさん` matching `加算`), so only uninflected tokens trigger this tier.
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub reading_ranking: bool,
+    /// Experimental. Break ties between whole-token homophones using the analyzer's normalized spelling.
+    /// A spelling can be ambiguous even with the right reading (ぶどう can mean 武道 or 葡萄).
+    #[cfg_attr(feature = "uniffi", uniffi(default = false))]
+    pub normalized_spelling: bool,
     /// Promote two-character particle-or-auxiliary expressions (`ので`, `のだ`, `だが`, `かも`) that UniDic reads as a
     /// single long unit when tapping their first token.
     ///
@@ -139,8 +143,9 @@ pub struct ContextPolicies {
     /// its span (`蛾` for `が`), and the cards from its start that end inside the next token (`があ` before `ある`)
     /// or take in a word that is not a particle or an auxiliary (`はし` over `は` + `し`).
     ///
-    /// A card whose headword spells the token or its lemma in kana keeps every card, and so does an expression the
-    /// context ranking put first. The response may then have no cards; its `token` still names the particle.
+    /// If a card spells the token, demote conflicting cards above it. For a polite auxiliary stem, prefer its
+    /// dictionary form (ます in 来ました). An expression the context ranking put first stays first.
+    /// The response may have no cards. Its `token` still names the particle.
     /// Enabled in the `contextual` reader profile.
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub drop_particle_homophones: bool,
@@ -254,6 +259,7 @@ impl JapaneseLookupOptions {
                 filter_katakana_names: true,
                 nested_units: true,
                 reading_ranking: true,
+                normalized_spelling: false,
                 particle_pairs: true,
                 kana_expressions: true,
                 split_pairs: false,
@@ -509,6 +515,10 @@ pub(crate) fn lookup(
             "reading ranking requires context ranking",
         ),
         (
+            options.context.normalized_spelling,
+            "normalized spelling requires context ranking",
+        ),
+        (
             options.context.particle_pairs,
             "particle pairs require context ranking",
         ),
@@ -559,13 +569,18 @@ pub(crate) fn lookup(
     } else {
         None
     };
-    let units = if let (true, Some(position), Some(analysis)) =
+    let mut units = if let (true, Some(position), Some(analysis)) =
         (options.context.nested_units, position, analysis.as_ref())
     {
         context::unit_spans(text, position, analysis)?
     } else {
         Vec::new()
     };
+    // A nested unit must obey the same number boundaries as a generated source span.
+    units.retain(|span| {
+        !japanese::splits_number(text, span.start().get())
+            && !japanese::splits_number(text, span.end().get())
+    });
     let mut spans = if let Some(position) = position {
         let found = japanese::candidates(
             text,
@@ -961,7 +976,7 @@ fn lookup_ranked(
                     .cmp(dict_b)
                     .then_with(|| reverse_kana(a).cmp(&reverse_kana(b)))
                     .then_with(|| polite_prefix(a).cmp(&polite_prefix(b)))
-                    .then_with(|| emphatic_sequence(a).cmp(&emphatic_sequence(b)))
+                    .then_with(|| colloquial_spelling(a).cmp(&colloquial_spelling(b)))
                     .then_with(|| middle_dot(a).cmp(&middle_dot(b)))
                     .then_with(|| iteration_marks(a).cmp(&iteration_marks(b)))
                     .then_with(|| {
@@ -990,6 +1005,7 @@ fn lookup_ranked(
                     .then_with(|| a.normalizations.len().cmp(&b.normalizations.len()))
             },
         );
+        prefer_desire_trace(text, group);
         // Morphological states must stay distinct during generation because their admissible inner rules differ.
         // Once resolved, keep the best ranked trace of each article in this source span before spending the limit.
         // Stable sorting preserves rule order when alternative traces have equal rank.
@@ -997,6 +1013,7 @@ fn lookup_ranked(
         group.retain(|item| {
             seen.insert((item.0.hit.entry.snapshot().clone(), item.0.hit.entry.id()))
         });
+        preserve_auxiliary_alternative(group);
         group.reverse();
     }
     let mut remaining: FxHashMap<_, _> = groups
@@ -1300,6 +1317,60 @@ fn promote_units(
     moved
 }
 
+/// Give both readings of a contracted auxiliary a chance to reach reranking before duplicate verb
+/// articles spend the limit. Keep the leading hit, dictionary priority and all literal headwords intact.
+fn preserve_auxiliary_alternative<S, D: Eq, F>(group: &mut [(JapaneseLookupHit, S, D, F)]) {
+    if group.len() < 3 {
+        return;
+    }
+    let Some(aux) = group.iter().position(|(hit, ..)| {
+        hit.transformations.is_empty()
+            && crate::language::normalize::is_auxiliary_spelling(&hit.normalizations, &hit.hit.term)
+    }) else {
+        return;
+    };
+    let slot = group[..aux]
+        .iter()
+        .rposition(|(hit, _, dict, _)| {
+            *dict != group[aux].2
+                || (hit.normalizations.is_empty() && hit.transformations.is_empty())
+        })
+        .map_or(1, |index| index + 1);
+    if slot < aux {
+        group[slot..=aux].rotate_right(1);
+    }
+}
+
+/// A cheaper て trace can mask a contracted たい. Move the preferred trace into the same article's
+/// slot before deduplication, preserving the article order and keeping both lookup paths analyzer-independent.
+fn prefer_desire_trace<S, D, F>(text: &str, group: &mut [(JapaneseLookupHit, S, D, F)]) {
+    if !group
+        .first()
+        .is_some_and(|(hit, ..)| deinflect::desire_before_final_na(text, hit.span))
+    {
+        return;
+    }
+    let mut te = FxHashMap::default();
+    for index in 0..group.len() {
+        let hit = &group[index].0;
+        let key = (hit.hit.entry.snapshot().clone(), hit.hit.entry.id());
+        match hit.transformations.as_slice() {
+            [first, ..] if first.inflection == Inflection::Te => {
+                te.entry(key).or_insert(index);
+            }
+            [first, second, ..]
+                if first.inflection == Inflection::SoundChange
+                    && second.inflection == Inflection::Desiderative =>
+            {
+                if let Some(slot) = te.remove(&key) {
+                    group.swap(slot, index);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// A hit reached by stripping お/ご/御 never outranks a literal hit of the same span.
 fn polite_prefix(hit: &JapaneseLookupHit) -> bool {
     hit.normalizations
@@ -1308,10 +1379,13 @@ fn polite_prefix(hit: &JapaneseLookupHit) -> bool {
 }
 
 /// An emphatic spelling reduction (dropping っ/ッ or stretching) never outranks a direct hit of the same span.
-fn emphatic_sequence(hit: &JapaneseLookupHit) -> bool {
-    hit.normalizations
-        .iter()
-        .any(|s| s.rule == crate::NormalizationRule::EmphaticSequence)
+fn colloquial_spelling(hit: &JapaneseLookupHit) -> bool {
+    hit.normalizations.iter().any(|s| {
+        matches!(
+            s.rule,
+            NormalizationRule::EmphaticSequence | NormalizationRule::ColloquialAuxiliary
+        )
+    })
 }
 
 /// Stripping ・/゠ never outranks a headword that keeps the separator in the same span.

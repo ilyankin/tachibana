@@ -161,6 +161,7 @@ pub(crate) fn write(
         }
         CommandOutput::Analyze(result) => analysis(output, result)?,
         CommandOutput::Reader(result) => reader(output, result, unit)?,
+        CommandOutput::EvalCards(report) => write_cards_summary(output, report)?,
         CommandOutput::Eval(report) => write_eval_summary(output, report)?,
     }
     Ok(())
@@ -639,4 +640,76 @@ fn display_span(span: DualSpan, unit: CoordinateUnit) -> Span {
         CoordinateUnit::Utf8Bytes => span.utf8,
         CoordinateUnit::Utf16CodeUnits => span.utf16,
     }
+}
+
+fn write_cards_summary(output: &mut impl Write, report: &eval::cards::Report) -> io::Result<()> {
+    let fraction = |r: eval::CountAndRate| {
+        if r.total == 0 {
+            "n/a".to_owned()
+        } else {
+            format!("{}/{}", r.count, r.total)
+        }
+    };
+    writeln!(
+        output,
+        "Reader cards | dataset {} | excluded {}",
+        report.metadata.dataset_sha256,
+        report.excluded_ids.len()
+    )?;
+    for (name, variant) in &report.variants {
+        writeln!(
+            output,
+            "{name} | first {:.3} ms | warm p50 {:.3} ms | p95 {:.3} ms",
+            variant.latency.cold_first_query_ms,
+            variant.latency.warm_p50_ms,
+            variant.latency.warm_p95_ms
+        )?;
+        for (split, m) in &variant.by_split {
+            writeln!(
+                output,
+                "  {split:?} | words@1 {} | cards@1 {} | cards@3 {} | recall {} | span {} | highlight {} | FP {}",
+                fraction(m.word_top_1),
+                fraction(m.card_top_1),
+                fraction(m.card_top_3),
+                fraction(m.card_recall),
+                fraction(m.card_span),
+                fraction(m.highlight_span),
+                fraction(m.false_positive)
+            )?;
+            writeln!(
+                output,
+                "    hit recall {} | span hidden by grouping {} | article@1 {} | forbidden {} | repeated row@1 {}",
+                fraction(m.hit_recall),
+                fraction(m.grouped_span_miss),
+                fraction(m.article_top_1),
+                fraction(m.forbidden_hit),
+                fraction(m.repeated_article_top_1)
+            )?;
+            writeln!(
+                output,
+                "    incorrect empty {} | correct empty {} | recovered {} | lost {} | gaps {} | sense {} | spelling {} | character span {}",
+                fraction(m.incorrect_empty),
+                fraction(m.correct_empty),
+                fraction(m.recovered),
+                fraction(m.lost),
+                m.coverage_gaps,
+                fraction(m.sense_top_1),
+                fraction(m.spelling_top_1),
+                fraction(m.all_character_span)
+            )?;
+        }
+    }
+    for comparison in &report.previous {
+        writeln!(
+            output,
+            "{} {:?} vs previous | cards@1 +{} -{} | negatives +{} -{}",
+            comparison.variant,
+            comparison.split,
+            comparison.card_top_1.improved.len(),
+            comparison.card_top_1.regressed.len(),
+            comparison.negative_correct.improved.len(),
+            comparison.negative_correct.regressed.len()
+        )?;
+    }
+    Ok(())
 }

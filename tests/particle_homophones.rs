@@ -14,10 +14,27 @@ use tachibana::{
 
 /// Fixed analyses: each text is cut into the given (surface, lemma, first two POS levels).
 #[derive(Debug)]
-struct Fixed;
+pub(crate) struct Fixed;
 
 fn pieces(text: &str) -> &'static [(&'static str, &'static str, [&'static str; 2])] {
     match text {
+        "じゃない" => &[
+            ("じゃ", "だ", ["助動詞", "*"]),
+            ("ない", "ない", ["形容詞", "非自立可能"]),
+        ],
+        "じゃなかった" => &[
+            ("じゃ", "だ", ["助動詞", "*"]),
+            ("なかっ", "ない", ["形容詞", "非自立可能"]),
+            ("た", "た", ["助動詞", "*"]),
+        ],
+        "ね～" => &[
+            ("ね", "ね", ["助詞", "終助詞"]),
+            ("～", "～", ["補助記号", "一般"]),
+        ],
+        "なかった" => &[
+            ("なかっ", "ない", ["助動詞", "*"]),
+            ("た", "た", ["助動詞", "*"]),
+        ],
         "時間がある" => &[
             ("時間", "時間", ["名詞", "普通名詞"]),
             ("が", "が", ["助詞", "格助詞"]),
@@ -54,6 +71,32 @@ fn pieces(text: &str) -> &'static [(&'static str, &'static str, [&'static str; 2
             ("か", "か", ["助詞", "副助詞"]),
         ],
         "じゃぁ" => &[("じゃぁ", "じゃぁ", ["助動詞", "*"])],
+        "来ました" => &[
+            ("来", "来る", ["動詞", "非自立可能"]),
+            ("まし", "ます", ["助動詞", "*"]),
+            ("た", "た", ["助動詞", "*"]),
+        ],
+        "本でした" => &[
+            ("本", "本", ["名詞", "普通名詞"]),
+            ("でし", "です", ["助動詞", "*"]),
+            ("た", "た", ["助動詞", "*"]),
+        ],
+        "トムはいつも" => &[
+            ("トム", "トム", ["名詞", "固有名詞"]),
+            ("は", "は", ["助詞", "係助詞"]),
+            ("いつ", "いつ", ["代名詞", "*"]),
+            ("も", "も", ["助詞", "係助詞"]),
+        ],
+        "いーんじゃない" => &[
+            ("いー", "いー", ["形容詞", "非自立可能"]),
+            ("ん", "の", ["助詞", "準体助詞"]),
+            ("じゃ", "だ", ["助動詞", "*"]),
+            ("ない", "ない", ["形容詞", "非自立可能"]),
+        ],
+        "本です" => &[
+            ("本", "本", ["名詞", "普通名詞"]),
+            ("です", "です", ["助動詞", "*"]),
+        ],
         "彼には" => &[
             ("彼", "彼", ["代名詞", "*"]),
             ("に", "に", ["助詞", "格助詞"]),
@@ -71,26 +114,46 @@ impl ContextAnalyzer for Fixed {
             .map(|&(surface, lemma, [pos0, pos1])| {
                 let span = Utf8Span::new(text, start..start + surface.len())?;
                 start += surface.len();
+                let form = if matches!(surface, "まし" | "でし" | "じゃ") {
+                    "連用形-一般"
+                } else {
+                    "*"
+                };
                 Ok(AnalyzedToken::new(surface, span)
                     .with_lemma(lemma)
                     .with_normalized(lemma)
-                    .with_pos([pos0, pos1, "*", "*", "*", "*"].map(String::from).to_vec()))
+                    .with_pos([pos0, pos1, "*", "*", "*", form].map(String::from).to_vec()))
             })
             .collect()
     }
 }
 
 fn session(terms: &[(&str, &str)]) -> (tempfile::TempDir, HostSession) {
-    let directory = tempfile::tempdir().unwrap();
-    let archive = directory.path().join("particles.zip");
+    let rows: Vec<_> = terms
+        .iter()
+        .map(|&(term, reading)| (term, reading, ""))
+        .collect();
+    session_with_rules(&rows)
+}
+
+fn session_with_rules(terms: &[(&str, &str, &str)]) -> (tempfile::TempDir, HostSession) {
     let rows: Vec<Value> = terms
         .iter()
-        .map(|(term, reading)| json!([term, reading, "", "", 0, [*term], 1, ""]))
+        .map(|(term, reading, rules)| json!([term, reading, "", rules, 0, [*term], 1, ""]))
         .collect();
+    tagged_session(json!(rows), json!([]))
+}
+
+fn tagged_session(rows: Value, tags: Value) -> (tempfile::TempDir, HostSession) {
+    let directory = tempfile::tempdir().unwrap();
+    let archive = directory.path().join("particles.zip");
     common::write_zip(
         &archive,
         common::index("particles"),
-        &[("term_bank_1.json", serde_json::to_vec(&rows).unwrap())],
+        &[
+            ("term_bank_1.json", serde_json::to_vec(&rows).unwrap()),
+            ("tag_bank_1.json", serde_json::to_vec(&tags).unwrap()),
+        ],
     );
     let root = directory.path().join("store");
     Importer::open(&root)
@@ -195,4 +258,125 @@ fn a_small_vowel_spelling_still_names_the_entry() {
         terms(&tap(&session, "じゃぁ", 0, true)),
         terms(&tap(&session, "じゃぁ", 0, false))
     );
+}
+
+#[test]
+fn a_homophone_above_the_entry_moves_below_it() {
+    // The まし of ました is ます. The verb 増す, read from ました by the lemma, goes below the entry まし.
+    let (_dir, session) = session_with_rules(&[("増す", "ます", "v5"), ("まし", "まし", "")]);
+    assert_eq!(
+        terms(&tap(&session, "来ました", 1, false)),
+        ["増す", "まし"]
+    );
+    assert_eq!(terms(&tap(&session, "来ました", 1, true)), ["まし", "増す"]);
+}
+
+#[test]
+fn a_katakana_word_does_not_name_the_entry() {
+    let (_dir, session) = session(&[("デス", "デス"), ("出州", "です")]);
+    assert!(!tap(&session, "本です", 1, false).cards.is_empty());
+    assert!(
+        tap(&session, "本です", 1, true).cards.is_empty(),
+        "{:?}",
+        terms(&tap(&session, "本です", 1, true))
+    );
+}
+
+#[test]
+fn polite_auxiliaries_recover_the_lemma_despite_covering_homophones() {
+    let (_dir, session) = session_with_rules(&[
+        ("増す", "ます", "v5"),
+        ("まし", "まし", ""),
+        ("ます", "ます", ""),
+        ("弟子", "でし", ""),
+        ("デシ", "デシ", ""),
+        ("です", "です", ""),
+    ]);
+    for (text, lemma) in [("本でした", "です"), ("来ました", "ます")] {
+        let response = tap(&session, text, 1, true);
+        let names = terms(&response);
+        assert_eq!(names.first(), Some(&lemma), "{text}");
+        assert_eq!(names.iter().filter(|&&name| name == lemma).count(), 1);
+        let span = response.highlight.unwrap().utf16;
+        assert_eq!((span.start, span.end), (1, 3));
+        assert_eq!(response.cards[0].sections[0].articles[0].term, lemma);
+        assert!(!terms(&tap(&session, text, 1, false)).contains(&lemma));
+    }
+}
+
+#[test]
+fn a_literal_fragment_of_the_next_token_cannot_outrank_the_particle() {
+    let (_dir, session) = session(&[("無配", "むはい"), ("はい", "はい"), ("は", "は")]);
+    let response = tap(&session, "トムはいつも", 2, true);
+    assert_eq!(terms(&response)[0], "は");
+    assert!(terms(&response).contains(&"はい"));
+    assert_eq!(response.highlight.unwrap().utf16.end, 3);
+}
+
+#[test]
+fn a_normalized_verb_cannot_absorb_an_adjective_and_a_particle_before_the_copula() {
+    let (_dir, session) = session_with_rules(&[
+        ("忌む", "いむ", "v5"),
+        ("じゃ", "じゃ", ""),
+        ("んじゃ", "んじゃ", ""),
+    ]);
+    let response = tap(&session, "いーんじゃない", 3, true);
+    assert_ne!(terms(&response)[0], "忌む");
+}
+
+#[test]
+fn a_particles_own_inflection_or_stretch_still_names_it() {
+    let (_dir, session) = session_with_rules(&[("ね", "ね", ""), ("ない", "ない", "adj-i")]);
+    for (text, expected) in [("ね～", "ね"), ("なかった", "ない")] {
+        let response = tap(&session, text, 0, true);
+        assert_eq!(terms(&response)[0], expected);
+        assert_eq!(response.highlight.unwrap().utf8.end as usize, text.len());
+    }
+}
+
+#[test]
+fn a_dictionary_pos_takes_precedence_over_a_matching_polite_lemma() {
+    for (tag, expected) in [("n", false), ("сущ.", false), ("aux-v", true)] {
+        let (_dir, session) = tagged_session(
+            json!([
+                ["増す", "ます", "", "v5", 0, ["increase"], 1, ""],
+                ["ます", "ます", tag, "", 0, ["entry"], 2, ""],
+            ]),
+            json!([[tag, "partOfSpeech", 0, "", 0]]),
+        );
+        let response = tap(&session, "来ました", 1, true);
+        assert_eq!(terms(&response).contains(&"ます"), expected, "{tag}");
+        assert_eq!(response.token.unwrap().lemma, "ます");
+    }
+}
+
+#[test]
+fn a_recovered_auxiliary_keeps_only_compatible_articles_and_hits() {
+    let (_dir, session) = tagged_session(
+        json!([
+            ["ます", "ます", "n", "", 0, ["fish"], 1, ""],
+            ["ます", "ます", "aux-v", "", 0, ["polite"], 2, ""],
+        ]),
+        json!([
+            ["n", "partOfSpeech", 0, "", 0],
+            ["aux-v", "partOfSpeech", 0, "", 0]
+        ]),
+    );
+    let response = tap(&session, "来ました", 1, true);
+    let card = &response.cards[0];
+    assert_eq!(card.word.hits.len(), 1);
+    assert_eq!(card.sections[0].articles.len(), 1);
+    assert_eq!(card.sections[0].articles[0].definition_tags, ["aux-v"]);
+    assert_eq!(card.sections[0].tags.len(), 1);
+}
+
+#[test]
+fn a_negative_adjective_can_complete_a_copula() {
+    let (_dir, session) =
+        session_with_rules(&[("じゃ", "じゃ", ""), ("じゃない", "じゃない", "adj-i")]);
+    for text in ["じゃない", "じゃなかった"] {
+        let response = tap(&session, text, 0, true);
+        assert_eq!(terms(&response).first(), Some(&"じゃない"));
+        assert_eq!(response.highlight.unwrap().utf8.end as usize, text.len());
+    }
 }

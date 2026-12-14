@@ -1,7 +1,8 @@
 //! Reader taps over a text corpus, for checking that a change keeps every response and for timing it.
 //!
-//! Every token that Sudachi finds in the first `--lines` lines of the corpus is a tap, as in the reader: the tap is at the
-//! token start, and punctuation and blanks are skipped. `digest` prints one FNV-1a hash of the serialized responses of all
+//! By default, tap each Sudachi token start except punctuation and blanks in the first `--lines` lines.
+//! With `--all-chars`, tap every non-whitespace character, including punctuation and positions inside tokens.
+//! `digest` prints one FNV-1a hash of the serialized responses of all
 //! taps, `dump` prints one JSON line per tap for `diff`, and `time` repeats the taps for the given seconds and prints
 //! p50, p95 and p99 of the lookups without serialization. See “Compare tap output before and after a change” in `tests/README.md`.
 
@@ -20,7 +21,8 @@ use tachibana::{
 use tachibana_sudachi::SudachiAnalyzer;
 
 const USAGE: &str = "usage: reader_taps <installation> <corpus.txt> <system.dic> <frequency.zip> \
-[--cards] [--profile contextual|extended] [--lines N] [--drop-particle-homophones true|false] digest|dump|time <seconds>";
+[--cards] [--profile contextual|extended] [--lines N] [--all-chars] [--normalized-spelling true|false] \
+[--drop-particle-homophones true|false] digest|dump|time <seconds>";
 
 struct Taps {
     session: HostSession,
@@ -77,10 +79,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut positional = Vec::new();
     let (mut cards, mut profile, mut lines) = (false, ReaderLookupProfile::Contextual, 3000);
     let mut drop_homophones = None;
+    let mut normalized_spelling = None;
+    let mut all_chars = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--cards" => cards = true,
+            "--all-chars" => all_chars = true,
+            "--normalized-spelling" => {
+                normalized_spelling = Some(args.next().ok_or(USAGE)?.parse()?)
+            }
             "--profile" => {
                 profile = match args.next().as_deref() {
                     Some("contextual") => ReaderLookupProfile::Contextual,
@@ -106,11 +114,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_frequency(FrequencySource::Archive(Arc::new(frequency)));
     let mut config = ReaderLookupOptions::default();
     config.profile = profile;
+    config.normalized_spelling = normalized_spelling;
     config.drop_particle_homophones = drop_homophones;
     let mut taps = Vec::new();
     let reader = std::io::BufReader::new(std::fs::File::open(corpus)?);
     for line in reader.lines().take(lines) {
         let text = line?;
+        if all_chars {
+            for (byte, ch) in text.char_indices() {
+                if !ch.is_whitespace() {
+                    taps.push((text.clone(), u32::try_from(byte)?));
+                }
+            }
+            continue;
+        }
         for token in analyzer.analyze(&text)? {
             if token.span.start() < token.span.end()
                 && !matches!(token.pos[0].as_str(), "補助記号" | "空白")
@@ -143,6 +160,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         ("time", [seconds]) => {
+            if taps.taps.is_empty() {
+                return Err("no taps to time".into());
+            }
             let budget = Duration::from_secs(seconds.parse()?);
             let (start, mut times) = (Instant::now(), Vec::new());
             'taps: for id in 1.. {

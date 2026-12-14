@@ -59,6 +59,9 @@ pub struct ReaderLookupOptions {
     /// Entry with the analyzer token's reading first among the lemma's hits; `None` follows the profile.
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub reading_ranking: Option<bool>,
+    /// Experimental normalized spelling tie-breaker for uninflected homophones. No profile enables it.
+    #[cfg_attr(feature = "uniffi", uniffi(default = None))]
+    pub normalized_spelling: Option<bool>,
     /// Two-character expressions read as one word by UniDic lead their tap. Case-particle `で` can lead its tap over
     /// `では` within a clause. `None` follows the profile (`contextual` enables it).
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
@@ -95,6 +98,7 @@ impl Default for ReaderLookupOptions {
             transformation_ranking: None,
             nested_units: None,
             reading_ranking: None,
+            normalized_spelling: None,
             particle_pairs: None,
             kana_expressions: None,
             split_pairs: None,
@@ -130,6 +134,9 @@ impl ReaderLookupOptions {
             }
             if let Some(reading) = self.reading_ranking {
                 options.context.reading_ranking = reading;
+            }
+            if let Some(prefer) = self.normalized_spelling {
+                options.context.normalized_spelling = prefer;
             }
             if let Some(pairs) = self.particle_pairs {
                 options.context.particle_pairs = pairs;

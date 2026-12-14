@@ -4,6 +4,7 @@ Run from the repository root with the toolchain in [`rust-toolchain.toml`](../ru
 
 | What to run | Command |
 |---|---|
+| [Reader card evaluation](../docs/evaluation/README.md#compare-reader-cards) | `cargo test --locked --features eval --test it card_evaluation::` |
 | Markdown lookup cases | `cargo test --locked --features eval --test cases` |
 | One case by input | `cargo test --locked --features eval --test cases -- 食べなかった` |
 | One Rust test module | `cargo test --locked --features eval,uniffi --test it contract_compatibility::` |

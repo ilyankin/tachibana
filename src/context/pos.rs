@@ -2,6 +2,7 @@
 //! of the UniDic part of speech as strings.
 
 use super::AnalyzedToken;
+use crate::InflectionClass;
 
 /// The first level of the UniDic part of speech.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -200,13 +201,43 @@ impl AnalyzedToken {
         )
     }
 
+    /// In classical conjugations the dictionary form can be a stem of the modern verb (す → する).
+    pub(super) fn is_classical_verb(&self) -> bool {
+        self.word() == Word::Verb && self.level(4).starts_with("文語")
+    }
+
+    /// Whether the head token can carry the dictionary entry's conjugation class.
+    pub(crate) fn matches_class(&self, class: InflectionClass) -> bool {
+        let expected = match class {
+            InflectionClass::Godan
+            | InflectionClass::Ichidan
+            | InflectionClass::Suru
+            | InflectionClass::Zuru
+            | InflectionClass::Kuru => Word::Verb,
+            InflectionClass::IAdjective => Word::Adjective,
+        };
+        self.word() == expected
+    }
+
+    pub(crate) fn is_particle(&self) -> bool {
+        self.word() == Word::Particle
+    }
+
     /// A particle or an auxiliary.
     pub(crate) fn is_grammatical(&self) -> bool {
         matches!(self.word(), Word::Particle | Word::Auxiliary)
     }
 
+    /// The continuative stem of a polite auxiliary (まし, でし) can itself name another dictionary entry.
+    pub(crate) fn is_polite_stem(&self) -> bool {
+        self.word() == Word::Auxiliary
+            && self.is_renyokei()
+            && self.surface != self.lemma
+            && matches!(self.lemma.as_str(), "ます" | "です")
+    }
+
     /// A verb, an adjective or an auxiliary: a word that inflects.
-    pub(super) fn is_predicate(&self) -> bool {
+    pub(crate) fn is_predicate(&self) -> bool {
         matches!(self.word(), Word::Verb | Word::Adjective | Word::Auxiliary)
     }
 
@@ -240,6 +271,13 @@ impl AnalyzedToken {
     /// The conjugated form is a 連用形.
     pub(super) fn is_renyokei(&self) -> bool {
         self.level(5).starts_with("連用形")
+    }
+
+    /// An adjective ない following an inflected auxiliary or adjective completes the negative (じゃなかった).
+    pub(crate) fn continues_negative(&self, previous: &Self) -> bool {
+        self.is_negative_adjective()
+            && matches!(previous.word(), Word::Auxiliary | Word::Adjective)
+            && previous.is_renyokei()
     }
 
     /// The lemma ない in either spelling Sudachi gives it (ない, 無い), whatever the part of speech.
@@ -352,8 +390,11 @@ impl AnalyzedToken {
 
     /// The conjunctive particle て or its voiced で (読んで). The case particle で and the で of the copula are other
     /// tokens.
+    /// UniDic normalizes an elongated てー to て.
     pub(super) fn is_te(&self) -> bool {
-        self.is_conjunctive_particle() && matches!(self.surface.as_str(), "て" | "で")
+        self.is_conjunctive_particle()
+            && (matches!(self.surface.as_str(), "て" | "で")
+                || matches!(self.normalized.as_str(), "て" | "で"))
     }
 
     /// The polite prefix お, ご or 御 (UniDic normalizes all three to 御).

@@ -3,7 +3,7 @@
 //! an analyzer the response has no token and the cards carry the dictionaries' tags alone. The tags and the token keep
 //! the analyzer's own names (UniDic), a host labels them in its language.
 
-use super::{DualSpan, ReaderCard, Tag, TokenInfo, reader::merge_tags};
+use super::{Article, DualSpan, ReaderCard, Tag, TokenInfo, reader::merge_tags};
 use crate::{AnalyzedToken, Utf8Span, language::kana};
 
 /// Tag category of the part of speech, the conjugation class of a verb and the subtype of a proper noun.
@@ -59,16 +59,83 @@ const KANJI_SPELLINGS: &[(&str, &[&str])] = &[
     ("なし", &["無し"]),
 ];
 
-/// On a particle or an auxiliary that no card spells (the dictionaries lack it) drops the cards that read the token as
-/// another word. A card that starts on the token goes when it is a homophone of its span (蛾 for が), a fragment of it,
-/// or a longer word that ends inside a token (があ before ある), takes in a word that is not a particle or an auxiliary
-/// (はし over は + し) or is spelled otherwise than the text (田堵 over た + と). A card that starts before the token
-/// goes when it starts or ends inside a token (射手 over 続い + て), or when it is an uninflected word spelled otherwise
-/// than the text that starts on an inflected word (仕手 over し + て, スルト over する + と) or does not write the token
-/// (供 over と + も, 銅貨 over どう + か). The verb of the auxiliary (する for し + た), a noun with its particle (為に for
-/// ため + に) and an expression that writes the token (何てこった) stay. A run of particles and auxiliaries written as in
-/// the text (には) stays, and so does the first card when the context ranking promoted it as a dictionary expression
-/// (`expression_first`).
+/// A card starting on the particle may cover a run of grammatical tokens (には). A card that starts earlier
+/// must explain the particle through its spelling (為に) or inflection (した). Reject fragments such as はい
+/// in は + いつ even when the dictionary spells them exactly as written.
+fn explains_particle(
+    card: &ReaderCard,
+    text: &str,
+    token: &AnalyzedToken,
+    tokens: &[AnalyzedToken],
+) -> bool {
+    let span = &card.word.span.utf8;
+    let (start, end) = (span.start as usize, span.end as usize);
+    let mut covered = tokens.iter().filter(|t| {
+        let range = t.span.range();
+        !range.is_empty() && start < range.end && range.start < end
+    });
+    let Some(head) = covered.next() else {
+        return false;
+    };
+    if head.span.start().get() != start {
+        return false;
+    }
+    let mut previous = head;
+    let mut grammatical = head.is_grammatical();
+    let mut has_particle = false;
+    for next in covered {
+        if next.span.start() != previous.span.end() {
+            return false;
+        }
+        grammatical &= next.is_grammatical() || next.continues_negative(previous);
+        previous = next;
+        has_particle |= next.is_particle();
+    }
+    if previous.span.end().get() != end {
+        return false;
+    }
+    let written = text.get(start..end) == Some(card.word.term.as_str());
+    // A normalized verb reading of an adjective followed by a particle (いー + ん + じゃ → 忌む)
+    // crosses a word boundary. A compatible predicate such as 読ん + じゃ still explains the ending.
+    let inflected = card.word.hits.iter().any(|hit| {
+        hit.transformations.last().is_some_and(|last| {
+            hit.normalizations.is_empty()
+                || !has_particle
+                || head.matches_class(last.required_class)
+        })
+    });
+    if start == token.span.start().get() {
+        end > token.span.end().get()
+            && grammatical
+            && (written || (inflected && card.word.term.starts_with(&token.surface)))
+    } else {
+        written || inflected || (card.word.term.contains(&token.surface) && !head.is_predicate())
+    }
+}
+
+/// A recovered polite lemma may be a noun with the same kana spelling. Use the tag bank's category,
+/// never the dictionary title or gloss. An untagged article can be annotated by the analyzer. With an
+/// explicit POS require an auxiliary or copula tag before promoting a spelling inferred from the stem.
+pub(super) fn allows_auxiliary(article: &Article, bank: &[Tag]) -> bool {
+    if article.definition_tags.is_empty() && article.term_tags.is_empty() {
+        return true;
+    }
+    let mut explicit = false;
+    for tag in bank.iter().filter(|tag| {
+        tag.category == PART_OF_SPEECH
+            && (article.definition_tags.contains(&tag.name)
+                || article.term_tags.contains(&tag.name))
+    }) {
+        explicit = true;
+        if matches!(tag.name.as_str(), "aux" | "aux-v" | "cop" | "助動詞") {
+            return true;
+        }
+    }
+    !explicit
+}
+
+/// Keep a promoted expression first. With a dictionary spelling, demote only conflicting cards above it.
+/// Without one, discard homophones and let the host show the analyzer token when nothing remains.
 pub(super) fn drop_particle_homophones(
     cards: &mut Vec<ReaderCard>,
     text: &str,
@@ -79,66 +146,42 @@ pub(super) fn drop_particle_homophones(
     if token.oov || !token.is_grammatical() || token.span.start() >= token.span.end() {
         return;
     }
-    let kana_forms: Vec<String> = [&token.surface, &token.lemma, &token.normalized]
-        .into_iter()
-        .filter(|form| !form.is_empty())
-        .map(|form| plain_vowels(&kana::to_hiragana(form)))
-        .collect();
+    let forms = [
+        token.surface.as_str(),
+        token.lemma.as_str(),
+        token.normalized.as_str(),
+    ];
+    let kana_forms = forms.map(|form| plain_vowels(&kana::to_hiragana(form)));
     let spells_token = |term: &str| {
-        let kana = plain_vowels(&kana::to_hiragana(term));
-        [&token.surface, &token.lemma, &token.normalized].contains(&&term.to_owned())
-            || (term.chars().all(kana::is_kana) && kana_forms.contains(&kana))
+        forms.contains(&term)
+            || (term.chars().all(|c| matches!(c, 'ぁ'..='ゖ' | 'ー'))
+                && kana_forms.contains(&plain_vowels(term)))
             || KANJI_SPELLINGS.iter().any(|(lemma, spellings)| {
                 spellings.contains(&term) && kana_forms.iter().any(|form| form == lemma)
             })
     };
-    if cards.iter().any(|card| {
-        spells_token(&card.word.term)
-            || card.word.hits.iter().any(|hit| spells_token(&hit.hit.term))
-    }) {
-        return;
-    }
-    let start = token.span.start().get();
-    let is_inflecting = |t: &AnalyzedToken| {
-        t.pos
-            .first()
-            .is_some_and(|pos| matches!(pos.as_str(), "動詞" | "形容詞" | "助動詞"))
-    };
-    let mut index = 0;
-    cards.retain(|card| {
-        let first = index == 0;
-        index += 1;
+    let names_token = |card: &ReaderCard| {
         let span = &card.word.span.utf8;
-        let (card_start, card_end) = (span.start as usize, span.end as usize);
-        if card_end <= start || card_start > start || (first && expression_first) {
-            return true;
+        span.start as usize == token.span.start().get()
+            // A lemma may cover an inflected ending (なかっ + た → ない) or a stretch (ね + ～).
+            && span.end as usize >= token.span.end().get()
+            && (spells_token(&card.word.term)
+                || card.word.hits.iter().any(|hit| spells_token(&hit.hit.term)))
+    };
+    let protected = usize::from(expression_first && !cards.is_empty());
+    if let Some(spelling) = cards.iter().position(names_token) {
+        if spelling > protected {
+            cards[protected..=spelling].sort_by_key(|card| {
+                !names_token(card) && !explains_particle(card, text, token, tokens)
+            });
         }
-        let covered: Vec<_> = tokens
-            .iter()
-            .filter(|t| card_start < t.span.end().get() && t.span.start().get() < card_end)
-            .collect();
-        let aligned = covered
-            .first()
-            .is_some_and(|t| t.span.start().get() == card_start)
-            && covered
-                .last()
-                .is_some_and(|t| t.span.end().get() == card_end);
-        let written = text.get(card_start..card_end) == Some(card.word.term.as_str());
-        if !aligned {
-            false
-        } else if card_start == start {
-            covered.len() > 1 && written && covered.iter().all(|t| t.is_grammatical())
-        } else {
-            written
-                || card
-                    .word
-                    .hits
-                    .iter()
-                    .any(|hit| !hit.transformations.is_empty())
-                || (card.word.term.contains(token.surface.as_str())
-                    && !covered.first().is_some_and(|t| is_inflecting(t)))
-        }
-    });
+    } else {
+        let mut index = 0;
+        cards.retain(|card| {
+            index += 1;
+            index <= protected || explains_particle(card, text, token, tokens)
+        });
+    }
 }
 
 /// Colloquial spellings stretch a vowel with a small kana (じゃぁ for じゃあ).

@@ -219,6 +219,7 @@ fn make_case(
         accepted_lemmas: lemmas.into_iter().map(str::to_owned).collect(),
         accepted_readings: readings.into_iter().map(str::to_owned).collect(),
         accepted_entries: entries,
+        card_labels: Default::default(),
         forbidden_spans,
         forbidden_lemmas: forbidden_lemmas.into_iter().map(str::to_owned).collect(),
         dictionary_snapshot: snapshot.clone(),
@@ -612,4 +613,97 @@ impl ContextAnalyzer for ReaderAnalyzer {
                 .with_pos(vec!["動詞".to_owned(), "一般".to_owned()]),
         ])
     }
+}
+
+#[test]
+fn eval_cards_scores_each_annotated_character_but_counts_a_word_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("store");
+    let snapshot = install_synthetic(&store);
+    let dataset = dir.path().join("cards.jsonl");
+    let report = dir.path().join("results.json");
+    let mut label = json!({
+        "id":"eat", "domain":"prose", "document_id":"page", "split":"held_out",
+        "source_text":"🍡食べる", "position":4, "offset_unit":"utf8_bytes",
+        "accepted_spans":[[4,13]], "accepted_lemmas":["食べる"], "accepted_readings":["たべる"],
+        "accepted_entries":[{"bank":1,"row":1,"term":"食べる","reading":"たべる"}],
+        "card_labels":{"tap_span":[4,13],"preferred_spellings":["食べる"]},
+        "dictionary_snapshot":snapshot,"phenomena":["verb"],"annotation_status":"verified",
+        "reviewer":"test","source_ref":"test","usage_terms":"CC0"
+    });
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_tachibana"))
+            .arg("eval-cards")
+            .arg(&store)
+            .arg(&dataset)
+            .arg("--output")
+            .arg(&report)
+            .args(["--check-utf16", "--format", "json"])
+            .output()
+            .unwrap()
+    };
+    std::fs::write(&dataset, label.to_string()).unwrap();
+    let output = run();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["command"], "eval-cards");
+    let file: Value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
+    assert_eq!(file, json["result"]);
+    let extended = &file["variants"]["reader_extended"];
+    let metrics = &extended["by_split"]["held_out"];
+    assert_eq!(metrics["card_top_1"]["count"], 1);
+    assert_eq!(metrics["card_top_1"]["total"], 1);
+    assert_eq!(metrics["all_character_span"]["total"], 3);
+    assert_eq!(metrics["spelling_top_1"]["count"], 1);
+    assert_eq!(metrics["sense_top_1"]["total"], 0);
+    assert_eq!(extended["cases"][0]["taps"][2]["position"]["utf16"], 4);
+    let compare = || {
+        Command::new(env!("CARGO_BIN_EXE_tachibana"))
+            .arg("eval-cards")
+            .arg(&store)
+            .arg(&dataset)
+            .arg("--compare-with")
+            .arg(&report)
+            .args(["--format", "json"])
+            .output()
+            .unwrap()
+    };
+    let mut prior = file.clone();
+    prior["variants"]["reader_extended"]["cases"][0]["taps"][0]["card_rank"] = json!(2);
+    std::fs::write(&report, prior.to_string()).unwrap();
+    let compared = compare();
+    assert!(
+        compared.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compared.stderr)
+    );
+    let compared: Value = serde_json::from_slice(&compared.stdout).unwrap();
+    assert_eq!(
+        compared["result"]["previous"][0]["card_top_1"]["improved"],
+        json!(["eat"])
+    );
+    assert_eq!(
+        compared["result"]["previous"][0]["card_top_3"]["improved"],
+        json!([])
+    );
+    prior["variants"]["reader_extended"]["cases"][0]["taps"] = json!([]);
+    std::fs::write(&report, prior.to_string()).unwrap();
+    let broken = compare();
+    assert!(!broken.status.success());
+    assert!(String::from_utf8_lossy(&broken.stderr).contains("taps"));
+    std::fs::write(&report, file.to_string()).unwrap();
+    label["id"] = json!("new-label");
+    std::fs::write(&dataset, label.to_string()).unwrap();
+    let changed = compare();
+    assert!(!changed.status.success());
+    assert!(String::from_utf8_lossy(&changed.stderr).contains("dataset"));
+    label["card_labels"]["tap_span"] = json!([0, 13]);
+    std::fs::write(&dataset, label.to_string()).unwrap();
+    let invalid = run();
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("tap_span"));
 }

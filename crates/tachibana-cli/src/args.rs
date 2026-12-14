@@ -220,6 +220,42 @@ pub(crate) enum Command {
         /// SQLite installation directory.
         store: String,
     },
+    /// Score final reader cards and compare them with grouped words before filtering.
+    EvalCards {
+        /// SQLite installation matching the labeled snapshots.
+        store: String,
+        /// EvalDataset JSONL with optional card_labels.
+        dataset: String,
+        /// Save the full report without the CLI envelope.
+        #[arg(long)]
+        output: Option<String>,
+        /// Compare with an earlier --output report for the same data and profiles.
+        #[arg(long, value_name = "REPORT.JSON")]
+        compare_with: Option<String>,
+        /// Add the contextual reader using this Sudachi dictionary.
+        #[arg(long, value_name = "SYSTEM.DIC")]
+        context: Option<String>,
+        /// Attach a Yomitan frequency archive.
+        #[arg(long)]
+        frequency: Option<String>,
+        #[arg(long, value_enum, requires = "frequency")]
+        frequency_mode: Option<FrequencyDirection>,
+        /// Compare complete responses at equivalent UTF-8 and UTF-16 positions.
+        #[arg(long)]
+        check_utf16: bool,
+        /// Also run Contextual with particle homophone filtering disabled.
+        #[arg(long, requires = "context")]
+        without_particle_filter: bool,
+        /// Also run Contextual with the normalized spelling tie-breaker.
+        #[arg(long, requires = "context")]
+        normalized_spelling: bool,
+        /// Hit limit before grouping. Defaults to the reader setting.
+        #[arg(long)]
+        limit: Option<u32>,
+        /// Maximum supplemental hits per word. Zero disables supplementation.
+        #[arg(long)]
+        word_hits: Option<u32>,
+    },
     /// Evaluate lookup on labeled JSONL data and compare variants.
     ///
     /// Runs the Extended reader profile and, with --context, Contextual. Each profile uses a 16-hit limit, then
@@ -284,6 +320,9 @@ pub(crate) enum Command {
         /// the baseline. Requires --context.
         #[arg(long, requires = "context", help_heading = "Ablation variants")]
         reading_ranking: bool,
+        /// Compare the current contextual profile with normalized spelling enabled.
+        #[arg(long, requires = "context", help_heading = "Ablation variants")]
+        normalized_spelling: bool,
         /// Add a variant that prioritizes ので, のだ, だが, and かも on a tap.
         ///
         /// Adds reader_contextual_pairs. A tap on the first token of a listed two-character expression looks up
@@ -386,6 +425,9 @@ pub(crate) struct ReaderOptions {
     /// Rank unchanged tokens by reading. Defaults to the profile setting.
     #[arg(long, value_name = "BOOL", requires = "context")]
     pub reading_ranking: Option<bool>,
+    /// Experimentally break homophone ties with the analyzer's normalized spelling.
+    #[arg(long, value_name = "BOOL", requires = "context")]
+    pub normalized_spelling: Option<bool>,
     /// Apply ranking rules for pairs such as ので and case particle で followed by は. Defaults to the profile
     /// setting.
     #[arg(long, value_name = "BOOL", requires = "context")]
@@ -501,6 +543,7 @@ impl Command {
             Self::At { .. } => "at",
             Self::List { .. } => "list",
             Self::Eval { .. } => "eval",
+            Self::EvalCards { .. } => "eval-cards",
         }
     }
 }

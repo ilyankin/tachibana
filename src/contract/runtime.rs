@@ -450,7 +450,6 @@ impl HostSession {
         // The analyzer shapes the cards only when the profile ranks by context: `Extended` and `Recall` keep the
         // cards of the dictionaries as the search found them.
         let with_analyzer = options.context.rerank && found.context.is_some();
-        let mut cards = self.cards_for(&call, found.words)?;
         let mut highlight = found.highlight;
         let mut token_info = None;
         // Only the contextual profile uses the analyzer's word; the other profiles keep the dictionaries' cards and
@@ -460,16 +459,28 @@ impl HostSession {
         } else {
             None
         };
-        if let Some(token) = tapped {
+        let expression_first = found.context.as_ref().is_some_and(|ranking| {
+            ranking
+                .promotions
+                .contains(&ContextPromotion::DictionaryExpressionAtStart)
+        });
+        let polite = tapped.as_ref().filter(|t| {
+            options.context.drop_particle_homophones
+                && !expression_first
+                && !t.oov
+                && t.is_polite_stem()
+        });
+        let mut cards = self.cards_for(&call, found.words, polite)?;
+        if let Some(ref token) = tapped {
             let span = map_dual_span(&map, token.span, Some(request_id))?;
             if !token.oov {
-                analysis::drop_inflected_cards(&mut cards, &token);
-                if !analysis::covers_token(&cards, &token) {
+                analysis::drop_inflected_cards(&mut cards, token);
+                if polite.is_none() && !analysis::covers_token(&cards, token) {
                     // No card spans the analyzer's word. The cards for its normalized form or lemma lead; after
                     // them come the fragments of the token that the analyzer also sees as units.
-                    let units = self.nested_unit_spans(&call, request, &token)?;
+                    let units = self.nested_unit_spans(&call, request, token)?;
                     analysis::keep_unit_fragments(&mut cards, &units);
-                    let mut own = self.cards_for_lemma(&call, &token, span)?;
+                    let mut own = self.cards_for_lemma(&call, token, span)?;
                     own.append(&mut cards);
                     cards = own;
                 }
@@ -478,24 +489,22 @@ impl HostSession {
                     let tokens = analyzed
                         .as_ref()
                         .map_or(&[][..], |analyzed| &analyzed.tokens);
-                    let expression_first = found.context.as_ref().is_some_and(|ranking| {
-                        ranking
-                            .promotions
-                            .contains(&ContextPromotion::DictionaryExpressionAtStart)
-                    });
                     analysis::drop_particle_homophones(
                         &mut cards,
                         &request.text,
-                        &token,
+                        token,
                         tokens,
                         expression_first,
                     );
+                    if let Some(auxiliary) = polite {
+                        self.prefer_auxiliary_lemma(&call, auxiliary, span, &mut cards)?;
+                    }
                 }
-                analysis::add_tags(&mut cards, &token);
+                analysis::add_tags(&mut cards, token);
                 highlight = cards.first().map(|card| card.word.span);
             }
             highlight = highlight.or(Some(span));
-            token_info = Some(analysis::info(&token, span));
+            token_info = Some(analysis::info(token, span));
         }
         Ok(ReaderCardsResponse {
             request_id: found.request_id,
@@ -607,6 +616,31 @@ impl HostSession {
             .collect())
     }
 
+    /// A covering homophone blocks ordinary lemma recovery. Even a literal stem like まし may name a
+    /// different entry. Prefer the auxiliary on the original span and reuse its card when already present.
+    fn prefer_auxiliary_lemma(
+        &self,
+        call: &Call,
+        token: &AnalyzedToken,
+        span: DualSpan,
+        cards: &mut Vec<ReaderCard>,
+    ) -> Result<(), ContractError> {
+        if let Some(index) = cards
+            .iter()
+            .position(|c| c.word.term == token.lemma && c.word.span == span)
+        {
+            cards[..=index].rotate_right(1);
+        } else {
+            let mut lemma =
+                self.cards_for_exact_term(call, &token.lemma, &token.lemma, span, Some(token))?;
+            if !lemma.is_empty() {
+                lemma.append(cards);
+                *cards = lemma;
+            }
+        }
+        Ok(())
+    }
+
     /// The cards of the dictionaries for the analyzer's normalized form or lemma of the token, whichever of them
     /// differs from the surface and has an entry; the highlight is the token.
     fn cards_for_lemma(
@@ -623,7 +657,7 @@ impl HostSession {
             }
         }
         for term in terms {
-            let cards = self.cards_for_exact_term(call, term, &reading, span)?;
+            let cards = self.cards_for_exact_term(call, term, &reading, span, None)?;
             if !cards.is_empty() {
                 return Ok(cards);
             }
@@ -638,6 +672,7 @@ impl HostSession {
         term: &str,
         preferred_reading: &str,
         span: DualSpan,
+        auxiliary: Option<&AnalyzedToken>,
     ) -> Result<Vec<ReaderCard>, ContractError> {
         let hits = self.run(call, |session, _| {
             session.lookup_headword(term, LEMMA_LOOKUP_HITS)
@@ -673,7 +708,7 @@ impl HostSession {
                     .collect(),
             })
             .collect();
-        self.cards_for(call, words)
+        self.cards_for(call, words, auxiliary)
     }
 
     /// The cards of `words`: the articles of their hits, the tag banks of the dictionaries involved and the metadata
@@ -682,6 +717,7 @@ impl HostSession {
         &self,
         call: &Call,
         words: Vec<ReaderWord>,
+        auxiliary: Option<&AnalyzedToken>,
     ) -> Result<Vec<ReaderCard>, ContractError> {
         let references: Vec<EntryRef> = words
             .iter()
@@ -713,7 +749,25 @@ impl HostSession {
         Ok(words
             .into_iter()
             .zip(meta)
-            .map(|(word, meta)| reader_card(&self.dictionaries, word, meta, &articles, &banks))
+            .filter_map(|(mut word, meta)| {
+                // Filter before grouping so a mixed headword never inherits a rejected article's hits or tags.
+                if auxiliary.is_some_and(|token| word.term == token.lemma) {
+                    word.hits.retain(|hit| {
+                        let entry = &hit.hit.entry;
+                        analysis::allows_auxiliary(&articles[entry], &banks[&entry.snapshot_id])
+                    });
+                    if word.hits.is_empty() {
+                        return None;
+                    }
+                }
+                Some(reader_card(
+                    &self.dictionaries,
+                    word,
+                    meta,
+                    &articles,
+                    &banks,
+                ))
+            })
             .collect())
     }
 

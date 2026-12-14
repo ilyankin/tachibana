@@ -92,12 +92,10 @@ pub(crate) fn candidates(
             let first = (left + 1).saturating_sub(length);
             let last = left.min(left + ends.len() - length);
             for (start, &byte) in starts.iter().enumerate().take(last + 1).skip(first) {
-                if output.spans.len() == max_candidates {
-                    output.candidate_limited = true;
+                let end = start + length - left - 1;
+                if !output.push(text, byte, ends[end], max_candidates)? {
                     return Ok(output);
                 }
-                let end = start + length - left - 1;
-                output.spans.push(Utf8Span::new(text, byte..ends[end])?);
             }
         }
         return Ok(output);
@@ -129,13 +127,56 @@ pub(crate) fn candidates(
     }
     combined.sort_unstable_by_key(|&(len, start, _)| (std::cmp::Reverse(len), start));
     for (_, start, end) in combined {
-        if output.spans.len() == max_candidates {
-            output.candidate_limited = true;
-            return Ok(output);
+        if !output.push(text, start, end, max_candidates)? {
+            break;
         }
-        output.spans.push(Utf8Span::new(text, start..end)?);
     }
     Ok(output)
+}
+
+impl Candidates {
+    /// Only a valid span that would exceed the budget signals truncation, including taps directly on a separator.
+    fn push(&mut self, text: &str, start: usize, end: usize, limit: usize) -> Result<bool, Error> {
+        if splits_number(text, start) || splits_number(text, end) {
+            return Ok(true);
+        }
+        if self.spans.len() == limit {
+            self.candidate_limited = true;
+            return Ok(false);
+        }
+        self.spans.push(Utf8Span::new(text, start..end)?);
+        Ok(true)
+    }
+}
+
+/// A counter can follow the whole number, but 5歳 inside 25歳 and 数1 inside 数120 are fragments.
+pub(crate) fn splits_number(text: &str, byte: usize) -> bool {
+    let mut left = text[..byte].chars().rev();
+    let mut right = text[byte..].chars();
+    let (Some(before), Some(after)) = (left.next(), right.next()) else {
+        return false;
+    };
+    if is_digit(before) {
+        is_digit(after) || numeric_separator(after, right)
+    } else {
+        is_digit(after)
+            && matches!(before, '.' | '．' | ',' | '，')
+            && left.next().is_some_and(is_digit)
+            && numeric_separator(before, text[byte..].chars())
+    }
+}
+
+/// A decimal point joins digits. A comma must start a three-digit group so lists like 1,4歳 still work.
+fn numeric_separator(ch: char, mut following: std::str::Chars<'_>) -> bool {
+    match ch {
+        '.' | '．' => following.next().is_some_and(is_digit),
+        ',' | '，' => following.take(4).take_while(|&c| is_digit(c)).count() == 3,
+        _ => false,
+    }
+}
+
+fn is_digit(ch: char) -> bool {
+    ch.is_ascii_digit() || matches!(ch, '０'..='９')
 }
 
 /// Collects bounded spans crossing 1..=2 internal middle dots (`・`, `･`, `゠`) up to `dot_max` chars,
@@ -228,13 +269,9 @@ fn middle_dot_spans(
             if dots == 0 || dots > MAX_MIDDLE_DOTS_IN_SPAN || adjacent_dots {
                 continue;
             }
-            if output.spans.len() == max_candidates {
-                output.candidate_limited = true;
+            if !output.push(text, start_byte, end_byte, max_candidates)? {
                 return Ok(output);
             }
-            output
-                .spans
-                .push(Utf8Span::new(text, start_byte..end_byte)?);
         }
     }
     Ok(output)
@@ -263,6 +300,69 @@ fn is_word_char(ch: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_span_starts_or_ends_between_two_digits() {
+        let text = "数120歳";
+        let all = |tap: usize| {
+            candidates(
+                text,
+                Utf8Offset::new(text, tap).unwrap(),
+                8,
+                100,
+                false,
+                &CancellationToken::default(),
+            )
+            .unwrap()
+            .spans
+            .into_iter()
+            .map(|span| &text[span.range()])
+            .collect::<Vec<_>>()
+        };
+        let digit = "数".len() + 1;
+        assert_eq!(all(digit), ["数120歳", "数120", "120歳", "120"]);
+        assert!(all("数120".len()).iter().all(|span| !span.starts_with('0')));
+        assert!(
+            all(0)
+                .iter()
+                .all(|span| !span.ends_with('1') && !span.ends_with('2'))
+        );
+    }
+
+    #[test]
+    fn only_valid_number_spans_count_towards_the_budget() {
+        for (text, byte, max, expected) in [
+            ("12", 0, 1, vec!["12"]),
+            ("１2", 3, 1, vec!["１2"]),
+            ("2.4歳", 3, 1, vec!["歳"]),
+            ("２．４歳", 9, 1, vec!["歳"]),
+            ("１，００４歳", 15, 1, vec!["歳"]),
+            ("1,004歳", 0, 1, vec![]),
+            ("1,4歳", 3, 2, vec!["4歳", "歳"]),
+            ("12・34", 2, 8, vec!["12・34"]),
+            ("１２･３４", 6, 1, vec!["１２･３４"]),
+            ("12゠34", 1, 2, vec!["12゠34", "12"]),
+        ] {
+            let found = candidates(
+                text,
+                Utf8Offset::new(text, byte).unwrap(),
+                8,
+                max,
+                false,
+                &CancellationToken::default(),
+            )
+            .unwrap();
+            assert_eq!(
+                found
+                    .spans
+                    .iter()
+                    .map(|s| &text[s.range()])
+                    .collect::<Vec<_>>(),
+                expected
+            );
+            assert!(!found.candidate_limited, "{text}");
+        }
+    }
 
     #[test]
     fn bounded_candidates_match_an_exhaustive_source_range_oracle() {

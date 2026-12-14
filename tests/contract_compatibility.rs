@@ -101,6 +101,7 @@ fn contract_inputs() -> Value {
         options.context.filter_katakana_names = true;
         options.context.nested_units = true;
         options.context.reading_ranking = true;
+        options.context.normalized_spelling = true;
         options.context.particle_pairs = true;
         options.context.kana_expressions = true;
         options.context.final_particle_pairs = true;
@@ -117,6 +118,7 @@ fn contract_inputs() -> Value {
         config.transformation_ranking = Some(TransformationRanking::WeightedTieBreak);
         config.nested_units = Some(true);
         config.reading_ranking = Some(true);
+        config.normalized_spelling = Some(true);
         config.particle_pairs = Some(true);
         config.kana_expressions = Some(true);
         config.final_particle_pairs = Some(true);

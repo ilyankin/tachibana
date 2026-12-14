@@ -108,6 +108,8 @@ pub enum NormalizationRule {
     MiddleDot,
     /// Arabic digits mapped to kanji numerals and counter variants ヶ/ヵ/か/箇 unified (2人 → 二人, 1ヵ月 → 一ヶ月).
     KanjiNumeral,
+    /// Contracted auxiliary spelling (みてぇ → みたい). Verb endings use the separate SoundChange inflection.
+    ColloquialAuxiliary,
 }
 
 impl NormalizationRule {
@@ -128,6 +130,7 @@ impl NormalizationRule {
             Self::FullwidthAlphanumeric => "FullwidthAlphanumeric",
             Self::MiddleDot => "MiddleDot",
             Self::KanjiNumeral => "KanjiNumeral",
+            Self::ColloquialAuxiliary => "ColloquialAuxiliary",
         }
     }
 }
@@ -173,6 +176,28 @@ fn is_attached_mark(ch: char) -> bool {
 
 pub(crate) fn is_variation_selector(ch: char) -> bool {
     matches!(ch, '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}')
+}
+
+/// Only the uninflected dictionary spelling, never a verb derived from it, represents the auxiliary.
+pub(crate) fn is_auxiliary_spelling(steps: &[NormalizationStep], term: &str) -> bool {
+    matches!(steps, [step] if step.rule == NormalizationRule::ColloquialAuxiliary && step.to == term)
+}
+
+/// The similative auxiliary is a headword with no verb or i-adjective conjugation tag. Generate that
+/// reading alongside the ordinary みる + たい analysis, only for the complete auxiliary.
+pub(crate) fn colloquial_auxiliary(source: &str) -> Option<NormalizedVariant> {
+    let word = match source {
+        "みてー" | "みてぇ" | "みてえ" => "みたい",
+        _ => return None,
+    };
+    Some(NormalizedVariant {
+        word: word.to_owned(),
+        steps: vec![NormalizationStep {
+            from: source.to_owned(),
+            to: word.to_owned(),
+            rule: NormalizationRule::ColloquialAuxiliary,
+        }],
+    })
 }
 
 /// Removes trailing emphatic っ/ッ at a word boundary (行くっ！ → 行く, すごいっ → すごい) or a single medial
@@ -1015,39 +1040,46 @@ fn convert_kanji_variants(input: &str) -> Option<String> {
     (output != input).then_some(output)
 }
 
+/// Explicit vowel stretch marks. A small っ is an emphatic consonant and can occur inside an expression (いっつも).
+pub(crate) fn is_vowel_stretch(ch: char) -> bool {
+    matches!(
+        ch,
+        'ー' | '〜'
+            | '～'
+            | '~'
+            | 'ぁ'
+            | 'ぃ'
+            | 'ぅ'
+            | 'ぇ'
+            | 'ぉ'
+            | 'ァ'
+            | 'ィ'
+            | 'ゥ'
+            | 'ェ'
+            | 'ォ'
+    )
+}
+
 /// Collapses runs of the same っ/ッ/ー, uncombined ゛ after kana, 〜/～/~ after kana, small vowels (すごぉい, スゴォイ),
 /// and runs of 2+ matching full vowels (すごおおおい, おおおおきい, ヤバアアイ) into ー.
 fn convert_emphatic_sequences(input: &str) -> Option<String> {
     if !input.chars().any(|ch| {
-        matches!(
-            ch,
-            'っ' | 'ッ'
-                | 'ー'
-                | '〜'
-                | '～'
-                | '~'
-                | '\u{309b}'
-                | 'ぁ'
-                | 'ぃ'
-                | 'ぅ'
-                | 'ぇ'
-                | 'ぉ'
-                | 'ァ'
-                | 'ィ'
-                | 'ゥ'
-                | 'ェ'
-                | 'ォ'
-                | 'あ'
-                | 'い'
-                | 'う'
-                | 'え'
-                | 'お'
-                | 'ア'
-                | 'イ'
-                | 'ウ'
-                | 'エ'
-                | 'オ'
-        )
+        is_vowel_stretch(ch)
+            || matches!(
+                ch,
+                'っ' | 'ッ'
+                    | '\u{309b}'
+                    | 'あ'
+                    | 'い'
+                    | 'う'
+                    | 'え'
+                    | 'お'
+                    | 'ア'
+                    | 'イ'
+                    | 'ウ'
+                    | 'エ'
+                    | 'オ'
+            )
     }) {
         return None;
     }

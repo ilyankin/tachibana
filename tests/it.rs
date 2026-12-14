@@ -5,6 +5,7 @@
 // Options are plain data with a `Default`: a test starts from the default and sets the fields it is about.
 #![allow(clippy::field_reassign_with_default)]
 
+mod card_evaluation;
 mod catalog;
 mod common;
 mod compression;

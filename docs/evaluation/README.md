@@ -1,4 +1,8 @@
-# Evaluate lookup quality
+# Evaluate lookup and reader cards
+
+Run these commands from the repository root. Use `eval` to inspect lookup hits and
+`eval-cards` to measure the popup after grouping, filtering, and lemma recovery.
+Last exercised on macOS with Sudachi on 2026-12-13.
 
 Pin the dictionary ZIP, installed snapshot, and any frequency data or analyzer dictionary
 used in the run. Each JSONL case records its source document, text, tap position, acceptable
@@ -14,7 +18,7 @@ matching dictionary names, revisions, and SHA-256 hashes.
 - Accept multiple answers when the text is ambiguous. Track gaps in dictionary coverage,
   span errors, missing candidates, and ranking errors separately.
 
-## Run and compare
+## Run lookup evaluation
 
 ```sh
 cargo run --release --locked -p tachibana-cli -- eval --help
@@ -29,6 +33,81 @@ Compare Top-1, Top-3, Hit@5, candidate recall, span accuracy, and false positive
 inputs. Include denominators. Report cold and warm latency separately, with the device, OS,
 and warm-up conditions for latency and memory runs. Save the report with the commit, working
 tree status, input hashes, build mode, and lookup settings.
+
+## Compare reader cards
+
+1. Check the evaluator with synthetic Yomitan dictionaries. The tests cover a recovered auxiliary,
+   a missing card with a highlighted token, two senses in one card and identical rows in different dictionaries.
+
+   ```sh
+   cargo test --locked --features eval --test it card_evaluation::
+   cargo test --locked -p tachibana-cli --test it eval_cards_scores
+   ```
+
+2. Build the CLI and check the installation. Set `TACHIBANA_SUDACHI_DICTIONARY` to your
+   `system.dic` path. For the example below the store must contain the Kolobok archive
+   pinned in [the contrast cases](../../tests/fixtures/eval/reader-contrast-kolobok.jsonl).
+
+   ```sh
+   cargo build --release --locked -p tachibana-cli --features sudachi
+   target/release/tachibana list data/kolobok
+   test -r "$TACHIBANA_SUDACHI_DICTIONARY"
+   ```
+
+3. Save a baseline in a fresh directory. The alternate profiles each change one setting
+   in Contextual. Omit the analyzer and both policy flags for Extended alone.
+   Add the same `--frequency` archive to both runs when testing frequency ranking.
+
+   ```sh
+   reports=$(mktemp -d)
+   run_cards() {
+     target/release/tachibana eval-cards data/kolobok tests/fixtures/eval/reader-contrast-kolobok.jsonl \
+       --context "$TACHIBANA_SUDACHI_DICTIONARY" --without-particle-filter --normalized-spelling \
+       --check-utf16 "$@"
+   }
+   run_cards --output "$reports/before.json"
+   ```
+
+4. Rebuild after your change and compare the same cases. A repeat with the same binary
+   should give empty change lists. Inspect case IDs in `previous` for cross-build changes
+   and `comparisons` for changes between profiles. Inspect the corresponding `cases[].taps`
+   for the first grouped word, visible articles, token, highlight and limits.
+
+   ```sh
+   cargo build --release --locked -p tachibana-cli --features sudachi
+   run_cards --compare-with "$reports/before.json" --output "$reports/after.json"
+   jq '.previous[] | {variant, split, card_top_1, negative_correct}' "$reports/after.json"
+   ```
+
+5. Confirm the guard rejects a different hit limit. The following command should fail
+   with `card profile settings differ`. Use matching limits to resume the comparison.
+
+   ```sh
+   run_cards --limit 1 --compare-with "$reports/before.json"
+   ```
+
+Use `by_split.held_out` for held-out results. The contrast fixtures contain tuning examples only.
+The [card evaluator](../../src/eval/cards.rs) lists excluded unverified IDs. A zero denominator
+appears as `n/a` in the CLI. Only the primary tap contributes to case scores.
+
+| Question | Measures |
+|---|---|
+| Did a direct returned hit match an accepted article and span? | `hit_recall` uses each hit's own span. `grouped_span_miss` counts matches lost among these successes when grouping chooses another span. |
+| Did the word survive card construction? | `word_recall` and `card_recall` require the displayed span. `lost` is conditional on a matching word, `recovered` on its absence. |
+| What did the first card show? | `article_top_1` checks any visible article on that card. `card_top_1` also requires a matching span. `card_top_3` counts cards, including all their sections. |
+| Did the first card repeat a row? | `repeated_article_top_1` counts primary taps with duplicate snapshot, bank and row keys in the first card. Different senses on separate rows stay distinct. |
+| Was the correct range selected? | `card_span` checks the leading card. `highlight_span` also credits a highlighted analyzer token with no cards. |
+| Was the empty result justified? | `incorrect_empty` uses positives with known entries. `correct_empty` uses strict empty negatives. `forbidden_hit` checks any rank on explicitly constrained cases. |
+| Was the right sense or spelling first? | `sense_top_1` checks the first visible article of the first card. `spelling_top_1` checks its headword. Each uses only its explicit labels. |
+
+Direct hits exclude linked `FormOf` targets. Use `eval` for link traversal, expanded recall probes
+and document bootstrap estimates. Card latency times the UTF-8 card calls, including labeled
+interior taps. The word pass and UTF-16 replay are outside the timer. Use a separate run without
+replay for performance comparisons. Check memory separately.
+
+If a snapshot fails to match, check the archive hash, title and revision. If comparison fails,
+check dataset bytes, dictionary order, frequency, analyzer hash, profiles and tap positions.
+A completed report can still contain quality regressions. Review the lists before accepting a change.
 
 ## Record a run
 

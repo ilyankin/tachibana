@@ -181,3 +181,44 @@ pub(crate) fn write_answers() {
         eprintln!("CASES_UPDATE: wrote answers to {}", path.display());
     }
 }
+
+/// `surface/lemma/normalized:POS1.POS2.POS3` per token, separated by spaces, consecutive from the start of `text`.
+/// The lemma defaults to the surface and the normalized form to the lemma; missing POS levels are `*`; a trailing `?`
+/// marks a token the analyzer does not know (OOV).
+pub(crate) fn tokens(text: &str, written: &str) -> Result<Vec<tachibana::AnalyzedToken>, String> {
+    use tachibana::{AnalyzedToken, Utf8Span};
+    let mut start = 0;
+    let mut tokens = Vec::new();
+    for token in written.split_whitespace() {
+        let (token, oov) = token
+            .strip_suffix('?')
+            .map_or((token, false), |t| (t, true));
+        let (forms, pos) = token
+            .split_once(':')
+            .ok_or_else(|| format!("«{token}»: missing part of speech after `:`"))?;
+        let mut forms = forms.split('/');
+        let surface = forms.next().unwrap();
+        let lemma = forms.next().unwrap_or(surface);
+        let normalized = forms.next().unwrap_or(lemma);
+        let mut levels: Vec<String> = pos.split('.').map(str::to_owned).collect();
+        levels.resize(6, "*".to_owned());
+        if !text[start..].starts_with(surface) {
+            return Err(format!(
+                "analysis does not match the text: «{surface}» at byte {start}"
+            ));
+        }
+        let span = Utf8Span::new(text, start..start + surface.len()).map_err(|e| e.to_string())?;
+        start += surface.len();
+        tokens.push(
+            AnalyzedToken::new(surface, span)
+                .with_lemma(lemma)
+                .with_normalized(normalized)
+                .with_pos(levels)
+                .with_oov(oov),
+        );
+    }
+    if start != text.len() {
+        return Err("analysis ends before the text".into());
+    }
+    Ok(tokens)
+}

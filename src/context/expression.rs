@@ -15,6 +15,95 @@ use super::{
     validate_tokens,
 };
 
+/// Reanalyze a spelling for confirmation only. The original spans and the candidate pool stay unchanged.
+fn analyze_spelling(
+    text: &str,
+    span: Range<usize>,
+    spelling: &str,
+    analyzer: &dyn ContextAnalyzer,
+) -> Result<Vec<AnalyzedToken>, Error> {
+    let normalized = format!("{}{spelling}{}", &text[..span.start], &text[span.end..]);
+    let tokens = match analyzer.analyze(&normalized) {
+        Ok(tokens) => tokens,
+        Err(Error::ContextAnalysis(_)) => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
+    validate_tokens(&normalized, &tokens)?;
+    Ok(tokens)
+}
+
+/// A noun before the split and a copula after it distinguish 素人みてーな顔 from 映画をみてーな.
+/// Only reanalyze when the stem or the copula may have merged with a neighbor (夢み + てー, なこ + と).
+pub(super) fn prefer_split_comparison(
+    text: &str,
+    candidates: &[Candidate],
+    context: &Context,
+    order: &mut [usize],
+    analyzer: &dyn ContextAnalyzer,
+) -> Result<bool, Error> {
+    let Some(index) = context.target_index() else {
+        return Ok(false);
+    };
+    let tokens = context.tokens;
+    let start = if tokens[index].is_te() {
+        index.saturating_sub(1)
+    } else {
+        index
+    };
+    let Some([stem, te, right]) = tokens.get(start..start + 3) else {
+        return Ok(false);
+    };
+    let copula = |t: &AnalyzedToken| t.word() == Word::Auxiliary && t.lemma == "だ";
+    if stem.word() != Word::Verb
+        || !te.is_te()
+        || stem.end() != te.begin()
+        || te.end() != right.begin()
+        || [stem, te, right].iter().any(|t| t.oov)
+        || !(copula(right)
+            || (right.surface.starts_with('な') && right.surface.len() > 'な'.len_utf8()))
+    {
+        return Ok(false);
+    }
+    let Some(slot) = order.iter().position(|&i| {
+        let c = &candidates[i];
+        c.span.end == te.end()
+            && stem.span.range().contains(&c.span.start)
+            && c.steps.is_empty()
+            && crate::language::normalize::is_auxiliary_spelling(c.normalizations, c.term)
+    }) else {
+        return Ok(false);
+    };
+    let candidate = &candidates[order[slot]];
+    let noun_before =
+        |t: &AnalyzedToken| !t.oov && t.word() == Word::Noun && t.end() == candidate.span.start;
+    if candidate.span.start == stem.begin() && copula(right) {
+        if !start
+            .checked_sub(1)
+            .is_some_and(|i| noun_before(&tokens[i]))
+        {
+            return Ok(false);
+        }
+    } else {
+        let repaired = analyze_spelling(text, candidate.span.clone(), candidate.term, analyzer)?;
+        let end = candidate.span.start + candidate.term.len();
+        if !repaired.windows(3).any(|group| {
+            let (left, aux, after) = (&group[0], &group[1], &group[2]);
+            noun_before(left)
+                && !aux.oov
+                && aux.is_auxiliary_stem()
+                && aux.span.range() == (candidate.span.start..end)
+                && aux.surface == candidate.term
+                && !after.oov
+                && after.begin() == end
+                && copula(after)
+        }) {
+            return Ok(false);
+        }
+    }
+    order[..=slot].rotate_right(1);
+    Ok(true)
+}
+
 /// If a literal interjection crosses the tap from the left (はは in 新幹線ははやーい), offer the literal
 /// adjective at the tap second. Retokenizing its ordinary spelling can confirm the alternative particle
 /// boundary, but the original interjection can also be valid in unpunctuated dialogue.
@@ -65,13 +154,7 @@ pub(super) fn prefer_tapped_adjective(
         return Ok(());
     };
 
-    let normalized_text = format!("{}{spelling}{}", &text[..tap], &text[baseline.span.end..]);
-    let tokens = match analyzer.analyze(&normalized_text) {
-        Ok(tokens) => tokens,
-        Err(Error::ContextAnalysis(_)) => return Ok(()),
-        Err(error) => return Err(error),
-    };
-    validate_tokens(&normalized_text, &tokens)?;
+    let tokens = analyze_spelling(text, baseline.span.clone(), spelling, analyzer)?;
     let particle_start = proposed.span.start;
     let adjective_end = tap + spelling.len();
     let confirmed = tokens.windows(2).any(|pair| {
@@ -224,6 +307,16 @@ impl<'a> Expression<'a> {
                 || prev.word() == Word::Adnominal
                 || (prev.word() == Word::Particle && prev.surface == "の")
         });
+        // In 受けなく + なる + ように + なる the first verb completes the preceding predicate. Check this
+        // before both the exact-key and inflected-expression paths. Standalone なるようになる remains an idiom.
+        if first.is_naru()
+            && previous.is_some_and(|p| p.end() == first.begin() && p.is_predicate())
+            && group.get(1).is_some_and(|t| t.is_auxiliary_stem())
+            && group.get(2).is_some_and(|t| t.is_adverbial_copula())
+            && group.get(3).is_some_and(|t| t.is_naru())
+        {
+            return None;
+        }
         // After a suffix the noun continues a compound: ここ+ら+へん+に is ここら辺に, not 変に.
         let after_suffix = previous.is_some_and(|prev| prev.word() == Word::Suffix);
         let noun_particle_adverb = loose

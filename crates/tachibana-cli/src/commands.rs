@@ -25,6 +25,7 @@ pub(crate) enum CommandOutput {
     At(PositionResult),
     List(Vec<DictionaryInfo>),
     Eval(Box<eval::EvalReport>),
+    EvalCards(Box<eval::cards::Report>),
 }
 
 #[derive(Serialize)]
@@ -337,6 +338,7 @@ pub(crate) fn execute(
                 config.filter_katakana_names = options.filter_katakana_names;
                 config.nested_units = options.nested_context;
                 config.reading_ranking = options.reading_ranking;
+                config.normalized_spelling = options.normalized_spelling;
                 config.particle_pairs = options.particle_pairs;
                 config.final_particle_pairs = options.final_particle_pairs;
                 config.kana_expressions = options.kana_expressions;
@@ -391,6 +393,51 @@ pub(crate) fn execute(
                 units: unit_views,
             })
         }
+        Command::EvalCards {
+            compare_with,
+            store,
+            dataset,
+            output,
+            frequency,
+            frequency_mode,
+            context,
+            check_utf16,
+            without_particle_filter,
+            normalized_spelling,
+            limit,
+            word_hits,
+        } => {
+            let dataset = eval::load_dataset_jsonl(dataset)?;
+            let (engine, attached) = open_engine(
+                &store,
+                frequency.as_deref(),
+                frequency_mode.map(Into::into),
+                context.as_deref(),
+                diagnostics,
+            )?;
+            if frequency.is_some() && !attached {
+                return Err(
+                    "card evaluation requires an effective frequency mode for --frequency".into(),
+                );
+            }
+            let mut options = eval::cards::Options::default();
+            options.check_utf16 = check_utf16;
+            options.limit = limit.unwrap_or(options.limit);
+            options.word_hits = word_hits;
+            options.without_particle_filter = without_particle_filter;
+            options.normalized_spelling = normalized_spelling;
+            options.analyzer_sha256 = context.as_deref().map(eval::file_sha256).transpose()?;
+            let mut report = eval::cards::evaluate(&engine, &dataset, &options)?;
+            if let Some(path) = compare_with {
+                let previous = serde_json::from_slice(&fs::read(path)?)?;
+                report.compare_with(&previous)?;
+            }
+            if let Some(path) = output {
+                fs::write(&path, serde_json::to_vec_pretty(&report)?)?;
+                writeln!(diagnostics, "saved report: {path}")?;
+            }
+            CommandOutput::EvalCards(Box::new(report))
+        }
         Command::Eval {
             store,
             dataset,
@@ -403,6 +450,7 @@ pub(crate) fn execute(
             hiragana_min,
             nested_context,
             reading_ranking,
+            normalized_spelling,
             particle_pairs,
             final_particle_pairs,
             kana_expressions,
@@ -436,6 +484,7 @@ pub(crate) fn execute(
                         transformation_costs,
                         nested_context,
                         reading_ranking,
+                        normalized_spelling,
                         particle_pairs,
                         final_particle_pairs,
                         kana_expressions,

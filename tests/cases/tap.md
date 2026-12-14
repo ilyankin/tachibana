@@ -60,6 +60,8 @@ Tapping the first word selects the expression. Tapping later words selects those
 | ［明］らかにしました | 明らか:形状詞.一般 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ し/する/為る:動詞.非自立可能.*.*.サ行変格.連用形-一般 まし/ます:助動詞 た:助動詞 | 明らかにする (明らかにしました) | 明らかにする (明らかにしました) | yes | Polite past of the same expression |
 | ［馬］鹿にされた | 馬鹿:名詞.普通名詞.形状詞可能 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ さ/する/為る:動詞.非自立可能.*.*.サ行変格.未然形-サ れ/れる:助動詞 た:助動詞 | 馬鹿にする (馬鹿にされた) | 馬鹿にする (馬鹿にされた) | yes | A noun that takes the copula like an adjectival noun gives the expression, not the adverb 馬鹿に |
 | 受けなく［な］るようになった | 受け/受ける:動詞.一般 なく/ない:助動詞 なる/なる/成る:動詞.非自立可能.*.*.五段-ラ行.連体形-一般 よう:形状詞.助動詞語幹 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ なっ/なる/成る:動詞.非自立可能.*.*.五段-ラ行.連用形-促音便 た:助動詞 | なるようになる (なるようになった) | なる (なる) | no | なる plus the grammar ようになる. The idiom なるようになる only spells the same kana |
+| 受けなく［な］るようになる | 受け/受ける:動詞.一般 なく/ない:助動詞 なる/なる/成る:動詞.非自立可能 よう:形状詞.助動詞語幹 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ なる/なる/成る:動詞.非自立可能 | なるようになる (なるようになる) | なる (なる) | no | The same grammar in the nonpast must also keep the first verb |
+| ［な］るようになるさ | なる/なる/成る:動詞.非自立可能 よう:形状詞.助動詞語幹 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ なる/なる/成る:動詞.非自立可能 さ:助詞.終助詞 | なるようになる (なるようになる) | なるようになる (なるようになる) | yes | The independent idiom starts a clause |
 | 感じる［よ］うになった | 感じる:動詞.一般 よう:形状詞.助動詞語幹 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ なっ/なる/成る:動詞.非自立可能.*.*.五段-ラ行.連用形-促音便 た:助動詞 | 様になる (ようになった) | 様になる (ようになった) | no | The tap is on the stem よう, where 様になる starts, so the expression stays first |
 | 明らか［に］した | 明らか:形状詞.一般 に/だ:助動詞.*.*.*.助動詞-ダ.連用形-ニ し/する/為る:動詞.非自立可能.*.*.サ行変格.連用形-一般 た:助動詞.*.*.*.助動詞-タ.終止形-一般 | 明らかにする (明らかにした) | に (に) | no | Tapping the copula inside the expression keeps the local word |
 | 花［見］に行きました | 花見:名詞.普通名詞 に:助詞.格助詞 行き/行く:動詞.非自立可能 まし/ます:助動詞 た:助動詞 | 見に行く (見に行きました) | 花見 (花見) | no | The expression cannot start inside 花見 |
@@ -612,3 +614,28 @@ The core defaults disable `kana_expressions`. Sudachi splits kana expressions in
 | ［じ］っさいのところ、小さかった | じっさい/じっさい/実際:名詞.普通名詞.副詞可能 の:助詞.格助詞 ところ/ところ/所:名詞.普通名詞.副詞可能 、:補助記号.読点 小さかっ/小さい:形容詞.一般.*.*.形容詞.連用形-促音便 た:助動詞.*.*.*.助動詞-タ.終止形-一般 | 実際 (じっさい), 実際の所 (じっさいのところ) | 実際の所 (じっさいのところ), 実際 (じっさい) | A sentence-initial noun tagged 副詞可能 forms the expression 実際の所 |
 | 町の［あ］いだにある | 町:名詞.普通名詞.一般 の:助詞.格助詞 あいだ/あいだ/間:名詞.普通名詞.副詞可能 に:助詞.格助詞 ある/ある/有る:動詞.非自立可能.*.*.五段-ラ行.終止形-一般 | 間 (あいだ), 間にある (あいだにある) | 間 (あいだ), 間にある (あいだにある) | A noun tagged 副詞可能 after の remains the separate word 間 |
 | 彼は［い］ままでにないほど働く | 彼:代名詞 は:助詞.係助詞 いま:名詞.普通名詞.副詞可能 まで:助詞.副助詞 に:助詞.格助詞 ない/ない/無い:形容詞.非自立可能.*.*.形容詞.連体形-一般 ほど:助詞.副助詞 働く:動詞.一般.*.*.五段-カ行.終止形-一般 | 今 (いま), 今までにない (いままでにない) | 今までにない (いままでにない), 今 (いま) | The final ま of いま starts まで in the headword: いま→今 + まで + に + ない |
+
+## Colloquial spellings and numbers
+
+Only the optional normalized spelling tier selects a homophone by its spelling. Numbers keep all their digits. `tests/context_ranking.rs` covers an elongated token, which this table's dictionary does not normalize.
+
+| Word | Reading | Class |
+|---|---|---|
+| 難 | なん | — |
+| 何 | なん | — |
+| 機能 | きのう | — |
+| 昨日 | きのう | — |
+| 寸 | すん | — |
+| 為る | する | vs |
+| 歳 | さい | — |
+| 5歳 | ごさい | — |
+
+| Text | Analysis | Cards | Cards with normalized_spelling | Why |
+|---|---|---|---|---|
+| ［な］んの役 | なん/なん/何:代名詞 の:助詞.格助詞 役:名詞.普通名詞.一般 | 難 (なん), 何 (なん) | 何 (なん), 難 (なん) | UniDic normalizes なん to 何, so the homophone 難 stays below it |
+| ［き］のうも寝た | きのう/きのう/昨日:名詞.普通名詞.副詞可能 も:助詞.係助詞 寝/寝る:動詞.一般.*.*.下一段-ナ行.連用形-一般 た:助動詞.*.*.*.助動詞-タ.終止形-一般 | 機能 (きのう), 昨日 (きのう) | 昨日 (きのう), 機能 (きのう) | UniDic normalizes きのう to 昨日 |
+
+| Text | Analysis | Without analysis | First card | Expression | Why |
+|---|---|---|---|---|---|
+| 顔［す］んな | 顔:名詞.普通名詞.一般 すん/する/為る:動詞.非自立可能.*.*.サ行変格.終止形-撥音便 な:助詞.終助詞 | 為る (すんな) | 為る (すんな) | no | The prohibitive な closes すんな, which the analyzer tags as a final particle |
+| 25［歳］ | 25:名詞.数詞? 歳:接尾辞.名詞的.助数詞 | 歳 (歳) | 歳 (歳) | no | 5歳 inside 25歳 is not a candidate: a match never starts between two digits |

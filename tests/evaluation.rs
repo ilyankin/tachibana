@@ -99,6 +99,7 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
             transformation_costs: true,
             nested_context: true,
             reading_ranking: true,
+            normalized_spelling: true,
             particle_pairs: true,
             kana_expressions: true,
             particle_capture: true,
@@ -107,9 +108,16 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
         },
     )
     .unwrap();
-    assert_eq!(experiments.variants.len(), 15);
+    assert_eq!(experiments.variants.len(), 16);
     for (name, variant) in &experiments.variants {
         let options = &variant.reader_options;
+        if name == "reader_contextual_normalized_spelling" {
+            let mut expected = tachibana::eval::presets::reader(true, false);
+            expected.context.normalized_spelling = true;
+            assert_eq!(options, &expected);
+            continue;
+        }
+        assert!(!options.context.normalized_spelling);
         if name == "reader_contextual_without_final_pairs" {
             let mut expected = tachibana::eval::presets::reader(true, false);
             expected.context.final_particle_pairs = false;
@@ -288,6 +296,7 @@ fn make_case(
         accepted_lemmas: lemmas.into_iter().map(str::to_owned).collect(),
         accepted_readings: readings.into_iter().map(str::to_owned).collect(),
         accepted_entries: entries,
+        card_labels: Default::default(),
         forbidden_spans,
         forbidden_lemmas: forbidden_lemmas.into_iter().map(str::to_owned).collect(),
         dictionary_snapshot: snapshot.clone(),

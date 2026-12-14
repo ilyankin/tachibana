@@ -353,7 +353,7 @@ pub(crate) fn rerank(
         &candidates,
         &extend_explained_tail(
             &candidates,
-            &extend_negative(&Context::new(position, tokens, policies.reading_ranking)),
+            &extend_negative(&Context::new(position, tokens, policies)),
         ),
     );
     let mut fallbacks = Vec::new();
@@ -374,14 +374,16 @@ pub(crate) fn rerank(
         order = (0..candidates.len()).collect();
     }
     let mut promotions = Vec::new();
-    if prefer_expression_at_start(
-        text,
-        &candidates,
-        &context,
-        &mut order,
-        policies.particle_pairs,
-        policies.kana_expressions,
-    ) {
+    if expression::prefer_split_comparison(text, &candidates, &context, &mut order, analyzer)?
+        || prefer_expression_at_start(
+            text,
+            &candidates,
+            &context,
+            &mut order,
+            policies.particle_pairs,
+            policies.kana_expressions,
+        )
+    {
         promotions.push(ContextPromotion::DictionaryExpressionAtStart);
     } else if let Some(promotion) =
         prefer_particle_pair(&candidates, &context, &mut order, policies)
