@@ -43,7 +43,7 @@ for development commands.
   and [shared v1](../tests/fixtures/contract-v1.json) fixtures.
 - Keep lookup, selection, article grouping, and tag resolution in a single native decision
   ([`resolution`](../src/resolution.rs) and [`v2 host`](../src/contract/v2.rs)). The client formats
-  cards and localizes the UI.
+  words and localizes the UI.
 
 ## Storage and platforms
 

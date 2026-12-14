@@ -60,7 +60,7 @@ pub struct DictionarySection {
     pub articles: Vec<Article>,
 }
 
-/// All analyzer tokens for a sentence furigana pass or card export.
+/// All analyzer tokens for a sentence furigana pass or word export.
 ///
 /// Kept out of loaded-word responses because the token list scales linearly with input text length (~46 JSON bytes per
 /// UTF-8 byte, exceeding word payloads around 4 KB). `LookupSession` caches the last analyzed text so calling both RPCs

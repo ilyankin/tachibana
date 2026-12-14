@@ -158,7 +158,7 @@ fn fallback(store: &Store, row: &cases::Row) -> Result<(), String> {
     }
     if firsts[0] != firsts[1] {
         return Err(format!(
-            "{}: the first card depends on the ranking: {firsts:?}",
+            "{}: the first word depends on the ranking: {firsts:?}",
             row.at
         ));
     }

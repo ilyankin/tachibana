@@ -125,7 +125,7 @@ impl Observer for Capture {
     }
 }
 
-// Compare native selection and card loading against the v2 host eager and selected paths in a separate session.
+// Compare native selection and word loading against the v2 host eager and selected paths in a separate session.
 fn compare(
     engine: &Engine,
     text: &str,

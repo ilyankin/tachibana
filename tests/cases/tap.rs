@@ -1,4 +1,4 @@
-//! `tap.md`: sentence-tap cards without the analyzer and with row-recorded analyses, verifying forward ordering of
+//! `tap.md`: sentence-tap words without the analyzer and with row-recorded analyses, verifying forward ordering of
 //! words starting at the tap.
 
 use crate::{Store, cases, tables};
@@ -19,16 +19,16 @@ impl ContextAnalyzer for Written {
     }
 }
 
-/// A card as the tables write it: the headword and, in parentheses, the text it highlights.
-fn card(text: &str, hit: Option<&JapaneseLookupHit>) -> String {
+/// A word as the tables write it: the headword and, in parentheses, the text it highlights.
+fn word(text: &str, hit: Option<&JapaneseLookupHit>) -> String {
     hit.map_or("—".to_owned(), |hit| {
         format!("{} ({})", hit.hit.term, &text[hit.span.range()])
     })
 }
 
-fn cards(text: &str, hits: &[JapaneseLookupHit]) -> String {
-    let cards: Vec<_> = hits.iter().map(|hit| card(text, Some(hit))).collect();
-    cards.join(", ")
+fn words(text: &str, hits: &[JapaneseLookupHit]) -> String {
+    let rendered: Vec<_> = hits.iter().map(|hit| word(text, Some(hit))).collect();
+    rendered.join(", ")
 }
 
 /// The text without ［］ and the byte offset of the tapped character.
@@ -66,14 +66,14 @@ fn analyzed(store: &Store, row: &cases::Row) -> Result<(), String> {
     let ranked = session
         .lookup_japanese_at(&text, position, &options, &CancellationToken::default())
         .unwrap();
-    // The analyzer only reorders the cards: the same hits with the same spans and steps come back.
+    // The analyzer only reorders the words: the same hits with the same spans and steps come back.
     let keys = |hits: &[JapaneseLookupHit]| {
         let mut keys: Vec<_> = hits.iter().map(|h| format!("{h:?}")).collect();
         keys.sort();
         keys
     };
     if keys(&plain.hits) != keys(&ranked.hits) {
-        return Err(format!("{}: analysis changed the set of cards", row.at));
+        return Err(format!("{}: analysis changed the set of words", row.at));
     }
     let promoted = ranked
         .context
@@ -84,8 +84,8 @@ fn analyzed(store: &Store, row: &cases::Row) -> Result<(), String> {
     cases::compare(
         row,
         &[
-            ("Without analysis", card(&text, plain.hits.first())),
-            ("First word", card(&text, ranked.hits.first())),
+            ("Without analysis", word(&text, plain.hits.first())),
+            ("First word", word(&text, ranked.hits.first())),
             ("Expression", if promoted { "yes" } else { "no" }.to_owned()),
         ],
     )
@@ -106,8 +106,8 @@ fn forward(store: &Store, row: &cases::Row) -> Result<(), String> {
     cases::compare(
         row,
         &[
-            ("Words", cards(&text, &by_length.hits)),
-            ("Words with rule 0017", cards(&text, &forward.hits)),
+            ("Words", words(&text, &by_length.hits)),
+            ("Words with rule 0017", words(&text, &forward.hits)),
         ],
     )
 }
@@ -147,13 +147,13 @@ fn with_policy(
         keys
     };
     if keys(&before.hits) != keys(&after.hits) {
-        return Err(format!("{}: the policy changed the set of cards", row.at));
+        return Err(format!("{}: the policy changed the set of words", row.at));
     }
     cases::compare(
         row,
         &[
-            ("Words", cards(&text, &before.hits)),
-            (column, cards(&text, &after.hits)),
+            ("Words", words(&text, &before.hits)),
+            (column, words(&text, &after.hits)),
         ],
     )
 }

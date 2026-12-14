@@ -88,11 +88,11 @@ fn display_limits_do_not_limit_entries_or_raw_candidates() {
                 result.limits_reached().contains(&LimitReason::MaxWords),
                 cap < 3
             );
-            let cards = result.load().unwrap();
-            assert_eq!(cards.limits_reached(), result.limits_reached());
-            assert_eq!(cards.words().len(), result.words().len());
-            for ((word, expected), card) in
-                result.words().iter().zip(full.words()).zip(cards.words())
+            let loaded = result.load().unwrap();
+            assert_eq!(loaded.limits_reached(), result.limits_reached());
+            assert_eq!(loaded.words().len(), result.words().len());
+            for ((word, expected), loaded_word) in
+                result.words().iter().zip(full.words()).zip(loaded.words())
             {
                 assert_eq!(word.reading(), expected.reading());
                 assert_eq!(word.entries().len(), 2);
@@ -102,8 +102,8 @@ fn display_limits_do_not_limit_entries_or_raw_candidates() {
                         .map(|e| e.entry())
                         .eq(expected.entries().iter().map(|e| e.entry()))
                 );
-                assert_eq!(card.sections().len(), 2);
-                assert_eq!(card.word_id(), word.id());
+                assert_eq!(loaded_word.sections().len(), 2);
+                assert_eq!(loaded_word.word_id(), word.id());
             }
         }
     }
@@ -228,10 +228,10 @@ fn exact_accepts_readings_and_skips_inflection_and_normalization() {
             assert!(hit.transformations.is_empty() && hit.normalizations.is_empty());
         }
     }
-    let cards = session.search("なま").exact().load().unwrap();
-    assert_eq!(cards.highlight().unwrap().range(), 0.."なま".len());
-    assert_eq!(cards.words().len(), 1);
-    assert_eq!(cards.first().unwrap().sections().len(), 2);
+    let loaded = session.search("なま").exact().load().unwrap();
+    assert_eq!(loaded.highlight().unwrap().range(), 0.."なま".len());
+    assert_eq!(loaded.words().len(), 1);
+    assert_eq!(loaded.first().unwrap().sections().len(), 2);
 }
 
 #[test]
@@ -290,9 +290,9 @@ fn retrieval_limits_survive_grouping_even_when_the_display_fits() {
     let result = query().resolve().unwrap();
     assert_eq!(result.first().unwrap().entries().len(), 64);
     assert_eq!(result.limits_reached(), &[LimitReason::LemmaHits]);
-    let cards = result.load().unwrap();
-    assert_eq!(cards.limits_reached(), result.limits_reached());
-    assert_eq!(cards.first().unwrap().sections()[0].articles().len(), 64);
+    let loaded = result.load().unwrap();
+    assert_eq!(loaded.limits_reached(), result.limits_reached());
+    assert_eq!(loaded.first().unwrap().sections()[0].articles().len(), 64);
     let direct = || session.search("猫").exact().max_words(1);
     assert_eq!(
         direct().candidates().unwrap().limits_reached(),
@@ -411,7 +411,7 @@ fn a_display_cut_preserves_the_retrieval_warning() {
     assert_eq!(hits.hits().len(), limit as usize);
     let retrieval = LimitReason::Lookup(JapaneseLookupLimit::Results);
     assert_eq!(hits.limits_reached(), &[retrieval]);
-    let cards = search().load().unwrap();
-    assert_eq!(cards.words().len(), 1);
-    assert_eq!(cards.limits_reached(), &[retrieval, LimitReason::MaxWords]);
+    let loaded = search().load().unwrap();
+    assert_eq!(loaded.words().len(), 1);
+    assert_eq!(loaded.limits_reached(), &[retrieval, LimitReason::MaxWords]);
 }

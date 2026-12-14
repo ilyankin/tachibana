@@ -594,7 +594,7 @@ fn cli_exits_successfully_when_the_output_pipe_is_closed() {
 }
 
 #[test]
-fn cli_reader_prints_the_cards_of_the_contract_for_a_tap() {
+fn cli_reader_prints_the_words_of_the_contract_for_a_tap() {
     let temporary = tempfile::tempdir().unwrap();
     let (archive, store) = dictionary(temporary.path());
     assert!(run(&["import", &archive, &store, "-q"]).status.success());
@@ -619,7 +619,7 @@ fn cli_reader_prints_the_cards_of_the_contract_for_a_tap() {
     assert!(text.contains("#1 猫 [ねこ]"), "{text}");
     assert!(text.contains("cat"), "{text}");
 
-    // Ruby that contradicts the card's reading is accepted; a malformed one is an argument error.
+    // Ruby that contradicts the word's reading is accepted; a malformed one is an argument error.
     let ruby = run(&[
         "--format",
         "json",

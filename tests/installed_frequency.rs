@@ -465,7 +465,7 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
     );
     let undirected = HostEngine::from(engine.clone()).session().unwrap();
     assert!(!undirected.has_frequency_dictionary());
-    let cards = undirected
+    let words = undirected
         .lookup_words(
             &tachibana::contract::ResolveRequest::new(
                 1,
@@ -476,7 +476,7 @@ fn an_explicit_frequency_direction_changes_the_ranked_result_without_reimporting
             &tachibana::CancellationToken::default(),
         )
         .unwrap();
-    assert_eq!(cards.words[0].reading, "せい");
+    assert_eq!(words.words[0].reading, "せい");
 }
 
 #[test]

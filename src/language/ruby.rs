@@ -1,7 +1,7 @@
 //! Ruby readings for a reader tap.
 //!
-//! Book ruby establishes how a base is read, so cards whose reading begins with the ruby string sort first and cards
-//! whose reading contradicts it sort behind. Confirmed uninflected cards extend over trailing kana that continue the
+//! Book ruby establishes how a base is read, so words whose reading begins with the ruby string sort first and words
+//! whose reading contradicts it sort behind. Confirmed uninflected words extend over trailing kana that continue the
 //! same reading (e.g. `皆` with ruby `みん` followed by `な` matches `みんな`).
 
 use std::ops::Range;
@@ -15,16 +15,16 @@ pub(crate) struct Ruby<'a> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Agreement {
-    /// The ruby and the kana between the bases begin the card's reading; the card covers the text up to `end`.
+    /// The ruby and the kana between the bases begin the word's reading; the word covers the text up to `end`.
     Agrees { end: usize },
-    /// The card's reading does not begin with what the ruby says.
+    /// The word's reading does not begin with what the ruby says.
     Contradicts,
     /// No ruby base lies whole inside the span, one lies across its edge, or a character without ruby that is not
     /// kana stands between the bases.
     Unknown,
 }
 
-/// How the ruby over `span` of `text` agrees with a card of `reading`. `inflected` is a card found through
+/// How the ruby over `span` of `text` agrees with a word of `reading`. `inflected` is a word found through
 /// normalization or deinflection: its reading is the reading of the dictionary form, so its span is never extended.
 pub(crate) fn agreement(
     text: &str,
@@ -139,8 +139,8 @@ mod tests {
     }
 
     #[test]
-    fn ruby_confirms_or_contradicts_a_card_and_extends_it_over_okurigana() {
-        // Text with ruby, the card's span, its reading, inflected, the answer with the text the card then covers.
+    fn ruby_confirms_or_contradicts_a_word_and_extends_it_over_okurigana() {
+        // Text with ruby, the word's span, its reading, inflected, the answer with the text the word then covers.
         let rows: [(&str, &str, &str, bool, Option<&str>); 13] = [
             ("［皆］（みん）なの前", "皆", "みんな", false, Some("皆な")),
             ("［皆］（みん）なの前", "皆", "みな", false, None),
@@ -162,9 +162,9 @@ mod tests {
             ("お［茶］（ちゃ）を", "お茶", "おちゃ", false, Some("お茶")),
             ("［食］（た）べた", "食べた", "たべる", true, Some("食べた")),
             ("［食］（た）べた", "食べた", "くう", true, None),
-            // The kana after the base do not continue the reading: the card agrees and keeps its span.
+            // The kana after the base do not continue the reading: the word agrees and keeps its span.
             ("［皆］（みん）の前", "皆", "みんな", false, Some("皆")),
-            // An inflected card is not extended even when the kana would fit.
+            // An inflected word is not extended even when the kana would fit.
             ("［皆］（みん）なの前", "皆", "みんな", true, Some("皆")),
             // Katakana in the reading or the text reads as hiragana.
             ("［皆］（ミン）ナの前", "皆", "みんな", false, Some("皆ナ")),

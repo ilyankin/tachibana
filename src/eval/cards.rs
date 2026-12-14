@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub use metrics::{Changes, Comparison, Metrics};
-pub use score::{ArticleKey, Card, Tap};
+pub use score::{ArticleKey, PositionOutcome, ShownWord};
 
 /// Optional, explicit judgments. Legacy accepted entries often come from automatic lemma alignment.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -126,7 +126,7 @@ pub struct Case {
     pub negative: bool,
     pub in_dictionary: bool,
     /// Primary tap first, followed by the other labeled positions in source order.
-    pub taps: Vec<Tap>,
+    pub taps: Vec<PositionOutcome>,
 }
 
 fn invalid(case: &EvalCase, reason: &str) -> ContractError {

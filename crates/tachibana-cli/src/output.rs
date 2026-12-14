@@ -161,7 +161,7 @@ pub(crate) fn write(
         }
         CommandOutput::Analyze(result) => analysis(output, result)?,
         CommandOutput::Reader(result) => reader(output, result, unit)?,
-        CommandOutput::EvalCards(report) => write_cards_summary(output, report)?,
+        CommandOutput::EvalCards(report) => write_words_summary(output, report)?,
         CommandOutput::Eval(report) => write_eval_summary(output, report)?,
     }
     Ok(())
@@ -673,7 +673,7 @@ fn display_span(span: DualSpan, unit: CoordinateUnit) -> Span {
     }
 }
 
-fn write_cards_summary(output: &mut impl Write, report: &eval::cards::Report) -> io::Result<()> {
+fn write_words_summary(output: &mut impl Write, report: &eval::cards::Report) -> io::Result<()> {
     let fraction = |r: eval::CountAndRate| {
         if r.total == 0 {
             "n/a".to_owned()

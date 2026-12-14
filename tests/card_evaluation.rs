@@ -54,7 +54,7 @@ fn dataset(rows: &[Value]) -> tachibana::eval::EvalDataset {
 }
 
 #[test]
-fn lemma_recovery_and_token_only_answers_are_scored_after_card_filtering() {
+fn lemma_recovery_and_token_only_answers_are_scored_after_word_filtering() {
     let dir = tempfile::tempdir().unwrap();
     let snapshot = install(
         dir.path(),
@@ -115,7 +115,7 @@ fn lemma_recovery_and_token_only_answers_are_scored_after_card_filtering() {
 }
 
 #[test]
-fn a_grouped_card_can_contain_the_answer_but_lead_with_another_sense() {
+fn a_grouped_word_can_contain_the_answer_but_lead_with_another_sense() {
     let dir = tempfile::tempdir().unwrap();
     let snapshot = install(
         dir.path(),

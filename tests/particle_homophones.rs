@@ -1,5 +1,5 @@
 //! `drop_particle_homophones`: a reader tap on a particle or an auxiliary that no dictionary lists shows none of its
-//! homophones, while a dictionary that has the particle, a run of particles and a promoted expression keep their cards.
+//! homophones, while a dictionary that has the particle, a run of particles and a promoted expression keep their words.
 
 use crate::common;
 use serde_json::{Value, json};
@@ -185,7 +185,7 @@ fn terms(response: &LookupWordsResponse) -> Vec<&str> {
     response
         .words
         .iter()
-        .map(|card| card.term.as_str())
+        .map(|word| word.term.as_str())
         .collect()
 }
 
@@ -209,7 +209,7 @@ fn a_particle_without_an_entry_shows_no_homophones() {
 }
 
 #[test]
-fn a_dictionary_entry_for_the_particle_keeps_every_card() {
+fn a_dictionary_entry_for_the_particle_keeps_every_word() {
     let (_dir, session) = session(&[("が", "が"), ("蛾", "が")]);
     assert_eq!(
         terms(&tap(&session, "時間がある", 2, true)),
@@ -375,11 +375,11 @@ fn a_recovered_auxiliary_keeps_only_compatible_articles_and_hits() {
         ]),
     );
     let response = tap(&session, "来ました", 1, true);
-    let card = &response.words[0];
-    assert_eq!(card.hits.len(), 1);
-    assert_eq!(card.sections[0].articles.len(), 1);
-    assert_eq!(card.sections[0].articles[0].definition_tags, ["aux-v"]);
-    assert_eq!(card.sections[0].tags.len(), 1);
+    let word = &response.words[0];
+    assert_eq!(word.hits.len(), 1);
+    assert_eq!(word.sections[0].articles.len(), 1);
+    assert_eq!(word.sections[0].articles[0].definition_tags, ["aux-v"]);
+    assert_eq!(word.sections[0].tags.len(), 1);
 }
 
 #[test]

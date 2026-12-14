@@ -103,7 +103,7 @@ fn cli_supports_utf16_search_at_and_rejects_mid_surrogate_offset() {
 }
 
 #[test]
-fn cli_reader_uses_v2_cards_word_caps_and_native_diagnostics() {
+fn cli_reader_uses_v2_words_word_caps_and_native_diagnostics() {
     use tachibana::contract::{
         CONTRACT_SCHEMA_VERSION, CoordinateUnit, HostEngine, HostEngineOptions,
         LookupWordsResponse, ResolveRequest,
@@ -264,7 +264,7 @@ fn cli_reader_uses_v2_cards_word_caps_and_native_diagnostics() {
         assert_eq!(err_json["error"]["code"], expected_code, "{err_json}");
     }
 
-    // Native observer diagnostics are emitted on demand via --explain without altering cards.
+    // Native observer diagnostics are emitted on demand via --explain without altering words.
     let explained = std::process::Command::new(bin)
         .args([
             "--format=json",

@@ -616,7 +616,7 @@ impl ContextAnalyzer for ReaderAnalyzer {
 }
 
 #[test]
-fn eval_cards_scores_each_annotated_character_but_counts_a_word_once() {
+fn eval_words_scores_each_annotated_character_but_counts_a_word_once() {
     let dir = tempfile::tempdir().unwrap();
     let store = dir.path().join("store");
     let snapshot = install_synthetic(&store);
@@ -747,7 +747,7 @@ fn eval_cards_scores_each_annotated_character_but_counts_a_word_once() {
 }
 
 #[test]
-fn eval_cards_distinguishes_hit_budgets_and_matches_mixed_unicode_v2_host() {
+fn eval_words_distinguishes_hit_budgets_and_matches_mixed_unicode_v2_host() {
     let fixture: Value =
         serde_json::from_str(include_str!("../../../tests/fixtures/contract-v2.json")).unwrap();
     assert_eq!(fixture["tap"]["text"], "🍡生");

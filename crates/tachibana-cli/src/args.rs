@@ -222,7 +222,7 @@ pub(crate) enum Command {
         /// SQLite installation directory.
         store: String,
     },
-    /// Score final reader cards and compare them with grouped words before filtering.
+    /// Score final reader words and compare them with grouped words before filtering.
     EvalCards {
         /// SQLite installation matching the labeled snapshots.
         store: String,

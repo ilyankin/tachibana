@@ -49,7 +49,7 @@ impl Target<'_> {
             .contains(&[span.start().get(), span.end().get()])
     }
 
-    // Use selected entries here. Card rank is computed independently from actual article bodies in score::measure.
+    // Use selected entries here. Word rank is computed independently from actual article bodies in score::measure.
     fn resolved_rank(&self, resolution: &OwnedResolution) -> Option<usize> {
         resolution
             .words()

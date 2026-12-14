@@ -1,5 +1,5 @@
 //! V2 reader parity against captured v1 expectations across direct retrieval, pre-filter groups,
-//! selected words, and loaded cards. Approved v1->v2 differences (deduplicated cards/articles,
+//! selected words, and loaded words. Approved v1->v2 differences (deduplicated words/articles,
 //! reported `LemmaHits`, token-scoped cancellation, and aligned Automatic fallback) are asserted
 //! explicitly alongside unchanged direct-stage SHA-256 digests from `fixtures/reader-parity/v1-sha256.txt`.
 
@@ -109,7 +109,7 @@ impl Stages {
             )
             .unwrap();
         let resolved = session.resolve(request, &cancel).unwrap();
-        let cards = session.lookup_words(request, &cancel).unwrap();
+        let words = session.lookup_words(request, &cancel).unwrap();
         let all_ids = resolved.words.iter().map(|w| w.id.clone()).collect();
         let loaded = session
             .load_selected(
@@ -125,19 +125,19 @@ impl Stages {
 
         assert_eq!(direct.request_id, request.request_id);
         assert_eq!(resolved.request_id, request.request_id);
-        assert_eq!(cards.request_id, request.request_id);
+        assert_eq!(words.request_id, request.request_id);
         assert_eq!(
             direct.resolved_position,
             resolved.decision.resolved_position
         );
-        assert_eq!(resolved.decision, cards.decision);
-        assert_eq!(loaded.decision, cards.decision);
+        assert_eq!(resolved.decision, words.decision);
+        assert_eq!(loaded.decision, words.decision);
         assert!(
             loaded
                 .words
                 .iter()
                 .map(|c| &c.details)
-                .eq(cards.words.iter())
+                .eq(words.words.iter())
         );
 
         let dictionaries = session.dictionaries();
@@ -145,7 +145,7 @@ impl Stages {
             .hits
             .iter()
             .chain(resolved.words.iter().flat_map(|word| word.hits.iter()))
-            .chain(cards.words.iter().flat_map(|card| card.hits.iter()));
+            .chain(words.words.iter().flat_map(|word| word.hits.iter()));
         for hit in hits {
             assert!(
                 dictionaries
@@ -153,8 +153,8 @@ impl Stages {
                     .any(|info| info.snapshot_id == hit.hit.entry.snapshot_id)
             );
         }
-        for card in &cards.words {
-            for section in &card.sections {
+        for word in &words.words {
+            for section in &word.sections {
                 let info = dictionaries
                     .iter()
                     .find(|info| info.dictionary_id == section.dictionary_id)
@@ -163,7 +163,7 @@ impl Stages {
                 assert_eq!(info.title, section.title);
                 for article in &section.articles {
                     assert_eq!(article.entry.snapshot_id, section.snapshot_id);
-                    assert!(card.hits.iter().any(|hit| {
+                    assert!(word.hits.iter().any(|hit| {
                         hit.hit.entry == article.entry && hit.hit.source == article.source
                     }));
                 }
@@ -177,7 +177,7 @@ impl Stages {
             dictionaries,
             direct,
             resolved,
-            words: cards,
+            words,
         }
     }
 
@@ -230,15 +230,15 @@ fn polite_stem_and_auxiliary_across_two_dictionaries() {
     let [stem_word] = stem.resolved.words.as_slice() else {
         panic!("expected the two dictionaries to share one word");
     };
-    let [stem_card] = stem.words.words.as_slice() else {
-        panic!("expected the two dictionaries to share one card");
+    let [stem_details] = stem.words.words.as_slice() else {
+        panic!("expected the two dictionaries to share one word");
     };
     assert_eq!(
         (
-            &stem_card.term,
-            &stem_card.reading,
-            stem_card.span,
-            &stem_card.hits,
+            &stem_details.term,
+            &stem_details.reading,
+            stem_details.span,
+            &stem_details.hits,
         ),
         (
             &stem_word.term,
@@ -260,7 +260,7 @@ fn polite_stem_and_auxiliary_across_two_dictionaries() {
     );
     assert_eq!(stem.words.decision.highlight, Some(whole_verb));
     // Approved v1->v2 change: each dictionary section deduplicates repeated rows while keeping all evidence.
-    for (section, (title, definition)) in stem_card
+    for (section, (title, definition)) in stem_details
         .sections
         .iter()
         .zip([("A", "eat"), ("B", "consume")])
@@ -274,7 +274,7 @@ fn polite_stem_and_auxiliary_across_two_dictionaries() {
             }]
         );
     }
-    assert_eq!(stem_card.sections.len(), 2);
+    assert_eq!(stem_details.sections.len(), 2);
     assert_token(stem.words.decision.token.as_ref(), "食べる", stem_span);
 
     let native = Engine::open(&root)
@@ -282,18 +282,18 @@ fn polite_stem_and_auxiliary_across_two_dictionaries() {
         .with_context_analyzer(Arc::new(Fixed))
         .session()
         .unwrap();
-    let cards = native.at_utf8("食べました", 0).load().unwrap();
-    let card = cards.first().unwrap();
-    assert_eq!(card.sections().len(), 2);
+    let words = native.at_utf8("食べました", 0).load().unwrap();
+    let word = words.first().unwrap();
+    assert_eq!(word.sections().len(), 2);
     assert_eq!(
-        card.term_tags()
+        word.term_tags()
             .iter()
             .cloned()
             .map(Tag::from)
             .collect::<Vec<_>>(),
-        stem_card.term_tags
+        stem_details.term_tags
     );
-    for (section, original) in card.sections().iter().zip(&stem_card.sections) {
+    for (section, original) in word.sections().iter().zip(&stem_details.sections) {
         assert_eq!(section.title(), original.title);
         assert_eq!(
             section
@@ -333,15 +333,15 @@ fn polite_stem_and_auxiliary_across_two_dictionaries() {
             whole_verb
         ]
     );
-    // Approved v1->v2 change: recovered polite auxiliary consolidates with the direct ます word into one card.
-    let cards: Vec<_> = auxiliary
+    // Approved v1->v2 change: recovered polite auxiliary consolidates with the direct ます word into one word.
+    let words: Vec<_> = auxiliary
         .words
         .words
         .iter()
-        .map(|card| (card.term.as_str(), card.span))
+        .map(|word| (word.term.as_str(), word.span))
         .collect();
     assert_eq!(
-        cards,
+        words,
         [
             ("ます", auxiliary_span),
             ("増し", auxiliary_span),
@@ -384,12 +384,12 @@ fn particle_without_a_dictionary_entry() {
     assert_eq!(trace.pre_filter_groups().len(), 2);
     let result = native.at_utf8("時間がある", 6).resolve().unwrap();
     let LookupOutcome::TokenOnly(token) = result.outcome() else {
-        panic!("expected a token without a card")
+        panic!("expected a token without a word")
     };
     assert_eq!(token.lemma, "が");
-    let cards = result.load().unwrap();
-    assert!(cards.words().is_empty());
-    assert_eq!(cards.highlight().unwrap().range(), 6..9);
+    let words = result.load().unwrap();
+    assert!(words.words().is_empty());
+    assert_eq!(words.highlight().unwrap().range(), 6..9);
     assert_eq!(stages.words.decision.highlight, Some(expected_span));
 }
 
@@ -408,7 +408,7 @@ fn ruby_groups_without_an_analyzer() {
         reading: "みん".into(),
     }];
     let stages = Stages::capture(Some("ruby-no-analyzer"), &session, &request);
-    let cards = Engine::open(&root)
+    let words = Engine::open(&root)
         .unwrap()
         .session()
         .unwrap()
@@ -419,9 +419,9 @@ fn ruby_groups_without_an_analyzer() {
         )])
         .load()
         .unwrap();
-    assert_eq!(cards.highlight().unwrap().range(), 4..10);
-    assert_eq!(cards.words().len(), stages.words.words.len());
-    for (native, wire) in cards.words().iter().zip(&stages.words.words) {
+    assert_eq!(words.highlight().unwrap().range(), 4..10);
+    assert_eq!(words.words().len(), stages.words.words.len());
+    for (native, wire) in words.words().iter().zip(&stages.words.words) {
         assert_eq!(native.word().reading(), wire.reading);
         assert_eq!(native.word().primary_evidence().span().range(), 4..7);
         assert_eq!(
@@ -505,22 +505,22 @@ fn recovered_lemma_consolidates_the_nested_unit_rows() {
     let stages = Stages::capture(Some("recovery-duplicate"), &session, &tap("国際連合", 0));
     let rows = [("test", 1, 1), ("test", 1, 2)];
     assert_eq!(stages.rows(&stages.direct.hits), rows);
-    // Approved v1->v2 change: recovered 国際 (0..12) and nested unit 国際 (0..6) share one card with both spans.
-    let [card] = stages.words.words.as_slice() else {
-        panic!("expected one consolidated card");
+    // Approved v1->v2 change: recovered 国際 (0..12) and nested unit 国際 (0..6) share one word with both spans.
+    let [word] = stages.words.words.as_slice() else {
+        panic!("expected one consolidated word");
     };
-    assert_eq!(card.term, "国際");
-    assert_eq!(card.span, span((0, 12), (0, 4)));
-    assert_eq!(stages.words.decision.highlight, Some(card.span));
-    assert_eq!(card.sections[0].articles.len(), 2);
+    assert_eq!(word.term, "国際");
+    assert_eq!(word.span, span((0, 12), (0, 4)));
+    assert_eq!(stages.words.decision.highlight, Some(word.span));
+    assert_eq!(word.sections[0].articles.len(), 2);
     assert_ne!(
-        card.sections[0].articles[0].entry,
-        card.sections[0].articles[1].entry
+        word.sections[0].articles[0].entry,
+        word.sections[0].articles[1].entry
     );
-    let tags: Vec<_> = card.term_tags.iter().map(|tag| tag.name.as_str()).collect();
+    let tags: Vec<_> = word.term_tags.iter().map(|tag| tag.name.as_str()).collect();
     assert_eq!(tags, ["名詞"]);
 
-    let native_cards = Engine::open(&root)
+    let native_words = Engine::open(&root)
         .unwrap()
         .with_context_analyzer(Arc::new(CompoundLemma))
         .session()
@@ -528,19 +528,19 @@ fn recovered_lemma_consolidates_the_nested_unit_rows() {
         .at_utf8("国際連合", 0)
         .load()
         .unwrap();
-    let [native_card] = native_cards.words() else {
-        panic!("the recovered word and nested unit must share one card")
+    let [native_word] = native_words.words() else {
+        panic!("the recovered word and nested unit must share one word")
     };
-    assert_eq!(native_card.word().span().range(), 0..12);
-    assert_eq!(native_card.sections()[0].articles().len(), 2);
+    assert_eq!(native_word.word().span().range(), 0..12);
+    assert_eq!(native_word.sections()[0].articles().len(), 2);
     assert!(
-        native_card
+        native_word
             .word()
             .entries()
             .iter()
             .all(|row| row.evidence().len() == 2)
     );
-    assert_eq!(native_card.term_tags()[0].name, "名詞");
+    assert_eq!(native_word.term_tags()[0].name, "名詞");
 }
 
 #[derive(Debug)]
@@ -580,17 +580,17 @@ fn recovery_reports_the_lemma_hit_limit() {
     let session = HostEngine::from(engine).session().unwrap();
     let stages = Stages::capture(Some("recovery-limit"), &session, &tap("甲乙丙", 0));
     assert!(stages.direct.hits.is_empty());
-    let [card] = stages.words.words.as_slice() else {
-        panic!("expected the recovered lemma card");
+    let [word] = stages.words.words.as_slice() else {
+        panic!("expected the recovered lemma word");
     };
-    assert_eq!(card.term, "猫");
-    assert_eq!(card.span, span((0, 9), (0, 3)));
-    assert_eq!(stages.words.decision.highlight, Some(card.span));
+    assert_eq!(word.term, "猫");
+    assert_eq!(word.span, span((0, 9), (0, 3)));
+    assert_eq!(stages.words.decision.highlight, Some(word.span));
     assert_eq!(
-        stages.rows(&card.hits),
+        stages.rows(&word.hits),
         (1..=64).map(|row| ("test", 1, row)).collect::<Vec<_>>()
     );
-    let [section] = card.sections.as_slice() else {
+    let [section] = word.sections.as_slice() else {
         panic!("expected the only dictionary");
     };
     assert_eq!(section.articles.len(), 64);
@@ -758,7 +758,7 @@ fn canonical_records_keep_archive_rows_and_validate_references() {
 }
 
 #[test]
-fn v2_selected_and_eager_cards_share_native_order_and_dual_spans() {
+fn v2_selected_and_eager_words_share_native_order_and_dual_spans() {
     let (_dir, root) = one_dictionary(json!([
         ["生", "なま", null, "", 0, ["raw"], 1, ""],
         ["生", "せい", null, "", 0, ["life"], 2, ""]

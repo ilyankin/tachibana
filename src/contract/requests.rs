@@ -163,7 +163,7 @@ pub struct JapaneseLookupAtRequest {
     pub request_id: u64,
     /// Source text containing the tapped word.
     pub text: String,
-    /// Tap offset in `text`, measured in `unit`.
+    /// Offset in `text`, measured in `unit`.
     pub position: u32,
     /// Coordinate system for `position`.
     pub unit: CoordinateUnit,

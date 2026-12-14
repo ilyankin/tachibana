@@ -255,15 +255,15 @@ fn session_without_analyzer() -> (tempfile::TempDir, HostSession) {
 }
 
 #[test]
-fn automatic_reader_cards_work_without_an_analyzer_and_required_context_fails() {
+fn automatic_reader_words_work_without_an_analyzer_and_required_context_fails() {
     let (_dir, plain) = session_without_analyzer();
     let cancel = CancellationToken::default();
     let mut request = ResolveRequest::new(1, "猫", 0, CoordinateUnit::Utf16CodeUnits);
 
-    let cards = plain.lookup_words(&request, &cancel).unwrap();
-    assert_eq!(cards.words[0].term, "猫");
-    assert!(cards.decision.token.is_none());
-    assert_eq!(cards.decision.context_status, "Unavailable");
+    let words = plain.lookup_words(&request, &cancel).unwrap();
+    assert_eq!(words.words[0].term, "猫");
+    assert!(words.decision.token.is_none());
+    assert_eq!(words.decision.context_status, "Unavailable");
 
     request.context = Some(ContextMode::Required);
     let error = plain.lookup_words(&request, &cancel).unwrap_err();

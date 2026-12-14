@@ -54,7 +54,7 @@ fn selected_words_keep_rank_ids_and_highlight_across_detachment() {
         selected
             .words()
             .iter()
-            .map(|card| card.word_id())
+            .map(|word| word.word_id())
             .collect::<Vec<_>>(),
         [ids[1], ids[3]]
     );
@@ -114,10 +114,10 @@ fn pinned_words_survive_replacement_while_detached_results_reject_new_snapshots(
     options.replace = Some(session.dictionaries().next().unwrap().dictionary_id.clone());
     installer.import_file(&source, &options).unwrap();
     installer.collect_garbage().unwrap();
-    let card = first.load().unwrap();
-    assert_eq!(card.sections()[0].articles()[0].entry(), &original);
+    let word = first.load().unwrap();
+    assert_eq!(word.sections()[0].articles()[0].entry(), &original);
     assert_ne!(
-        card.sections()[0].articles()[0].body().meanings().unwrap(),
+        word.sections()[0].articles()[0].body().meanings().unwrap(),
         ["replacement"]
     );
     let fresh = engine.session().unwrap();

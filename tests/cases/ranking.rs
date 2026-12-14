@@ -1,4 +1,4 @@
-//! `ranking.md`: top card order by raw frequency versus `FrequencyGuarded`, which keeps a simpler inflection ahead
+//! `ranking.md`: top word order by raw frequency versus `FrequencyGuarded`, which keeps a simpler inflection ahead
 //! of an extra auxiliary step.
 
 use crate::{Store, cases, forms::chain, tables};

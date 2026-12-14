@@ -66,7 +66,7 @@ const KANJI_SPELLINGS: &[(&str, &[&str])] = &[
     ("なし", &["無し"]),
 ];
 
-/// A card starting on the particle may cover a run of grammatical tokens (には). A card that starts earlier
+/// A word starting on the particle may cover a run of grammatical tokens (には). A word that starts earlier
 /// must explain the particle through its spelling (為に) or inflection (した). Reject fragments such as はい
 /// in は + いつ even when the dictionary spells them exactly as written.
 fn explains_particle(

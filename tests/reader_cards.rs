@@ -1,5 +1,5 @@
 //! Reader cards: the tags of the dictionaries as Yomitan shows them, the hit limit shared by the dictionaries of
-//! one word, and what the analyzer adds: its tags on the cards of the word and its word under the tap.
+//! one word, and what the analyzer adds: its tags on the words of the word and its word under the tap.
 
 use crate::common;
 
@@ -241,7 +241,7 @@ impl ContextAnalyzer for FailingAnalyzer {
 }
 
 #[test]
-fn sentence_analysis_failure_preserves_dictionary_cards_under_automatic_and_fails_required() {
+fn sentence_analysis_failure_preserves_dictionary_words_under_automatic_and_fails_required() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     install(
@@ -277,7 +277,7 @@ fn sentence_analysis_failure_preserves_dictionary_cards_under_automatic_and_fail
     assert_eq!(disabled, disabled_expected);
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
 
-    // Automatic calls the analyzer, records Failed status, and keeps Disabled card selection.
+    // Automatic calls the analyzer, records Failed status, and keeps Disabled word selection.
     let auto = lookup_words(
         &failing,
         &tap_with_context("猫です", 0, ContextMode::Automatic),
@@ -586,7 +586,7 @@ fn token_tags(tags: &[Tag]) -> Vec<(&str, &str, i64)> {
 }
 
 #[test]
-fn a_token_no_dictionary_has_gets_no_card_but_the_word_of_the_analyzer() {
+fn a_token_no_dictionary_has_gets_no_word_but_the_word_of_the_analyzer() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     install(
@@ -611,12 +611,12 @@ fn a_token_no_dictionary_has_gets_no_card_but_the_word_of_the_analyzer() {
     assert!(!token.oov);
     assert_eq!(token.span.utf8.end, 3);
     assert_eq!(token_tags(&token.tags), [("名詞", "partOfSpeech", 0)]);
-    // With no card, the word of the analyzer is what to highlight.
+    // With no word, the word of the analyzer is what to highlight.
     assert_eq!(response.decision.highlight, Some(token.span));
 }
 
 #[test]
-fn without_an_analyzer_the_response_has_no_token_and_the_cards_have_the_tags_of_the_dictionary() {
+fn without_an_analyzer_the_response_has_no_token_and_the_words_have_the_tags_of_the_dictionary() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     install(
@@ -735,7 +735,7 @@ fn homophones_of_the_normalized_form_do_not_hide_its_headword() {
 }
 
 #[test]
-fn disabled_context_keeps_the_cards_of_the_dictionaries_and_gives_no_token() {
+fn disabled_context_keeps_the_words_of_the_dictionaries_and_gives_no_token() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     install(
@@ -991,7 +991,7 @@ fn a_word_in_the_attributive_form_is_not_given_a_conjugation_form() {
 }
 
 #[test]
-fn cards_that_cover_the_token_stay_and_take_its_part_of_speech() {
+fn words_that_cover_the_token_stay_and_take_its_part_of_speech() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     install(
@@ -1021,7 +1021,7 @@ fn cards_that_cover_the_token_stay_and_take_its_part_of_speech() {
 }
 
 #[test]
-fn cards_for_a_part_of_the_token_go_and_the_word_of_the_analyzer_is_what_is_left() {
+fn words_for_a_part_of_the_token_go_and_the_word_of_the_analyzer_is_what_is_left() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     install(
@@ -1050,7 +1050,7 @@ fn cards_for_a_part_of_the_token_go_and_the_word_of_the_analyzer_is_what_is_left
 }
 
 #[test]
-fn the_normalized_form_of_a_token_gets_a_card_for_each_reading() {
+fn the_normalized_form_of_a_token_gets_a_word_for_each_reading() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     install(
@@ -1070,7 +1070,7 @@ fn the_normalized_form_of_a_token_gets_a_card_for_each_reading() {
         Tokens(vec![("ニャンコ", "ニャンコ", "猫", "ネコ", "名詞")]),
     );
     let response = lookup_words(&session, &tap("ニャンコ", 0));
-    // The reading of the analyzer goes first; the other reading of the headword has its own card, with its own hits.
+    // The reading of the analyzer goes first; the other reading of the headword has its own word, with its own hits.
     assert_eq!(terms(&response), [("猫", "ねこ"), ("猫", "みょう")]);
     assert!(response.words.iter().all(|card| card.hits.len() == 1));
     assert_eq!(response.decision.highlight, Some(response.words[0].span));

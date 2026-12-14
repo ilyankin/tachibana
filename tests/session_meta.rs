@@ -245,7 +245,7 @@ fn dictionaries_without_metadata_and_tags_return_empty_results() {
 }
 
 #[test]
-fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
+fn reader_words_join_articles_metadata_and_tags_in_dictionary_order() {
     use tachibana::{
         CancellationToken,
         contract::{CoordinateUnit, ResolveRequest},
@@ -327,39 +327,39 @@ fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
         )
         .unwrap();
     assert_eq!(response.request_id, 7);
-    let card = &response.words[0];
+    let word = &response.words[0];
     assert_eq!(
-        (card.term.as_str(), card.reading.as_str()),
+        (word.term.as_str(), word.reading.as_str()),
         ("白熊", "しろくま")
     );
-    assert_eq!(response.decision.highlight, Some(card.span));
-    let titles: Vec<&str> = card
+    assert_eq!(response.decision.highlight, Some(word.span));
+    let titles: Vec<&str> = word
         .sections
         .iter()
         .map(|section| section.title.as_str())
         .collect();
     assert_eq!(titles, ["B", "A"]);
-    assert_eq!(card.sections[0].dictionary_id, b.dictionary_id);
-    assert_eq!(card.sections[1].snapshot_id, a.snapshot_id);
-    assert_eq!(card.sections[1].articles[0].definition_tags, ["n", "x"]);
-    let tags: Vec<(&str, &str)> = card.sections[1]
+    assert_eq!(word.sections[0].dictionary_id, b.dictionary_id);
+    assert_eq!(word.sections[1].snapshot_id, a.snapshot_id);
+    assert_eq!(word.sections[1].articles[0].definition_tags, ["n", "x"]);
+    let tags: Vec<(&str, &str)> = word.sections[1]
         .tags
         .iter()
         .map(|tag| (tag.name.as_str(), tag.category.as_str()))
         .collect();
     assert_eq!(tags, [("n", "partOfSpeech"), ("x", "")]);
-    let term_tags: Vec<&str> = card
+    let term_tags: Vec<&str> = word
         .term_tags
         .iter()
         .map(|tag| tag.notes.as_str())
         .collect();
     assert_eq!(term_tags, ["common word"]);
-    let ranks: Vec<Option<i64>> = card.meta.frequencies.iter().map(|f| f.value).collect();
+    let ranks: Vec<Option<i64>> = word.meta.frequencies.iter().map(|f| f.value).collect();
     assert_eq!(ranks, [Some(900)]);
 }
 
 #[test]
-fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
+fn reader_words_fold_the_entries_of_one_dictionary_into_one_section() {
     use tachibana::{
         CancellationToken,
         contract::{CoordinateUnit, ResolveRequest},
@@ -383,10 +383,10 @@ fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
             &CancellationToken::default(),
         )
         .unwrap();
-    let card = &response.words[0];
-    assert_eq!(card.hits.len(), 2);
-    assert_eq!(card.sections.len(), 1);
-    let mut glossaries: Vec<&tachibana::contract::GlossaryItem> = card.sections[0]
+    let word = &response.words[0];
+    assert_eq!(word.hits.len(), 2);
+    assert_eq!(word.sections.len(), 1);
+    let mut glossaries: Vec<&tachibana::contract::GlossaryItem> = word.sections[0]
         .articles
         .iter()
         .map(|article| &article.glossary[0])
@@ -406,7 +406,7 @@ fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
 }
 
 #[test]
-fn reader_cards_interleave_multiple_dictionaries_and_prevent_starvation() {
+fn reader_words_interleave_multiple_dictionaries_and_prevent_starvation() {
     use tachibana::{
         CancellationToken,
         contract::{CoordinateUnit, ResolveRequest},
@@ -491,15 +491,15 @@ fn reader_cards_interleave_multiple_dictionaries_and_prevent_starvation() {
         )
         .unwrap();
 
-    // Find the card for (一日, いちにち)
-    let card = response
+    // Find the word for (一日, いちにち)
+    let word = response
         .words
         .iter()
         .find(|c| c.term == "一日" && c.reading == "いちにち")
-        .expect("card for 一日 (いちにち) should exist");
+        .expect("word for 一日 (いちにち) should exist");
 
     // Must have sections from BOTH dictionaries!
-    let section_titles: Vec<&str> = card.sections.iter().map(|s| s.title.as_str()).collect();
+    let section_titles: Vec<&str> = word.sections.iter().map(|s| s.title.as_str()).collect();
     assert_eq!(
         section_titles,
         ["Dict A (High Homophones)", "Dict B (Kolobok)"],

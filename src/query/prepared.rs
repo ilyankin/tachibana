@@ -10,7 +10,7 @@ use super::{PositionQuery, limits, position::Position};
 /// Text prepared for repeated reader taps in the same session.
 ///
 /// It borrows the original text, indexes its UTF-8 and UTF-16 coordinates, and retains successful
-/// analyzer output for the lifetime of this document. Tap options belong to each query.
+/// analyzer output for the lifetime of this document. Position options belong to each query.
 #[derive(Debug)]
 pub struct PreparedText<'s, 't> {
     pub(super) session: &'s LookupSession,

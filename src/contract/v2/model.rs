@@ -48,7 +48,7 @@ pub struct ResolveRequest {
     pub request_id: u64,
     /// Original source text.
     pub text: String,
-    /// Tap in the declared unit.
+    /// Position in the declared unit.
     pub position: u32,
     /// Unit of both the tap and ruby bases.
     pub unit: CoordinateUnit,

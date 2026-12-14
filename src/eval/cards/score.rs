@@ -18,14 +18,14 @@ pub struct ArticleKey {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-pub struct Card {
+pub struct ShownWord {
     pub term: String,
     pub reading: String,
     pub span: DualSpan,
     pub articles: Vec<ArticleKey>,
 }
 
-impl Card {
+impl ShownWord {
     /// Multiple hits can refer to one row on different spans. Count repeats only within a card.
     pub fn has_repeated_article(&self) -> bool {
         let mut seen = std::collections::HashSet::new();
@@ -34,7 +34,7 @@ impl Card {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-pub struct Tap {
+pub struct PositionOutcome {
     pub position: DualOffset,
     /// An independent observation disagreed with the timed response. Pre-filter scores are unavailable.
     #[serde(default)]
@@ -67,7 +67,7 @@ pub struct Tap {
     pub sense_correct: Option<bool>,
     pub false_positive: bool,
     pub forbidden_hit: bool,
-    pub cards: Vec<Card>,
+    pub cards: Vec<ShownWord>,
 }
 
 impl Target<'_> {
@@ -122,7 +122,7 @@ pub(super) fn measure(
     target: &Target,
     response: LookupWordsResponse,
     selection: &OwnedResolution,
-) -> Result<Tap, ContractError> {
+) -> Result<PositionOutcome, ContractError> {
     let case = target.case;
     let labels = &case.card_labels;
     let decision = response.decision;
@@ -171,7 +171,7 @@ pub(super) fn measure(
             false_positive |= (!case.accepted_spans.is_empty() && !target.span(word.span))
                 || (!case.accepted_entries.is_empty() && !accepted);
         }
-        cards.push(Card {
+        cards.push(ShownWord {
             term: word.term,
             reading: word.reading,
             span: word.span,
@@ -193,7 +193,7 @@ pub(super) fn measure(
             LimitReason::LemmaHits | LimitReason::MaxWords => None,
         })
         .collect();
-    Ok(Tap {
+    Ok(PositionOutcome {
         position: decision.resolved_position,
         replay_diverged: false,
         context_status: Some(selection.context_status()),

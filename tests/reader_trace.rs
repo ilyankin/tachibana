@@ -57,7 +57,7 @@ fn compare_selections(ordinary: &OwnedResolution, explained: &OwnedResolution) {
     }
 }
 
-fn compare_cards(ordinary: &LoadedResolution, explained: &LoadedResolution) {
+fn compare_words(ordinary: &LoadedResolution, explained: &LoadedResolution) {
     assert_eq!(ordinary.highlight(), explained.highlight());
     assert_eq!(ordinary.words().len(), explained.words().len());
     for (a, b) in ordinary.words().iter().zip(explained.words()) {
@@ -211,7 +211,7 @@ fn tap_explains_recovery_filter_and_auxiliary_promotion_with_their_evidence() {
         .iter()
         .map(|word| word.id())
         .collect::<Vec<_>>();
-    compare_cards(
+    compare_words(
         &tap().load().unwrap(),
         &session.load_selected(selected, &ids).unwrap(),
     );

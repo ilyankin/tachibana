@@ -50,7 +50,7 @@ impl Metrics {
             &mut self.repeated_article_top_1,
             tap.cards
                 .first()
-                .is_some_and(super::Card::has_repeated_article),
+                .is_some_and(super::ShownWord::has_repeated_article),
         );
         record(
             &mut self.token_only,
@@ -231,10 +231,10 @@ pub(super) fn paired(
             id,
             !a.cards
                 .first()
-                .is_some_and(super::Card::has_repeated_article),
+                .is_some_and(super::ShownWord::has_repeated_article),
             !b.cards
                 .first()
-                .is_some_and(super::Card::has_repeated_article),
+                .is_some_and(super::ShownWord::has_repeated_article),
         );
         c.no_forbidden_hit
             .add(id, !a.forbidden_hit, !b.forbidden_hit);

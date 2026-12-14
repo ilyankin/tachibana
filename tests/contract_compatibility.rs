@@ -199,16 +199,16 @@ fn v2_reader_context_and_display_cap_are_enforced_without_changing_defaults() {
         .unwrap();
     let cancel = tachibana::CancellationToken::default();
     let request = ResolveRequest::new(1, "🍡猫", 2, CoordinateUnit::Utf16CodeUnits);
-    let default_cards = session.lookup_words(&request, &cancel).unwrap();
-    assert_eq!(default_cards.words.len(), 2);
-    assert_eq!(default_cards.decision.context_status, "Unavailable");
+    let default_words = session.lookup_words(&request, &cancel).unwrap();
+    assert_eq!(default_words.words.len(), 2);
+    assert_eq!(default_words.decision.context_status, "Unavailable");
 
     let mut capped = request.clone();
     capped.max_words = Some(1);
     let limited = session.lookup_words(&capped, &cancel).unwrap();
     assert_eq!(limited.words.len(), 1);
     assert_eq!(limited.decision.limits_reached, vec!["MaxWords"]);
-    assert_eq!(limited.decision.highlight, default_cards.decision.highlight);
+    assert_eq!(limited.decision.highlight, default_words.decision.highlight);
 
     let mut required = request.clone();
     required.context = Some(ContextMode::Required);
@@ -253,10 +253,10 @@ fn serialized_contract_preserves_shared_v1_inputs_and_exact_article_scores() {
         .session()
         .unwrap();
     let request = ResolveRequest::new(7, "🍡猫", 2, CoordinateUnit::Utf16CodeUnits);
-    let cards = session
+    let words = session
         .lookup_words(&request, &tachibana::CancellationToken::default())
         .unwrap();
-    let article = &cards.words[0].sections[0].articles[0];
+    let article = &words.words[0].sections[0].articles[0];
     let mut actual_article = serde_json::to_value(article).unwrap();
     let mut actual_inputs = contract_inputs();
     let actual_error = serde_json::to_value(ContractError::new(
@@ -316,7 +316,7 @@ fn serialized_contract_preserves_shared_v1_inputs_and_exact_article_scores() {
     assert_eq!(actual_inputs["token_info"], fixture["inputs"]["token_info"]);
     let article: Article = serde_json::from_value(actual_article).unwrap();
     assert_eq!(article.score, "9007199254740993");
-    assert_eq!(cards.words[0].span.utf16, Span::new(2, 3));
+    assert_eq!(words.words[0].span.utf16, Span::new(2, 3));
     assert_eq!(
         serde_json::to_value(Ruby {
             base: Span::new(2, 3),

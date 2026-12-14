@@ -523,7 +523,7 @@ fn garbage_collection_during_imports_keeps_their_snapshots() {
 }
 
 #[test]
-fn a_missing_catalog_never_discards_orphaned_snapshots_on_repeated_opens() {
+fn a_missing_catalog_never_diswords_orphaned_snapshots_on_repeated_opens() {
     let dir = tempfile::tempdir().unwrap();
     let installer = HostCatalog::open(dir.path()).unwrap();
     add(&installer, dir.path(), "preserved", 3);

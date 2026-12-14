@@ -1,4 +1,4 @@
-//! A v2 reader call carries one cancellation token across analysis, selection, and card loading.
+//! A v2 reader call carries one cancellation token across analysis, selection, and word loading.
 
 use crate::common;
 use serde_json::json;

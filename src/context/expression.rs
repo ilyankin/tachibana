@@ -417,7 +417,7 @@ impl<'a> Expression<'a> {
     /// あるがまま), a clause-initial verb + grammatical tail (すると at sentence start, leaving 勉強すると as する),
     /// a lexicalized verb + noun/suffix (見る目, 見やすい) or adjective + noun idiom (いい気味, 早い話が, 青い鳥),
     /// or an adjective + grammatical tail of 3+ chars (少なくとも).
-    /// When the top card already deinflects the exact same span (`same_span`), a verb followed solely by
+    /// When the top word already deinflects the exact same span (`same_span`), a verb followed solely by
     /// auxiliaries/particles (表立って, 食べられる, 忘れられない) is an inflected entry of that verb, not a
     /// multi-word expression to promote over its lemma.
     fn predicate_whole_tokens(&self, same_span: bool) -> bool {
@@ -611,8 +611,8 @@ fn kana_spelling_of(headword: &str, surface: &str) -> bool {
 /// The first token requests the whole expression; a tap on a later token keeps
 /// the analyzer's local word. Move only the confirmed span, retaining the order
 /// within it and among all other hits, including unrelated longer candidates.
-/// An expression of the first card's own span comes before it too when it needs fewer
-/// deinflection steps, because the dictionary spells out part of the first card's chain:
+/// An expression of the first word's own span comes before it too when it needs fewer
+/// deinflection steps, because the dictionary spells out part of the first word's chain:
 /// 出て来る (Past, Progressive) before 出る (Past, Progressive, DirectionalToward) for 出て来ていた.
 pub(super) fn prefer_expression_at_start(
     text: &str,
@@ -659,7 +659,7 @@ pub(super) fn prefer_expression_at_start(
     let Some(expression) = expression else {
         return false;
     };
-    // The confirmed card leads the cards of its span, so an inflected homophone of the same span does not come first.
+    // The confirmed word leads the words of its span, so an inflected homophone of the same span does not come first.
     let span = &candidates[expression].span;
     order.sort_by_key(|&i| {
         if i == expression {

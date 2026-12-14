@@ -342,7 +342,7 @@ fn frequency_archive(dir: &Path, rows: serde_json::Value) -> std::path::PathBuf 
 }
 
 #[test]
-fn the_confirmed_phrase_leads_the_cards_of_its_span_over_an_inflected_homophone() {
+fn the_confirmed_phrase_leads_the_words_of_its_span_over_an_inflected_homophone() {
     // 見るにつけ: に付け (read につけ) is the phrase; 似つく reaches the same span as the imperative につけ, and the more
     // frequent 似つく comes first in the guarded frequency order.
     let text = "見るにつけ";
@@ -486,7 +486,7 @@ fn a_split_pair_follows_its_tapped_particle_ahead_of_frequent_homophones() {
     assert_eq!(
         rest(&after),
         rest(&before),
-        "the other cards keep their order"
+        "the other words keep their order"
     );
 }
 

@@ -290,7 +290,7 @@ fn the_word_of_the_analyzer_is_given_for_unknown_words_with_sudachi() {
     let response = session
         .lookup_words(&request, &CancellationToken::default())
         .unwrap();
-    // No dictionary has これ, so there is no card; the analyzer's word is what the response has.
+    // No dictionary has これ, so there is no word; the analyzer's word is what the response has.
     assert!(response.words.is_empty());
     let token = response.decision.token.unwrap();
     assert_eq!(token.lemma, "これ");

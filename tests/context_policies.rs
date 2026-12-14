@@ -262,7 +262,7 @@ fn nested_components_and_whole_word_survive_small_hit_limits_and_repeated_taps()
         }
     }
     assert_eq!(calls.load(Ordering::SeqCst), 1);
-    // Reader grouping must preserve the same first two cards despite duplicate articles.
+    // Reader grouping must preserve the same first two words despite duplicate articles.
     let host = tachibana::contract::HostEngine::from(engine)
         .session()
         .unwrap();
