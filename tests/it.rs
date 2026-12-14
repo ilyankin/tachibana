@@ -35,6 +35,7 @@ mod particle_homophones;
 mod promoted_policies;
 mod reader_cancellation;
 mod reader_cards;
+mod reader_parity;
 mod session_meta;
 mod storage_integrity;
 mod term_meta_import;

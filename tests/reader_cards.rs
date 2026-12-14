@@ -28,7 +28,7 @@ fn readings(session: &HostSession, text: &str) -> Vec<String> {
 }
 
 /// Installs one dictionary per `(title, term rows, tag bank)`, in this order.
-fn install(root: &Path, dictionaries: &[(&str, Value, Value)]) {
+pub(super) fn install(root: &Path, dictionaries: &[(&str, Value, Value)]) {
     let installer = HostInstaller::open(root).unwrap();
     for (title, rows, tags) in dictionaries {
         let zip = root.with_file_name(format!("{title}.zip"));
@@ -51,7 +51,7 @@ fn install(root: &Path, dictionaries: &[(&str, Value, Value)]) {
     }
 }
 
-fn tap(text: &str, position: u32) -> ReaderLookupRequest {
+pub(super) fn tap(text: &str, position: u32) -> ReaderLookupRequest {
     ReaderLookupRequest::new(1, text, position, CoordinateUnit::Utf8Bytes)
 }
 
@@ -217,7 +217,7 @@ fn empty_ruby_bases_are_ignored_without_stalling_the_reader() {
 }
 
 #[derive(Debug)]
-struct FailingAnalyzer(Arc<std::sync::atomic::AtomicUsize>);
+pub(super) struct FailingAnalyzer(pub(super) Arc<std::sync::atomic::AtomicUsize>);
 
 impl ContextAnalyzer for FailingAnalyzer {
     fn analyze(&self, _: &str) -> Result<Vec<AnalyzedToken>, Error> {
@@ -1096,7 +1096,7 @@ fn the_normalized_form_of_a_token_gets_a_card_for_each_reading() {
 
 /// 国際連合 as one token, split by the analyzer into the units 国際 and 連合.
 #[derive(Debug)]
-struct Compound;
+pub(super) struct Compound;
 
 impl Compound {
     fn token(text: &str, surface: &str, start: usize, pos: &str) -> AnalyzedToken {

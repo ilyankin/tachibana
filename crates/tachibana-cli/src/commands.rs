@@ -395,6 +395,7 @@ pub(crate) fn execute(
         }
         Command::EvalCards {
             compare_with,
+            parity_output,
             store,
             dataset,
             output,
@@ -427,7 +428,14 @@ pub(crate) fn execute(
             options.without_particle_filter = without_particle_filter;
             options.normalized_spelling = normalized_spelling;
             options.analyzer_sha256 = context.as_deref().map(eval::file_sha256).transpose()?;
-            let mut report = eval::cards::evaluate(&engine, &dataset, &options)?;
+            let mut report = if let Some(path) = parity_output {
+                if output.as_deref() == Some(&path) || compare_with.as_deref() == Some(&path) {
+                    return Err("use a separate file for --parity-output".into());
+                }
+                eval::cards::evaluate_with_parity(&engine, &dataset, &options, path.as_ref())?
+            } else {
+                eval::cards::evaluate(&engine, &dataset, &options)?
+            };
             if let Some(path) = compare_with {
                 let previous = serde_json::from_slice(&fs::read(path)?)?;
                 report.compare_with(&previous)?;

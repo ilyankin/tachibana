@@ -1,6 +1,7 @@
 //! Reproducible quality and latency evaluation harness (see `docs/evaluation/README.md`).
 
 pub mod cards;
+pub mod parity;
 
 use crate::{
     CancellationToken, DictionaryInfo, Engine, Error, FormOfPath, FrequencyInfo,

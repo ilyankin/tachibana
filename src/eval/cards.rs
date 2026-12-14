@@ -4,6 +4,10 @@
 mod metrics;
 mod score;
 
+use super::parity::{canonicalize, write_row};
+use serde_json::json;
+use std::io::Write;
+
 use super::{
     AnnotationStatus, DatasetSplit, EvalCase, EvalDataset, EvalDictionaryMetadata, EvalMetadata,
     LatencySummary, metadata, summarize_latencies, validate_cases,
@@ -221,6 +225,31 @@ pub fn evaluate(
     dataset: &EvalDataset,
     options: &Options,
 ) -> Result<Report, ContractError> {
+    evaluate_inner(engine, dataset, options, None)
+}
+
+/// Publish an opt-in, full-content snapshot only after every lookup succeeds. Never overwrite a baseline.
+pub fn evaluate_with_parity(
+    engine: &Engine,
+    dataset: &EvalDataset,
+    options: &Options,
+    path: &std::path::Path,
+) -> Result<Report, ContractError> {
+    let mut file =
+        tempfile::NamedTempFile::new_in(path.parent().unwrap_or_else(|| std::path::Path::new(".")))
+            .map_err(Error::from)?;
+    let report = evaluate_inner(engine, dataset, options, Some(file.as_file_mut()))?;
+    file.persist_noclobber(path)
+        .map_err(|e| Error::from(e.error))?;
+    Ok(report)
+}
+
+fn evaluate_inner(
+    engine: &Engine,
+    dataset: &EvalDataset,
+    options: &Options,
+    mut parity: Option<&mut dyn Write>,
+) -> Result<Report, ContractError> {
     validate_cases(&dataset.cases)?;
     let session = engine.session()?;
     let frequency = session.frequency_dictionary().map(|f| f.info().clone());
@@ -257,7 +286,24 @@ pub fn evaluate(
     }
     let host = HostEngine::from(engine.clone());
     let mut variants = BTreeMap::new();
-    for (name, profile) in options.profiles(context)? {
+    let profiles = options.profiles(context)?;
+    if let Some(out) = parity.as_deref_mut() {
+        let taps = targets.iter().map(|t| t.positions.len()).sum::<usize>() * profiles.len();
+        let profile_session = host.session()?;
+        let resolved: BTreeMap<_, _> = profiles
+            .iter()
+            .map(|(name, p)| (*name, profile_session.reader_options(p)))
+            .collect();
+        write_row(
+            out,
+            json!({
+                "schema": "reader-parity-v1", "taps": taps, "dataset": dataset.sha256,
+                "dictionaries": meta.dictionaries, "frequency": meta.frequency, "options": options,
+                "profiles": resolved, "excluded_ids": excluded_ids
+            }),
+        )?;
+    }
+    for (name, profile) in profiles {
         let session = host.session()?;
         if session.dictionaries() != dictionaries {
             return Err(Error::InvalidStore(
@@ -265,7 +311,15 @@ pub fn evaluate(
             )
             .into());
         }
-        let variant = run(&session, &targets, &profile, options.check_utf16)?;
+        let variant = run(
+            &session,
+            &targets,
+            &profile,
+            options.check_utf16,
+            name,
+            &dictionaries,
+            &mut parity,
+        )?;
         variants.insert(name.to_owned(), variant);
     }
     let comparisons = metrics::compare(&variants)?;
@@ -286,6 +340,9 @@ fn run(
     targets: &[Target],
     profile: &ReaderLookupOptions,
     check_utf16: bool,
+    name: &str,
+    dictionaries: &[crate::contract::DictionaryInfo],
+    parity: &mut Option<&mut dyn Write>,
 ) -> Result<Variant, ContractError> {
     let mut times = Vec::new();
     let mut cases = Vec::new();
@@ -317,7 +374,35 @@ fn run(
                     ));
                 }
             }
-            taps.push(score::measure(target, response)?);
+            if let Some(out) = parity.as_deref_mut() {
+                // Capture the actual timed card response. The direct and grouped reads are
+                // separate v1 observations, never a trace of the original execution.
+                request.unit = CoordinateUnit::Utf8Bytes;
+                request.position = offset;
+                let raw = crate::contract::JapaneseLookupAtRequest::new(
+                    id,
+                    &case.source_text,
+                    offset,
+                    CoordinateUnit::Utf8Bytes,
+                )
+                .with_options(session.reader_options(profile));
+                let direct = session.lookup_japanese_at(&raw)?;
+                let grouped = session.lookup_reader(&request)?;
+                write_row(
+                    out,
+                    json!({
+                        "profile":name, "case":case.id, "byte":offset,
+                        "direct":canonicalize(json!(direct), dictionaries)?,
+                        "grouped":canonicalize(json!(grouped), dictionaries)?,
+                        "reader":canonicalize(json!(response), dictionaries)?,
+                    }),
+                )?;
+                let mut tap = score::measure(target, response)?;
+                score::compare_words(target, &grouped.words, &mut tap);
+                taps.push(tap);
+            } else {
+                taps.push(score::measure(target, response)?);
+            }
         }
         cases.push(Case {
             id: case.id.clone(),
@@ -328,18 +413,20 @@ fn run(
         });
     }
     // A separate pass keeps word lookup from priming the timed path for this tap.
-    for (target, case) in targets.iter().zip(&mut cases) {
-        for tap in &mut case.taps {
-            id += 1;
-            let request = ReaderLookupRequest::new(
-                id,
-                &target.case.source_text,
-                tap.position.utf8,
-                CoordinateUnit::Utf8Bytes,
-            )
-            .with_options(profile.clone());
-            let words = session.lookup_reader(&request)?.words;
-            score::compare_words(target, &words, tap);
+    if parity.is_none() {
+        for (target, case) in targets.iter().zip(&mut cases) {
+            for tap in &mut case.taps {
+                id += 1;
+                let request = ReaderLookupRequest::new(
+                    id,
+                    &target.case.source_text,
+                    tap.position.utf8,
+                    CoordinateUnit::Utf8Bytes,
+                )
+                .with_options(profile.clone());
+                let words = session.lookup_reader(&request)?.words;
+                score::compare_words(target, &words, tap);
+            }
         }
     }
     let latency = summarize_latencies(times[0], &times[1..]);

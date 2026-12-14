@@ -109,6 +109,30 @@ If a snapshot fails to match, check the archive hash, title and revision. If com
 check dataset bytes, dictionary order, frequency, analyzer hash, profiles and tap positions.
 A completed report can still contain quality regressions. Review the lists before accepting a change.
 
+## Compare every reader field
+
+Add `--parity-output` to both [card runs](#compare-reader-cards) to catch changes below the first card,
+including tags, article content, duplicate rows and interior taps. Choose a new file each time. The TSV and
+its diff can contain full dictionary entries. Keep both in a private directory outside Git.
+
+```sh
+run_cards --output "$reports/v1.json" --parity-output "$reports/v1.tsv"
+# Rebuild the CLI with the change under review.
+run_cards --compare-with "$reports/v1.json" --output "$reports/candidate.json" \
+  --parity-output "$reports/candidate.tsv"
+python3 scripts/compare-reader-parity.py "$reports/v1.tsv" "$reports/candidate.tsv" > "$reports/changes.jsonl"
+```
+
+Exit 0 means identical records. Exit 1 lists differences by profile, case, UTF-8 byte and field path.
+Exit 2 means the comparison failed. Discard partial output and check the manifests, digests and tap order.
+A missing `before` or `after` field means the value was added or removed. JSON null is a value.
+
+Each line contains a SHA-256 digest, a tab and compact JSON. The first line pins the inputs, resolved
+profiles and expected tap count. Each tap preserves ordered arrays from direct lookup, grouped words
+and final cards. Dictionary slots follow manifest order. Bank and row identify entries within each slot.
+Request IDs are omitted. The three v1 calls share a session and run separately. Extra reads can warm
+caches, so collect performance numbers in a separate run without capture or replay.
+
 ## Record a run
 
 - Use [`reader-baseline.py`](../../scripts/reader-baseline.py) to run `tachibana eval`

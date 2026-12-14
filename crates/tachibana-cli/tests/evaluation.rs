@@ -622,6 +622,7 @@ fn eval_cards_scores_each_annotated_character_but_counts_a_word_once() {
     let snapshot = install_synthetic(&store);
     let dataset = dir.path().join("cards.jsonl");
     let report = dir.path().join("results.json");
+    let parity = dir.path().join("taps.tsv");
     let mut label = json!({
         "id":"eat", "domain":"prose", "document_id":"page", "split":"held_out",
         "source_text":"🍡食べる", "position":4, "offset_unit":"utf8_bytes",
@@ -638,6 +639,8 @@ fn eval_cards_scores_each_annotated_character_but_counts_a_word_once() {
             .arg(&dataset)
             .arg("--output")
             .arg(&report)
+            .arg("--parity-output")
+            .arg(&parity)
             .args(["--check-utf16", "--format", "json"])
             .output()
             .unwrap()
@@ -661,6 +664,31 @@ fn eval_cards_scores_each_annotated_character_but_counts_a_word_once() {
     assert_eq!(metrics["spelling_top_1"]["count"], 1);
     assert_eq!(metrics["sense_top_1"]["total"], 0);
     assert_eq!(extended["cases"][0]["taps"][2]["position"]["utf16"], 4);
+    let dump = std::fs::read_to_string(&parity).unwrap();
+    let records: Vec<Value> = dump
+        .lines()
+        .map(|line| {
+            use sha2::{Digest, Sha256};
+            let (digest, body) = line.split_once('\t').unwrap();
+            let mut expected = String::new();
+            for byte in Sha256::digest(body) {
+                use std::fmt::Write;
+                write!(&mut expected, "{byte:02x}").unwrap();
+            }
+            assert_eq!(digest, expected);
+            serde_json::from_str(body).unwrap()
+        })
+        .collect();
+    assert_eq!(records.len(), 4);
+    assert_eq!(records[0]["taps"], 3);
+    assert_eq!(records[1]["case"], "eat");
+    assert_eq!(records[3]["byte"], 10);
+    assert!(records[1]["direct"]["hits"].is_array());
+    assert!(records[1]["grouped"]["words"].is_array());
+    assert!(records[1]["reader"]["cards"][0]["sections"][0]["articles"][0]["glossary"].is_array());
+    assert!(!dump.contains(file["snapshots"][0]["snapshot_id"].as_str().unwrap()));
+    assert!(!run().status.success());
+    assert_eq!(std::fs::read_to_string(&parity).unwrap(), dump);
     let compare = || {
         Command::new(env!("CARGO_BIN_EXE_tachibana"))
             .arg("eval-cards")

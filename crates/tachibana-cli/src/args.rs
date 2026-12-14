@@ -229,6 +229,9 @@ pub(crate) enum Command {
         /// Save the full report without the CLI envelope.
         #[arg(long)]
         output: Option<String>,
+        /// Save a new local per-tap baseline including full dictionary content. Do not use for benchmarks.
+        #[arg(long, value_name = "NEW.TSV")]
+        parity_output: Option<String>,
         /// Compare with an earlier --output report for the same data and profiles.
         #[arg(long, value_name = "REPORT.JSON")]
         compare_with: Option<String>,
