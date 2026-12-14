@@ -30,9 +30,12 @@ unchanged; existing 1.x dictionary directories open without reimport. See
   session/response budgets (32 resolutions, 4 MiB retained, 1,024 IDs per batch, 16 MiB
   uncompressed JSON response).
 - **CLI and evaluation.** Migrated `tachibana reader` to `--context-mode`, `--max-words`, and
-  `--explain`. Updated `tachibana eval-cards` to emit `reader-cards-v3` over the single v2 host
-  lookup while retaining `--compare-with` support for `reader-cards-v1` and `reader-cards-v2`
-  baselines.
+  `--explain`. Renamed `tachibana eval-cards` to `eval-words` (module `eval::cards` →
+  `eval::words`). It emits `reader-words-v1` over the single v2 host lookup, with `shown_*`
+  metrics (formerly `card_*`), `shown` and `positions` per case (formerly `cards` and `taps`), and
+  `reader_labels` / `position_span` in datasets (formerly `card_labels` / `tap_span`). Earlier
+  dataset fields and `reader-cards-v1` to `-v3` reports still load through `--compare-with`. The
+  `reader_taps` example flag `--cards` is now `--words`.
 - **Browser package (`@ilyankin/tachibana` 0.3.0 / `tachibana-wasm` 0.3.0).** Replaced
   `lookupReader` and `lookupReaderCards` with `resolve`, `loadSelected`, `releaseResolution`, and
   `lookupWords` (with camelCase ergonomic `*Input` options). Multi-tab coordination negotiates RPC

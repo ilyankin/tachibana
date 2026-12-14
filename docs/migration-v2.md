@@ -79,9 +79,13 @@ takes an explicit `CancellationToken` instead of cancelling by `request_id`.
 - **CLI `tachibana reader`:** Replaced `--profile`, `--limit`, `--word-hits`, and policy override flags with
   `--context-mode automatic|disabled|required`, `--max-words <N>`, and `--explain`. JSON output exposes `response`
   (`LookupWordsResponse`), `budgets` (`word_cap`, `word_cap_reached`, `retrieval_limits_reached`), and optional `diagnostics`.
-- **CLI `tachibana eval-cards`:** Emits `schema: "reader-cards-v3"` with `measured_call: "HostSession::lookup_words"`
-  and single-reader v2 results in top-level `variants`. `--compare-with` continues reading `reader-cards-v1` and
-  `reader-cards-v2` baselines.
+- **CLI `tachibana eval-cards` → `eval-words`:** Emits `schema: "reader-words-v1"` with
+  `measured_call: "HostSession::lookup_words"` and single-reader v2 results in top-level `variants`.
+  Report and dataset fields are renamed: `card_top_1`, `card_top_3`, `card_recall`, `card_span`, `card_rank` →
+  `shown_*`; `cards` → `shown`; `taps` → `positions`; `all_taps_top_1` → `all_positions_top_1`; dataset
+  `card_labels` → `reader_labels`; `tap_span` → `position_span`. Writers emit only the new names. Readers accept
+  both, and `--compare-with` reads `reader-cards-v1`, `-v2` and `-v3` baselines. The `reader_taps` example flag
+  `--cards` is now `--words`.
 - **Browser package `@ilyankin/tachibana` `0.3.0` (`tachibana-wasm` `0.3.0`):** Replaced `lookupReader` and
   `lookupReaderCards` with `resolve`, `loadSelected`, `releaseResolution`, and `lookupWords` (UTF-16 offsets by
   default, `schema_version: 2`, camelCase `*Input` wrappers). Multi-tab coordination keeps the shared OPFS lock
