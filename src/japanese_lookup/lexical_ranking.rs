@@ -467,7 +467,7 @@ pub(super) fn promote_nested_compound_word(hits: &mut [JapaneseLookupHit]) {
 }
 
 /// When a tap lands on the second particle of a sentence-final or quoted particle pair (`かな？`, `よね。`, `だよね。`,
-/// `かなと思っ`), promote the literal local particle (`な`, `ね`, `よ`) over the enclosing pair.
+/// `かなって`), promote the literal local particle (`な`, `ね`, `よ`) over the enclosing pair.
 pub(super) fn promote_final_particle_tail(text: &str, tap: usize, hits: &mut [JapaneseLookupHit]) {
     let Some(first) = hits.first() else {
         return;
@@ -495,9 +495,6 @@ pub(super) fn promote_final_particle_tail(text: &str, tap: usize, hits: &mut [Ja
     }
     let after = text.get(end..).unwrap_or("");
     let at_clause_end = after.is_empty()
-        || ["と思", "とおも"]
-            .iter()
-            .any(|quote| after.starts_with(quote))
         || after.starts_with("って")
         || after
             .chars()

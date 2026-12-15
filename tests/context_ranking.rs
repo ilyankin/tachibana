@@ -556,6 +556,25 @@ fn final_particle_pair_leads_only_on_its_first_particle() {
         &lookup("いいかなと思う", &quoted, 6, None)[..2],
         ["かな", "か"]
     );
+    // Without analysis the following verb must not decide whether と introduces a quote.
+    let session = Engine::open(&root).unwrap().session().unwrap();
+    let tail = |text: &str| {
+        session
+            .lookup_japanese_at(
+                text,
+                Utf8Offset::new(text, 9).unwrap(),
+                &tachibana::eval::presets::reader(false, false),
+                &CancellationToken::default(),
+            )
+            .unwrap()
+            .hits[0]
+            .hit
+            .term
+            .clone()
+    };
+    assert_eq!(tail("いいかなと思う"), tail("いいかなと聞く"));
+    assert_eq!(tail("いいかなとおもう"), tail("いいかなと聞く"));
+    assert_eq!(tail("いいかな？"), "な");
     let confirm = [
         good,
         ("よ", "よ", "助詞", "終助詞"),
