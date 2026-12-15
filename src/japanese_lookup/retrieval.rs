@@ -39,7 +39,6 @@ pub(super) fn collect(
         limits_reached: Vec::new(),
         stats: JapaneseLookupStats::default(),
         context: None,
-        expression_first: false,
     };
     let mut units = if let (true, Some(position), Some(analysis)) =
         (options.context.nested_units, position, analysis)

@@ -412,6 +412,13 @@ fn promote_units(
     moved
 }
 
+/// Evidence for the first hit after all context permutations.
+#[derive(Default)]
+pub(crate) struct LeadingEvidence {
+    pub(crate) expression: bool,
+    pub(crate) confirmed_noun: bool,
+}
+
 /// Reorders `hits` in place by analyzer context. `tokens` must analyze `text`.
 pub(crate) fn rerank(
     text: &str,
@@ -421,7 +428,7 @@ pub(crate) fn rerank(
     hits: &mut Vec<JapaneseLookupHit>,
     policies: &crate::ContextPolicies,
     analyzer: &mut SpellingProbe<'_>,
-) -> Result<(ContextRanking, bool), Error> {
+) -> Result<(ContextRanking, LeadingEvidence), Error> {
     let candidates: Vec<_> = hits
         .iter()
         .map(|found| Candidate::new(text, found))
@@ -524,7 +531,8 @@ pub(crate) fn rerank(
             );
         }
     }
-    if let Some(slot) = reanalysis::adjective_noun(text, &candidates, &context, &order, analyzer)? {
+    let noun = reanalysis::adjective_noun(text, &candidates, &context, &order, analyzer)?;
+    if let Some(slot) = noun {
         let before = analyzer.observer.trace().map(|_| order.clone());
         order[..=slot].rotate_right(1);
         if let (Some(trace), Some(before)) = (analyzer.observer.trace(), before) {
@@ -546,7 +554,10 @@ pub(crate) fn rerank(
             fallbacks,
             promotions,
         },
-        expression_first,
+        LeadingEvidence {
+            expression: expression_first,
+            confirmed_noun: noun.is_some(),
+        },
     ))
 }
 

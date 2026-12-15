@@ -468,7 +468,6 @@ pub struct JapaneseLookupResults {
     pub stats: JapaneseLookupStats,
     /// Present when `context.rerank` was requested.
     pub context: Option<ContextRanking>,
-    pub(crate) expression_first: bool,
 }
 impl JapaneseLookupResults {
     /// Returns true if any lookup limit in [`Self::limits_reached`] was hit.
@@ -499,6 +498,7 @@ pub(crate) fn lookup(
         analysis.as_ref(),
         &mut (),
     )
+    .map(|ranked| ranked.result)
 }
 
 fn validate_options(
@@ -609,6 +609,11 @@ fn validate_options(
     Ok(())
 }
 
+pub(crate) struct RankedLookup {
+    pub(crate) result: JapaneseLookupResults,
+    pub(crate) leading: context::LeadingEvidence,
+}
+
 /// Run a validated low-level query or a built-in reader profile with its already resolved analysis.
 pub(crate) fn lookup_analyzed(
     session: &LookupSession,
@@ -618,7 +623,8 @@ pub(crate) fn lookup_analyzed(
     cancellation: &CancellationToken,
     analysis: Option<&crate::Analysis>,
     observer: &mut dyn Observer,
-) -> Result<JapaneseLookupResults, Error> {
+) -> Result<RankedLookup, Error> {
+    let mut leading = context::LeadingEvidence::default();
     let (mut result, units) = retrieval::collect(
         session,
         text,
@@ -631,7 +637,7 @@ pub(crate) fn lookup_analyzed(
     if let (true, Some(position)) = (options.context.rerank, position) {
         cancellation.check()?;
         if let (Some(analysis), Some(analyzer)) = (analysis, session.context_analyzer()) {
-            let (ranking, expression_first) = context::rerank(
+            let (ranking, promoted) = context::rerank(
                 text,
                 position,
                 analysis.tokens(),
@@ -644,10 +650,10 @@ pub(crate) fn lookup_analyzed(
                     observer,
                 },
             )?;
-            result.expression_first = expression_first;
+            leading = promoted;
             result.context = Some(ranking);
         }
     }
     cancellation.check()?;
-    Ok(result)
+    Ok(RankedLookup { result, leading })
 }

@@ -315,7 +315,7 @@ mod ranking {
         let text = "日本語";
         let position = Utf8Offset::new(text, 6).unwrap();
         let first = session.analyze(text).unwrap();
-        let (context, result, _) = session
+        let (context, crate::japanese_lookup::RankedLookup { result, .. }, _) = session
             .reader_candidates(
                 text,
                 position,
@@ -358,7 +358,7 @@ mod ranking {
         let text = "日本語";
         let position = Utf8Offset::new(text, 3).unwrap();
         let lookup = |session: &LookupSession, mode, status| {
-            let (context, result, _) = session
+            let (context, crate::japanese_lookup::RankedLookup { result, .. }, _) = session
                 .reader_candidates(
                     text,
                     position,
@@ -406,7 +406,7 @@ mod ranking {
                 &mut Observe(|_| panic!()),
             )
             .unwrap();
-        assert!(ranked.context.is_some());
+        assert!(ranked.result.context.is_some());
         assert_eq!(
             context
                 .analysis()
@@ -464,7 +464,7 @@ mod ranking {
         let text = "夢みてーだ";
         let position = Utf8Offset::new(text, 3).unwrap();
         let mut events = vec![];
-        let (context, result, _) = session
+        let (context, crate::japanese_lookup::RankedLookup { result, .. }, _) = session
             .reader_candidates(
                 text,
                 position,

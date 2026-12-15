@@ -151,7 +151,8 @@ impl<'s, 't> PositionQuery<'s, 't> {
     /// The terminal validates ruby spans and leaves the hit pool independent of the display cap.
     pub fn candidates(self) -> Result<CandidateSet, Error> {
         self.run(|input| {
-            let (_, context, lookup, _) = input.retrieve(self.session, None, &mut ())?;
+            let (_, context, crate::japanese_lookup::RankedLookup { result: lookup, .. }, _) =
+                input.retrieve(self.session, None, &mut ())?;
             Ok(CandidateSet::new(
                 lookup.hits,
                 lookup.limits_reached,

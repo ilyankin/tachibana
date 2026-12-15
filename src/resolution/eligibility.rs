@@ -32,7 +32,8 @@ pub(super) fn supports_fragment(
     analysis: &Analysis,
     text: &str,
 ) -> bool {
-    grammar::crossing_volitional(g, token)
+    g.leading.confirmed_noun
+        || grammar::crossing_volitional(g, token)
         || grammar::crossing_noun(g, token, analysis.tokens(), text)
         || analysis
             .units()
@@ -99,7 +100,7 @@ pub(super) fn filter_closed_class(
 }
 
 pub(super) fn expression_first(groups: &[WordGroup]) -> bool {
-    groups.first().is_some_and(|g| g.promoted_expression)
+    groups.first().is_some_and(|g| g.leading.expression)
 }
 
 pub(super) fn filter_particles(

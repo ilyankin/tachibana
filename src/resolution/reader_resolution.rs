@@ -606,6 +606,16 @@ impl ContextAnalyzer for BoundaryAnalysis {
                     ("。", "。", "補助記号", "句点")
                 },
             ],
+            "小さいくつを" => &[
+                ("小", "小", "接頭辞", "*"),
+                ("さいくつ", "さいくつ", "名詞", "普通名詞"),
+                ("を", "を", "助詞", "格助詞"),
+            ],
+            "小さい靴を" => &[
+                ("小さい", "小さい", "形容詞", "一般"),
+                ("靴", "靴", "名詞", "普通名詞"),
+                ("を", "を", "助詞", "格助詞"),
+            ],
             "青いくつを" => &[
                 ("青", "青", "名詞", "普通名詞"),
                 ("いく", "いく", "名詞", "数詞"),
@@ -741,7 +751,7 @@ fn expression_protection_follows_the_group_when_ruby_changes_the_leader() {
         .unwrap()
         .hits;
     let mut groups = grouped(hits, MatchOrigin::Direct);
-    groups[0].promoted_expression = true;
+    groups[0].leading.expression = true;
     assert!(eligibility::expression_first(&groups));
     let reading = groups[1].reading.clone();
     let groups = apply_ruby(
@@ -756,7 +766,7 @@ fn expression_protection_follows_the_group_when_ruby_changes_the_leader() {
     .unwrap();
     assert_eq!(groups[0].reading, reading);
     assert!(!eligibility::expression_first(&groups));
-    assert!(groups[1].promoted_expression);
+    assert!(groups[1].leading.expression);
 }
 
 #[test]
@@ -765,4 +775,23 @@ fn an_object_alone_does_not_prove_a_separate_trip() {
     let engine = engine.with_context_analyzer(Arc::new(BoundaryAnalysis));
     let unresolved = compare(&engine, "熱を出して行けなかった会", 6, &[]);
     assert_eq!(unresolved.words()[0].span().range(), 6..33);
+}
+
+#[test]
+fn adjective_ending_inside_a_noun_survives_fragment_filtering() {
+    for complete in [false, true] {
+        let mut entries = vec![
+            json!(["靴", "くつ", "", "", 0, ["shoe"], 1, ""]),
+            json!(["幾つ", "いくつ", "", "", 0, ["how many"], 2, ""]),
+        ];
+        if complete {
+            entries.push(json!(["採掘", "さいくつ", "", "", 0, ["mining"], 3, ""]));
+        }
+        let (_dir, engine) = dictionary(json!(entries));
+        let engine = engine.with_context_analyzer(Arc::new(BoundaryAnalysis));
+        for offset in [9, 12] {
+            let result = compare(&engine, "小さいくつを", offset, &[]);
+            assert_eq!(result.words().first().map(|w| w.term()), Some("靴"));
+        }
+    }
 }

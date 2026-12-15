@@ -188,18 +188,26 @@ pub(super) fn adjective_noun(
     };
     let token = &tokens[head];
     let start = token.begin();
-    // A finer analysis can start the winner on the nominal suffix itself.
-    if (leading_start != start && !(head < index && leading_start == tokens[index].begin()))
-        || token.oov
-        || token.word() != Word::Noun
-        || !token.surface.starts_with('い')
-        || previous.end() != start
-        || previous.oov
-        || !previous.is_common_noun()
+    if token.oov || token.word() != Word::Noun || previous.end() != start || previous.oov {
+        return Ok(None);
+    }
+    // A prefix analysis may leave part of the adjective stem inside the kana noun.
+    // Use one cut only, and require the probe to reconstruct the entire adjective.
+    let cut = if previous.is_common_noun() && token.surface.starts_with('い') {
+        start + 'い'.len_utf8()
+    } else if previous.word() == Word::Prefix && is_kana(&token.surface) {
+        let Some((stem, _)) = token.surface.split_once('い') else {
+            return Ok(None);
+        };
+        start + stem.len() + 'い'.len_utf8()
+    } else {
+        return Ok(None);
+    };
+    if !(start..=cut).contains(&leading_start)
+        && !(head < index && leading_start == tokens[index].begin())
     {
         return Ok(None);
     }
-    let cut = start + 'い'.len_utf8();
     let tail = if tokens
         .get(head + 1)
         .is_some_and(|next| next.is_nominal_suffix() && !next.oov && next.begin() == token.end())

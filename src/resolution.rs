@@ -1,9 +1,10 @@
 //! Reader selection over native hits, before any article bodies are loaded.
 use crate::{
     Analysis, AnalyzedToken, CancellationToken, CandidateSet, ContextMode, Error,
-    JapaneseLookupOptions, JapaneseLookupResults, LimitReason, LookupSession, MatchOrigin,
-    OwnedResolution, Utf8Offset, Utf8Span,
+    JapaneseLookupOptions, LimitReason, LookupSession, MatchOrigin, OwnedResolution, Utf8Offset,
+    Utf8Span,
     diagnostics::{Observer, Reason, Stage, TraceEvent, group_ids},
+    japanese_lookup::RankedLookup,
     language::ruby,
     query::{PreparedAnalysis, ReaderContext},
 };
@@ -35,15 +36,7 @@ impl<'a> TapInput<'a> {
         session: &LookupSession,
         options: Option<&JapaneseLookupOptions>,
         observer: &mut dyn Observer,
-    ) -> Result<
-        (
-            Vec<ruby::Ruby<'a>>,
-            ReaderContext,
-            JapaneseLookupResults,
-            bool,
-        ),
-        Error,
-    > {
+    ) -> Result<(Vec<ruby::Ruby<'a>>, ReaderContext, RankedLookup, bool), Error> {
         // Invalid tap positions take precedence over cancellation and ruby errors.
         let position = crate::TextPosition::from(self.position).to_utf8(self.text)?;
         self.cancel.check()?;
@@ -64,7 +57,7 @@ impl<'a> TapInput<'a> {
             options,
             observer,
         )?;
-        observer.hits(&lookup.hits);
+        observer.hits(&lookup.result.hits);
         self.cancel.check()?;
         Ok((bases, context, lookup, filter_particles))
     }
@@ -223,7 +216,15 @@ pub(crate) fn resolve_tap(
     options: Option<&JapaneseLookupOptions>,
     observer: &mut dyn Observer,
 ) -> Result<OwnedResolution, Error> {
-    let (bases, context, lookup, filter_particles) = input.retrieve(session, options, observer)?;
+    let (
+        bases,
+        context,
+        RankedLookup {
+            result: lookup,
+            leading,
+        },
+        filter_particles,
+    ) = input.retrieve(session, options, observer)?;
     let TapInput {
         text,
         position,
@@ -235,7 +236,7 @@ pub(crate) fn resolve_tap(
         display::select_paths(&mut groups, analysis, position);
     }
     if let Some(first) = groups.first_mut() {
-        first.promoted_expression = lookup.expression_first;
+        first.leading = leading;
     }
     if let Some(trace) = observer.trace() {
         trace.match_ids(&mut groups);

@@ -440,7 +440,7 @@ impl LookupSession {
         prepared: Option<&PreparedAnalysis>,
         options: Option<&JapaneseLookupOptions>,
         observer: &mut dyn Observer,
-    ) -> Result<(ReaderContext, JapaneseLookupResults, bool), Error> {
+    ) -> Result<(ReaderContext, crate::japanese_lookup::RankedLookup, bool), Error> {
         let position = TextPosition::from(position).to_utf8(text)?;
         let context = self.reader_context(text, mode, cancel, prepared)?;
         let status = context.status();

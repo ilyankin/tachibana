@@ -84,7 +84,7 @@ impl<'s> TextQuery<'s, '_> {
                 None,
                 observer,
             )
-            .map(|lookup| (lookup.hits, lookup.limits_reached))
+            .map(|lookup| (lookup.result.hits, lookup.result.limits_reached))
         };
         let (hits, limits) = match self.mode {
             MatchMode::Exact => {

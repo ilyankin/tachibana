@@ -7,7 +7,7 @@ use crate::{
 };
 
 pub(crate) struct WordGroup {
-    pub(super) promoted_expression: bool,
+    pub(super) leading: crate::context::LeadingEvidence,
     pub(crate) term: String,
     pub(crate) reading: String,
     pub(crate) span: Utf8Span,
@@ -42,7 +42,7 @@ pub(super) fn grouped(hits: Vec<JapaneseLookupHit>, origin: MatchOrigin) -> Vec<
     group_hits(hits, |h| (&h.hit.term, &h.hit.reading))
         .into_iter()
         .map(|hits| WordGroup {
-            promoted_expression: false,
+            leading: Default::default(),
             term: hits[0].hit.term.clone(),
             reading: hits[0].hit.reading.clone(),
             span: hits[0].span,
