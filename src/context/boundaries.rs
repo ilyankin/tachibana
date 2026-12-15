@@ -266,44 +266,6 @@ pub(crate) fn before_negative_motion(
     })
 }
 
-// 風邪を引く names a condition, so a following 行く expresses a separate trip.
-// The object particle can be omitted in speech. Keep directional readings elsewhere.
-pub(super) fn separate_motion(context: &Context, candidate: &Candidate) -> bool {
-    if !candidate
-        .steps
-        .iter()
-        .any(|s| s.inflection == crate::Inflection::DirectionalAway)
-    {
-        return false;
-    }
-    let Some(target) = context.target_index() else {
-        return false;
-    };
-    let tokens = context.tokens;
-    let (before, rest) = tokens.split_at(target);
-    let [verb, te, motion, ..] = rest else {
-        return false;
-    };
-    let noun = match before {
-        [.., noun, particle]
-            if particle.surface == "を"
-                && noun.end() == particle.begin()
-                && particle.end() == verb.begin() =>
-        {
-            noun
-        }
-        [.., noun] if noun.end() == verb.begin() => noun,
-        _ => return false,
-    };
-    noun.surface.ends_with("風邪")
-        && verb.lemma == "引く"
-        && te.is_te()
-        && motion.lemma == "行く"
-        && motion.surface.starts_with('行')
-        && verb.end() == te.begin()
-        && te.end() == motion.begin()
-}
-
 /// Accepts the end of a hit at the tapped token whose own deinflection explains the
 /// grammatical tokens after it, so the proposal does not cut 書けば at 書け or 支えておいた at 支えて:
 /// the chain て + a subsidiary verb (ている, ておく, てしまう, てみる) is one word with several steps.
@@ -316,9 +278,6 @@ pub(super) fn extend_explained_tail<'t>(
         for candidate in candidates.iter().filter(|candidate| {
             candidate.span.start == start && candidate.steps.iter().any(explains_tail)
         }) {
-            if separate_motion(context, candidate) {
-                continue;
-            }
             // The prohibitive な of すんな is a final particle to the analyzer.
             let prohibitive = candidate
                 .steps

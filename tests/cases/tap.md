@@ -651,8 +651,8 @@ Only the optional normalized spelling tier selects a homophone by its spelling. 
 
 | Text | Analysis | Without analysis | First word | Expression | Why |
 |---|---|---|---|---|---|
-| 喉風邪［引］いて行った | 喉風邪:名詞.普通名詞 引い/引く:動詞.一般 て:助詞.接続助詞 行っ/行く:動詞.非自立可能 た:助動詞 | 引く (引いて行った) | 引く (引いて) | no | Catching a cold precedes the trip |
-| 風邪を［引］いて行く | 風邪:名詞.普通名詞 を:助詞.格助詞 引い/引く:動詞.一般 て:助詞.接続助詞 行く:動詞.非自立可能 | 引く (引いて行く) | 引く (引いて) | no | The same idiom with the object particle |
+| 喉風邪［引］いて行った | 喉風邪:名詞.普通名詞 引い/引く:動詞.一般 て:助詞.接続助詞 行っ/行く:動詞.非自立可能 た:助動詞 | 引く (引いて行った) | 引く (引いて行った) | no | Known overextension. The analyzer cannot distinguish an earlier illness from directional motion |
+| 風邪を［引］いて行く | 風邪:名詞.普通名詞 を:助詞.格助詞 引い/引く:動詞.一般 て:助詞.接続助詞 行く:動詞.非自立可能 | 引く (引いて行く) | 引く (引いて行く) | no | Known overextension. An explicit object alone does not resolve the two readings |
 | 荷物を［持］って行った | 荷物:名詞.普通名詞 を:助詞.格助詞 持っ/持つ:動詞.一般 て:助詞.接続助詞 行っ/行く:動詞.非自立可能 た:助動詞 | 持つ (持って行った) | 持つ (持って行った) | no | Keep the directional reading of carrying something away |
 | そりを［引］いて行けなかった道 | そり:名詞.普通名詞 を:助詞.格助詞 引い/引く:動詞.一般 て:助詞.接続助詞 行け/行ける/行く:動詞.非自立可能 なかっ/ない:助動詞 た:助動詞 道:名詞.普通名詞 | 引く (引いて行けなかった) | 引く (引いて行けなかった) | no | Negative potential alone cannot exclude a directional reading |
 

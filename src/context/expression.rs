@@ -467,7 +467,6 @@ pub(super) fn prefer_expression_at_start(
         index != first
             && context.start == Some(c.span.start)
             && c.span.start == inner.start
-            && !super::boundaries::separate_motion(context, c)
             && (inner.end < c.span.end
                 || (same_span && c.steps.len() < candidates[first].steps.len()))
             && dictionary_expression(
