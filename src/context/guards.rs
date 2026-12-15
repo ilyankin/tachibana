@@ -178,14 +178,19 @@ fn spells_target(baseline: &Candidate, candidate: &Candidate, context: &Context)
     // A normalized spelling can consume an adjacent token even when both words start together.
     if candidate.literal()
         && candidate.span.end == target.end()
-        && target.is_common_noun()
         && baseline.span.start == target.begin()
         && baseline
             .normalizations
             .iter()
             .any(|s| s.rule == NormalizationRule::EmphaticSequence)
         && context.tokens.get(index + 1).is_some_and(|next| {
-            next.begin() == target.end() && next.end() == baseline.span.end && next.is_grammatical()
+            next.begin() == target.end()
+                && ((target.is_common_noun()
+                    && next.end() == baseline.span.end
+                    && next.is_grammatical())
+                    || (!next.oov
+                        && target.end() < baseline.span.end
+                        && baseline.span.end < next.end()))
         })
     {
         return true;

@@ -13,16 +13,15 @@ pub(super) fn select_paths(groups: &mut [WordGroup], analysis: &Analysis, positi
         return;
     };
     let end = boundary.end;
-    // With an explicit object, carrying it away is a competing interpretation.
-    // Require a dictionary path spanning the object and the first predicate.
-    if let Some(marker) = boundary.object_marker
-        && !groups.iter().any(|g| {
-            g.term.ends_with(&verb.lemma)
-                && g.hits.iter().any(|h| {
-                    h.span.start() < marker && h.span.end() == end && h.normalizations.is_empty()
-                })
-        })
-    {
+    // Negation also allows directional motion. Require independent phrase evidence.
+    if !groups.iter().any(|g| {
+        g.term.ends_with(&verb.lemma)
+            && g.hits.iter().any(|h| {
+                h.span.start() < boundary.object_marker
+                    && h.span.end() == end
+                    && h.normalizations.is_empty()
+            })
+    }) {
         return;
     }
     for group in groups {

@@ -606,6 +606,18 @@ impl ContextAnalyzer for BoundaryAnalysis {
                     ("。", "。", "補助記号", "句点")
                 },
             ],
+            "泳いで行けなかった岸" => &[
+                ("泳い", "泳ぐ", "動詞", "一般"),
+                ("で", "で", "助詞", "接続助詞"),
+                ("行け", "行ける", "動詞", "非自立可能"),
+                ("なかっ", "ない", "助動詞", "*"),
+                ("た", "た", "助動詞", "*"),
+                ("岸", "岸", "名詞", "普通名詞"),
+            ],
+            "もっとはっきり" => &[
+                ("もっと", "もっと", "副詞", "一般"),
+                ("はっきり", "はっきり", "副詞", "一般"),
+            ],
             "小さいくつを" => &[
                 ("小", "小", "接頭辞", "*"),
                 ("さいくつ", "さいくつ", "名詞", "普通名詞"),
@@ -775,6 +787,33 @@ fn an_object_alone_does_not_prove_a_separate_trip() {
     let engine = engine.with_context_analyzer(Arc::new(BoundaryAnalysis));
     let unresolved = compare(&engine, "熱を出して行けなかった会", 6, &[]);
     assert_eq!(unresolved.words()[0].span().range(), 6..33);
+}
+
+#[test]
+fn negative_motion_without_independent_phrase_evidence_keeps_direction() {
+    let (_dir, engine) = dictionary(json!([["泳ぐ", "およぐ", "", "v5", 0, ["swim"], 1, ""]]));
+    let engine = engine.with_context_analyzer(Arc::new(BoundaryAnalysis));
+    for offset in [0, 3] {
+        let result = compare(&engine, "泳いで行けなかった岸", offset, &[]);
+        assert_eq!(
+            result.words()[0].span().range(),
+            0.."泳いで行けなかった".len()
+        );
+    }
+}
+
+#[test]
+fn emphatic_normalization_does_not_consume_part_of_the_next_word() {
+    let (_dir, engine) = dictionary(json!([
+        ["元は", "もとは", "", "", 0, ["originally"], 1, ""],
+        ["もっと", "もっと", "", "", 0, ["more"], 2, ""]
+    ]));
+    let engine = engine.with_context_analyzer(Arc::new(BoundaryAnalysis));
+    for offset in [0, 3, 6] {
+        let result = compare(&engine, "もっとはっきり", offset, &[]);
+        assert_eq!(result.words()[0].term(), "もっと");
+        assert!(result.words().iter().any(|w| w.term() == "元は"));
+    }
 }
 
 #[test]

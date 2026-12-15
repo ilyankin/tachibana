@@ -221,7 +221,7 @@ pub(super) fn tail_token(token: &AnalyzedToken) -> bool {
 
 pub(crate) struct MotionBoundary {
     pub(crate) end: crate::Utf8Offset,
-    pub(crate) object_marker: Option<crate::Utf8Offset>,
+    pub(crate) object_marker: crate::Utf8Offset,
 }
 
 /// End of the first predicate before a negated motion clause modifying a noun.
@@ -234,6 +234,11 @@ pub(crate) fn before_negative_motion(
         return None;
     }
     let start = tokens.iter().position(|token| token.span == verb.span)?;
+    let marker = tokens[..start].last()?;
+    if marker.oov || !marker.is_particle() || marker.surface != "を" || marker.end() != verb.begin()
+    {
+        return None;
+    }
     let [_, te, motion, negative, rest @ ..] = &tokens[start..] else {
         return None;
     };
@@ -255,12 +260,9 @@ pub(crate) fn before_negative_motion(
         && chain
             .windows(2)
             .all(|pair| pair[0].end() == pair[1].begin()))
-    .then(|| MotionBoundary {
+    .then_some(MotionBoundary {
         end: te.span.end(),
-        object_marker: tokens[..start]
-            .last()
-            .filter(|p| p.surface == "を" && p.end() == verb.begin())
-            .map(|p| p.span.start()),
+        object_marker: marker.span.start(),
     })
 }
 
