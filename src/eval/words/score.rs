@@ -52,6 +52,7 @@ pub struct PositionOutcome {
     pub token: Option<TokenInfo>,
     pub context: Option<ContextRanking>,
     pub limits_reached: Vec<JapaneseLookupLimit>,
+    /// First grouped word before filtering and recovery.
     pub first_word: Option<String>,
     /// A direct hit has its own span, which grouping may replace with another hit's span.
     pub hit_found: bool,
@@ -218,4 +219,11 @@ pub(super) fn measure(
         forbidden_hit,
         shown,
     })
+}
+
+impl PositionOutcome {
+    /// First word actually shown, including any recovery or filtering.
+    pub fn first_loaded_word(&self) -> Option<&str> {
+        self.shown.first().map(|word| word.term.as_str())
+    }
 }

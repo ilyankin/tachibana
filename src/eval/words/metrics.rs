@@ -34,6 +34,15 @@ pub struct Metrics {
     pub correct_empty: CountAndRate,
     pub false_positive: CountAndRate,
     pub forbidden_hit: CountAndRate,
+    /// Loaded Top-1 at labeled starts, including single-position cases.
+    #[serde(default)]
+    pub start_top_1: CountAndRate,
+    /// Loaded Top-1 strictly inside every accepted span.
+    #[serde(default)]
+    pub interior_top_1: CountAndRate,
+    /// Loaded Top-1 over all labeled positions with dictionary coverage.
+    #[serde(default)]
+    pub labeled_top_1: CountAndRate,
     pub all_character_span: CountAndRate,
     pub all_character_top_1: CountAndRate,
     pub token_only: CountAndRate,
@@ -93,6 +102,21 @@ impl Metrics {
         if !case.in_dictionary() {
             self.coverage_gaps += 1;
             return;
+        }
+        if !case.accepted_spans.is_empty() {
+            for position in &row.positions {
+                let correct = position.shown_rank == Some(1);
+                record(&mut self.labeled_top_1, correct);
+                let at_start = case
+                    .accepted_spans
+                    .iter()
+                    .any(|span| span[0] == position.position.utf8 as usize);
+                if at_start {
+                    record(&mut self.start_top_1, correct);
+                } else {
+                    record(&mut self.interior_top_1, correct);
+                }
+            }
         }
         record(&mut self.article_top_1, tap.article_rank == Some(1));
         record(&mut self.article_recall, tap.article_rank.is_some());

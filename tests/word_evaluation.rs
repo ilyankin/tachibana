@@ -91,6 +91,14 @@ fn lemma_recovery_and_token_only_answers_are_scored_after_word_filtering() {
     let current = &report.variants["reader_contextual"];
     let recovered = &current.cases[0].positions[0];
     assert_eq!(recovered.word_rank, None);
+    assert_eq!(recovered.first_loaded_word(), Some("ます"));
+    assert_ne!(
+        recovered.first_word.as_deref(),
+        recovered.first_loaded_word()
+    );
+    assert_eq!(current.overall.start_top_1.total, 1);
+    assert_eq!(current.overall.interior_top_1.total, 1);
+    assert_eq!(current.overall.labeled_top_1.total, 2);
     assert_eq!(recovered.resolved_rank, Some(1));
     assert_eq!(recovered.resolved_rank, recovered.shown_rank);
     assert!(!recovered.hit_found);
