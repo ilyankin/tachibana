@@ -16,6 +16,126 @@ pub(crate) struct Fixed;
 
 fn pieces(text: &str) -> &'static [(&'static str, &'static str, [&'static str; 2])] {
     match text {
+        "やってみてーな" => &[
+            ("やっ", "やる", ["動詞", "非自立可能"]),
+            ("て", "て", ["助詞", "接続助詞"]),
+            ("み", "みる", ["動詞", "非自立可能"]),
+            ("てー", "て", ["助詞", "接続助詞"]),
+            ("な", "な", ["助詞", "終助詞"]),
+        ],
+        "立って見る" => &[
+            ("立っ", "立つ", ["動詞", "一般"]),
+            ("て", "て", ["助詞", "接続助詞"]),
+            ("見る", "見る", ["動詞", "非自立可能"]),
+        ],
+        "映画をみてーな" => &[
+            ("映画", "映画", ["名詞", "普通名詞"]),
+            ("を", "を", ["助詞", "格助詞"]),
+            ("み", "みる", ["動詞", "非自立可能"]),
+            ("てー", "て", ["助詞", "接続助詞"]),
+            ("な", "な", ["助詞", "終助詞"]),
+        ],
+        "ギリースーツ" => &[
+            ("ギリー", "ギリー", ["名詞", "普通名詞"]),
+            ("スーツ", "スーツ", ["名詞", "普通名詞"]),
+        ],
+        "ダミーサークル" => &[
+            ("ダミー", "ダミー", ["名詞", "普通名詞"]),
+            ("サークル", "サークル", ["名詞", "普通名詞"]),
+        ],
+        "ヒットで" => &[
+            ("ヒット", "ヒット", ["名詞", "普通名詞"]),
+            ("で", "だ", ["助動詞", "*"]),
+        ],
+        "25時間" => &[
+            ("25", "25", ["名詞", "数詞"]),
+            ("時間", "時間", ["名詞", "普通名詞"]),
+        ],
+        "美味しかった~" => &[
+            ("美味しかっ", "美味しい", ["形容詞", "一般"]),
+            ("た", "た", ["助動詞", "*"]),
+            ("~", "~", ["補助記号", "一般"]),
+        ],
+        "動いた" => &[
+            ("動い", "動く", ["動詞", "一般"]),
+            ("た", "た", ["助動詞", "*"]),
+        ],
+        "進んだ" => &[
+            ("進ん", "進む", ["動詞", "一般"]),
+            ("だ", "だ", ["助動詞", "*"]),
+        ],
+        "泳いた" => &[
+            ("泳い", "泳ぐ", ["動詞", "一般"]),
+            ("た", "た", ["助動詞", "*"]),
+        ],
+        "書いだ" => &[
+            ("書い", "書く", ["動詞", "一般"]),
+            ("だ", "だ", ["助動詞", "*"]),
+        ],
+        "動いだ" => &[
+            ("動い", "動く", ["動詞", "一般"]),
+            ("だ", "だ", ["助動詞", "*"]),
+        ],
+        "座って" => &[
+            ("座っ", "座る", ["動詞", "一般"]),
+            ("て", "て", ["助詞", "接続助詞"]),
+        ],
+        "違った" => &[
+            ("違っ", "違う", ["動詞", "一般"]),
+            ("た", "た", ["助動詞", "*"]),
+        ],
+        "違って" => &[
+            ("違っ", "違う", ["動詞", "一般"]),
+            ("て", "て", ["助詞", "接続助詞"]),
+        ],
+        "追っかけて" => &[
+            ("追っかけ", "追っかける", ["動詞", "一般"]),
+            ("て", "て", ["助詞", "接続助詞"]),
+        ],
+        "動きます" => &[
+            ("動き", "動く", ["動詞", "一般"]),
+            ("ます", "ます", ["助動詞", "*"]),
+        ],
+        "大教会" => &[
+            ("大教", "大教", ["名詞", "普通名詞"]),
+            ("会", "会", ["名詞", "普通名詞"]),
+        ],
+        "なれ" => &[("なれ", "なれ", ["代名詞", "*"])],
+        "やれ" => &[("やれ", "やれ", ["感動詞", "一般"])],
+        "やれ、困った" => &[
+            ("やれ", "やれ", ["感動詞", "一般"]),
+            ("、", "、", ["補助記号", "*"]),
+            ("困っ", "困る", ["動詞", "一般"]),
+            ("た", "た", ["助動詞", "*"]),
+        ],
+        "なれは" => &[
+            ("なれ", "なれ", ["代名詞", "*"]),
+            ("は", "は", ["助詞", "係助詞"]),
+        ],
+        "海へいこー" => &[
+            ("海", "海", ["名詞", "普通名詞"]),
+            ("へい", "へい", ["感動詞", "一般"]),
+            ("こー", "こう", ["副詞", "*"]),
+        ],
+        "たゝかう" => &[
+            ("た", "た", ["助動詞", "*"]),
+            ("ゝ", "ゝ", ["記号", "*"]),
+            ("かう", "買う", ["動詞", "一般"]),
+        ],
+        "たのしーい" => &[
+            ("た", "た", ["助動詞", "*"]),
+            ("の", "の", ["助詞", "*"]),
+            ("しーい", "しーい", ["名詞", "*"]),
+        ],
+        "たかーい" => &[
+            ("た", "た", ["助動詞", "*"]),
+            ("かー", "かー", ["助詞", "終助詞"]),
+            ("い", "い", ["助詞", "終助詞"]),
+        ],
+        "はやーい" => &[
+            ("は", "は", ["助詞", "係助詞"]),
+            ("やーい", "やーい", ["感動詞", "*"]),
+        ],
         "食べました" => &[
             ("食べ", "食べる", ["動詞", "一般"]),
             ("まし", "ます", ["助動詞", "*"]),
@@ -117,6 +237,39 @@ impl ContextAnalyzer for Fixed {
             .map(|&(surface, lemma, [pos0, pos1])| {
                 let span = Utf8Span::new(text, start..start + surface.len())?;
                 start += surface.len();
+                let stem = match surface {
+                    "座っ" => Some(("座る", "スワッ", "五段-ラ行")),
+                    "違っ" => Some(("違う", "チガッ", "五段-ワア行")),
+                    "追っかけ" => Some(("追い掛ける", "オッカケ", "下一段-カ行")),
+                    "泳い" => Some(("泳ぐ", "オヨイ", "五段-ガ行")),
+                    "書い" => Some(("書く", "カイ", "五段-カ行")),
+                    "動い" => Some(("動く", "ウゴイ", "五段-カ行")),
+                    "進ん" => Some(("進む", "ススン", "五段-マ行")),
+                    "動き" => Some(("動く", "ウゴキ", "五段-カ行")),
+                    _ => None,
+                };
+                if let Some((normalized, reading, class)) = stem {
+                    return Ok(AnalyzedToken::new(surface, span)
+                        .with_lemma(lemma)
+                        .with_normalized(normalized)
+                        .with_reading(reading)
+                        .with_pos(
+                            [pos0, pos1, "*", "*", class, "連用形-一般"]
+                                .map(String::from)
+                                .to_vec(),
+                        ));
+                }
+                if matches!(text, "違った" | "動いた" | "進んだ" | "泳いた" | "書いだ")
+                {
+                    return Ok(AnalyzedToken::new(surface, span)
+                        .with_lemma(lemma)
+                        .with_normalized("た")
+                        .with_pos(
+                            [pos0, pos1, "*", "*", "助動詞-タ", "終止形-一般"]
+                                .map(String::from)
+                                .to_vec(),
+                        ));
+                }
                 let form = if matches!(surface, "まし" | "でし" | "じゃ") {
                     "連用形-一般"
                 } else {
@@ -393,5 +546,203 @@ fn a_negative_adjective_can_complete_a_copula() {
             response.decision.highlight.unwrap().utf8.end as usize,
             text.len()
         );
+    }
+}
+
+#[test]
+fn bare_imperatives_remain_alternatives_to_closed_class_readings() {
+    let (_dir, session) = session_with_rules(&[
+        ("慣れ", "なれ", ""),
+        ("成る", "なる", "v5"),
+        ("やれ", "やれ", ""),
+        ("やる", "やる", "v5"),
+    ]);
+    for (text, literal, verb, contextual) in [
+        ("なれ", "慣れ", "成る", "なれは"),
+        ("やれ", "やれ", "やる", "やれ、困った"),
+    ] {
+        let bare = tap(&session, text, 0, true);
+        assert_eq!(terms(&bare), [literal, verb]);
+        assert_eq!(terms(&tap(&session, contextual, 0, true)), [literal]);
+    }
+}
+
+#[test]
+fn a_volitional_can_start_inside_a_misplaced_interjection() {
+    for rows in [
+        vec![("平行", "へいこう", ""), ("行く", "いく", "v5")],
+        vec![("行く", "いく", "v5")],
+    ] {
+        let (_dir, session) = session_with_rules(&rows);
+        let result = tap(&session, "海へいこー", 2, true);
+        let word = result
+            .words
+            .iter()
+            .find(|word| word.term == "行く")
+            .unwrap();
+        assert_eq!((word.span.utf16.start, word.span.utf16.end), (2, 5));
+    }
+}
+
+#[test]
+fn a_short_grammatical_token_does_not_split_a_normalized_word() {
+    let (_dir, session) = session(&[
+        ("た", "た"),
+        ("は", "は"),
+        ("戦う", "たたかう"),
+        ("楽しい", "たのしい"),
+        ("早い", "はやい"),
+        ("はやーい", "はやーい"),
+        ("高い", "たかい"),
+        ("たかーい", "たかーい"),
+    ]);
+    for (text, expected) in [("たゝかう", "戦う"), ("たのしーい", "楽しい")] {
+        let result = tap(&session, text, 0, true);
+        assert_eq!(terms(&result)[0], expected, "{text}");
+    }
+    for (text, normalized) in [("はやーい", "早い"), ("たかーい", "高い")] {
+        let result = tap(&session, text, 0, true);
+        assert!(
+            terms(&result).starts_with(&[text, normalized]),
+            "{:?}",
+            terms(&result)
+        );
+    }
+}
+
+#[test]
+fn a_te_auxiliary_leads_its_section_without_losing_the_lexical_sense() {
+    for tag in ["aux-v", "всп.гл."] {
+        let (_dir, session) = tagged_session(
+            json!([
+                ["みる", "みる", "v1", "v1", 0, ["see"], 1, ""],
+                ["みる", "みる", tag, "v1", 0, ["try"], 2, ""],
+                ["見る", "みる", "v1", "v1", 0, ["see"], 3, ""],
+                ["見る", "みる", tag, "v1", 0, ["try"], 4, ""],
+            ]),
+            json!([
+                ["v1", "partOfSpeech", 0, "", 0],
+                [tag, "partOfSpeech", 0, "", 0]
+            ]),
+        );
+        for (text, context, first) in [
+            ("立って見る", true, "v1"),
+            ("映画をみてーな", true, "v1"),
+            ("やってみてーな", false, "v1"),
+            ("やってみてーな", true, tag),
+        ] {
+            let response = tap(&session, text, 3, context);
+            let articles = &response.words[0].sections[0].articles;
+            assert_eq!(articles.len(), 2);
+            assert_eq!(articles[0].definition_tags, [first], "{text}");
+        }
+    }
+}
+
+#[test]
+fn a_literal_compound_can_cross_a_noun_boundary_but_fragments_stay_hidden() {
+    let (_dir, session) = session(&[("教会", "きょうかい"), ("教", "きょう")]);
+    assert_eq!(terms(&tap(&session, "大教会", 1, true)), ["教会"]);
+}
+
+#[test]
+fn an_emphatic_rewrite_must_not_absorb_a_separate_auxiliary() {
+    let (_dir, session) = session(&[("ヒット", "ヒット"), ("ひとで", "ひとで")]);
+    for at in 0..3 {
+        assert_eq!(terms(&tap(&session, "ヒットで", at, true))[0], "ヒット");
+    }
+}
+
+#[test]
+fn a_width_folded_hour_cannot_split_the_duration_unit() {
+    let (_dir, session) = session(&[("２５時", "にじゅうごじ"), ("時間", "じかん")]);
+    assert_eq!(terms(&tap(&session, "25時間", 2, true))[0], "時間");
+}
+
+#[test]
+fn a_separate_trailing_tilde_stays_outside_the_past_form() {
+    let (_dir, session) = session_with_rules(&[("美味しい", "おいしい", "adj-i")]);
+    let response = tap(&session, "美味しかった~", 0, true);
+    assert_eq!(response.decision.highlight.unwrap().utf8.end, 18);
+}
+
+#[test]
+fn recovered_past_requires_a_past_auxiliary() {
+    let (_dir, session) = session(&[
+        ("動く", "うごく"),
+        ("進む", "すすむ"),
+        ("書く", "かく"),
+        ("泳ぐ", "およぐ"),
+    ]);
+    for (text, term, end) in [
+        ("動いた", "動く", 9),
+        ("進んだ", "進む", 9),
+        ("動いだ", "動く", 6),
+        ("書いだ", "書く", 6),
+        ("泳いた", "泳ぐ", 6),
+    ] {
+        let response = tap(&session, text, 0, true);
+        assert_eq!(response.words[0].term, term);
+        assert_eq!(response.words[0].span.utf8.end, end);
+        assert_eq!(response.decision.token.unwrap().span.utf8.end, 6);
+    }
+}
+
+#[test]
+fn recovered_stems_include_the_attached_te_or_polite_ending() {
+    let (_dir, session) = session(&[
+        ("座る", "すわる"),
+        ("動く", "うごく"),
+        ("追い掛ける", "おいかける"),
+    ]);
+    for (text, term) in [
+        ("座って", "座る"),
+        ("動きます", "動く"),
+        ("追っかけて", "追い掛ける"),
+    ] {
+        let response = tap(&session, text, 0, true);
+        assert_eq!(response.words[0].term, term);
+        assert_eq!(response.words[0].span.utf8.end as usize, text.len());
+        assert!(response.decision.token.unwrap().span.utf8.end < text.len() as u32);
+    }
+}
+
+#[test]
+fn a_rule_for_another_reading_does_not_block_the_matching_godan_lemma() {
+    let (_dir, session) = session_with_rules(&[("違う", "たがう", "v5"), ("違う", "ちがう", "")]);
+    for text in ["違って", "違った"] {
+        let response = tap(&session, text, 0, true);
+        assert_eq!(
+            response
+                .words
+                .iter()
+                .map(|w| w.reading.as_str())
+                .collect::<Vec<_>>(),
+            ["ちがう", "たがう"]
+        );
+        assert_eq!(response.words[0].span.utf8.end, 9);
+        assert_eq!(tap(&session, text, 0, false).words[0].reading, "たがう");
+    }
+}
+
+#[test]
+fn a_shortened_crossing_reading_cannot_veto_the_literal_katakana_noun() {
+    let (_dir, session) = session(&[
+        ("りす", "りす"),
+        ("スーツ", "スーツ"),
+        ("見放く", "みさく"),
+        ("サークル", "サークル"),
+    ]);
+    for (text, word, other) in [
+        ("ギリースーツ", "スーツ", "りす"),
+        ("ダミーサークル", "サークル", "見放く"),
+    ] {
+        for at in 3..text.chars().count() as u32 {
+            let response = tap(&session, text, at, true);
+            assert_eq!(terms(&response)[0], word, "{text} at {at}");
+            if at == 3 {
+                assert!(terms(&response).contains(&other));
+            }
+        }
     }
 }

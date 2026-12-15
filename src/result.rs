@@ -2,9 +2,9 @@
 use crate::{
     AnalyzedToken, ContextRanking, ContextStatus, EntryRef, Error, JapaneseLookupHit,
     JapaneseLookupLimit, LookupSession, Utf8Span,
-    diagnostics::{Reason, Stage, TraceEvent},
+    diagnostics::{Observer, Reason, Stage, TraceEvent},
     engine::SessionIdentity,
-    resolution::{Group, Observer},
+    resolution::WordGroup,
 };
 use std::{collections::HashMap, sync::Arc};
 
@@ -281,7 +281,7 @@ impl OwnedResolution {
     }
 
     pub(crate) fn from_groups(
-        groups: Vec<Group>,
+        groups: Vec<WordGroup>,
         token: Option<AnalyzedToken>,
         status: ContextStatus,
         ranking: Option<ContextRanking>,
@@ -308,8 +308,11 @@ impl OwnedResolution {
                     entries: Vec::new(),
                     uses_token_tags: token.as_ref().is_some_and(|t| {
                         !t.oov
-                            && group.span.start() <= t.span.start()
-                            && group.span.end() >= t.span.end()
+                            && crate::context::alignment::SpanAlignment::new(
+                                group.span.range(),
+                                t.span,
+                            )
+                            .covers_token()
                     }),
                 }),
             };
@@ -323,8 +326,10 @@ impl OwnedResolution {
                     },
                 );
                 event.parents.push(group_trace.id);
+                // Group identity alone cannot distinguish paths with different source bounds.
+                event.parents.push(group_trace.hits[0]);
                 event.new_rank = Some(word.id.index);
-                event.old_span = Some(group.span);
+                event.old_span = Some(group.hits[0].span);
                 event.new_span = Some(word.span);
                 event.term = Some(word.term.clone());
                 event.entries = group.hits.iter().map(|hit| hit.hit.entry.clone()).collect();
@@ -379,6 +384,11 @@ impl OwnedResolution {
                         evidence: vec![evidence],
                     });
                 }
+            }
+            // Prefer explicit auxiliary senses within each section. Keep the original evidence ranks.
+            if !group.preferred_articles.is_empty() {
+                word.entries
+                    .sort_by_key(|e| !group.preferred_articles.contains(e.entry()));
             }
         }
         for word in &mut words {

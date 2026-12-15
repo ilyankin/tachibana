@@ -1,8 +1,8 @@
 use crate::{
     CancellationToken, CandidateSet, ContextStatus, Error, JapaneseLookupHit, JapaneseLookupLimit,
     JapaneseLookupOptions, LoadedResolution, LookupSession, Resolution, Utf8Span,
-    diagnostics::{Explanation, Stage, Trace},
-    resolution::{Observer, resolve_text},
+    diagnostics::{Explanation, Observer, Stage, Trace},
+    resolution::resolve_text,
 };
 
 use super::{limits, validate_max_words};

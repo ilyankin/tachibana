@@ -2,7 +2,10 @@
 //! of the UniDic part of speech as strings.
 
 use super::AnalyzedToken;
-use crate::InflectionClass;
+use crate::{
+    InflectionClass,
+    language::inflection::{MASU, PAST, TE, takes_voiced_ending},
+};
 
 /// The first level of the UniDic part of speech.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -188,6 +191,14 @@ impl AnalyzedToken {
         self.word() == Word::Noun && self.level(1) == "固有名詞" && self.level(2) == "人名"
     }
 
+    pub(crate) fn is_interjection(&self) -> bool {
+        self.word() == Word::Interjection
+    }
+
+    pub(crate) fn is_pronoun(&self) -> bool {
+        self.word() == Word::Pronoun
+    }
+
     /// A word that does not inflect and does not belong to a verb or an adjective: a pronoun, particle, adnominal,
     /// conjunction or interjection. An inflected form of a predicate cannot be one of these.
     pub(crate) fn is_closed_class(&self) -> bool {
@@ -339,7 +350,7 @@ impl AnalyzedToken {
     }
 
     /// A suffix that makes a noun or an adjectival noun (さ, げ).
-    pub(super) fn is_nominal_suffix(&self) -> bool {
+    pub(crate) fn is_nominal_suffix(&self) -> bool {
         self.word() == Word::Suffix && matches!(self.level(1), "名詞的" | "形状詞的")
     }
 
@@ -378,9 +389,41 @@ impl AnalyzedToken {
         self.word() == Word::AdjectivalNoun && self.level(1) == "助動詞語幹"
     }
 
+    // A recovered lemma can include the adjacent ending, while the analyzer token stays on the stem.
+    pub(crate) fn attached_verb_ending<'a>(&self, tokens: &'a [Self]) -> Option<&'a Self> {
+        if self.word() != Word::Verb || !self.is_renyokei() {
+            return None;
+        }
+        let class = self.conjugation_class()?;
+        let next = tokens.iter().find(|t| t.begin() == self.end())?;
+        if next.oov {
+            return None;
+        }
+        if next.is_te() && TE.contains(&next.surface.as_str()) {
+            return Some(next);
+        }
+        if next.word() != Word::Auxiliary {
+            return None;
+        }
+        // The analyzer can tag even 書いだ or 泳いた as past. Check voicing against the lemma.
+        let voiced = class == "五段" && takes_voiced_ending(&self.lemma);
+        let [plain, voiced_form] = PAST;
+        let past = next.level(4) == "助動詞-タ"
+            && next.surface == if voiced { voiced_form } else { plain };
+        (past || (next.surface == MASU && next.lemma == MASU)).then_some(next)
+    }
+
+    pub(crate) fn is_proper_noun(&self) -> bool {
+        self.word() == Word::Noun && self.level(1) == "固有名詞"
+    }
+
+    pub(crate) fn is_common_noun(&self) -> bool {
+        self.word() == Word::Noun && self.level(1) == "普通名詞"
+    }
+
     /// A plain common noun (普通名詞 一般), such as こと or ところ.
     pub(super) fn is_general_common_noun(&self) -> bool {
-        self.word() == Word::Noun && self.level(1) == "普通名詞" && self.level(2) == "一般"
+        self.is_common_noun() && self.level(2) == "一般"
     }
 
     /// A numeral (名詞 数詞); Sudachi's numeric plugin emits these with `oov = true` even for kanji digits.
@@ -388,13 +431,28 @@ impl AnalyzedToken {
         self.word() == Word::Noun && self.level(1) == "数詞"
     }
 
+    // 非自立可能 also covers lexical verbs. Preserve explicit kanji spellings such as 立って見る.
+    pub(crate) fn follows_te_as_auxiliary(&self, tokens: &[Self]) -> bool {
+        self.word() == Word::Verb
+            && self.is_non_independent()
+            && self.surface.chars().all(crate::language::kana::is_kana)
+            && tokens.windows(3).any(|w| {
+                w[2].span == self.span
+                    && w[1].is_te()
+                    && w[0].word() == Word::Verb
+                    && !w[0].oov
+                    && !w[1].oov
+                    && w[0].end() == w[1].begin()
+                    && w[1].end() == self.begin()
+            })
+    }
+
     /// The conjunctive particle て or its voiced で (読んで). The case particle で and the で of the copula are other
     /// tokens.
     /// UniDic normalizes an elongated てー to て.
     pub(super) fn is_te(&self) -> bool {
         self.is_conjunctive_particle()
-            && (matches!(self.surface.as_str(), "て" | "で")
-                || matches!(self.normalized.as_str(), "て" | "で"))
+            && (TE.contains(&self.surface.as_str()) || TE.contains(&self.normalized.as_str()))
     }
 
     /// The polite prefix お, ご or 御 (UniDic normalizes all three to 御).

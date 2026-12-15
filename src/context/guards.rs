@@ -90,7 +90,7 @@ fn supported(text: &str, candidate: &Candidate, context: &Context) -> bool {
             )
         })
         && context.target().is_some_and(|target| {
-            target.begin() == candidate.span.start && target.end() == candidate.span.end
+            super::alignment::SpanAlignment::new(candidate.span.clone(), target.span).is_exact()
         })
     {
         return true;
@@ -162,6 +162,34 @@ fn spells_target(baseline: &Candidate, candidate: &Candidate, context: &Context)
     if target.oov || target.begin() != candidate.span.start {
         return false;
     }
+    // A trailing emphasis mark can produce a longer hit for exactly the same inflection.
+    if baseline.article == candidate.article
+        && baseline.span.start == candidate.span.start
+        && !candidate.steps.is_empty()
+        && candidate.normalizations.is_empty()
+        && candidate.span.end < baseline.span.end
+        && baseline.surface.strip_prefix(candidate.surface) == Some("~")
+        && context.tokens[index + 1..]
+            .iter()
+            .any(|t| t.begin() == candidate.span.end && t.word() == Word::Symbol)
+    {
+        return true;
+    }
+    // A normalized spelling can consume an adjacent token even when both words start together.
+    if candidate.literal()
+        && candidate.span.end == target.end()
+        && target.is_common_noun()
+        && baseline.span.start == target.begin()
+        && baseline
+            .normalizations
+            .iter()
+            .any(|s| s.rule == NormalizationRule::EmphaticSequence)
+        && context.tokens.get(index + 1).is_some_and(|next| {
+            next.begin() == target.end() && next.end() == baseline.span.end && next.is_grammatical()
+        })
+    {
+        return true;
+    }
     if target.begin() < baseline.span.start {
         return candidate.literal()
             && target.end() == candidate.span.end
@@ -171,6 +199,45 @@ fn spells_target(baseline: &Candidate, candidate: &Candidate, context: &Context)
     let Some(previous) = index.checked_sub(1).map(|i| &context.tokens[i]) else {
         return false;
     };
+    // Dropping long vowel marks across two katakana nouns can turn リースー in ギリースーツ
+    // into りす. Keep the literal noun when the competing span cuts through both tokens.
+    if candidate.literal()
+        && candidate.span.end == target.end()
+        && target.is_common_noun()
+        && previous.is_common_noun()
+        && previous.end() == target.begin()
+        && previous.begin() < baseline.span.start
+        && baseline.span.start < target.begin()
+        && target.begin() < baseline.span.end
+        && baseline.span.end < target.end()
+        && baseline
+            .surface
+            .chars()
+            .all(|c| c == 'ー' || crate::language::normalize::is_katakana(c))
+        && baseline
+            .normalizations
+            .iter()
+            .any(|s| s.rule == NormalizationRule::ProlongedSound)
+    {
+        return true;
+    }
+    // Sudachi marks numbers OOV. A width-folded number plus part of a unit (25時 in 25時間)
+    // cannot justify rejecting the exact unit proposed at the tap.
+    if previous.is_numeral()
+        && previous.end() == target.begin()
+        && previous.begin() == baseline.span.start
+        && target.begin() < baseline.span.end
+        && baseline.span.end < target.end()
+        && target.is_common_noun()
+        && candidate.literal()
+        && candidate.span.end == target.end()
+        && baseline
+            .normalizations
+            .iter()
+            .all(|s| s.rule == NormalizationRule::FullwidthAlphanumeric)
+    {
+        return true;
+    }
     !previous.oov
         && previous.end() == target.begin()
         && previous.begin() < baseline.span.start

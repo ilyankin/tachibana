@@ -5,6 +5,7 @@ use crate::{
     contract::{self, CoordinateUnit, HostEngine, LoadSelectedRequest, ResolveRequest, Span},
     engine::header_batch::install,
 };
+use crate::{ContextPromotion, JapaneseLookupHit, diagnostics::Trace};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -117,7 +118,7 @@ impl Observer for Capture {
     fn hits(&mut self, hits: &[JapaneseLookupHit]) {
         self.hits = hits.to_vec();
     }
-    fn groups(&mut self, groups: &[Group]) {
+    fn groups(&mut self, groups: &[WordGroup]) {
         self.groups = groups
             .iter()
             .map(|g| (g.term.clone(), g.reading.clone(), g.span, g.hits.clone()))
@@ -381,10 +382,10 @@ fn recovery_reports_a_cut_even_with_no_direct_hits() {
 fn invalid_tap_precedes_cancellation_and_cancelled_groups_never_reach_recovery() {
     struct Stop(CancellationToken);
     impl Observer for Stop {
-        fn groups(&mut self, _: &[Group]) {
+        fn groups(&mut self, _: &[WordGroup]) {
             self.0.cancel();
         }
-        fn recovery(&mut self, _: &[Group]) {
+        fn recovery(&mut self, _: &[WordGroup]) {
             panic!("cancelled lookup reached recovery");
         }
     }
@@ -510,4 +511,113 @@ fn ordinary_queries_collect_no_events() {
         tap_trace.events().len() + text_trace.events().len()
     );
     assert_eq!(tap_trace.resolution().highlight().unwrap().range(), 6..9);
+}
+
+#[test]
+fn a_later_promotion_preserves_the_selected_path_and_its_alternatives() {
+    let (_dir, engine) = dictionary(json!([
+        ["食べる", "たべる", "", "v1", 0, ["eat"], 1, ""],
+        ["食", "しょく", "", "", 0, ["food"], 2, ""]
+    ]));
+    let session = engine.session().unwrap();
+    let text = "食べている";
+    let hits = session
+        .lookup_japanese_at(
+            text,
+            Utf8Offset::new(text, 0).unwrap(),
+            &session.reader_options(),
+            &CancellationToken::default(),
+        )
+        .unwrap()
+        .hits;
+    let get = |end| {
+        hits.iter()
+            .find(|h| h.span.end().get() == end)
+            .unwrap()
+            .clone()
+    };
+    let hits = vec![get(9), get(3), get(15)];
+    let mut trace = Trace::default();
+    trace.direct(&hits);
+    let initial = [0, 1, 2];
+    let promoted = [1, 0, 2];
+    trace.order(
+        &hits,
+        &initial,
+        &promoted,
+        Reason::ContextPromotion(ContextPromotion::DictionaryExpressionAtStart),
+    );
+    trace.order(&hits, &promoted, &initial, Reason::TappedAdjective);
+    trace.commit_order(&initial);
+    trace.hits(&hits);
+    let mut groups = grouped(hits, MatchOrigin::Direct);
+    trace.match_ids(&mut groups);
+    let paths = groups[0].paths();
+    assert_eq!(paths.len(), 2);
+    assert_eq!(paths[0].hit.entry, paths[1].hit.entry);
+    let token = Utf8Span::new(text, 0..15).unwrap();
+    assert_eq!(paths.iter().position(|hit| hit.span == token), Some(1));
+    assert_eq!(groups[0].span.range(), 0..9);
+    let result = OwnedResolution::from_groups(
+        groups,
+        None,
+        crate::ContextStatus::Disabled,
+        None,
+        vec![],
+        &session,
+        &mut trace,
+    );
+    let explanation = crate::diagnostics::Explanation::new(result, trace);
+    let events = explanation.events();
+    let chosen = events
+        .iter()
+        .find(|e| e.reason == Reason::SelectedWord)
+        .unwrap();
+    let first = events
+        .iter()
+        .find(|e| e.reason == Reason::DictionaryHit)
+        .unwrap();
+    assert_eq!(Some(chosen.parents[1]), first.candidate);
+    assert_eq!(chosen.old_span.unwrap().range(), 0..9);
+    assert_eq!(
+        explanation.resolution().words()[0].entries()[0]
+            .evidence()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn expression_protection_follows_the_group_when_ruby_changes_the_leader() {
+    let (_dir, engine) = dictionary(json!([
+        ["皆", "みな", "", "", 0, ["all"], 1, ""],
+        ["皆", "みんな", "", "", 0, ["everyone"], 2, ""]
+    ]));
+    let session = engine.session().unwrap();
+    let hits = session
+        .lookup_japanese_at(
+            "皆",
+            Utf8Offset::new("皆", 0).unwrap(),
+            &session.reader_options(),
+            &CancellationToken::default(),
+        )
+        .unwrap()
+        .hits;
+    let mut groups = grouped(hits, MatchOrigin::Direct);
+    groups[0].promoted_expression = true;
+    assert!(eligibility::expression_first(&groups));
+    let reading = groups[1].reading.clone();
+    let groups = apply_ruby(
+        groups,
+        "皆",
+        &[ruby::Ruby {
+            base: 0..3,
+            reading: &reading,
+        }],
+        &mut (),
+    )
+    .unwrap();
+    assert_eq!(groups[0].reading, reading);
+    assert!(!eligibility::expression_first(&groups));
+    assert!(groups[1].promoted_expression);
 }

@@ -8,20 +8,23 @@
 //! [`guards`] restore the lexical order when they distrust the proposal, and [`expression`] moves a dictionary
 //! expression that starts at the tap to the front. [`pos`] names the UniDic parts of speech the stages ask about.
 
+pub(crate) mod alignment;
 mod boundaries;
 mod candidate;
 mod expression;
 mod guards;
 mod katakana;
 mod pos;
+mod reanalysis;
 
 pub(crate) use katakana::name_spans as katakana_name_spans;
 
 use crate::{Error, JapaneseLookupHit, Utf8Offset, Utf8Span};
 use boundaries::{Context, extend_explained_tail, extend_negative, extend_polite_prefix};
 use candidate::Candidate;
-use expression::{prefer_expression_at_start, prefer_particle_pair, prefer_tapped_adjective};
+use expression::{prefer_expression_at_start, prefer_particle_pair};
 use guards::{confidence_guarded, particle_inside_literal_word, whole_entry_protection};
+use reanalysis::prefer_tapped_adjective;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -337,7 +340,7 @@ use crate::language::kana::to_hiragana as hiragana;
 pub(crate) struct SpellingProbe<'a> {
     pub(crate) analyzer: &'a dyn ContextAnalyzer,
     pub(crate) cancellation: &'a crate::CancellationToken,
-    pub(crate) observer: &'a mut dyn crate::resolution::Observer,
+    pub(crate) observer: &'a mut dyn crate::diagnostics::Observer,
 }
 
 impl SpellingProbe<'_> {
@@ -360,15 +363,64 @@ impl SpellingProbe<'_> {
     }
 }
 
+/// Keep dictionary compounds longer than the analyzer's widest unit ahead of nested units at compound start.
+///
+/// Sudachi Core omits rare full compounds (`日本語教育`) and emits their primary splits (`日本語`, `教育`), so a
+/// dictionary entry starting at the tap and exceeding the widest unit must stay above its parts. Under the same start
+/// offset, components still run long-to-short (`神奈川県` before `神奈川`) while mid-compound taps stay short-first.
+pub(crate) fn outranks_units(
+    units: &[Utf8Span],
+    tap: Option<Utf8Offset>,
+    start: Utf8Offset,
+    end: Utf8Offset,
+) -> bool {
+    let Some(tap) = tap else {
+        return false;
+    };
+    units
+        .iter()
+        .max_by_key(|unit| unit.end().get() - unit.start().get())
+        .is_some_and(|widest| widest.start() == tap && start == tap && end > widest.end())
+}
+
+// Reserve and promote with the same precedence. Keep indices until the final permutation
+// so a later promotion cannot inherit an earlier winner's expression protection.
+fn promote_units(
+    units: &[Utf8Span],
+    tap: Utf8Offset,
+    hits: &[JapaneseLookupHit],
+    order: &mut [usize],
+) -> bool {
+    let mut front = 0;
+    let mut moved = false;
+    for index in 0..order.len() {
+        let span = hits[order[index]].span;
+        if outranks_units(units, Some(tap), span.start(), span.end()) {
+            moved |= index != front;
+            order[front..=index].rotate_right(1);
+            front += 1;
+        }
+    }
+    for &unit in units {
+        if let Some(offset) = order[front..].iter().position(|&i| hits[i].span == unit) {
+            moved |= offset != 0;
+            order[front..=front + offset].rotate_right(1);
+            front += 1;
+        }
+    }
+    moved
+}
+
 /// Reorders `hits` in place by analyzer context. `tokens` must analyze `text`.
 pub(crate) fn rerank(
     text: &str,
     position: Utf8Offset,
     tokens: &[AnalyzedToken],
+    units: &[Utf8Span],
     hits: &mut Vec<JapaneseLookupHit>,
     policies: &crate::ContextPolicies,
     analyzer: &mut SpellingProbe<'_>,
-) -> Result<ContextRanking, Error> {
+) -> Result<(ContextRanking, bool), Error> {
     let candidates: Vec<_> = hits
         .iter()
         .map(|found| Candidate::new(text, found))
@@ -427,7 +479,7 @@ pub(crate) fn rerank(
     }
     let mut promotions = Vec::new();
     let before = analyzer.observer.trace().map(|_| order.clone());
-    if expression::prefer_split_comparison(text, &candidates, &context, &mut order, analyzer)?
+    if reanalysis::prefer_split_comparison(text, &candidates, &context, &mut order, analyzer)?
         || prefer_expression_at_start(
             text,
             &candidates,
@@ -449,9 +501,30 @@ pub(crate) fn rerank(
         trace.order(hits, &before, &order, Reason::ContextPromotion(promotion));
     }
     let before = analyzer.observer.trace().map(|_| order.clone());
+    let expression = order
+        .first()
+        .copied()
+        .filter(|_| promotions.last() == Some(&ContextPromotion::DictionaryExpressionAtStart));
     prefer_tapped_adjective(text, position, &candidates, &context, &mut order, analyzer)?;
     if let (Some(trace), Some(before)) = (analyzer.observer.trace(), before) {
         trace.order(hits, &before, &order, Reason::TappedAdjective);
+    }
+    if !units.is_empty() {
+        let before = analyzer.observer.trace().map(|_| order.clone());
+        if promote_units(units, position, hits, &mut order) {
+            promotions.push(ContextPromotion::NestedUnitsAtTap);
+        }
+        if let (Some(trace), Some(before)) = (analyzer.observer.trace(), before) {
+            trace.order(
+                hits,
+                &before,
+                &order,
+                Reason::ContextPromotion(ContextPromotion::NestedUnitsAtTap),
+            );
+        }
+    }
+    let expression_first = expression.is_some_and(|i| order.first() == Some(&i));
+    if let Some(trace) = analyzer.observer.trace() {
         trace.commit_order(&order);
     }
     let reordered = order.iter().enumerate().any(|(slot, &index)| slot != index);
@@ -459,11 +532,14 @@ pub(crate) fn rerank(
         let mut slots: Vec<_> = hits.drain(..).map(Some).collect();
         hits.extend(order.into_iter().filter_map(|index| slots[index].take()));
     }
-    Ok(ContextRanking {
-        reordered,
-        fallbacks,
-        promotions,
-    })
+    Ok((
+        ContextRanking {
+            reordered,
+            fallbacks,
+            promotions,
+        },
+        expression_first,
+    ))
 }
 
 fn validate_tokens(text: &str, tokens: &[AnalyzedToken]) -> Result<(), Error> {

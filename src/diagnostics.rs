@@ -2,10 +2,21 @@
 
 use crate::{
     ContextFallback, ContextPromotion, ContextStatus, EntryRef, JapaneseLookupHit, LimitReason,
-    MatchOrigin, OwnedResolution, Utf8Span,
-    resolution::{Group, Observer},
+    MatchOrigin, OwnedResolution, Utf8Span, resolution::WordGroup,
 };
 use std::collections::{HashMap, VecDeque};
+
+/// Stage views borrow the live data. The ordinary path stores no trace.
+pub(crate) trait Observer {
+    fn trace(&mut self) -> Option<&mut Trace> {
+        None
+    }
+    fn analysis(&mut self, _event: crate::query::AnalysisEvent) {}
+    fn hits(&mut self, _hits: &[JapaneseLookupHit]) {}
+    fn groups(&mut self, _groups: &[WordGroup]) {}
+    fn recovery(&mut self, _groups: &[WordGroup]) {}
+}
+impl Observer for () {}
 
 /// Identifies one candidate or evidence node within an explanation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -474,10 +485,10 @@ impl Trace {
         }
     }
 
-    pub(crate) fn match_ids(&mut self, groups: &mut [Group]) {
+    pub(crate) fn match_ids(&mut self, groups: &mut [WordGroup]) {
         for group in groups {
             let ids = group
-                .hits
+                .paths()
                 .iter()
                 .map(|hit| {
                     self.evidence
@@ -500,7 +511,7 @@ impl Trace {
 
     pub(crate) fn group_event(
         &mut self,
-        group: &Group,
+        group: &WordGroup,
         stage: Stage,
         reason: Reason,
     ) -> TraceEvent {
@@ -517,7 +528,7 @@ impl Trace {
     pub(crate) fn group_order(
         &mut self,
         before: &[CandidateId],
-        groups: &[Group],
+        groups: &[WordGroup],
         stage: Stage,
         reason: Reason,
     ) {
@@ -539,7 +550,7 @@ pub(crate) struct GroupTrace {
     pub(crate) hits: Vec<CandidateId>,
 }
 
-pub(crate) fn group_ids(groups: &[Group]) -> Vec<CandidateId> {
+pub(crate) fn group_ids(groups: &[WordGroup]) -> Vec<CandidateId> {
     groups
         .iter()
         .map(|g| g.trace.as_ref().expect("observed group").id)
@@ -568,7 +579,7 @@ impl Observer for Trace {
         }
     }
 
-    fn groups(&mut self, groups: &[Group]) {
+    fn groups(&mut self, groups: &[WordGroup]) {
         self.pre_filter_groups = groups
             .iter()
             .map(|group| ObservedGroup {

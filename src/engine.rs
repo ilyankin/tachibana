@@ -5,11 +5,10 @@ use crate::{
     Analysis, ContextMode, ContextStatus, DictionaryInfo, DictionaryMetadata, Entry, EntryRef,
     Error, FormOfLink, FormOfOptions, FormOfResolution, FrequencyDictionary, FrequencyMode,
     LookupAtOptions, LookupAtResults, LookupHit, LookupResults, SnapshotId, Utf8Offset,
-    diagnostics::{Reason, Stage, TraceEvent},
+    diagnostics::{Observer, Reason, Stage, TraceEvent},
     installation::EntryHeader,
     query::{PreparedAnalysis, ReaderContext},
     ranking::RankedHit,
-    resolution::Observer,
     storage::{
         Location, catalog,
         sqlite::{self, Reader},

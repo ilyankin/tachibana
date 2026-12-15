@@ -1640,3 +1640,156 @@ fn extended_does_not_treat_particle_homophones_as_particles() {
         assert_eq!(result.hits[0].hit.term, term, "{text}");
     }
 }
+
+#[derive(Debug)]
+struct NestedNouns;
+impl ContextAnalyzer for NestedNouns {
+    fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        let (kind, reading) = if text == "自動車道" {
+            ("普通名詞", "ジドウシャドウ")
+        } else if text == "非売品" {
+            ("普通名詞", "ヒバイヒン")
+        } else {
+            (
+                "固有名詞",
+                match text {
+                    "福岡ソフトバンクホークス" => "フクオカソフトバンクホークス",
+                    "ペンシルベニア州" => "ペンシルベニアシュウ",
+                    "セブン-イレブン" => "セブンイレブン",
+                    _ => text,
+                },
+            )
+        };
+        Ok(vec![
+            Compound::token(text, text, 0, "名詞")
+                .with_reading(reading)
+                .with_pos(vec!["名詞".into(), kind.into()]),
+        ])
+    }
+    fn analyze_with_units(&self, text: &str) -> Result<ContextAnalysis, Error> {
+        let tokens = self.analyze(text)?;
+        let parts = if text == "自動車道" {
+            vec![
+                Compound::token(text, "自動車", 0, "名詞")
+                    .with_reading("ジドウシャ")
+                    .with_pos(vec!["名詞".into(), "普通名詞".into()]),
+                Compound::token(text, "道", 9, "接尾辞")
+                    .with_pos(vec!["接尾辞".into(), "名詞的".into()]),
+            ]
+        } else if text == "ペンシルベニア州" {
+            vec![
+                Compound::token(text, "ペンシルベニア", 0, "名詞")
+                    .with_reading("ペンシルベニア")
+                    .with_pos(vec!["名詞".into(), "固有名詞".into()]),
+                Compound::token(text, "州", 21, "名詞"),
+            ]
+        } else if text == "非売品" {
+            vec![
+                Compound::token(text, "非売", 0, "名詞"),
+                Compound::token(text, "品", 6, "接尾辞"),
+            ]
+        } else if text == "福岡ソフトバンクホークス" {
+            vec![
+                Compound::token(text, "福岡", 0, "名詞"),
+                Compound::token(text, "ソフトバンク", 6, "名詞")
+                    .with_pos(vec!["名詞".into(), "固有名詞".into()])
+                    .with_reading("ソフトバンク"),
+                Compound::token(text, "ホークス", 24, "名詞"),
+            ]
+        } else {
+            return Ok(ContextAnalysis::new(tokens));
+        };
+        let unit = AnalyzedUnit::new(tokens[0].span, AnalysisMode::A, parts);
+        Ok(ContextAnalysis::new(tokens).with_units(vec![unit]))
+    }
+}
+
+#[test]
+fn nested_nouns_keep_literal_components_without_their_homophones() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "A",
+            json!([
+                ["ソフト", "ソフト", null, "", 0, ["soft"], 1, ""],
+                ["ソ", "ソ", null, "", 0, ["note"], 2, ""],
+                ["ふと", "ふと", null, "", 0, ["suddenly"], 3, ""],
+                ["売品", "ばいひん", null, "", 0, ["goods"], 4, ""],
+                ["売品", "うりしな", null, "", 0, ["other reading"], 5, ""],
+                ["バンク", "バンク", null, "", 0, ["bank"], 6, ""],
+                ["ペンシル", "ペンシル", null, "", 0, ["pencil"], 7, ""],
+                [
+                    "ペンシルベニア",
+                    "ペンシルベニア",
+                    null,
+                    "",
+                    0,
+                    ["state"],
+                    8,
+                    ""
+                ],
+                ["セブン", "セブン", null, "", 0, ["seven"], 9, ""]
+            ]),
+            json!([]),
+        )],
+    );
+    let engine = Engine::open(&root)
+        .unwrap()
+        .with_context_analyzer(Arc::new(NestedNouns));
+    let session = HostEngine::from(engine).session().unwrap();
+    assert!(
+        lookup_words(&session, &tap("ペンシルアアア", 0))
+            .words
+            .is_empty()
+    );
+    for (text, start, term, reading) in [
+        ("福岡ソフトバンクホークス", 6, "ソフト", "ソフト"),
+        ("ペンシルベニア州", 0, "ペンシルベニア", "ペンシルベニア"),
+        ("ソフトバンク", 0, "ソフト", "ソフト"),
+        ("ソフトバンク", 9, "バンク", "バンク"),
+        ("セブン-イレブン", 0, "セブン", "セブン"),
+        ("非売品", 3, "売品", "ばいひん"),
+    ] {
+        for offset in (0..term.len() as u32).step_by(3) {
+            let response = lookup_words(&session, &tap(text, start + offset));
+            assert_eq!(terms(&response), [(term, reading)]);
+            assert_eq!(response.decision.highlight, Some(response.words[0].span));
+            assert_eq!(
+                response.decision.token.unwrap().span.utf8.end,
+                text.len() as u32
+            );
+        }
+    }
+}
+
+#[test]
+fn a_reading_aligned_component_stays_behind_the_unit_before_a_suffix() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("root");
+    install(
+        &root,
+        &[(
+            "A",
+            json!([
+                ["自動車", "じどうしゃ", null, "", 0, ["car"], 1, ""],
+                ["自動", "じどう", null, "", 0, ["automatic"], 2, ""],
+                ["自動", "ほか", null, "", 0, ["other"], 3, ""],
+                ["自", "じ", null, "", 0, ["self"], 4, ""]
+            ]),
+            json!([]),
+        )],
+    );
+    let engine = Engine::open(&root)
+        .unwrap()
+        .with_context_analyzer(Arc::new(NestedNouns));
+    let session = HostEngine::from(engine).session().unwrap();
+    for offset in [0, 3] {
+        let response = lookup_words(&session, &tap("自動車道", offset));
+        assert_eq!(
+            terms(&response),
+            [("自動車", "じどうしゃ"), ("自動", "じどう")]
+        );
+    }
+}

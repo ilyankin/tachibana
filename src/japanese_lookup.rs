@@ -1,9 +1,8 @@
 mod lexical_ranking;
 mod retrieval;
 
-use crate::diagnostics::Reason;
+use crate::diagnostics::Observer;
 use crate::language::cost;
-use crate::resolution::Observer;
 use crate::{
     CancellationToken, ContextRanking, DeinflectionStep, Error, FormOfOptions, FormOfPath,
     LookupHit, LookupSession, NormalizationOptions, NormalizationStep, TransformationRanking,
@@ -469,6 +468,7 @@ pub struct JapaneseLookupResults {
     pub stats: JapaneseLookupStats,
     /// Present when `context.rerank` was requested.
     pub context: Option<ContextRanking>,
+    pub(crate) expression_first: bool,
 }
 impl JapaneseLookupResults {
     /// Returns true if any lookup limit in [`Self::limits_reached`] was hit.
@@ -631,15 +631,11 @@ pub(crate) fn lookup_analyzed(
     if let (true, Some(position)) = (options.context.rerank, position) {
         cancellation.check()?;
         if let (Some(analysis), Some(analyzer)) = (analysis, session.context_analyzer()) {
-            let before: Vec<_> = result
-                .hits
-                .iter()
-                .map(|hit| (hit.hit.entry.clone(), hit.span))
-                .collect();
-            let mut ranking = context::rerank(
+            let (ranking, expression_first) = context::rerank(
                 text,
                 position,
                 analysis.tokens(),
+                &units,
                 &mut result.hits,
                 &options.context,
                 &mut context::SpellingProbe {
@@ -648,92 +644,10 @@ pub(crate) fn lookup_analyzed(
                     observer,
                 },
             )?;
-            if !units.is_empty() {
-                let mut trace_order = observer.trace().map(|_| {
-                    let remaining = (0..result.hits.len()).collect::<Vec<_>>();
-                    (remaining, Vec::new())
-                });
-                let snapshot = trace_order.as_ref().map(|_| result.hits.clone());
-                if promote_units(&units, Some(position), &mut result.hits, |index| {
-                    if let Some((remaining, front)) = trace_order.as_mut() {
-                        front.push(remaining.remove(index));
-                    }
-                }) {
-                    ranking
-                        .promotions
-                        .push(crate::ContextPromotion::NestedUnitsAtTap);
-                }
-                if let (Some(trace), Some((remaining, mut order)), Some(snapshot)) =
-                    (observer.trace(), trace_order, snapshot)
-                {
-                    order.extend(remaining);
-                    let identity = (0..order.len()).collect::<Vec<_>>();
-                    trace.order(
-                        &snapshot,
-                        &identity,
-                        &order,
-                        Reason::ContextPromotion(crate::ContextPromotion::NestedUnitsAtTap),
-                    );
-                    trace.commit_order(&order);
-                }
-                ranking.reordered = before
-                    .iter()
-                    .zip(&result.hits)
-                    .any(|((entry, span), hit)| *entry != hit.hit.entry || *span != hit.span);
-            }
+            result.expression_first = expression_first;
             result.context = Some(ranking);
         }
     }
     cancellation.check()?;
     Ok(result)
-}
-
-/// Keep dictionary compounds longer than the analyzer's widest unit ahead of nested units at compound start.
-///
-/// Sudachi Core omits rare full compounds (`日本語教育`) and emits their primary splits (`日本語`, `教育`), so a
-/// dictionary entry starting at the tap and exceeding the widest unit must stay above its parts. Under the same start
-/// offset, components still run long-to-short (`神奈川県` before `神奈川`) while mid-compound taps stay short-first.
-fn outranks_units(
-    units: &[Utf8Span],
-    tap: Option<Utf8Offset>,
-    start: Utf8Offset,
-    end: Utf8Offset,
-) -> bool {
-    let Some(tap) = tap else {
-        return false;
-    };
-    units
-        .iter()
-        .max_by_key(|unit| unit.end().get() - unit.start().get())
-        .is_some_and(|widest| widest.start() == tap && start == tap && end > widest.end())
-}
-
-fn promote_units(
-    units: &[Utf8Span],
-    tap: Option<Utf8Offset>,
-    hits: &mut Vec<JapaneseLookupHit>,
-    mut remove: impl FnMut(usize),
-) -> bool {
-    let mut front = Vec::new();
-    let mut moved = false;
-    let mut index = 0;
-    while index < hits.len() {
-        if outranks_units(units, tap, hits[index].span.start(), hits[index].span.end()) {
-            moved |= index != front.len();
-            remove(index);
-            front.push(hits.remove(index));
-        } else {
-            index += 1;
-        }
-    }
-    for span in units {
-        if let Some(index) = hits.iter().position(|hit| hit.span == *span) {
-            moved |= index > 0;
-            remove(index);
-            front.push(hits.remove(index));
-        }
-    }
-    front.append(hits);
-    *hits = front;
-    moved
 }

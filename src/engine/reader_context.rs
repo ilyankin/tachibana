@@ -296,7 +296,7 @@ fn cancellation_stops_before_analysis_and_after_the_callback() {
 mod ranking {
     use super::*;
     use crate::{
-        Catalog, Engine, engine::header_batch::install, query::AnalysisEvent, resolution::Observer,
+        Catalog, Engine, diagnostics::Observer, engine::header_batch::install, query::AnalysisEvent,
     };
 
     struct Observe<F>(F);

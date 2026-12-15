@@ -887,3 +887,30 @@ fn v2_token_only_and_ruby_projections_keep_the_original_highlight() {
         ContractErrorCode::InvalidSpan
     );
 }
+
+#[test]
+fn te_auxiliary_preference_preserves_sections_and_matches_selective_loading() {
+    let (_dir, root) = store(&[
+        (
+            "first",
+            json!([["みる", "みる", "", "v1", 0, ["see"], 1, ""]]),
+            json!([]),
+        ),
+        (
+            "second",
+            json!([
+                ["みる", "みる", "", "v1", 0, ["see"], 1, ""],
+                ["みる", "みる", "aux-v", "v1", 0, ["try"], 2, ""],
+            ]),
+            json!([["aux-v", "partOfSpeech", 0, "", 0]]),
+        ),
+    ]);
+    let session = analyzed(&root, Fixed);
+    let stages = Stages::capture(None, &session, &tap("やってみてーな", 9));
+    let sections = &stages.words.words[0].sections;
+    assert_eq!(sections.len(), 2);
+    assert_eq!(sections[0].title, "first");
+    assert_eq!(sections[1].title, "second");
+    assert_eq!(sections[1].articles[0].source.row, 2);
+    assert_eq!(sections[1].articles[1].source.row, 1);
+}

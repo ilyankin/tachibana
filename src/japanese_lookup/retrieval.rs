@@ -7,10 +7,10 @@ use super::{
     JapaneseLookupHit, JapaneseLookupLimit, JapaneseLookupOptions, JapaneseLookupResults,
     JapaneseLookupStats, JapaneseRanking,
 };
+use crate::diagnostics::Observer;
 use crate::diagnostics::{Reason, Stage, Trace, TraceEvent};
 use crate::language::{cost, deinflect, japanese};
 use crate::ranking::RankedHit;
-use crate::resolution::Observer;
 use crate::storage::filter::{FxHashMap, FxHashSet};
 use crate::{
     CancellationToken, Error, FormOfLimit, FormOfPath, InflectionClass, LookupHit, LookupSession,
@@ -39,6 +39,7 @@ pub(super) fn collect(
         limits_reached: Vec::new(),
         stats: JapaneseLookupStats::default(),
         context: None,
+        expression_first: false,
     };
     let mut units = if let (true, Some(position), Some(analysis)) =
         (options.context.nested_units, position, analysis)
@@ -466,7 +467,7 @@ fn lookup_ranked(
     let mut reserved = Vec::new();
     let mut longer: Vec<_> = groups
         .keys()
-        .filter(|&&(start, end)| super::outranks_units(units, position, start, end))
+        .filter(|&&(start, end)| context::outranks_units(units, position, start, end))
         .copied()
         .collect();
     longer.sort_by_key(|&(_, end)| Reverse(end));

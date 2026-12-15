@@ -1,8 +1,8 @@
 use crate::{
     CancellationToken, CandidateSet, ContextMode, Error, JapaneseLookupOptions, LoadedResolution,
     LookupSession, PreparedText, Resolution, TextCoordinateMap, TextPosition, Utf8Offset, Utf8Span,
-    diagnostics::{Explanation, Trace},
-    resolution::{Observer, TapInput, resolve_tap},
+    diagnostics::{Explanation, Observer, Trace},
+    resolution::{TapInput, resolve_tap},
 };
 
 use super::{limits, validate_max_words};

@@ -221,6 +221,7 @@ The te-form and auxiliary make one word with a multi-step inflection chain (deci
 | Word | Reading | Class |
 |---|---|---|
 | 支える | ささえる | v1 |
+| 習う | ならう | v5 |
 | 来る | くる | vk |
 | 行く | いく | v5 |
 | 読む | よむ | v5 |
@@ -234,6 +235,7 @@ The te-form and auxiliary make one word with a multi-step inflection chain (deci
 |---|---|---|---|---|---|
 | ［支］えておいた | 支え/支える:動詞.一般 て:助詞.接続助詞 おい/おく:動詞.非自立可能 た:助動詞 | 支える (支えておいた) | 支える (支えておいた) | no | ておく |
 | ［支］えている | 支え/支える:動詞.一般 て:助詞.接続助詞 いる:動詞.非自立可能 | 支える (支えている) | 支える (支えている) | no | ている |
+| 前に［習］っている | 前:名詞.普通名詞 に:助詞.格助詞 習っ/習う:動詞.一般 て:助詞.接続助詞 いる:動詞.非自立可能 | 習う (習っている) | 習う (習っている) | no | Keep the progressive auxiliary inside the displayed span |
 | ［支］えてしまった | 支え/支える:動詞.一般 て:助詞.接続助詞 しまっ/しまう:動詞.非自立可能 た:助動詞 | 支える (支えてしまった) | 支える (支えてしまった) | no | てしまう |
 | ［支］えてみた | 支え/支える:動詞.一般 て:助詞.接続助詞 み/みる:動詞.非自立可能 た:助動詞 | 支える (支えてみた) | 支える (支えてみた) | no | てみる |
 | ［来］てほしい | 来/来る:動詞.非自立可能 て:助詞.接続助詞 ほしい/ほしい/欲しい:形容詞.非自立可能 | 来る (来てほしい) | 来る (来てほしい) | no | てほしい with 形容詞.非自立可能 |
@@ -639,3 +641,16 @@ Only the optional normalized spelling tier selects a homophone by its spelling. 
 |---|---|---|---|---|---|
 | 顔［す］んな | 顔:名詞.普通名詞.一般 すん/する/為る:動詞.非自立可能.*.*.サ行変格.終止形-撥音便 な:助詞.終助詞 | 為る (すんな) | 為る (すんな) | no | The prohibitive な closes すんな, which the analyzer tags as a final particle |
 | 25［歳］ | 25:名詞.数詞? 歳:接尾辞.名詞的.助数詞 | 歳 (歳) | 歳 (歳) | no | 5歳 inside 25歳 is not a candidate: a match never starts between two digits |
+
+## Motion after a completed action
+
+| Word | Reading | Class |
+|---|---|---|
+| 引く | ひく | v5 |
+| 持つ | もつ | v5 |
+
+| Text | Analysis | Without analysis | First word | Expression | Why |
+|---|---|---|---|---|---|
+| 喉風邪［引］いて行った | 喉風邪:名詞.普通名詞 引い/引く:動詞.一般 て:助詞.接続助詞 行っ/行く:動詞.非自立可能 た:助動詞 | 引く (引いて行った) | 引く (引いて) | no | Catching a cold precedes the trip |
+| 風邪を［引］いて行く | 風邪:名詞.普通名詞 を:助詞.格助詞 引い/引く:動詞.一般 て:助詞.接続助詞 行く:動詞.非自立可能 | 引く (引いて行く) | 引く (引いて) | no | The same idiom with the object particle |
+| 荷物を［持］って行った | 荷物:名詞.普通名詞 を:助詞.格助詞 持っ/持つ:動詞.一般 て:助詞.接続助詞 行っ/行く:動詞.非自立可能 た:助動詞 | 持つ (持って行った) | 持つ (持って行った) | no | Keep the directional reading of carrying something away |

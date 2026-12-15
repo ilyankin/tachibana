@@ -337,6 +337,14 @@ fn ruby_order_and_highlight_keep_original_evidence_span() {
     assert_eq!(word.primary_evidence().span().range(), 4..7);
     assert_eq!(word.span().range(), 4..10);
     let events = explanation.events();
+    let selected = events
+        .iter()
+        .find(|e| e.reason == Reason::SelectedWord)
+        .unwrap();
+    assert_eq!(selected.old_span, Some(word.primary_evidence().span()));
+    assert_eq!(selected.new_span, Some(word.span()));
+    assert_eq!(selected.parents.len(), 2);
+    assert_eq!(selected.parents[0], explanation.pre_filter_groups()[0].id());
     assert!(events.iter().any(|e| e.reason == Reason::RubyContradicted));
     assert!(events.iter().any(|e| e.reason == Reason::RubyConfirmed
         && e.old_span == Some(word.primary_evidence().span())

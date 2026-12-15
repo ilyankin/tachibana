@@ -1,6 +1,7 @@
 //! Conjugation rules, applicability guards and cached optional rule groups.
 
 use super::{Inflection, InflectionClass, Inflections, Node, RuleSet};
+use crate::language::inflection::{MASU, NASAL_ENDINGS, PAST, SOKUON_ENDINGS, TE, VOICED_I_ENDING};
 use crate::language::normalize::{is_kanji, is_katakana};
 use std::sync::OnceLock;
 
@@ -463,7 +464,7 @@ fn push_honorific_rules(rules: &mut Vec<Rule>) {
     for verb in HONORIFIC_MASU_VERBS {
         let polite = format!("{}い", verb.trim_end_matches('る'));
         for (ending, reason) in [
-            ("ます", Polite),
+            (MASU, Polite),
             ("ました", PolitePast),
             ("ません", PoliteNegative),
             ("ませんでした", PoliteNegativePast),
@@ -493,7 +494,7 @@ fn push_te_stem_rules(
 ) {
     use InflectionClass::{Godan, Ichidan};
     rules.push(Rule::with_input(unvoiced, "る", Ichidan, reason, input));
-    for lemma in ["う", "つ", "る"] {
+    for lemma in SOKUON_ENDINGS {
         let mut rule = Rule::with_input(format!("っ{unvoiced}"), lemma, Godan, reason, input);
         if lemma == "う" {
             rule.guard = Guard::RegularU;
@@ -512,12 +513,12 @@ fn push_te_stem_rules(
     ));
     rules.push(Rule::with_input(
         format!("い{voiced}"),
-        "ぐ",
+        VOICED_I_ENDING,
         Godan,
         reason,
         input,
     ));
-    for lemma in ["ぬ", "ぶ", "む"] {
+    for lemma in NASAL_ENDINGS {
         rules.push(Rule::with_input(
             format!("ん{voiced}"),
             lemma,
@@ -598,7 +599,7 @@ fn rules(
     use InflectionClass::*;
     let mut rules = Vec::new();
     for (ending, reason) in [
-        ("ます", Polite),
+        (MASU, Polite),
         ("ました", PolitePast),
         ("ません", PoliteNegative),
         ("ませんでした", PoliteNegativePast),
@@ -611,8 +612,8 @@ fn rules(
     push_honorific_rules(&mut rules);
     push_renyokei_rules(&mut rules, "たい", Desiderative, ADJECTIVE_AUXILIARY);
 
-    push_te_stem_rules(&mut rules, "た", "だ", Past, Input::Ending);
-    push_te_stem_rules(&mut rules, "て", "で", Te, Input::Ending);
+    push_te_stem_rules(&mut rules, PAST[0], PAST[1], Past, Input::Ending);
+    push_te_stem_rules(&mut rules, TE[0], TE[1], Te, Input::Ending);
     push_te_stem_rules(
         &mut rules,
         "ている",
@@ -1245,7 +1246,7 @@ fn push_auxiliary_rules(rules: &mut Vec<Rule>) {
         ("でらっしゃい", "でらっしゃる"),
     ] {
         for (ending, reason) in [
-            ("ます", Polite),
+            (MASU, Polite),
             ("ました", PolitePast),
             ("ません", PoliteNegative),
             ("ませんでした", PoliteNegativePast),
