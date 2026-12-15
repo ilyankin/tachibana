@@ -1,0 +1,6 @@
+{
+  "ContractErrorCode": ["UnsupportedContractVersion","InvalidWordId","ForeignResolution","StaleResolution","ResolutionCapacity","ResponseTooLarge","Cancelled"],
+  "context": ["Automatic","Disabled","Required"],
+  "context_status": ["Disabled","Unavailable","Applied","Failed"],
+  "outcome": ["Found","TokenOnly","NoMatch"]
+}

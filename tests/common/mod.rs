@@ -109,7 +109,7 @@ pub(crate) fn sha256_hex(bytes: impl AsRef<[u8]>) -> String {
 /// Option sets of earlier evaluation variants. Regression tests and frozen pools were recorded with them, so they live
 /// here after the variants left `eval`.
 pub(crate) mod presets {
-    use tachibana::{
+    use tachibana::search::{
         FormOfOptions, JapaneseLookupOptions, JapaneseRanking, MorphologyGroups,
         NormalizationOptions,
     };

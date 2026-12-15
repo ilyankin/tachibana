@@ -1,8 +1,8 @@
 //! Lookup requests, responses and host profiles.
 
 use super::{
-    Article, CoordinateUnit, DualOffset, EntryRef, FormOfPath, JapaneseLookupHit, LookupAtHit,
-    LookupHit, Metadata, Tag, TermMeta,
+    Article, CoordinateUnit, DictionaryMetadata, DualOffset, EntryRef, FormOfPath,
+    JapaneseLookupHit, LookupAtHit, LookupHit, Tag, TermMeta,
 };
 use crate::TermKey;
 use crate::{
@@ -163,7 +163,7 @@ pub struct JapaneseLookupAtRequest {
     pub request_id: u64,
     /// Source text containing the tapped word.
     pub text: String,
-    /// Tap offset in `text`, measured in `unit`.
+    /// Offset in `text`, measured in `unit`.
     pub position: u32,
     /// Coordinate system for `position`.
     pub unit: CoordinateUnit,
@@ -409,7 +409,7 @@ pub struct MetadataResponse {
     /// Request identifier echoed from [`MetadataRequest::request_id`].
     pub request_id: u64,
     /// Snapshot `index.json` metadata.
-    pub metadata: Metadata,
+    pub metadata: DictionaryMetadata,
 }
 
 /// Request envelope for frequency, pitch and IPA data of terms.

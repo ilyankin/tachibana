@@ -51,6 +51,18 @@ pub enum ContractErrorCode {
     /// The installation was written by a library with another storage schema; the host installs the dictionaries
     /// again.
     SchemaVersion,
+    /// Unsupported host request version.
+    UnsupportedContractVersion,
+    /// Word does not belong to the selected resolution.
+    InvalidWordId,
+    /// Handle belongs to another session or worker generation.
+    ForeignResolution,
+    /// Resolution was released or is unavailable.
+    StaleResolution,
+    /// Release a resolution before admitting another.
+    ResolutionCapacity,
+    /// The whole response exceeds the host budget.
+    ResponseTooLarge,
 }
 
 impl ContractErrorCode {
@@ -77,6 +89,12 @@ impl ContractErrorCode {
             Self::DiskFull => "DiskFull",
             Self::AlreadyInstalled => "AlreadyInstalled",
             Self::SchemaVersion => "SchemaVersion",
+            Self::UnsupportedContractVersion => "UnsupportedContractVersion",
+            Self::InvalidWordId => "InvalidWordId",
+            Self::ForeignResolution => "ForeignResolution",
+            Self::StaleResolution => "StaleResolution",
+            Self::ResolutionCapacity => "ResolutionCapacity",
+            Self::ResponseTooLarge => "ResponseTooLarge",
         }
     }
 }
@@ -170,6 +188,8 @@ impl ContractError {
             }
             Error::InvalidLimit => ContractErrorCode::InvalidLimit,
             Error::InvalidLookupOptions(_) => ContractErrorCode::InvalidLookupOptions,
+            Error::InvalidWordId => ContractErrorCode::InvalidWordId,
+            Error::StaleResolution => ContractErrorCode::StaleResolution,
             Error::InvalidArgument(_) => ContractErrorCode::InvalidArgument,
             Error::InvalidId(_) => ContractErrorCode::InvalidId,
             Error::SnapshotUnavailable(_) => ContractErrorCode::SnapshotUnavailable,
@@ -194,7 +214,9 @@ impl ContractError {
                 }
             }
             Error::Storage(_) => ContractErrorCode::Storage,
-            Error::ContextAnalysis(_) => ContractErrorCode::ContextAnalysis,
+            Error::ContextUnavailable | Error::ContextAnalysis(_) => {
+                ContractErrorCode::ContextAnalysis
+            }
             Error::Zip(_) => ContractErrorCode::InvalidArchive,
             // Only archives give malformed JSON and term rows: stored JSON fails as `InvalidStore`.
             Error::MissingTermBanks

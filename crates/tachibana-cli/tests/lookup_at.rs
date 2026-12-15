@@ -1,6 +1,6 @@
 use serde_json::json;
 use std::{fs::File, io::Write, path::Path};
-use tachibana::{ImportOptions, Importer};
+use tachibana::{Catalog, ImportOptions};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 fn install(root: &Path, terms: &[(&str, &str)]) -> tachibana::DictionaryInfo {
@@ -37,7 +37,7 @@ fn install(root: &Path, terms: &[(&str, &str)]) -> tachibana::DictionaryInfo {
             .unwrap();
     }
     archive.finish().unwrap();
-    Importer::open(root)
+    Catalog::open(root)
         .unwrap()
         .import_file(&path, &ImportOptions::default())
         .unwrap()

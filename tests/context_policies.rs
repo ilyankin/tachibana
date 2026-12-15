@@ -7,8 +7,8 @@ use std::sync::{
 };
 use tachibana::CancellationToken;
 use tachibana::{
-    AnalysisMode, AnalyzedToken, AnalyzedUnit, ContextAnalysis, ContextAnalyzer, Engine, Error,
-    ImportOptions, Importer, JapaneseLookupOptions, Utf8Offset, Utf8Span,
+    AnalysisMode, AnalyzedToken, AnalyzedUnit, Catalog, ContextAnalysis, ContextAnalyzer, Engine,
+    Error, ImportOptions, Utf8Offset, Utf8Span, search::JapaneseLookupOptions,
 };
 
 fn setup(rows: Value) -> (tempfile::TempDir, Engine) {
@@ -20,7 +20,7 @@ fn setup(rows: Value) -> (tempfile::TempDir, Engine) {
         &[("term_bank_1.json", serde_json::to_vec(&rows).unwrap())],
     );
     let root = directory.path().join("store");
-    Importer::open(&root)
+    Catalog::open(&root)
         .unwrap()
         .import_file(archive, &ImportOptions::default())
         .unwrap();
@@ -97,12 +97,15 @@ fn zero_width_nested_tokens_do_not_fail_search_or_supply_tapped_spans() {
             .session()
             .unwrap();
         for position in [0, 3] {
-            host.lookup_reader_cards(&tachibana::contract::ReaderLookupRequest::new(
-                7,
-                text,
-                position,
-                tachibana::contract::CoordinateUnit::Utf8Bytes,
-            ))
+            host.lookup_words(
+                &tachibana::contract::ResolveRequest::new(
+                    7,
+                    text,
+                    position,
+                    tachibana::contract::CoordinateUnit::Utf8Bytes,
+                ),
+                &CancellationToken::default(),
+            )
             .unwrap();
         }
     }
@@ -216,7 +219,7 @@ fn nested_components_and_whole_word_survive_small_hit_limits_and_repeated_taps()
             .unwrap(),
         )],
     );
-    Importer::open(_dir.path().join("store"))
+    Catalog::open(_dir.path().join("store"))
         .unwrap()
         .import_file(extra, &ImportOptions::default())
         .unwrap();
@@ -259,24 +262,19 @@ fn nested_components_and_whole_word_survive_small_hit_limits_and_repeated_taps()
         }
     }
     assert_eq!(calls.load(Ordering::SeqCst), 1);
-    // Reader grouping must preserve the same first two cards despite duplicate articles.
+    // Reader grouping must preserve the same first two words despite duplicate articles.
     let host = tachibana::contract::HostEngine::from(engine)
         .session()
         .unwrap();
-    let config = {
-        let mut config = tachibana::contract::ReaderLookupOptions::default();
-        config.nested_units = Some(true);
-        config.limit = 2;
-        config
-    };
-    let request = tachibana::contract::ReaderLookupRequest::new(
+    let mut request = tachibana::contract::ResolveRequest::new(
         1,
         text,
         4,
         tachibana::contract::CoordinateUnit::Utf16CodeUnits,
     );
+    request.max_words = Some(2);
     let response = host
-        .lookup_reader(&request.clone().with_options(config.clone()))
+        .resolve(&request, &CancellationToken::default())
         .unwrap();
     assert_eq!(
         response
@@ -286,7 +284,7 @@ fn nested_components_and_whole_word_survive_small_hit_limits_and_repeated_taps()
             .collect::<Vec<_>>(),
         ["公務", "国家公務員"]
     );
-    assert_eq!(response.highlight.unwrap().utf8.start, 10);
+    assert_eq!(response.decision.highlight.unwrap().utf8.start, 10);
 }
 
 #[test]
@@ -327,7 +325,7 @@ fn malformed_nested_units_are_errors_and_source_budgets_remain_bounded() {
         } else {
             let found = found.unwrap();
             assert!(found.stats.source_candidates <= 1 && found.stats.candidates_generated <= 1);
-            assert!(found.truncated());
+            assert!(found.is_truncated());
         }
     }
 }
@@ -485,4 +483,43 @@ fn at_the_start_of_a_compound_the_longest_dictionary_component_comes_first() {
         let expected = ["神奈川県", "神奈川"];
         assert_eq!(terms, expected[..limit.min(2) as usize], "{limit}");
     }
+}
+
+#[test]
+fn nested_units_cannot_restore_a_fragment_of_a_number() {
+    #[derive(Debug)]
+    struct Number;
+    impl ContextAnalyzer for Number {
+        fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+            Ok(common::cases::tokens(text, "２5歳:名詞").unwrap())
+        }
+        fn analyze_with_units(&self, text: &str) -> Result<ContextAnalysis, Error> {
+            let tokens = self.analyze(text)?;
+            let parts = common::cases::tokens(text, "２:名詞 5歳:名詞").unwrap();
+            let unit = AnalyzedUnit::new(tokens[0].span, AnalysisMode::A, parts);
+            Ok(ContextAnalysis::new(tokens).with_units(vec![unit]))
+        }
+    }
+    let (_dir, engine) = setup(json!([
+        ["5歳", "ごさい", "", "", 0, ["five"], 1, ""],
+        ["２5歳", "にじゅうごさい", "", "", 0, ["twenty-five"], 2, ""],
+    ]));
+    let session = engine
+        .with_context_analyzer(Arc::new(Number))
+        .session()
+        .unwrap();
+    let text = "２5歳";
+    let mut options = JapaneseLookupOptions::extended();
+    options.context.rerank = true;
+    options.context.nested_units = true;
+    let result = session
+        .lookup_japanese_at(
+            text,
+            Utf8Offset::new(text, 4).unwrap(),
+            &options,
+            &CancellationToken::default(),
+        )
+        .unwrap();
+    assert_eq!(result.hits[0].hit.term, text);
+    assert!(result.hits.iter().all(|hit| hit.hit.term != "5歳"));
 }

@@ -3,7 +3,7 @@ use std::assert_matches;
 use std::process::Command;
 use std::{fs::File, io::Write, path::Path};
 use tachibana::{
-    AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, Utf8Span,
+    AnalyzedToken, Catalog, ContextAnalyzer, Engine, Error, ImportOptions, Utf8Span,
     eval::{
         AcceptedEntry, AnnotationStatus, DatasetSplit, DictionarySnapshotRef, EvalCase, EvalReport,
         EvalVariant, FailureBucket, OffsetUnit, ReaderExperiments, evaluate_reader_experiments,
@@ -180,7 +180,7 @@ fn install_synthetic(root: &Path) -> DictionarySnapshotRef {
         zip.write_all(&serde_json::to_vec(&value).unwrap()).unwrap();
     }
     zip.finish().unwrap();
-    let info = Importer::open(root)
+    let info = Catalog::open(root)
         .unwrap()
         .import_file(&source, &ImportOptions::default())
         .unwrap();
@@ -219,6 +219,7 @@ fn make_case(
         accepted_lemmas: lemmas.into_iter().map(str::to_owned).collect(),
         accepted_readings: readings.into_iter().map(str::to_owned).collect(),
         accepted_entries: entries,
+        reader_labels: Default::default(),
         forbidden_spans,
         forbidden_lemmas: forbidden_lemmas.into_iter().map(str::to_owned).collect(),
         dictionary_snapshot: snapshot.clone(),
@@ -612,4 +613,252 @@ impl ContextAnalyzer for ReaderAnalyzer {
                 .with_pos(vec!["動詞".to_owned(), "一般".to_owned()]),
         ])
     }
+}
+
+#[test]
+fn eval_words_scores_each_annotated_character_but_counts_a_word_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("store");
+    let snapshot = install_synthetic(&store);
+    let dataset = dir.path().join("cards.jsonl");
+    let report = dir.path().join("results.json");
+    let parity = dir.path().join("taps.tsv");
+    let mut label = json!({
+        "id":"eat", "domain":"prose", "document_id":"page", "split":"held_out",
+        "source_text":"🍡食べる", "position":4, "offset_unit":"utf8_bytes",
+        "accepted_spans":[[4,13]], "accepted_lemmas":["食べる"], "accepted_readings":["たべる"],
+        "accepted_entries":[{"bank":1,"row":1,"term":"食べる","reading":"たべる"}],
+        "reader_labels":{"position_span":[4,13],"preferred_spellings":["食べる"]},
+        "dictionary_snapshot":snapshot,"phenomena":["verb"],"annotation_status":"verified",
+        "reviewer":"test","source_ref":"test","usage_terms":"CC0"
+    });
+    let run = || {
+        Command::new(env!("CARGO_BIN_EXE_tachibana"))
+            .arg("eval-words")
+            .arg(&store)
+            .arg(&dataset)
+            .arg("--output")
+            .arg(&report)
+            .arg("--parity-output")
+            .arg(&parity)
+            .args(["--check-utf16", "--format", "json"])
+            .output()
+            .unwrap()
+    };
+    std::fs::write(&dataset, label.to_string()).unwrap();
+    let output = run();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let json: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(json["command"], "eval-words");
+    let file: Value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
+    assert_eq!(file, json["result"]);
+    assert_eq!(file["schema"], "reader-words-v1");
+    assert_eq!(file["measured_call"], "HostSession::lookup_words");
+    let extended = &file["variants"]["reader_extended"];
+    assert_eq!(extended["overall"]["replay_divergences"], 0);
+    assert_eq!(
+        extended["cases"][0]["positions"].as_array().unwrap().len(),
+        3
+    );
+    for tap in extended["cases"][0]["positions"].as_array().unwrap() {
+        assert_eq!(tap["resolved_rank"], 1);
+        assert_eq!(tap["resolved_rank"], tap["shown_rank"]);
+        assert_eq!(tap["replay_diverged"], false);
+    }
+    let metrics = &extended["by_split"]["held_out"];
+    assert_eq!(metrics["shown_top_1"]["count"], 1);
+    assert_eq!(metrics["shown_top_1"]["total"], 1);
+    assert_eq!(metrics["all_character_span"]["total"], 3);
+    assert_eq!(metrics["spelling_top_1"]["count"], 1);
+    assert_eq!(metrics["sense_top_1"]["total"], 0);
+    assert_eq!(extended["cases"][0]["positions"][2]["position"]["utf16"], 4);
+    let dump = std::fs::read_to_string(&parity).unwrap();
+    let records: Vec<Value> = dump
+        .lines()
+        .map(|line| {
+            use sha2::{Digest, Sha256};
+            let (digest, body) = line.split_once('\t').unwrap();
+            let mut expected = String::new();
+            for byte in Sha256::digest(body) {
+                use std::fmt::Write;
+                write!(&mut expected, "{byte:02x}").unwrap();
+            }
+            assert_eq!(digest, expected);
+            serde_json::from_str(body).unwrap()
+        })
+        .collect();
+    assert_eq!(records.len(), 4);
+    assert_eq!(records[0]["taps"], 3);
+    assert_eq!(records[1]["case"], "eat");
+    assert_eq!(records[3]["byte"], 10);
+    assert!(records[1]["direct"]["hits"].is_array());
+    assert!(records[1]["grouped"]["words"].is_array());
+    assert!(records[1]["reader"]["words"][0]["sections"][0]["articles"][0]["glossary"].is_array());
+    assert!(!dump.contains(file["snapshots"][0]["snapshot_id"].as_str().unwrap()));
+    assert!(!run().status.success());
+    assert_eq!(std::fs::read_to_string(&parity).unwrap(), dump);
+    let compare = || {
+        Command::new(env!("CARGO_BIN_EXE_tachibana"))
+            .arg("eval-words")
+            .arg(&store)
+            .arg(&dataset)
+            .arg("--compare-with")
+            .arg(&report)
+            .args(["--format", "json"])
+            .output()
+            .unwrap()
+    };
+    let mut prior = file.clone();
+    prior["variants"]["reader_extended"]["cases"][0]["positions"][0]["resolved_rank"] = json!(2);
+    prior["variants"]["reader_extended"]["cases"][0]["positions"][0]["shown_rank"] = json!(2);
+    std::fs::write(&report, prior.to_string()).unwrap();
+    let compared = compare();
+    assert!(
+        compared.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compared.stderr)
+    );
+    let compared: Value = serde_json::from_slice(&compared.stdout).unwrap();
+    assert_eq!(
+        compared["result"]["previous"][0]["shown_top_1"]["improved"],
+        json!(["eat"])
+    );
+    assert_eq!(
+        compared["result"]["previous"][0]["shown_top_3"]["improved"],
+        json!([])
+    );
+    prior["variants"]["reader_extended"]["cases"][0]["positions"] = json!([]);
+    std::fs::write(&report, prior.to_string()).unwrap();
+    let broken = compare();
+    assert!(!broken.status.success());
+    assert!(String::from_utf8_lossy(&broken.stderr).contains("positions"));
+    std::fs::write(&report, file.to_string()).unwrap();
+    label["id"] = json!("new-label");
+    std::fs::write(&dataset, label.to_string()).unwrap();
+    let changed = compare();
+    assert!(!changed.status.success());
+    assert!(String::from_utf8_lossy(&changed.stderr).contains("dataset"));
+    label["reader_labels"]["position_span"] = json!([0, 13]);
+    std::fs::write(&dataset, label.to_string()).unwrap();
+    let invalid = run();
+    assert!(!invalid.status.success());
+    assert!(String::from_utf8_lossy(&invalid.stderr).contains("position_span"));
+}
+
+#[test]
+fn eval_words_distinguishes_hit_budgets_and_matches_mixed_unicode_v2_host() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("../../../tests/fixtures/contract-v2.json")).unwrap();
+    assert_eq!(fixture["tap"]["text"], "🍡生");
+    assert_eq!(fixture["tap"]["position"], 2);
+
+    let bin = env!("CARGO_BIN_EXE_tachibana");
+    let help = Command::new(bin)
+        .args(["eval-words", "--help"])
+        .output()
+        .unwrap();
+    assert!(help.status.success());
+    let help_text = String::from_utf8(help.stdout).unwrap();
+    assert!(
+        help_text.contains("hit budget") && help_text.contains("word cap"),
+        "{help_text}"
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("store");
+    let archive = dir.path().join("unicode-fixture.zip");
+    {
+        let mut writer = ZipWriter::new(File::create(&archive).unwrap());
+        let opts = SimpleFileOptions::default();
+        writer.start_file("index.json", opts).unwrap();
+        writer
+            .write_all(
+                &serde_json::to_vec(&json!({
+                    "title": "Unicode Fixture",
+                    "revision": "1",
+                    "format": 3
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        writer.start_file("term_bank_1.json", opts).unwrap();
+        writer
+            .write_all(
+                &serde_json::to_vec(&json!([
+                    ["生", "せい", null, "", 10, ["life"], 1, ""],
+                    ["生", "しょう", null, "", 5, ["birth"], 2, ""]
+                ]))
+                .unwrap(),
+            )
+            .unwrap();
+        writer.finish().unwrap();
+    }
+    let installed = Catalog::open(&store)
+        .unwrap()
+        .import_file(&archive, &ImportOptions::default())
+        .unwrap();
+    let snapshot = DictionarySnapshotRef {
+        title: installed.title,
+        revision: installed.revision,
+        source_sha256: installed.source_sha256,
+    };
+
+    let dataset = dir.path().join("unicode.jsonl");
+    let case = json!({
+        "id": "unicode-tap",
+        "domain": "prose",
+        "document_id": "unicode-doc",
+        "split": "held_out",
+        "source_text": fixture["tap"]["text"],
+        "position": 4,
+        "offset_unit": "utf8_bytes",
+        "accepted_spans": [[4, 7]],
+        "accepted_lemmas": ["生"],
+        "accepted_readings": ["せい"],
+        "accepted_entries": [{"bank": 1, "row": 1, "term": "生", "reading": "せい"}],
+        "dictionary_snapshot": snapshot,
+        "phenomena": ["unicode"],
+        "annotation_status": "verified",
+        "reviewer": "test",
+        "source_ref": "contract-v2",
+        "usage_terms": "CC0"
+    });
+    std::fs::write(&dataset, case.to_string()).unwrap();
+
+    let out = Command::new(bin)
+        .args([
+            "eval-words",
+            store.to_str().unwrap(),
+            dataset.to_str().unwrap(),
+            "--check-utf16",
+            "--limit",
+            "16",
+            "--format",
+            "json",
+            "-q",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let result = &json["result"];
+    assert_eq!(result["schema"], "reader-words-v1");
+    assert_eq!(result["measured_call"], "HostSession::lookup_words");
+    assert_eq!(result["options"]["limit"], 16);
+    assert_eq!(result["options"]["without_particle_filter"], false);
+    assert_eq!(result["options"]["normalized_spelling"], false);
+    let tap = &result["variants"]["reader_extended"]["cases"][0]["positions"][0];
+    assert_eq!(tap["position"]["utf8"], 4);
+    assert_eq!(tap["position"]["utf16"], 2);
+    assert_eq!(tap["resolved_rank"], 1);
+    assert_eq!(tap["shown_rank"], 1);
+    assert_eq!(tap["replay_diverged"], false);
 }

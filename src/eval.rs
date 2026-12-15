@@ -1,5 +1,8 @@
 //! Reproducible quality and latency evaluation harness (see `docs/evaluation/README.md`).
 
+pub mod parity;
+pub mod words;
+
 use crate::{
     CancellationToken, DictionaryInfo, Engine, Error, FormOfPath, FrequencyInfo,
     JapaneseLookupLimit, JapaneseLookupOptions, LookupHit, LookupSession, Utf8Offset, Utf8Span,
@@ -139,6 +142,9 @@ pub struct EvalCase {
     pub reviewer: String,
     pub source_ref: String,
     pub usage_terms: String,
+    #[serde(default, skip_serializing_if = "words::Labels::is_empty")]
+    #[serde(alias = "card_labels")]
+    pub reader_labels: words::Labels,
 }
 
 impl EvalCase {
@@ -176,6 +182,9 @@ pub enum EvalVariant {
     /// Baseline profile plus the uninflected reading tier alone.
     #[serde(rename = "reader_contextual_reading")]
     ReaderContextualReading,
+    /// Current contextual profile with normalized spelling as a final tie-breaker.
+    #[serde(rename = "reader_contextual_normalized_spelling")]
+    ReaderContextualNormalizedSpelling,
     /// Baseline contextual profile plus `particle_pairs` alone.
     #[serde(rename = "reader_contextual_pairs")]
     ReaderContextualPairs,
@@ -209,6 +218,7 @@ impl EvalVariant {
             Self::ReaderExtendedWeightedTie => "reader_extended_weighted_tie",
             Self::ReaderContextualWeightedTie => "reader_contextual_weighted_tie",
             Self::ReaderContextualNested => "reader_contextual_nested",
+            Self::ReaderContextualNormalizedSpelling => "reader_contextual_normalized_spelling",
             Self::ReaderContextualReading => "reader_contextual_reading",
             Self::ReaderContextualPairs => "reader_contextual_pairs",
             Self::ReaderContextualFinalPairs => "reader_contextual_final_pairs",
@@ -456,6 +466,22 @@ pub struct EvalDataset {
     pub sha256: String,
 }
 
+/// Hash an external analyzer or other evaluation input without loading the file into memory.
+pub fn file_sha256(path: impl AsRef<Path>) -> Result<String, Error> {
+    use std::io::Read;
+    let mut input = fs::File::open(path)?;
+    let mut hash = Sha256::new();
+    let mut buf = [0; 65536];
+    loop {
+        let n = input.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buf[..n]);
+    }
+    Ok(crate::catalog::hex_digest(&hash.finalize()))
+}
+
 pub fn load_dataset_jsonl(path: impl AsRef<Path>) -> Result<EvalDataset, Error> {
     let path = path.as_ref();
     let bytes = fs::read(path)?;
@@ -471,7 +497,7 @@ pub fn load_dataset_jsonl(path: impl AsRef<Path>) -> Result<EvalDataset, Error> 
 pub fn parse_dataset_jsonl(content: &str, label: &str) -> Result<EvalDataset, Error> {
     let mut hasher = Sha256::new();
     hasher.update(content.as_bytes());
-    let sha256 = crate::importer::hex_digest(&hasher.finalize());
+    let sha256 = crate::catalog::hex_digest(&hasher.finalize());
 
     let mut cases = Vec::new();
     for (line_idx, raw_line) in content.lines().enumerate() {
@@ -626,6 +652,7 @@ pub struct ReaderExperiments {
     pub transformation_costs: bool,
     pub nested_context: bool,
     pub reading_ranking: bool,
+    pub normalized_spelling: bool,
     /// Add `reader_contextual_pairs`: the baseline contextual profile plus `particle_pairs`.
     pub particle_pairs: bool,
     /// Compare the current contextual profile with and without `final_particle_pairs`.
@@ -651,6 +678,7 @@ pub fn evaluate_reader_experiments(
     if (experiments.name_filter
         || experiments.nested_context
         || experiments.reading_ranking
+        || experiments.normalized_spelling
         || experiments.particle_pairs
         || experiments.final_particle_pairs
         || experiments.kana_expressions
@@ -658,13 +686,16 @@ pub fn evaluate_reader_experiments(
         && session.context_analyzer().is_none()
     {
         return Err(Error::InvalidLookupOptions(
-            "name-filter evaluation requires an attached analyzer",
+            "context policy evaluation requires an attached analyzer",
         ));
     }
     let contextual = session.context_analyzer().is_some();
     let mut variants = vec![EvalVariant::ReaderExtended];
     if contextual {
         variants.push(EvalVariant::ReaderContextual);
+    }
+    if experiments.normalized_spelling {
+        variants.push(EvalVariant::ReaderContextualNormalizedSpelling);
     }
     if experiments.final_particle_pairs {
         variants.push(EvalVariant::ReaderContextualWithoutFinalPairs);
@@ -745,14 +776,6 @@ fn evaluate_engine(
     }
     drop(session);
 
-    let defaults = JapaneseLookupOptions::default();
-    let total_documents = dataset
-        .cases
-        .iter()
-        .map(|case| case.document_id.as_str())
-        .collect::<HashSet<_>>()
-        .len();
-
     let mut variant_outcomes: BTreeMap<EvalVariant, Vec<CaseVariantOutcome>> = BTreeMap::new();
     let mut variant_reports: BTreeMap<String, VariantReport> = BTreeMap::new();
 
@@ -800,6 +823,10 @@ fn evaluate_engine(
         (
             EvalVariant::ReaderContextualBaseline,
             EvalVariant::ReaderContextualPairs,
+        ),
+        (
+            EvalVariant::ReaderContextual,
+            EvalVariant::ReaderContextualNormalizedSpelling,
         ),
         (
             EvalVariant::ReaderContextualWithoutFinalPairs,
@@ -872,48 +899,73 @@ fn evaluate_engine(
         })
         .collect();
 
+    let limit = reader_options(variants[0], frequency_info.is_some()).limit;
     Ok(EvalReport {
-        metadata: EvalMetadata {
-            sdk_version: env!("CARGO_PKG_VERSION").to_owned(),
-            sdk_commit: option_env!("TACHIBANA_BUILD_COMMIT").map(str::to_owned),
-            sdk_dirty: option_env!("TACHIBANA_BUILD_DIRTY").and_then(|value| value.parse().ok()),
-            rustc: option_env!("TACHIBANA_BUILD_RUSTC")
-                .unwrap_or("unknown")
-                .to_owned(),
-            target: env!("TACHIBANA_BUILD_TARGET").to_owned(),
-            opt_level: env!("TACHIBANA_BUILD_OPT_LEVEL").to_owned(),
-            debug_info: env!("TACHIBANA_BUILD_DEBUG").to_owned(),
-            build_profile: env!("TACHIBANA_BUILD_PROFILE").to_owned(),
-            os: std::env::consts::OS.to_owned(),
-            arch: std::env::consts::ARCH.to_owned(),
-            dataset_sha256: dataset.sha256.clone(),
-            total_cases: dataset.cases.len(),
-            total_documents,
-            bootstrap_iterations: DEFAULT_BOOTSTRAP_ITERATIONS,
-            bootstrap_seed: DEFAULT_BOOTSTRAP_SEED,
-            result_limit: reader_options(variants[0], frequency_info.is_some()).limit as usize,
-            max_word_chars: defaults.max_word_chars as usize,
-            max_source_candidates: defaults.max_source_candidates as usize,
-            max_candidates: defaults.max_candidates as usize,
-            max_depth: defaults.max_depth as usize,
-            recall_probe_limit: RECALL_PROBE_LIMIT as usize,
+        metadata: metadata(
+            dataset,
             dictionaries,
-            frequency: frequency_info,
+            frequency_info,
             has_context_analyzer,
-            build_features: [
-                (cfg!(feature = "import"), "import"),
-                (cfg!(feature = "zstd-c"), "zstd-c"),
-                (cfg!(feature = "typescript"), "typescript"),
-            ]
-            .into_iter()
-            .filter(|(enabled, _)| *enabled)
-            .map(|(_, name)| name.to_owned())
-            .collect(),
-        },
+            limit,
+        ),
         variants: variant_reports,
         paired_comparisons,
         cases,
     })
+}
+
+fn metadata(
+    dataset: &EvalDataset,
+    dictionaries: Vec<EvalDictionaryMetadata>,
+    frequency_info: Option<FrequencyInfo>,
+    has_context_analyzer: bool,
+    limit: u32,
+) -> EvalMetadata {
+    let defaults = JapaneseLookupOptions::default();
+    let total_documents = dataset
+        .cases
+        .iter()
+        .map(|case| case.document_id.as_str())
+        .collect::<HashSet<_>>()
+        .len();
+
+    EvalMetadata {
+        sdk_version: env!("CARGO_PKG_VERSION").to_owned(),
+        sdk_commit: option_env!("TACHIBANA_BUILD_COMMIT").map(str::to_owned),
+        sdk_dirty: option_env!("TACHIBANA_BUILD_DIRTY").and_then(|value| value.parse().ok()),
+        rustc: option_env!("TACHIBANA_BUILD_RUSTC")
+            .unwrap_or("unknown")
+            .to_owned(),
+        target: env!("TACHIBANA_BUILD_TARGET").to_owned(),
+        opt_level: env!("TACHIBANA_BUILD_OPT_LEVEL").to_owned(),
+        debug_info: env!("TACHIBANA_BUILD_DEBUG").to_owned(),
+        build_profile: env!("TACHIBANA_BUILD_PROFILE").to_owned(),
+        os: std::env::consts::OS.to_owned(),
+        arch: std::env::consts::ARCH.to_owned(),
+        dataset_sha256: dataset.sha256.clone(),
+        total_cases: dataset.cases.len(),
+        total_documents,
+        bootstrap_iterations: DEFAULT_BOOTSTRAP_ITERATIONS,
+        bootstrap_seed: DEFAULT_BOOTSTRAP_SEED,
+        result_limit: limit as usize,
+        max_word_chars: defaults.max_word_chars as usize,
+        max_source_candidates: defaults.max_source_candidates as usize,
+        max_candidates: defaults.max_candidates as usize,
+        max_depth: defaults.max_depth as usize,
+        recall_probe_limit: RECALL_PROBE_LIMIT as usize,
+        dictionaries,
+        frequency: frequency_info,
+        has_context_analyzer,
+        build_features: [
+            (cfg!(feature = "import"), "import"),
+            (cfg!(feature = "zstd-c"), "zstd-c"),
+            (cfg!(feature = "typescript"), "typescript"),
+        ]
+        .into_iter()
+        .filter(|(enabled, _)| *enabled)
+        .map(|(_, name)| name.to_owned())
+        .collect(),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -1003,6 +1055,11 @@ fn reader_options(variant: EvalVariant, frequency: bool) -> JapaneseLookupOption
     let mut options = match variant {
         ReaderExtended => return presets::reader(false, frequency),
         ReaderContextual => return presets::reader(true, frequency),
+        ReaderContextualNormalizedSpelling => {
+            let mut options = presets::reader(true, frequency);
+            options.context.normalized_spelling = true;
+            return options;
+        }
         ReaderContextualFinalPairs | ReaderContextualWithoutFinalPairs => {
             let mut options = presets::reader(true, frequency);
             options.context.final_particle_pairs = variant == ReaderContextualFinalPairs;

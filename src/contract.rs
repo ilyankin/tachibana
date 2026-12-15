@@ -11,40 +11,41 @@
 //!   `Utf16CodeUnits`) and return [`DualSpan`] (both UTF-8 byte ranges and
 //!   UTF-16 code-unit ranges) on every hit.
 //! - Every request/response carries a `request_id: u64` for asynchronous UI
-//!   correlation and cooperative out-of-band cancellation via [`HostSession::cancel`].
+//!   correlation. V2 reader calls take an explicit [`crate::CancellationToken`]. Cancellation by
+//!   request ID is limited to legacy operations.
 
 mod analysis;
 mod cancellation;
+#[cfg(feature = "import")]
+mod catalog;
 mod coordinates;
 mod error;
-#[cfg(feature = "import")]
-mod installer;
 mod limits;
 mod model;
 mod reader;
 mod requests;
-mod ruby;
 mod runtime;
 
 /// Version of the serialized contract. Additive fields retain this version; incompatible changes require a new one.
-pub const CONTRACT_SCHEMA_VERSION: u32 = 1;
+pub const CONTRACT_SCHEMA_VERSION: u32 = 2;
 
+mod v2;
+pub use v2::*;
+
+#[cfg(feature = "import")]
+pub use catalog::{
+    HostCatalog, ImportJob, ImportPhase, ImportProgress, ImportRequest, InstalledDictionary,
+};
 pub use coordinates::{CoordinateUnit, DualOffset, DualSpan, Span, convert_offset, convert_span};
 pub use error::{ContractError, ContractErrorCode, InstallConflict};
-#[cfg(feature = "import")]
-pub use installer::{
-    HostInstaller, ImportJob, ImportPhase, ImportProgress, ImportRequest, InstalledDictionary,
-};
 pub use limits::{MAX_LOOKUP_RUBY_COUNT, MAX_LOOKUP_RUBY_READING_BYTES, MAX_LOOKUP_TEXT_BYTES};
 pub use model::{
-    Article, DictionaryInfo, EntryRef, FormOfLink, FormOfOutcome, FormOfPath, FormOfStep,
-    Frequency, GlossaryItem, Ipa, JapaneseLookupHit, LookupAtHit, LookupHit, MetaSource, Metadata,
-    Pitch, PitchAccent, SourceLocation, Tag, TermMeta,
+    Article, DictionaryInfo, DictionaryMetadata, EntryRef, FormOfLink, FormOfOutcome, FormOfPath,
+    FormOfStep, Frequency, GlossaryItem, Ipa, JapaneseLookupHit, LookupAtHit, LookupHit,
+    MetaSource, Pitch, PitchAccent, SourceLocation, Tag, TermMeta,
 };
 pub use reader::{
-    AnalyzeTextRequest, AnalyzeTextResponse, ReaderCard, ReaderCardsResponse, ReaderLookupOptions,
-    ReaderLookupProfile, ReaderLookupRequest, ReaderLookupResponse, ReaderSection, ReaderWord,
-    Ruby, TokenInfo,
+    AnalyzeTextRequest, AnalyzeTextResponse, DictionarySection, Ruby, TokenInfo, WordDetails,
 };
 pub use requests::{
     ArticleRequest, ArticleResponse, ArticlesRequest, ArticlesResponse, ExactLookupRequest,
@@ -54,3 +55,13 @@ pub use requests::{
     TagsRequest, TagsResponse, TermMetaRequest, TermMetaResponse,
 };
 pub use runtime::{HostEngine, HostEngineOptions, HostFrequency, HostSession};
+
+#[cfg(feature = "eval")]
+pub(crate) use coordinates::map_dual_span;
+#[cfg(feature = "eval")]
+pub(crate) use runtime::convert_japanese_hit;
+#[cfg(any(
+    feature = "eval",
+    all(test, feature = "import", not(target_family = "wasm"))
+))]
+pub(crate) use v2::project as v2_project;

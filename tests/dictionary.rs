@@ -399,10 +399,10 @@ fn preserves_original_glossary_json_spelling_and_unknown_attributes() {
 
 #[test]
 fn preserves_original_index_json_without_inventing_optional_fields() {
-    use tachibana::Metadata;
+    use tachibana::DictionaryMetadata;
 
     let input = r#"{ "title":"猫", "revision":"1", "format":3, "future":1.2300e+42 }"#;
-    let index: Metadata = serde_json::from_str(input).unwrap();
+    let index: DictionaryMetadata = serde_json::from_str(input).unwrap();
     assert_eq!(index.raw_json().get(), input);
     assert_eq!(serde_json::to_string(&index).unwrap(), input);
     assert_eq!(index.description(), "");

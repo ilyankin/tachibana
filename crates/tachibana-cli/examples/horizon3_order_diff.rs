@@ -11,11 +11,11 @@
 
 use serde_json::json;
 use std::{path::PathBuf, sync::Arc};
-use tachibana::JapaneseLookupOptions;
 use tachibana::{
     Engine, FrequencyDictionary, FrequencySource,
     contract::{CoordinateUnit, HostEngine, JapaneseLookupAtRequest},
     eval::load_dataset_jsonl,
+    search::{JapaneseLookupOptions, TransformationRanking},
 };
 
 fn with_policy(
@@ -27,7 +27,7 @@ fn with_policy(
     match policy {
         "profile" => return Ok(tachibana::eval::presets::reader(contextual, frequency)),
         "weighted_tie" => {
-            options.transformation_ranking = tachibana::TransformationRanking::WeightedTieBreak;
+            options.transformation_ranking = TransformationRanking::WeightedTieBreak;
         }
         "name_filter" => options.context.filter_katakana_names = true,
         "nested" => options.context.nested_units = true,

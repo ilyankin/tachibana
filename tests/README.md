@@ -4,9 +4,23 @@ Run from the repository root with the toolchain in [`rust-toolchain.toml`](../ru
 
 | What to run | Command |
 |---|---|
+| [Examples (all features)](../examples/) | `cargo check --locked -p tachibana --examples --all-features` |
+| [Examples (reader-only)](../examples/) | `cargo check --locked -p tachibana --examples --no-default-features` |
+| [Host v2 and UniFFI](bindings/check.sh) | `bash tests/bindings/check.sh` on macOS with Swift, JDK 21, Kotlin and `JNA_JAR` set to the JNA 5.17.0 JAR |
+| [Reader explanations](reader_trace.rs) | `cargo test --locked --features eval,uniffi --test it reader_trace::` |
+| [Reader word evaluation](../docs/evaluation/README.md#compare-reader-words) | `cargo test --locked --features eval --test it word_evaluation::` |
+| [Native reader selection](../src/resolution/reader_resolution.rs) | `cargo test --locked -p tachibana --all-features --lib reader_resolution::` |
+| [Lazy body reads](../src/engine/lazy_body.rs) | `cargo test --locked -p tachibana --all-features --lib lazy_body` |
+| [Query modes and display limits](reader_queries.rs) | `cargo test --locked --features eval,uniffi --test it reader_queries::` |
+| [Prepared text and direct tap parity](prepared_text.rs) | `cargo test --locked --features eval,uniffi --test it prepared_text::` |
+| [Coordinate map and analysis reuse](../src/engine/reader_context.rs) | `cargo test --locked -p tachibana --all-features --lib alternating_prepared_documents` |
+| [Query type and lifetime checks](../src/query.rs) | `cargo test --locked -p tachibana --doc` |
+| [Pinned and detached loads](reader_loading.rs) | `cargo test --locked --features eval,uniffi --test it reader_loading::` |
+| [V1 reader snapshots](reader_parity.rs) | `cargo test --locked --features eval,uniffi --test it reader_parity::` |
 | Markdown lookup cases | `cargo test --locked --features eval --test cases` |
 | One case by input | `cargo test --locked --features eval --test cases -- 食べなかった` |
 | One Rust test module | `cargo test --locked --features eval,uniffi --test it contract_compatibility::` |
+| [SemVer 2.0 API baseline](fixtures/api-v2/README.md) | `python3 scripts/check-api-baseline.py check --rust --wire --uniffi` (and `--ts` after npm build) |
 | Workspace tests | `cargo test --workspace --all-features --locked` |
 | CLI integration | `cargo test --locked -p tachibana-cli --test it cli::` |
 | Script tests | `python3 -m unittest discover -s scripts/tests` |
@@ -41,6 +55,23 @@ The [contract fixtures](fixtures/) pin wire values, exact scores, spans, and
 error codes. The [evaluation fixtures](fixtures/eval/README.md) are checked in,
 so schema and split tests run without external dictionaries.
 
+## Compare reader selection with v1
+
+Run the selection, lazy loading and parity suites above. The [v1 snapshots](fixtures/reader-parity/v1-sha256.txt)
+preserve direct-lookup digests and v1 baseline history. `tests/reader_parity.rs` verifies those
+direct digests alongside v2 selection, deduplicated words, `LemmaHits` reporting, token-scoped
+cancellation, and `Automatic` fallback parity.
+
+The native tests in `src/resolution/reader_resolution.rs` compare native selection and word loading
+against both eager (`HostSession::lookup_words`) and lazy (`resolve` + `load_selected`) host v2
+calls in a separate session. For 国際連合, each 国際 row keeps both the recovered span and the
+nested unit span on one consolidated word. For やってみてーな。, both みる rows survive. A match can
+move to a different dictionary section without losing its original rank. The native session must
+read zero article bodies during selection.
+
+The [body counter](../src/engine/lazy_body.rs) checks duplicate IDs, invalid references, damaged
+bodies and retries independently of response equality.
+
 ## Markdown cases
 
 The parser uses the existing Russian headings and column names. Keep them when
@@ -68,7 +99,7 @@ allows partial hits but rejects a full-span analysis of the specified lemma.
 
 [`cases/spelling.md`](cases/spelling.md) searches the whole query with
 `NormalizationOptions::default()`. `Normalization` lists steps such as
-`HalfwidthKatakana → KatakanaToHiragana`. `Steps` records inflection, `First card`
+`HalfwidthKatakana → KatakanaToHiragana`. `Steps` records inflection, `First word`
 records the first term, and `v3` records whether the frozen `context_retrieval_v3()`
 profile finds it (`yes` or `no`). The dictionary's optional `Score` column sets
 the article score.
@@ -87,7 +118,7 @@ space-separated tokens as `surface/lemma/normalized:POS1.POS2.POS3`. Missing
 lemma and normalized fields inherit the preceding value. Missing POS levels
 default to `*`. Append `?` for OOV. The surfaces must concatenate to the input.
 
-`Without analysis` and `First card` record the first card without and with
+`Without analysis` and `First word` record the first word without and with
 analysis as `term (highlight)`. `Expression` is `yes` when
 `DictionaryExpressionAtStart` put an expression first. The harness compares the
 hit set, spans, and transformations across both calls.
@@ -99,7 +130,7 @@ analyzer errors, guards, or gaps in token coverage.
 ### Frequency ranking
 
 [`cases/ranking.md`](cases/ranking.md) builds a rank-based frequency profile from
-`Frequency` (lower means more frequent). It compares the first card under
+`Frequency` (lower means more frequent). It compares the first word under
 `Frequency` and `FrequencyGuarded`, the latter's inflection steps, and a hit
 that must still appear in `Also listed`.
 
@@ -135,7 +166,7 @@ describes the Tatoeba reference slice.
 ```sh
 for build in base new; do
   "./reader_taps-$build" data/kolobok "$corpus" "$dic" "$frequency" digest
-  "./reader_taps-$build" data/kolobok "$corpus" "$dic" "$frequency" --cards digest
+  "./reader_taps-$build" data/kolobok "$corpus" "$dic" "$frequency" --words digest
 done
 ```
 

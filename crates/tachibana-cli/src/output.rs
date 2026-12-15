@@ -6,7 +6,7 @@ use super::{
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::io::{self, Write};
-use tachibana::{JapaneseLookupLimit, TermEntry, contract::*, eval};
+use tachibana::{TermEntry, contract::*, eval, search::JapaneseLookupLimit};
 
 #[derive(Serialize)]
 struct JsonOutput<'a> {
@@ -161,6 +161,7 @@ pub(crate) fn write(
         }
         CommandOutput::Analyze(result) => analysis(output, result)?,
         CommandOutput::Reader(result) => reader(output, result, unit)?,
+        CommandOutput::EvalWords(report) => write_words_summary(output, report)?,
         CommandOutput::Eval(report) => write_eval_summary(output, report)?,
     }
     Ok(())
@@ -173,6 +174,7 @@ fn reader(
 ) -> Result<(), CliError> {
     let text = &result.text;
     let response = &result.response;
+    let decision = &response.decision;
     writeln!(output, "\n{text}")?;
     let shown = |span: DualSpan| {
         format!(
@@ -182,12 +184,12 @@ fn reader(
             &text[span.utf8.start as usize..span.utf8.end as usize]
         )
     };
-    match response.highlight {
+    match decision.highlight {
         Some(span) => writeln!(output, "highlight: {}", shown(span))?,
         None => writeln!(output, "  No matches found")?,
     }
-    for (index, card) in response.cards.iter().enumerate() {
-        let tags: Vec<String> = card
+    for (index, word) in response.words.iter().enumerate() {
+        let tags: Vec<String> = word
             .term_tags
             .iter()
             .map(|tag| {
@@ -202,16 +204,16 @@ fn reader(
             output,
             "\n#{} {} [{}] {}{}",
             index + 1,
-            card.word.term,
-            card.word.reading,
-            shown(card.word.span),
+            word.term,
+            word.reading,
+            shown(word.span),
             if tags.is_empty() {
                 String::new()
             } else {
                 format!("  tags: {}", tags.join(" "))
             }
         )?;
-        if let Some(first) = card.word.hits.first() {
+        if let Some(first) = word.hits.first() {
             for step in &first.normalizations {
                 writeln!(
                     output,
@@ -232,8 +234,8 @@ fn reader(
                 )?;
             }
         }
-        if !card.meta.frequencies.is_empty() {
-            let frequencies: Vec<String> = card
+        if !word.meta.frequencies.is_empty() {
+            let frequencies: Vec<String> = word
                 .meta
                 .frequencies
                 .iter()
@@ -241,7 +243,7 @@ fn reader(
                 .collect();
             writeln!(output, "    frequency: {}", frequencies.join("; "))?;
         }
-        for section in &card.sections {
+        for section in &word.sections {
             writeln!(
                 output,
                 "  {} (articles: {})",
@@ -253,7 +255,7 @@ fn reader(
             }
         }
     }
-    if let Some(token) = &response.token {
+    if let Some(token) = &decision.token {
         let tags: Vec<String> = token
             .tags
             .iter()
@@ -268,21 +270,51 @@ fn reader(
             if token.oov { " | oov" } else { "" }
         )?;
     }
-    if let Some(context) = &response.context {
+    writeln!(
+        output,
+        "outcome: {}; context: {}",
+        decision.outcome, decision.context_status
+    )?;
+    if result.budgets.word_cap_reached {
         writeln!(
             output,
-            "context: reordered={}; fallbacks: {}; promotions: {}",
-            context.reordered,
-            codes(context.fallbacks.iter().map(|code| code.as_str())),
-            codes(context.promotions.iter().map(|code| code.as_str()))
+            "Word cap reached: {}",
+            result
+                .budgets
+                .word_cap
+                .map_or_else(|| "MaxWords".to_owned(), |cap| format!("{cap} (MaxWords)"))
         )?;
     }
-    if !response.limits_reached.is_empty() {
+    if !result.budgets.retrieval_limits_reached.is_empty() {
         writeln!(
             output,
-            "Search limits reached: {}",
-            codes(response.limits_reached.iter().map(|code| code.as_str()))
+            "Retrieval hit budgets reached: [{}]",
+            result.budgets.retrieval_limits_reached.join(", ")
         )?;
+    }
+    if let Some(diagnostics) = &result.diagnostics {
+        writeln!(
+            output,
+            "\ndiagnostics: direct_hits={}; pre_filter_groups={}; events={}",
+            diagnostics.direct_hits,
+            diagnostics.pre_filter_groups.len(),
+            diagnostics.events.len()
+        )?;
+        for event in &diagnostics.events {
+            write!(output, "  [{}] {}", event.stage, event.reason)?;
+            if let Some(term) = &event.term {
+                write!(output, " {term}")?;
+            }
+            if let Some(span) = event.new_span.or(event.old_span) {
+                write!(output, " {}", shown(span))?;
+            }
+            if let (Some(old), Some(new)) = (event.old_rank, event.new_rank) {
+                write!(output, " rank {old}->{new}")?;
+            } else if let Some(new) = event.new_rank {
+                write!(output, " rank {new}")?;
+            }
+            writeln!(output)?;
+        }
     }
     Ok(())
 }
@@ -639,4 +671,101 @@ fn display_span(span: DualSpan, unit: CoordinateUnit) -> Span {
         CoordinateUnit::Utf8Bytes => span.utf8,
         CoordinateUnit::Utf16CodeUnits => span.utf16,
     }
+}
+
+fn write_words_summary(output: &mut impl Write, report: &eval::words::Report) -> io::Result<()> {
+    let fraction = |r: eval::CountAndRate| {
+        if r.total == 0 {
+            "n/a".to_owned()
+        } else {
+            format!("{}/{}", r.count, r.total)
+        }
+    };
+    writeln!(
+        output,
+        "Reader words | dataset {} | excluded {}",
+        report.metadata.dataset_sha256,
+        report.excluded_ids.len()
+    )?;
+    if let Some(measured) = report.measured_call.as_deref().or_else(|| {
+        report
+            .native_v2
+            .as_ref()
+            .and_then(|n| n.measured_call.as_deref())
+    }) {
+        writeln!(output, "Measured {measured}")?;
+    }
+    let (variants, previous) = if let Some(native) = &report.native_v2 {
+        (&native.variants, &native.previous)
+    } else {
+        (&report.variants, &report.previous)
+    };
+    for (name, variant) in variants {
+        writeln!(
+            output,
+            "{name} | first {:.3} ms | warm p50 {:.3} ms | p95 {:.3} ms",
+            variant.latency.cold_first_query_ms,
+            variant.latency.warm_p50_ms,
+            variant.latency.warm_p95_ms
+        )?;
+        for (split, m) in &variant.by_split {
+            writeln!(
+                output,
+                "  {split:?} | words@1 {} | shown@1 {} | shown@3 {} | recall {} | span {} | highlight {} | FP {}",
+                fraction(m.word_top_1),
+                fraction(m.shown_top_1),
+                fraction(m.shown_top_3),
+                fraction(m.shown_recall),
+                fraction(m.shown_span),
+                fraction(m.highlight_span),
+                fraction(m.false_positive)
+            )?;
+            writeln!(
+                output,
+                "    hit recall {} | span hidden by grouping {} | article@1 {} | forbidden {} | repeated row@1 {}",
+                fraction(m.hit_recall),
+                fraction(m.grouped_span_miss),
+                fraction(m.article_top_1),
+                fraction(m.forbidden_hit),
+                fraction(m.repeated_article_top_1)
+            )?;
+            writeln!(
+                output,
+                "    incorrect empty {} | correct empty {} | recovered {} | lost {} | gaps {} | sense {} | spelling {} | character span {}",
+                fraction(m.incorrect_empty),
+                fraction(m.correct_empty),
+                fraction(m.recovered),
+                fraction(m.lost),
+                m.coverage_gaps,
+                fraction(m.sense_top_1),
+                fraction(m.spelling_top_1),
+                fraction(m.all_character_span)
+            )?;
+        }
+    }
+    if let Some(native) = &report.native_v2 {
+        for (name, variant) in &native.variants {
+            writeln!(
+                output,
+                "{name} reference v1 | words@1 {} | shown@1 {} | replay divergences (v1/v2) {}/{}",
+                fraction(report.variants[name].overall.word_top_1),
+                fraction(report.variants[name].overall.shown_top_1),
+                report.variants[name].overall.replay_divergences,
+                variant.overall.replay_divergences
+            )?;
+        }
+    }
+    for comparison in previous {
+        writeln!(
+            output,
+            "{} {:?} vs previous | shown@1 +{} -{} | negatives +{} -{}",
+            comparison.variant,
+            comparison.split,
+            comparison.shown_top_1.improved.len(),
+            comparison.shown_top_1.regressed.len(),
+            comparison.negative_correct.improved.len(),
+            comparison.negative_correct.regressed.len()
+        )?;
+    }
+    Ok(())
 }

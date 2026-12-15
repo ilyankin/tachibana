@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use tachibana::SourceLocation;
-use tachibana::{Engine, Error, ImportOptions, Importer};
+use tachibana::{Catalog, Engine, Error, ImportOptions};
 use zip::ZipArchive;
 
 fn snapshot_file(root: &Path, snapshot: &tachibana::SnapshotId) -> PathBuf {
@@ -45,7 +45,7 @@ fn small_dictionaries_round_trip() {
     let dir = tempfile::tempdir().unwrap();
     let zip = dir.path().join("a.zip");
     common::synthetic_zip(&zip, "a", 5);
-    Importer::open(dir.path())
+    Catalog::open(dir.path())
         .unwrap()
         .import_file(&zip, &ImportOptions::default())
         .unwrap();
@@ -66,7 +66,7 @@ fn current_snapshots_require_their_codec_and_manifest_fields() {
         let dir = tempfile::tempdir().unwrap();
         let zip = dir.path().join("a.zip");
         common::synthetic_zip(&zip, "a", 5);
-        let info = Importer::open(dir.path())
+        let info = Catalog::open(dir.path())
             .unwrap()
             .import_file(&zip, &ImportOptions::default())
             .unwrap();
@@ -85,7 +85,7 @@ fn corrupt_compressed_bodies_fail_as_invalid_store() {
     let dir = tempfile::tempdir().unwrap();
     let zip = dir.path().join("a.zip");
     common::synthetic_zip(&zip, "a", 3);
-    let info = Importer::open(dir.path())
+    let info = Catalog::open(dir.path())
         .unwrap()
         .import_file(&zip, &ImportOptions::default())
         .unwrap();
@@ -132,7 +132,7 @@ fn corrupt_compressed_bodies_fail_as_invalid_store() {
 fn kolobok_import_is_compact_and_preserves_source_articles() {
     let zip = common::kolobok_archive();
     let dir = tempfile::tempdir().unwrap();
-    let info = Importer::open(dir.path())
+    let info = Catalog::open(dir.path())
         .unwrap()
         .import_file(&zip, &ImportOptions::default())
         .unwrap();

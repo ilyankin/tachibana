@@ -7,7 +7,7 @@ use serde_json::json;
 use std::{fs::File, io::Write, path::Path};
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, ImportOptions, Importer, JapaneseLookupOptions, LookupSession, Utf8Offset,
+    Catalog, Engine, ImportOptions, LookupSession, Utf8Offset, search::JapaneseLookupOptions,
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -45,7 +45,7 @@ fn install(root: &Path, terms: &[(&str, &str)]) {
             .unwrap();
     }
     archive.finish().unwrap();
-    Importer::open(root)
+    Catalog::open(root)
         .unwrap()
         .import_file(&path, &ImportOptions::default())
         .unwrap();

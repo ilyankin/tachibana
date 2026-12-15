@@ -7,7 +7,7 @@ Download a prebuilt archive from
 support; verify with `SHA256SUMS.txt`), or install from Git with Rust 1.100 or newer:
 
 ```sh
-cargo install --git https://github.com/ilyankin/tachibana --tag v1.1.0 --locked --features sudachi tachibana-cli
+cargo install --git https://github.com/ilyankin/tachibana --tag v2.0.0 --locked --features sudachi tachibana-cli
 ```
 
 From a local checkout, replace `tachibana` below with
@@ -39,14 +39,20 @@ In the `search-at` example, UTF-16 offset 2 points to 食 after the emoji. The s
 position is UTF-8 byte offset 4. Spans are half-open. An offset inside a character
 or surrogate pair is invalid.
 
-## Reader cards and Sudachi
+## Reader lookup and Sudachi
 
-`tachibana reader <store> <offset> <text>` calls `lookup_reader_cards`. Use
-`--profile automatic|extended|contextual|recall` to choose a profile, `--limit` to cap
-hits, `--word-hits 0` to disable extra hits, and `--ruby START..END=READING` to pass book
-ruby. Supply `--context <system.dic>` for analyzer-backed ranking and the response
-`token`. The policy flags in `reader --help` accept `true` or `false` and otherwise
-follow the profile. JSON puts the contract response in `result.response` beside `result.text`.
+`tachibana reader <store> <offset> <text>` calls `HostSession::lookup_words` (host contract v2).
+Use `--context-mode automatic|disabled|required` to control morphological analysis, `--max-words <N>`
+to cap displayed words after grouping and recovery, `--ruby START..END=READING` to pass book ruby,
+and `--explain` to attach native stage-by-stage diagnostics (`tachibana::diagnostics::Explanation`).
+Supply `--context <system.dic>` for analyzer-backed ranking and `decision.token`.
+JSON output puts the `LookupWordsResponse` in `result.response` beside `result.text`, `result.budgets`
+(`word_cap`, `word_cap_reached`, `retrieval_limits_reached`), and optional `result.diagnostics`.
+
+In `eval-words`, `--limit` and `--word-hits` control pre-grouping retrieval hit budgets rather than
+display word caps. `eval-words` emits `reader-words-v1` and accepts `reader-words-v1` and the earlier `reader-cards-v1`,
+`-v2` and `-v3` reports in `--compare-with`. Datasets and reports with the earlier field names (`card_labels`,
+`tap_span`, `card_*`, `cards`, `taps`) still load.
 
 Use `--frequency <zip>` to load frequency data. In `search`, `search-at`, `reader`,
 and `eval`, `--frequency-mode rank|occurrence` overrides the ZIP's `frequencyMode`.

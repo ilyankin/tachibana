@@ -1,0 +1,349 @@
+id	source	group	tap	start	end	target	kolobok-none	kolobok-small	kolobok-core	nyars-none	nyars-small	nyars-core	contextual_review	tatoeba_author
+gsd3-000	UD_Japanese-GSD:train-s462:t9	adjective	40	40	55	美味しい	1	1	1	1	1	1	-	-
+gsd3-001	UD_Japanese-GSD:train-s1526:t21	adjective	84	84	96	多い	1	1	1	1	1	1	-	-
+gsd3-002	UD_Japanese-GSD:train-s5321:t8	verb	33	33	39	居る	-	-	-	2	2	2	spelling	-
+gsd3-003	UD_Japanese-GSD:train-s3453:t11	verb	63	63	84	為る	-	-	-	-	-	-	auxiliary span	-
+gsd3-004	UD_Japanese-GSD:train-s1419:t16	verb	69	69	81	有る	1	1	1	2	2	2	spelling	-
+gsd3-005	UD_Japanese-GSD:dev-s257:t15	verb	72	72	81	働く	1	1	1	1	1	1	-	-
+gsd3-006	UD_Japanese-GSD:train-s6163:t15	verb	54	54	66	見る	1	1	1	2	2	2	spelling	-
+gsd3-007	UD_Japanese-GSD:train-s764:t21	verb	127	127	136	生まれる	-	-	-	-	-	-	spelling	-
+gsd3-008	UD_Japanese-GSD:train-s2425:t17	verb	96	96	105	歩く	1	1	1	1	1	1	-	-
+gsd3-009	UD_Japanese-GSD:train-s4966:t18	verb	94	94	103	勤める	1	1	1	1	1	1	-	-
+gsd3-010	UD_Japanese-GSD:train-s6865:t11	verb	54	54	63	書く	-	-	-	-	-	-	auxiliary span	-
+gsd3-011	UD_Japanese-GSD:train-s2382:t9	verb	45	45	60	食べる	1	1	1	1	1	1	-	-
+gsd3-012	UD_Japanese-GSD:train-s6645:t5	verb	18	18	27	作る	1	1	1	1	1	1	-	-
+gsd3-013	UD_Japanese-GSD:train-s1603:t27	verb	136	136	154	並ぶ	1	1	1	1	1	1	-	-
+gsd3-014	UD_Japanese-GSD:train-s630:t10	verb	48	48	60	出る	1	1	1	1	1	1	-	-
+gsd3-015	UD_Japanese-GSD:train-s6537:t37	verb	168	168	183	答える	1	1	1	1	1	1	-	-
+gsd3-016	UD_Japanese-GSD:train-s1362:t23	verb	114	114	123	進む	1	1	1	1	1	1	-	-
+gsd3-017	UD_Japanese-GSD:train-s2900:t11	verb	42	42	51	引く	1	1	1	1	1	1	-	-
+gsd3-018	UD_Japanese-GSD:train-s3893:t9	verb	28	28	43	住む	-	-	-	-	-	-	spelling	-
+gsd3-019	UD_Japanese-GSD:train-s1430:t6	verb	27	27	39	似る	1	1	1	1	1	1	-	-
+gsd3-020	UD_Japanese-GSD:train-s1817:t8	verb	51	51	60	戻る	1	1	1	1	1	1	-	-
+gsd3-021	UD_Japanese-GSD:train-s144:t9	verb	36	36	63	見せる	-	-	-	-	-	-	auxiliary span	-
+gsd3-022	UD_Japanese-GSD:train-s4216:t12	verb	38	38	47	集める	1	1	1	1	1	1	-	-
+gsd3-023	UD_Japanese-GSD:train-s3704:t22	verb	82	82	94	終わる	1	1	1	1	1	1	-	-
+gsd3-024	UD_Japanese-GSD:train-s3605:t3	verb	12	12	24	頑張る	1	1	1	1	1	1	-	-
+gsd3-025	UD_Japanese-GSD:train-s5175:t16	verb	66	66	75	溢れる	1	1	1	1	1	1	-	-
+gsd3-026	UD_Japanese-GSD:test-s70:t12	verb	43	43	61	合う	1	1	1	1	1	1	-	-
+gsd3-027	UD_Japanese-GSD:dev-s37:t7	verb	39	39	54	飲む	1	1	1	1	1	1	-	-
+gsd3-028	UD_Japanese-GSD:train-s2807:t14	verb	70	70	79	借りる	1	1	1	1	1	1	-	-
+gsd3-029	UD_Japanese-GSD:train-s362:t12	verb	50	50	59	起きる	1	1	1	1	1	1	-	-
+gsd3-030	UD_Japanese-GSD:train-s6862:t25	verb	93	93	102	打つ	-	-	-	-	-	-	auxiliary span	-
+gsd3-031	UD_Japanese-GSD:train-s928:t1	verb	0	0	15	亡くなる	1	1	1	1	1	1	-	-
+gsd3-032	UD_Japanese-GSD:train-s5438:t13	verb	49	49	61	明かす	1	1	1	1	1	1	-	-
+gsd3-033	UD_Japanese-GSD:train-s274:t28	verb	147	147	156	忘れる	-	-	-	-	-	-	auxiliary span	-
+gsd3-034	UD_Japanese-GSD:train-s5860:t19	verb	67	67	82	属する	1	1	1	1	1	1	-	-
+gsd3-035	UD_Japanese-GSD:train-s2779:t10	verb	39	39	48	好む	1	1	1	1	1	1	-	-
+gsd3-036	UD_Japanese-GSD:train-s3091:t10	verb	48	48	63	会う	2	6	6	-	-	-	ambiguous label	-
+gsd3-037	UD_Japanese-GSD:train-s2455:t41	verb	199	199	208	違う	1	1	1	-	-	-	reading	-
+gsd3-038	UD_Japanese-GSD:train-s1935:t4	verb	13	13	25	始まる	1	1	1	1	1	1	-	-
+gsd3-039	UD_Japanese-GSD:train-s6975:t23	verb	108	108	126	分かれる	1	1	1	1	1	1	-	-
+gsd3-040	UD_Japanese-GSD:train-s5602:t6	kana	27	27	33	やや	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-041	UD_Japanese-GSD:train-s6010:t5	kana	25	25	31	こう	2,2	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-042	UD_Japanese-GSD:train-s189:t19	kana	102	102	108	どう	4,13	4,4	4,4	4,12	1,1	1,1	longer expression	-
+gsd3-043	UD_Japanese-GSD:train-s4837:t24	kana	96	96	105	もっと	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	-	-
+gsd3-044	UD_Japanese-GSD:train-s1285:t4	kana	33	33	39	ごと	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-045	UD_Japanese-GSD:train-s1032:t38	kana	174	174	180	より	2,2	2,2	2,2	1,1	1,1	1,1	longer expression	-
+gsd3-046	UD_Japanese-GSD:train-s5161:t16	katakana	83	83	92	ゲーム	2,2,2	2,2,2	2,2,2	1,1,1	1,1,1	1,1,1	longer expression	-
+gsd3-047	UD_Japanese-GSD:train-s4297:t28	katakana	126	126	135	スーツ	1,3,2	1,1,1	1,1,1	1,4,1	4,4,1	4,4,1	crossing match	-
+gsd3-048	UD_Japanese-GSD:train-s3454:t1	katakana	0	0	15	アドバイス	1,9,10,7,1	1,1,1,1,1	1,1,1,1,1	1,4,7,9,1	1,1,1,1,1	1,1,1,1,1	-	-
+gsd3-049	UD_Japanese-GSD:train-s3423:t34	katakana	159	159	171	パソコン	1,14,7,6	1,1,1,1	1,1,1,1	1,9,9,3	1,1,1,1	1,1,1,1	-	-
+gsd3-050	UD_Japanese-GSD:train-s3604:t1	katakana	0	0	9	ロビー	1,9,1	1,1,1	1,1,1	1,2,1	1,1,1	1,1,1	-	-
+gsd3-051	UD_Japanese-GSD:train-s1610:t10	katakana	49	49	67	エレファント	1,4,13,1,1,15	1,1,1,1,1,1	1,1,1,1,1,1	1,1,9,1,1,11	1,1,1,1,1,1	1,1,1,1,1,1	-	-
+gsd3-052	UD_Japanese-GSD:train-s3013:t3	katakana	12	12	21	タイム	1,10,2	3,3,2	3,3,2	1,1,1	1,1,1	1,1,1	longer expression	-
+gsd3-053	UD_Japanese-GSD:train-s3179:t4	katakana	12	12	21	サラダ	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	-	-
+gsd3-054	UD_Japanese-GSD:train-s285:t18	katakana	87	87	96	アニメ	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	-	-
+gsd3-055	UD_Japanese-GSD:train-s2592:t1	katakana	0	0	9	サイト	1,10,1	1,1,1	1,1,1	1,7,1	1,1,1	1,1,1	-	-
+gsd3-056	UD_Japanese-GSD:train-s2194:t33	katakana	137	137	149	ソックス	1,1,9,10	1,1,1,1	1,1,1,1	1,1,1,1	1,1,1,1	1,1,1,1	-	-
+gsd3-057	UD_Japanese-GSD:dev-s161:t7	katakana	39	39	51	キーパー	1,2,10,2	2,2,2,2	2,2,2,2	1,2,5,2	2,2,2,2	2,2,2,2	longer expression	-
+gsd3-058	UD_Japanese-GSD:train-s1197:t10	katakana	39	39	48	ペース	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	-	-
+gsd3-059	UD_Japanese-GSD:train-s1399:t3	katakana	9	9	21	ハイエナ	1,10,9,9	1,1,1,1	1,1,1,1	1,10,1,1	1,1,1,1	1,1,1,1	-	-
+gsd3-060	UD_Japanese-GSD:train-s3525:t16	katakana	78	78	87	セブン	1,10,1	1,1,1	-,-,-	1,1,1	1,1,1	-,-,-	empty popup	-
+gsd3-061	UD_Japanese-GSD:train-s1262:t14	katakana	85	85	97	デビュー	2,9,2,2	2,2,2,2	2,2,2,2	1,1,1,1	1,1,1,1	1,1,1,1	longer expression	-
+gsd3-062	UD_Japanese-GSD:train-s1864:t27	katakana	129	129	138	リスト	1,12,1	1,1,1	1,1,1	1,7,1	1,1,1	1,1,1	-	-
+gsd3-063	UD_Japanese-GSD:train-s930:t19	katakana	103	103	118	アダプター	1,1,1,6,1	1,1,1,1,1	1,1,1,1,1	1,1,1,3,1	1,1,1,1,1	1,1,1,1,1	-	-
+gsd3-064	UD_Japanese-GSD:train-s3806:t11	katakana	45	45	60	アルバイト	2,2,10,8,2	2,2,2,2,2	2,1,1,1,1	1,1,7,8,1	1,1,1,1,1	1,1,1,1,1	longer expression	-
+gsd3-065	UD_Japanese-GSD:train-s3752:t8	katakana	51	51	57	パン	2,2	2,2	2,1	2,2	2,2	2,1	longer expression	-
+gsd3-066	UD_Japanese-GSD:train-s5846:t15	katakana	67	67	79	サークル	1,1,9,1	1,1,1,1	1,1,1,1	1,2,2,1	2,2,2,1	2,2,2,1	crossing match	-
+gsd3-067	UD_Japanese-GSD:train-s5922:t7	katakana	27	27	36	クロム	1,11,1	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	-	-
+gsd3-068	UD_Japanese-GSD:train-s4456:t3	katakana	9	9	18	マッチ	1,2,12	1,1,1	1,1,1	1,1,3	1,1,1	1,1,1	-	-
+gsd3-069	UD_Japanese-GSD:train-s6979:t12	katakana	57	57	66	カバー	1,8,1	1,1,1	1,1,1	1,4,1	1,1,1	1,1,1	-	-
+gsd3-070	UD_Japanese-GSD:train-s2692:t14	katakana	45	45	54	バンク	1,1,1	1,1,1	-,-,-	1,1,1	1,1,1	-,-,-	empty popup	-
+gsd3-071	UD_Japanese-GSD:train-s4594:t12	katakana	46	46	64	オリンピック	1,10,1,4,1,1	1,1,1,1,1,1	1,1,1,1,1,1	1,7,1,1,1,1	1,1,1,1,1,1	1,1,1,1,1,1	-	-
+gsd3-072	UD_Japanese-GSD:train-s452:t1	katakana	0	0	9	テスト	1,16,1	1,1,1	1,1,1	1,7,1	1,1,1	1,1,1	-	-
+gsd3-073	UD_Japanese-GSD:train-s4566:t5	katakana	13	13	22	テレビ	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	-	-
+gsd3-074	UD_Japanese-GSD:dev-s455:t21	katakana	115	115	124	スカイ	1,13,11	1,1,1	1,1,1	1,13,8	1,1,1	1,1,1	-	-
+gsd3-075	UD_Japanese-GSD:train-s1335:t8	katakana	39	39	54	イブニング	1,11,11,1,1	1,1,1,1,1	1,1,1,1,1	1,1,9,1,1	1,1,1,1,1	1,1,1,1,1	-	-
+gsd3-076	UD_Japanese-GSD:train-s1458:t27	inner	120	120	126	製鋼	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-077	UD_Japanese-GSD:train-s2612:t15	inner	72	72	78	子供	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-078	UD_Japanese-GSD:train-s4552:t20	inner	93	93	99	大学	1,1	1,1	1,1	1,2	1,1	1,1	-	-
+gsd3-079	UD_Japanese-GSD:train-s3564:t2	inner	3	3	9	火山	1,3	1,1	1,1	1,3	1,1	1,1	-	-
+gsd3-080	UD_Japanese-GSD:train-s2560:t9	inner	28	28	34	夕方	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-081	UD_Japanese-GSD:train-s6220:t16	inner	73	73	79	栄養	2,3	2,2	2,2	1,1	1,1	1,1	longer expression	-
+gsd3-082	UD_Japanese-GSD:train-s6615:t7	inner	47	47	53	放送	1,2	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-083	UD_Japanese-GSD:train-s5813:t6	inner	24	24	30	以外	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-084	UD_Japanese-GSD:train-s3298:t6	inner	27	27	33	饅頭	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-085	UD_Japanese-GSD:dev-s267:t10	inner	39	39	45	市議	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-086	UD_Japanese-GSD:train-s5163:t20	inner	99	99	105	天皇	2,2	2,2	2,1	1,1	1,1	1,1	longer expression	-
+gsd3-087	UD_Japanese-GSD:train-s5591:t7	inner	25	25	31	科学	3,3	2,2	2,2	2,2	2,2	1,1	longer expression	-
+gsd3-088	UD_Japanese-GSD:train-s6553:t9	inner	37	37	43	進路	2,2	2,2	2,2	1,1	1,1	1,1	longer expression	-
+gsd3-089	UD_Japanese-GSD:train-s1028:t6	inner	24	24	30	信者	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-090	UD_Japanese-GSD:train-s1349:t4	inner	18	18	24	家族	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-091	UD_Japanese-GSD:train-s1631:t3	inner	15	15	21	候補	1,2	1,1	1,1	1,2	1,1	1,1	-	-
+gsd3-092	UD_Japanese-GSD:train-s1566:t4	inner	15	15	21	大会	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-093	UD_Japanese-GSD:train-s3289:t2	inner	6	6	12	以上	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-094	UD_Japanese-GSD:train-s6730:t2	inner	6	6	12	預金	1,2	1,1	1,1	1,2	1,1	1,1	-	-
+gsd3-095	UD_Japanese-GSD:train-s1375:t28	inner	136	136	142	旅客	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-096	UD_Japanese-GSD:train-s2635:t30	inner	147	147	153	試合	1,2	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-097	UD_Japanese-GSD:train-s1204:t27	inner	132	132	138	記録	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-098	UD_Japanese-GSD:train-s5239:t29	inner	159	159	165	犬種	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-099	UD_Japanese-GSD:train-s5665:t12	inner	54	54	60	交易	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-100	UD_Japanese-GSD:train-s3240:t15	inner	63	63	69	教授	1,2	1,1	1,1	1,2	1,1	1,1	-	-
+gsd3-101	UD_Japanese-GSD:train-s5027:t3	inner	9	9	15	動物	1,7	1,1	1,1	1,3	1,1	1,1	-	-
+gsd3-102	UD_Japanese-GSD:train-s6228:t8	inner	22	22	28	相場	1,2	1,1	1,1	1,2	1,1	1,1	-	-
+gsd3-103	UD_Japanese-GSD:train-s474:t8	inner	36	36	42	区域	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-104	UD_Japanese-GSD:train-s2014:t19	inner	87	87	93	自動	3,3	2,2	3,3	2,2	2,2	-,-	nested component	-
+gsd3-105	UD_Japanese-GSD:train-s2024:t4	inner	12	12	18	時間	1,2	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-106	UD_Japanese-GSD:train-s3657:t17	inner	62	62	68	委員	2,3	2,2	2,1	2,2	2,2	2,1	longer expression	-
+gsd3-107	UD_Japanese-GSD:train-s5064:t4	inner	15	15	21	菓子	1,2	1,1	1,1	1,2	1,1	1,1	-	-
+gsd3-108	UD_Japanese-GSD:train-s3025:t16	inner	75	75	81	社会	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-109	UD_Japanese-GSD:train-s2873:t4	inner	15	15	21	音楽	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-110	UD_Japanese-GSD:train-s3797:t23	inner	99	99	105	飛行	2,2	2,2	2,1	2,2	2,2	2,1	longer expression	-
+gsd3-111	UD_Japanese-GSD:train-s3319:t2	inner	6	6	12	体験	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-112	UD_Japanese-GSD:train-s6841:t21	inner	76	76	82	芸術	2,2	2,2	2,2	2,2	2,2	2,2	longer expression	-
+gsd3-113	UD_Japanese-GSD:train-s28:t16	inner	56	56	62	解決	1,2	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-114	UD_Japanese-GSD:train-s2380:t2	inner	6	6	12	義務	1,2	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-115	UD_Japanese-GSD:train-s3463:t14	inner	66	66	72	出勤	2,2	2,2	2,1	1,1	1,1	1,1	longer expression	-
+gsd3-116	UD_Japanese-GSD:train-s7085:t10	inner	36	36	42	平方	2,2	2,1	2,1	2,2	2,1	2,1	longer expression	-
+gsd3-117	UD_Japanese-GSD:test-s338:t16	inner	78	78	84	景気	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-118	UD_Japanese-GSD:train-s2751:t38	inner	192	192	198	鉱床	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-119	UD_Japanese-GSD:train-s220:t4	inner	10	10	16	終了	2,2	2,2	2,2	2,2	2,2	2,2	longer expression	-
+gsd3-120	UD_Japanese-GSD:train-s6531:t17	inner	67	67	73	学校	1,3	1,1	1,1	1,2	1,1	1,1	-	-
+gsd3-121	UD_Japanese-GSD:train-s600:t24	inner	114	114	120	年金	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-122	UD_Japanese-GSD:train-s528:t19	inner	97	97	103	編集	2,2	2,2	2,1	2,2	2,2	2,1	longer expression	-
+gsd3-123	UD_Japanese-GSD:train-s5324:t3	inner	12	12	18	会社	1,2	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-124	UD_Japanese-GSD:train-s6881:t8	inner	36	36	42	通り	2,2	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-125	UD_Japanese-GSD:test-s433:t19	inner	99	99	105	操作	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-126	UD_Japanese-GSD:train-s308:t22	inner	117	117	123	野球	2,2	2,2	2,1	1,1	1,1	1,1	longer expression	-
+gsd3-127	UD_Japanese-GSD:train-s2947:t9	inner	36	36	42	事務	2,3	2,2	2,1	2,4	2,2	2,1	longer expression	-
+gsd3-128	UD_Japanese-GSD:train-s697:t8	inner	45	45	51	博士	3,3	3,3	2,1	1,1	1,1	1,1	longer expression	-
+gsd3-129	UD_Japanese-GSD:test-s180:t5	inner	18	18	24	国際	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-130	UD_Japanese-GSD:train-s5318:t10	inner	55	55	61	装置	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-131	UD_Japanese-GSD:train-s1528:t10	inner	31	31	37	開始	1,2	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-132	UD_Japanese-GSD:train-s1858:t9	inner	36	36	42	復興	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-133	UD_Japanese-GSD:train-s2824:t10	inner	38	38	44	世紀	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-134	UD_Japanese-GSD:train-s6626:t2	inner	6	6	12	新聞	1,1	1,1	1,1	1,2	1,1	1,1	-	-
+gsd3-135	UD_Japanese-GSD:dev-s168:t6	inner	42	42	48	番号	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-136	UD_Japanese-GSD:train-s6424:t11	noun	60	60	66	糸口	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-137	UD_Japanese-GSD:train-s2023:t8	noun	20	20	26	午後	1,8	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-138	UD_Japanese-GSD:train-s2756:t18	noun	80	80	86	地震	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-139	UD_Japanese-GSD:train-s1886:t7	noun	27	27	33	基本	2,2	2,2	2,1	2,2	2,2	2,1	longer expression	-
+gsd3-140	UD_Japanese-GSD:train-s3879:t5	noun	15	15	21	更地	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-141	UD_Japanese-GSD:train-s4260:t10	noun	40	40	46	満員	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-142	UD_Japanese-GSD:train-s6786:t7	noun	30	30	36	中心	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-143	UD_Japanese-GSD:train-s979:t10	noun	45	45	51	家庭	2,2	2,2	2,1	1,1	1,1	1,1	longer expression	-
+gsd3-144	UD_Japanese-GSD:train-s5060:t19	noun	89	89	95	業務	2,2	2,2	2,2	1,1	1,1	1,1	longer expression	-
+gsd3-145	UD_Japanese-GSD:train-s6343:t10	noun	24	24	30	物資	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-146	UD_Japanese-GSD:train-s2491:t28	noun	159	159	165	評価	1,1	1,1	1,1	2,2	2,2	2,2	longer expression	-
+gsd3-147	UD_Japanese-GSD:train-s7143:t18	noun	90	90	96	対決	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-148	UD_Japanese-GSD:train-s358:t14	noun	56	56	62	実行	4,4	2,2	2,1	2,2	2,2	1,1	longer expression	-
+gsd3-149	UD_Japanese-GSD:train-s6884:t5	noun	21	21	27	質問	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-150	UD_Japanese-GSD:train-s2002:t17	noun	99	99	105	位置	5,5	5,5	2,1	1,1	1,1	1,1	longer expression	-
+gsd3-151	UD_Japanese-GSD:train-s3840:t24	noun	100	100	106	内容	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-152	UD_Japanese-GSD:train-s5874:t1	noun	0	0	6	名前	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-153	UD_Japanese-GSD:dev-s91:t19	noun	70	70	76	国産	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-154	UD_Japanese-GSD:dev-s476:t13	noun	51	51	57	看護	2,2	2,2	2,1	2,2	2,2	2,1	longer expression	-
+gsd3-155	UD_Japanese-GSD:train-s4049:t24	noun	101	101	107	製品	2,2	2,2	2,2	1,1	1,1	1,1	longer expression	-
+gsd3-156	UD_Japanese-GSD:test-s382:t1	noun	0	0	6	戦後	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-157	UD_Japanese-GSD:train-s2019:t36	noun	150	150	156	謝罪	2,2	2,2	2,2	1,1	1,1	1,1	longer expression	-
+gsd3-158	UD_Japanese-GSD:train-s3077:t9	noun	30	30	36	津波	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-159	UD_Japanese-GSD:train-s4845:t6	noun	16	16	22	国会	2,5	2,2	2,1	2,3	2,2	2,1	longer expression	-
+gsd3-160	UD_Japanese-GSD:train-s2974:t6	noun	7	7	13	未婚	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-161	UD_Japanese-GSD:train-s6157:t1	noun	0	0	6	音域	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-162	UD_Japanese-GSD:train-s6974:t2	noun	6	6	15	利上げ	1,7,1	1,1,1	1,1,1	1,3,1	1,1,1	1,1,1	-	-
+gsd3-163	UD_Japanese-GSD:train-s3851:t3	noun	9	9	15	治療	2,3	2,2	2,2	1,1	1,1	1,1	longer expression	-
+gsd3-164	UD_Japanese-GSD:train-s2775:t4	noun	9	9	15	神殿	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-165	UD_Japanese-GSD:train-s4444:t18	noun	84	84	90	部分	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-166	UD_Japanese-GSD:train-s1150:t6	noun	22	22	28	記者	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-167	UD_Japanese-GSD:train-s2895:t25	noun	108	108	114	高額	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-168	UD_Japanese-GSD:train-s4621:t31	noun	161	161	167	電力	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-169	UD_Japanese-GSD:train-s6299:t19	noun	87	87	93	行為	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-170	UD_Japanese-GSD:train-s4878:t1	noun	0	0	6	原作	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-171	UD_Japanese-GSD:train-s52:t1	noun	0	0	6	正面	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-172	UD_Japanese-GSD:train-s5134:t23	noun	106	106	112	司祭	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-173	UD_Japanese-GSD:train-s1786:t11	noun	45	45	51	女性	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-174	UD_Japanese-GSD:train-s718:t7	noun	27	27	33	数学	2,4	2,2	2,1	2,2	2,2	2,1	longer expression	-
+gsd3-175	UD_Japanese-GSD:train-s1068:t11	noun	39	39	45	人間	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-176	UD_Japanese-GSD:train-s22:t3	noun	9	9	15	唯一	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-177	UD_Japanese-GSD:train-s4427:t12	noun	57	57	63	恒星	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-178	UD_Japanese-GSD:train-s2387:t16	noun	81	81	87	値段	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-179	UD_Japanese-GSD:train-s3896:t3	noun	15	15	21	海鮮	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-180	UD_Japanese-GSD:train-s1617:t19	noun	102	102	108	解説	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-181	UD_Japanese-GSD:train-s380:t30	noun	138	138	144	海水	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-182	UD_Japanese-GSD:train-s2723:t16	noun	113	113	119	南部	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-183	UD_Japanese-GSD:train-s6678:t6	noun	24	24	30	発電	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-184	UD_Japanese-GSD:train-s3474:t5	noun	14	14	20	体重	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-185	UD_Japanese-GSD:train-s1074:t3	noun	12	12	18	土地	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-186	UD_Japanese-GSD:train-s4917:t9	noun	45	45	51	森林	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-187	UD_Japanese-GSD:train-s6035:t4	noun	10	10	16	大人	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-188	UD_Japanese-GSD:train-s2326:t7	noun	24	24	30	写真	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-189	UD_Japanese-GSD:dev-s207:t3	noun	9	9	15	教員	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-190	UD_Japanese-GSD:train-s4078:t12	noun	66	66	72	通訳	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-191	UD_Japanese-GSD:train-s3724:t1	noun	0	0	6	物質	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-192	UD_Japanese-GSD:train-s1414:t18	noun	67	67	73	鉄道	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-193	UD_Japanese-GSD:train-s3958:t11	noun	51	51	57	価格	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-194	UD_Japanese-GSD:dev-s277:t1	noun	0	0	6	山頂	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-195	UD_Japanese-GSD:train-s4608:t9	noun	45	45	51	後半	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-196	UD_Japanese-GSD:train-s5470:t1	noun	0	0	6	午前	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-197	UD_Japanese-GSD:train-s5759:t22	noun	114	114	120	電流	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-198	UD_Japanese-GSD:train-s5040:t4	noun	21	21	27	眼鏡	3,3	3,3	3,3	1,1	1,1	1,1	longer expression	-
+gsd3-199	UD_Japanese-GSD:train-s4440:t1	noun	0	0	6	命名	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-200	UD_Japanese-GSD:train-s4387:t11	noun	63	63	69	金融	3,3	2,2	2,1	1,1	1,1	1,1	longer expression	-
+gsd3-201	UD_Japanese-GSD:train-s3897:t14	noun	54	54	60	要素	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-202	UD_Japanese-GSD:train-s3581:t2	noun	6	6	12	地域	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-203	UD_Japanese-GSD:train-s2800:t32	noun	153	153	159	捕虜	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-204	UD_Japanese-GSD:train-s3713:t3	noun	7	7	13	経歴	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-205	UD_Japanese-GSD:train-s4243:t17	noun	64	64	70	包帯	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+gsd3-206	UD_Japanese-GSD:train-s3945:t18	negative	75	75	78	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-207	UD_Japanese-GSD:train-s1716:t13	negative	54	54	57	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-208	UD_Japanese-GSD:train-s6732:t16	negative	50	50	53	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-209	UD_Japanese-GSD:train-s4372:t30	negative	138	138	141	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-210	UD_Japanese-GSD:train-s2713:t44	negative	203	203	206	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-211	UD_Japanese-GSD:train-s2804:t2	negative	6	6	9	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-212	UD_Japanese-GSD:train-s4575:t30	negative	159	159	162	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-213	UD_Japanese-GSD:train-s3766:t10	negative	45	45	48	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-214	UD_Japanese-GSD:train-s2022:t7	negative	25	25	28	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-215	UD_Japanese-GSD:train-s3189:t19	negative	96	96	99	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-216	UD_Japanese-GSD:train-s426:t28	negative	102	102	105	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-217	UD_Japanese-GSD:train-s390:t56	negative	234	234	237	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-218	UD_Japanese-GSD:train-s2989:t38	negative	157	157	160	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-219	UD_Japanese-GSD:train-s2071:t12	negative	69	69	72	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-220	UD_Japanese-GSD:train-s441:t10	negative	42	42	45	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-221	UD_Japanese-GSD:train-s4310:t7	negative	33	33	36	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-222	UD_Japanese-GSD:train-s7155:t26	negative	114	114	117	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-223	UD_Japanese-GSD:train-s3539:t3	negative	12	12	15	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-224	UD_Japanese-GSD:train-s6224:t41	negative	180	180	183	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-225	UD_Japanese-GSD:train-s6431:t36	negative	151	151	154	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-226	UD_Japanese-GSD:train-s4174:t16	negative	68	68	71	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-227	UD_Japanese-GSD:train-s5352:t18	negative	96	96	99	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-228	UD_Japanese-GSD:train-s5848:t11	negative	45	45	48	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-229	UD_Japanese-GSD:dev-s393:t10	negative	48	48	51	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-230	UD_Japanese-GSD:train-s1587:t18	negative	91	91	94	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-231	UD_Japanese-GSD:train-s7034:t2	negative	6	6	9	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-232	UD_Japanese-GSD:train-s3530:t10	negative	64	64	67	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-233	UD_Japanese-GSD:train-s6088:t23	negative	114	114	117	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-234	UD_Japanese-GSD:train-s4611:t16	negative	57	57	60	empty	ok	ok	ok	ok	ok	ok	-	-
+gsd3-235	UD_Japanese-GSD:train-s1718:t19	negative	66	66	69	empty	ok	ok	ok	ok	ok	ok	-	-
+unit-00	UD_Japanese-GSD:train-s2153	unit	75	75	81	長野	2,2	2,2	2,1	2,2	2,2	2,1	-	-
+unit-01	UD_Japanese-GSD:train-s2985	unit	0	0	9	愛媛県	1,1,1	1,1,3	1,2,2	1,1,1	1,1,2	1,2,2	-	-
+unit-02	UD_Japanese-GSD:train-s453	unit	81	81	87	処置	1,2	1,1	1,1	1,1	1,1	1,1	-	-
+unit-03	UD_Japanese-GSD:train-s3646	unit	107	107	125	ニューヨーク	1,1,1,11,1,1	1,1,1,1,1,1	1,1,1,1,1,1	1,1,1,7,1,1	1,1,1,1,1,1	1,1,1,1,1,1	-	-
+unit-04	UD_Japanese-GSD:train-s1324	unit	0	0	9	大阪府	1,1,1	1,1,2	1,2,1	1,1,1	1,1,1	1,2,1	-	-
+unit-05	UD_Japanese-GSD:train-s6989	unit	12	12	21	神奈川	2,2,2	2,2,2	2,1,1	2,2,2	2,2,2	2,1,1	-	-
+unit-06	UD_Japanese-GSD:train-s6768	unit	30	30	39	ライト	1,11,10	1,1,1	1,1,1	1,10,2	1,1,1	1,1,1	-	-
+unit-07	UD_Japanese-GSD:train-s4030	unit	122	122	131	共和国	1,7,2	1,1,2	3,3,1	1,1,1	1,1,1	1,1,1	-	-
+unit-08	UD_Japanese-GSD:train-s6832	unit	10	10	22	フロリダ	1,9,1,1	1,1,1,1	1,1,1,1	1,6,1,1	1,1,1,1	1,1,1,1	-	-
+unit-09	UD_Japanese-GSD:train-s5651	unit	16	16	22	横浜	1,1	1,1	1,1	2,2	2,2	2,1	-	-
+unit-10	UD_Japanese-GSD:train-s1241	unit	0	0	6	宮城	2,2	2,2	2,1	2,2	2,2	2,1	-	-
+unit-11	UD_Japanese-GSD:train-s7028	unit	37	37	43	保障	1,4	1,1	1,1	1,4	1,1	1,1	-	-
+unit-12	UD_Japanese-GSD:train-s1507	unit	49	49	55	空港	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+unit-13	UD_Japanese-GSD:train-s5547	unit	22	22	28	幸福	2,2	2,2	1,1	1,1	1,1	1,1	-	-
+unit-14	UD_Japanese-GSD:train-s4034	unit	13	13	22	テレビ	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	-	-
+unit-15	UD_Japanese-GSD:train-s4241	unit	0	0	6	東京	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+unit-16	UD_Japanese-GSD:train-s1325	unit	59	59	65	天理	2,2	2,2	2,1	1,1	1,1	1,1	-	-
+unit-17	UD_Japanese-GSD:train-s848	unit	6	6	12	大学	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+unit-18	UD_Japanese-GSD:test-s429	unit	42	42	54	アメリカ	3,3,14,9	1,1,1,1	1,1,1,1	1,2,5,2	1,1,1,1	1,1,1,1	-	-
+unit-19	UD_Japanese-GSD:train-s1750	unit	10	10	19	ポニー	1,12,1	1,1,1	1,1,1	1,7,1	1,1,1	1,1,1	-	-
+unit-20	UD_Japanese-GSD:train-s1491	unit	36	36	45	ボール	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	-	-
+unit-21	UD_Japanese-GSD:dev-s4	unit	18	18	27	リーグ	1,3,3	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	-	-
+unit-22	UD_Japanese-GSD:train-s4133	unit	0	0	9	原子力	1,1,1	1,1,1	1,2,1	1,1,1	1,1,1	1,1,1	-	-
+unit-23	UD_Japanese-GSD:train-s1931	unit	0	0	6	広島	2,2	2,2	2,1	2,2	2,2	2,1	-	-
+unit-24	UD_Japanese-GSD:train-s180	unit	42	42	48	バス	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+unit-25	UD_Japanese-GSD:train-s2150	unit	12	12	18	電鉄	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+unit-26	UD_Japanese-GSD:train-s127	unit	63	63	69	商法	1,2	1,1	1,1	1,1	1,1	1,1	-	-
+unit-27	UD_Japanese-GSD:train-s1842	unit	15	15	36	アニメーション	1,1,12,1,9,1,1	1,1,1,1,1,1,1	1,1,1,1,1,1,1	1,1,8,1,1,1,1	1,1,1,1,1,1,1	1,1,1,1,1,1,1	-	-
+unit-28	UD_Japanese-GSD:train-s2409	unit	115	115	121	京都	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+unit-29	UD_Japanese-GSD:train-s5732	unit	19	19	28	兵庫県	1,1,1	1,1,3	1,2,2	1,1,1	1,1,2	1,2,2	-	-
+unit-30	UD_Japanese-GSD:train-s2219	unit	0	0	6	大津	1,1	1,1	1,1	2,4	2,2	2,1	-	-
+unit-31	UD_Japanese-GSD:train-s3810	unit	21	21	30	ラジオ	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	1,1,1	-	-
+unit-32	UD_Japanese-GSD:train-s915	unit	120	120	126	北極	2,2	2,2	2,1	2,2	2,2	2,1	-	-
+unit-33	UD_Japanese-GSD:train-s6003	unit	70	70	76	国際	2,2	2,2	1,1	2,3	2,2	1,1	-	-
+unit-34	UD_Japanese-GSD:train-s3082	unit	0	0	6	島根	2,2	2,2	2,1	2,2	2,2	2,1	-	-
+unit-35	UD_Japanese-GSD:train-s4041	unit	0	0	6	福岡	1,1	1,1	1,1	2,2	2,2	2,1	-	-
+unit-36	UD_Japanese-GSD:train-s2972	unit	33	33	39	組合	1,3	1,1	1,1	1,3	1,1	1,1	-	-
+unit-37	UD_Japanese-GSD:dev-s405	unit	28	28	34	大橋	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+unit-38	UD_Japanese-GSD:train-s5845	unit	66	66	72	短期	2,2	2,2	1,1	2,2	2,2	1,1	-	-
+unit-39	UD_Japanese-GSD:train-s2243	unit	30	30	39	静岡県	1,1,1	1,1,3	1,2,2	1,1,1	1,1,2	1,2,2	-	-
+geo-88-tap0	UD_Japanese-GSD:train-s88	incidental	59	59	71	ペンシル	FP	FP	FP	FP	FP	FP	-	-
+geo-88-tap1	UD_Japanese-GSD:train-s88	incidental	62	59	71	ペンシル	FP	FP	FP	FP	FP	FP	-	-
+geo-88-tap2	UD_Japanese-GSD:train-s88	incidental	65	59	71	ペンシル	FP	FP	FP	FP	FP	FP	-	-
+geo-88-tap3	UD_Japanese-GSD:train-s88	incidental	68	59	71	ペンシル	FP	FP	FP	FP	FP	FP	-	-
+geo-4431-tap0	UD_Japanese-GSD:train-s4431	incidental	10	10	22	ペンシル	FP	FP	FP	FP	FP	FP	-	-
+geo-4431-tap1	UD_Japanese-GSD:train-s4431	incidental	13	10	22	ペンシル	FP	FP	FP	FP	FP	FP	-	-
+geo-4431-tap2	UD_Japanese-GSD:train-s4431	incidental	16	10	22	ペンシル	FP	FP	FP	FP	FP	FP	-	-
+geo-4431-tap3	UD_Japanese-GSD:train-s4431	incidental	19	10	22	ペンシル	FP	FP	FP	FP	FP	FP	-	-
+geo-4958-tap0	UD_Japanese-GSD:train-s4958	incidental	78	78	87	フィン	FP	FP	FP	FP	FP	FP	-	-
+geo-4958-tap1	UD_Japanese-GSD:train-s4958	incidental	81	78	87	フィン	FP	FP	FP	FP	FP	FP	-	-
+geo-4958-tap2	UD_Japanese-GSD:train-s4958	incidental	84	78	87	フィン	FP	FP	FP	FP	FP	FP	-	-
+geo-1368-tap0	UD_Japanese-GSD:train-s1368	incidental	63	63	72	カリフ	FP	FP	FP	ok	ok	ok	-	-
+geo-1368-tap1	UD_Japanese-GSD:train-s1368	incidental	66	63	72	カリフ	FP	FP	FP	ok	ok	ok	-	-
+geo-1368-tap2	UD_Japanese-GSD:train-s1368	incidental	69	63	72	カリフ	FP	FP	FP	ok	ok	ok	-	-
+geo-4147-tap0	UD_Japanese-GSD:train-s4147	incidental	7	7	16	カリフ	FP	FP	FP	ok	ok	ok	-	-
+geo-4147-tap1	UD_Japanese-GSD:train-s4147	incidental	10	7	16	カリフ	FP	FP	FP	ok	ok	ok	-	-
+geo-4147-tap2	UD_Japanese-GSD:train-s4147	incidental	13	7	16	カリフ	FP	FP	FP	ok	ok	ok	-	-
+name-1	tachibana:proper-1	prefix	6	6	15	ソフト	1,14,11	1,1,1	1,1,1	1,10,7	1,1,1	1,1,1	-	-
+name-2	tachibana:proper-2	prefix	0	0	9	ソフト	1,14,11	1,1,1	1,1,1	1,10,7	1,1,1	1,1,1	-	-
+name-3	tachibana:proper-3	prefix	0	0	9	ソフト	1,14,11	1,1,1	1,1,1	1,10,7	1,1,1	1,1,1	-	-
+name-4	tachibana:proper-4	prefix	0	0	9	ソフト	1,14,11	1,1,1	1,1,1	1,10,7	1,1,1	1,1,1	-	-
+name-5	tachibana:proper-5	prefix	0	0	9	ソフト	1,14,11	1,1,1	-,-,-	1,10,7	1,1,1	-,-,-	-	-
+name-6	tachibana:proper-6	prefix	0	0	9	ソフト	1,14,11	1,1,1	-,-,-	1,10,7	1,1,1	-,-,-	-	-
+name-7-tap0	tachibana:proper-7	incidental	0	0	9	アイス	FP	FP	FP	FP	FP	FP	-	-
+name-7-tap1	tachibana:proper-7	incidental	3	0	9	アイス	FP	FP	FP	FP	FP	FP	-	-
+name-7-tap2	tachibana:proper-7	incidental	6	0	9	アイス	FP	FP	FP	FP	FP	FP	-	-
+name-8-tap0	tachibana:proper-8	incidental	0	0	9	アイス	FP	FP	FP	FP	FP	FP	-	-
+name-8-tap1	tachibana:proper-8	incidental	3	0	9	アイス	FP	FP	FP	FP	FP	FP	-	-
+name-8-tap2	tachibana:proper-8	incidental	6	0	9	アイス	FP	FP	FP	FP	FP	FP	-	-
+name-9-tap0	tachibana:proper-9	incidental	0	0	9	フィン	FP	FP	FP	FP	FP	FP	-	-
+name-9-tap1	tachibana:proper-9	incidental	3	0	9	フィン	FP	FP	FP	FP	FP	FP	-	-
+name-9-tap2	tachibana:proper-9	incidental	6	0	9	フィン	FP	FP	FP	FP	FP	FP	-	-
+name-10-tap0	tachibana:proper-10	incidental	0	0	9	フィン	FP	FP	FP	FP	FP	FP	-	-
+name-10-tap1	tachibana:proper-10	incidental	3	0	9	フィン	FP	FP	FP	FP	FP	FP	-	-
+name-10-tap2	tachibana:proper-10	incidental	6	0	9	フィン	FP	FP	FP	FP	FP	FP	-	-
+name-11-tap0	tachibana:proper-11	incidental	0	0	12	ペンシル	FP	FP	FP	FP	FP	FP	-	-
+name-11-tap1	tachibana:proper-11	incidental	3	0	12	ペンシル	FP	FP	FP	FP	FP	FP	-	-
+name-11-tap2	tachibana:proper-11	incidental	6	0	12	ペンシル	FP	FP	FP	FP	FP	FP	-	-
+name-11-tap3	tachibana:proper-11	incidental	9	0	12	ペンシル	FP	FP	FP	FP	FP	FP	-	-
+name-12-tap0	tachibana:proper-12	incidental	0	0	9	カリフ	FP	FP	FP	ok	ok	ok	-	-
+name-12-tap1	tachibana:proper-12	incidental	3	0	9	カリフ	FP	FP	FP	ok	ok	ok	-	-
+name-12-tap2	tachibana:proper-12	incidental	6	0	9	カリフ	FP	FP	FP	ok	ok	ok	-	-
+name-13-tap0	tachibana:proper-13	incidental	0	0	9	カリフ	FP	FP	FP	ok	ok	ok	-	-
+name-13-tap1	tachibana:proper-13	incidental	3	0	9	カリフ	FP	FP	FP	ok	ok	ok	-	-
+name-13-tap2	tachibana:proper-13	incidental	6	0	9	カリフ	FP	FP	FP	ok	ok	ok	-	-
+check-1118815	https://tatoeba.org/ja/sentences/show/1118815	elapsed	33	33	42	経つ	4	2	2	2	1	1	-	bunbuku
+check-209739	https://tatoeba.org/ja/sentences/show/209739	elapsed	21	21	30	経つ	4	2	2	2	1	1	-	unassigned
+check-119477	https://tatoeba.org/ja/sentences/show/119477	elapsed	42	42	51	経つ	4	2	2	2	1	1	-	bunbuku
+check-95092	https://tatoeba.org/ja/sentences/show/95092	elapsed	66	66	75	経つ	4	2	2	2	1	1	-	bunbuku
+check-236021	https://tatoeba.org/ja/sentences/show/236021	elapsed	12	12	21	経つ	4	2	2	2	1	1	-	mookeee
+check-120298	https://tatoeba.org/ja/sentences/show/120298	elapsed	21	21	30	経つ	4	2	2	2	1	1	-	bunbuku
+check-235750	https://tatoeba.org/ja/sentences/show/235750	elapsed-kanji	9	9	18	経つ	1	1	1	1	1	1	-	bunbuku
+check-214607	https://tatoeba.org/ja/sentences/show/214607	elapsed-kanji	18	18	27	経つ	1	1	1	1	1	1	-	unassigned
+check-115993	https://tatoeba.org/ja/sentences/show/115993	motion	33	33	42	動く	1	1	1	-	1	1	-	unassigned
+check-210276	https://tatoeba.org/ja/sentences/show/210276	motion	30	30	39	動く	1	1	1	-	1	1	-	unassigned
+check-9994997	https://tatoeba.org/ja/sentences/show/9994997	motion	12	12	21	動く	1	1	1	-	1	1	-	small_snow
+check-11589021	https://tatoeba.org/ja/sentences/show/11589021	motion	12	12	21	動く	1	1	1	-	1	1	-	small_snow
+check-182630	https://tatoeba.org/ja/sentences/show/182630	motion	39	39	48	動く	1	1	1	-	1	1	-	unassigned
+check-197142	https://tatoeba.org/ja/sentences/show/197142	fruit	0	0	9	ぶどう,ブドウ,葡萄	3,13,9	2,2,2	2,2,2	1,10,7	1,1,1	1,1,1	-	mookeee
+check-101282	https://tatoeba.org/ja/sentences/show/101282	fruit	24	24	33	ぶどう,ブドウ,葡萄	2,12,9	2,2,2	2,2,2	1,9,1	1,1,1	1,1,1	-	unassigned
+check-192467	https://tatoeba.org/ja/sentences/show/192467	fruit	27	27	36	ぶどう,ブドウ,葡萄	2,12,6	2,2,2	2,2,2	1,9,1	1,1,1	1,1,1	-	unassigned
+check-166220	https://tatoeba.org/ja/sentences/show/166220	fruit	12	12	21	ぶどう,ブドウ,葡萄	2,11,2	2,2,2	2,2,2	1,9,1	1,1,1	1,1,1	-	unassigned
+check-197141	https://tatoeba.org/ja/sentences/show/197141	fruit-kata	0	0	9	ぶどう,ブドウ,葡萄	1,1,5	1,1,1	1,1,1	1,9,1	1,1,1	1,1,1	-	small_snow
+check-156538	https://tatoeba.org/ja/sentences/show/156538	fruit-kata	36	36	45	ぶどう,ブドウ,葡萄	1,9,1	1,1,1	1,1,1	1,9,1	1,1,1	1,1,1	-	unassigned
+check-197139	https://tatoeba.org/ja/sentences/show/197139	fruit-kata	0	0	9	ぶどう,ブドウ,葡萄	1,1,5	1,1,1	1,1,1	1,9,1	1,1,1	1,1,1	-	unassigned
+check-223246	https://tatoeba.org/ja/sentences/show/223246	fruit-kata	6	6	15	ぶどう,ブドウ,葡萄	1,1,5	1,1,1	1,1,1	1,9,1	1,1,1	1,1,1	-	small_snow
+check-137104	https://tatoeba.org/ja/sentences/show/137104	fruit-kata	39	39	48	ぶどう,ブドウ,葡萄	1,9,1	1,1,1	1,1,1	1,9,1	1,1,1	1,1,1	-	unassigned
+check-11709345	https://tatoeba.org/ja/sentences/show/11709345	fruit-kata	0	0	9	ぶどう,ブドウ,葡萄	1,9,1	1,1,1	1,1,1	1,9,1	1,1,1	1,1,1	-	small_snow
+martial-0	tachibana:martial-0	martial	18	18	27	武道	1,11,3	1,1,1	1,1,1	2,10,2	2,2,2	2,2,2	-	-
+martial-1	tachibana:martial-1	martial	9	9	18	武道	1,10,1	1,1,1	1,1,1	2,10,2	2,2,2	2,2,2	-	-
+martial-2	tachibana:martial-2	martial	9	9	15	武道	1,1	1,1	1,1	1,1	1,1	1,1	-	-
+martial-3	tachibana:martial-3	martial	18	18	24	武道	1,1	1,1	1,1	1,1	1,1	1,1	-	-

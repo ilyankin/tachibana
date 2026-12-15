@@ -59,7 +59,7 @@ impl EntryId {
 }
 
 /// Reference to a single dictionary entry within a specific snapshot.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct EntryRef {
     pub(crate) snapshot: SnapshotId,
     pub(crate) entry: EntryId,
@@ -74,6 +74,24 @@ impl EntryRef {
     pub fn id(&self) -> EntryId {
         self.entry
     }
+}
+
+/// Selection data from the pinned snapshot. The key in the batch identifies the entry.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct EntryHeader {
+    pub(crate) term: String,
+    pub(crate) reading: String,
+    pub(crate) source: SourceLocation,
+    pub(crate) rules: Vec<String>,
+    pub(crate) definition_tags: Vec<HeaderTag>,
+    pub(crate) term_tags: Vec<HeaderTag>,
+}
+
+/// A name absent from this snapshot's tag bank has no category.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct HeaderTag {
+    pub(crate) name: String,
+    pub(crate) category: Option<Arc<str>>,
 }
 
 /// Indexed field of a dictionary entry that matched a lookup query.
@@ -197,11 +215,11 @@ mod file_store_threading {
     }
 }
 
-/// An installation in a [`FileStore`], the handle its installer and engines share.
+/// An installation in a [`FileStore`], the handle its catalog and engines share.
 ///
 /// A store cannot keep a removed file readable for the sessions that still read it, so the clones of one handle count
 /// which snapshots are open. Deleting a dictionary removes its files at once or, while a session reads them, when the
-/// last such session closes; garbage collection applies the same rule to replaced snapshots. Open the installer and
+/// last such session closes; garbage collection applies the same rule to replaced snapshots. Open the catalog and
 /// every engine of one installation from clones of one handle: two handles over the same files do not see each
 /// other's sessions.
 #[derive(Clone)]
@@ -380,7 +398,7 @@ pub struct ImportOptions {
     /// Token polled periodically to abort the import with [`Error::Cancelled`].
     pub cancellation: CancellationToken,
     /// With `replace` `None`, refuse with [`crate::Error::AlreadyInstalled`] an archive of a dictionary the catalog
-    /// has: the same `index.json` title, a build date in brackets at its end aside. `contract::HostInstaller`
+    /// has: the same `index.json` title, a build date in brackets at its end aside. `contract::HostCatalog`
     /// always sets it; the default lets tools and tests install copies of one dictionary.
     pub refuse_installed_title: bool,
 }

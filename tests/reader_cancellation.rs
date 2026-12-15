@@ -1,36 +1,30 @@
-//! A reader call registers its request id once, for all of its steps, so `cancel` finds the call whichever step runs.
+//! A v2 reader call carries one cancellation token across analysis, selection, and word loading.
 
 use crate::common;
 use serde_json::json;
 use std::sync::{
-    Arc, OnceLock,
-    atomic::{AtomicBool, AtomicUsize, Ordering},
+    Arc,
+    atomic::{AtomicUsize, Ordering},
 };
 use tachibana::{
-    AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, Utf8Span,
-    contract::{
-        ContractErrorCode, CoordinateUnit, HostEngine, HostSession, ReaderLookupOptions,
-        ReaderLookupRequest,
-    },
+    AnalyzedToken, CancellationToken, Catalog, ContextAnalyzer, Engine, Error, ImportOptions,
+    Utf8Span,
+    contract::{ContractErrorCode, CoordinateUnit, HostEngine, ResolveRequest},
 };
 
 const REQUEST_ID: u64 = 5;
 
-/// One token over the whole text. From its second analysis it cancels the request that is being served and records
-/// what `cancel` answered.
+/// Cancels the shared token during analysis, proving later selection and article-loading steps stop immediately.
 #[derive(Debug)]
 struct CancellingAnalyzer {
-    session: Arc<OnceLock<Arc<HostSession>>>,
+    token: CancellationToken,
     calls: AtomicUsize,
-    cancel_found_the_call: AtomicBool,
 }
 
 impl ContextAnalyzer for CancellingAnalyzer {
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
-        if self.calls.fetch_add(1, Ordering::SeqCst) == 1 {
-            let found = self.session.get().unwrap().cancel(REQUEST_ID);
-            self.cancel_found_the_call.store(found, Ordering::SeqCst);
-        }
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.token.cancel();
         Ok(vec![
             AnalyzedToken::new(text.to_owned(), Utf8Span::new(text, 0..text.len())?)
                 .with_lemma("猫".to_owned())
@@ -52,39 +46,48 @@ fn cancel_reaches_a_reader_call_during_its_late_steps() {
         )],
     );
     let root = directory.path().join("store");
-    Importer::open(&root)
+    Catalog::open(&root)
         .unwrap()
         .import_file(archive, &ImportOptions::default())
         .unwrap();
-    let handle = Arc::new(OnceLock::new());
+    let token = CancellationToken::default();
     let analyzer = Arc::new(CancellingAnalyzer {
-        session: Arc::clone(&handle),
+        token: token.clone(),
         calls: AtomicUsize::new(0),
-        cancel_found_the_call: AtomicBool::new(false),
     });
     let engine = Engine::open(&root)
         .unwrap()
         .with_context_analyzer(analyzer.clone());
-    let session = Arc::new(HostEngine::from(engine).session().unwrap());
-    handle.set(Arc::clone(&session)).unwrap();
+    let session = HostEngine::from(engine).session().unwrap();
 
-    // The token 猫が is longer than the only entry, so no card spans it. The reader asks for the nested units of the
-    // token (a second analysis, after the search) and then for the cards of its lemma 猫, a later step of the call.
-    let request =
-        ReaderLookupRequest::new(REQUEST_ID, "猫が".to_owned(), 0, CoordinateUnit::Utf8Bytes);
-    let config = {
-        let mut config = ReaderLookupOptions::default();
-        config.nested_units = Some(false);
-        config
-    };
-    let error = session
-        .lookup_reader_cards(&request.clone().with_options(config.clone()))
-        .unwrap_err();
-    assert_eq!(analyzer.calls.load(Ordering::SeqCst), 2);
-    assert!(
-        analyzer.cancel_found_the_call.load(Ordering::SeqCst),
-        "cancel answered that no request was running"
-    );
+    let request = ResolveRequest::new(REQUEST_ID, "猫が", 0, CoordinateUnit::Utf8Bytes);
+    let error = session.lookup_words(&request, &token).unwrap_err();
+    assert_eq!(analyzer.calls.load(Ordering::SeqCst), 1);
     assert_eq!(error.code, ContractErrorCode::Cancelled);
     assert_eq!(error.request_id, Some(REQUEST_ID));
+}
+
+#[test]
+fn v2_cancellation_follows_only_explicit_tokens_even_with_duplicate_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    Catalog::open(dir.path()).unwrap();
+    let host = HostEngine::from(Engine::open(dir.path()).unwrap());
+    let a = host.session().unwrap();
+    let b = host.session().unwrap();
+    let req = ResolveRequest::new(5, "猫", 0, CoordinateUnit::Utf8Bytes);
+    let token = CancellationToken::default();
+    let shared = token.clone();
+    let other = CancellationToken::default();
+    a.lookup_words(&req, &token).unwrap();
+    token.cancel();
+    for session in [&a, &b] {
+        let error = session.resolve(&req, &shared).unwrap_err();
+        assert_eq!(
+            (error.code, error.request_id),
+            (ContractErrorCode::Cancelled, Some(5))
+        );
+        assert_eq!(session.lookup_words(&req, &other).unwrap().request_id, 5);
+    }
+    assert!(!host.cancel(5));
+    assert!(b.lookup_words(&req, &other).is_ok());
 }

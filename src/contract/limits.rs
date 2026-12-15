@@ -1,46 +1,30 @@
 //! Work bounds checked before coordinate indexing, ruby conversion or text cloning.
 
-use super::{ContractError, ContractErrorCode, ReaderLookupRequest};
+use super::{ContractError, ContractErrorCode};
+use crate::query::limits::{self, InputLimit};
 
-/// Maximum UTF-8 bytes in the text or query of one host lookup request.
-pub const MAX_LOOKUP_TEXT_BYTES: u32 = 1024 * 1024;
-/// Maximum ruby bases in one reader request, including empty bases.
-pub const MAX_LOOKUP_RUBY_COUNT: u32 = 65_536;
-/// Maximum total UTF-8 bytes in the ruby readings of one reader request.
-pub const MAX_LOOKUP_RUBY_READING_BYTES: u32 = 1024 * 1024;
+pub use crate::query::limits::{
+    MAX_LOOKUP_RUBY_COUNT, MAX_LOOKUP_RUBY_READING_BYTES, MAX_LOOKUP_TEXT_BYTES,
+};
 
-fn check(value: usize, limit: u32, what: &str, request_id: u64) -> Result<(), ContractError> {
-    if value > limit as usize {
-        return Err(ContractError::new(
-            ContractErrorCode::LimitExceeded,
-            format!("lookup limit exceeded: {what} ({limit})"),
-            Some(request_id),
-        ));
-    }
-    Ok(())
+fn contract_error(InputLimit { what, limit }: InputLimit, request_id: u64) -> ContractError {
+    ContractError::new(
+        ContractErrorCode::LimitExceeded,
+        format!("lookup limit exceeded: {what} ({limit})"),
+        Some(request_id),
+    )
 }
 
 pub(super) fn text(text: &str, request_id: u64) -> Result<(), ContractError> {
-    check(text.len(), MAX_LOOKUP_TEXT_BYTES, "text bytes", request_id)
+    limits::text(text).map_err(|err| contract_error(err, request_id))
 }
 
-pub(super) fn reader(request: &ReaderLookupRequest) -> Result<(), ContractError> {
-    text(&request.text, request.request_id)?;
-    check(
-        request.ruby.len(),
-        MAX_LOOKUP_RUBY_COUNT,
-        "ruby count",
-        request.request_id,
-    )?;
-    let mut bytes = 0;
-    for ruby in &request.ruby {
-        bytes = usize::saturating_add(bytes, ruby.reading.len());
-        check(
-            bytes,
-            MAX_LOOKUP_RUBY_READING_BYTES,
-            "ruby reading bytes",
-            request.request_id,
-        )?;
-    }
-    Ok(())
+pub(super) fn tap(
+    source: &str,
+    ruby: &[super::Ruby],
+    request_id: u64,
+) -> Result<(), ContractError> {
+    text(source, request_id)?;
+    limits::ruby(ruby.len(), ruby.iter().map(|r| r.reading.len()))
+        .map_err(|err| contract_error(err, request_id))
 }

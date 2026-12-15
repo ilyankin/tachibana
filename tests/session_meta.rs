@@ -4,7 +4,7 @@ use serde_json::json;
 use tachibana::TermKey;
 use tachibana::contract::{
     Article, ArticlesRequest, ContractError, ContractErrorCode, EntryRef, ExactLookupRequest,
-    HostEngine, HostInstaller, HostSession, ImportJob, Tag, TagsRequest, TermMeta, TermMetaRequest,
+    HostCatalog, HostEngine, HostSession, ImportJob, Tag, TagsRequest, TermMeta, TermMetaRequest,
 };
 
 /// The batch calls of a session by their old shapes: a request id and the payload.
@@ -42,14 +42,14 @@ impl Batches for HostSession {
         request_id: u64,
         entries: &[EntryRef],
     ) -> Result<Vec<Article>, ContractError> {
-        self.articles(&ArticlesRequest::new(request_id, entries.to_vec()))
+        self.load_articles(&ArticlesRequest::new(request_id, entries.to_vec()))
             .map(|response| response.articles)
     }
 }
 use std::path::{Path, PathBuf};
 
 fn install(root: &Path, zip: &Path) -> String {
-    HostInstaller::open(root)
+    HostCatalog::open(root)
         .unwrap()
         .import(
             std::fs::File::open(zip).unwrap(),
@@ -222,7 +222,7 @@ fn articles_batch_matches_single_loads_and_keeps_order() {
 #[test]
 fn all_calls_on_an_empty_installation_return_empty_results() {
     let dir = tempfile::tempdir().unwrap();
-    HostInstaller::open(dir.path()).unwrap();
+    HostCatalog::open(dir.path()).unwrap();
     let session = session(dir.path());
     let meta = session.term_meta_batch(1, &[key("語", "ご")]).unwrap();
     assert!(meta[0].frequencies.is_empty() && meta[0].pitches.is_empty() && meta[0].ipa.is_empty());
@@ -245,8 +245,11 @@ fn dictionaries_without_metadata_and_tags_return_empty_results() {
 }
 
 #[test]
-fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
-    use tachibana::contract::{CoordinateUnit, ReaderLookupRequest};
+fn reader_words_join_articles_metadata_and_tags_in_dictionary_order() {
+    use tachibana::{
+        CancellationToken,
+        contract::{CoordinateUnit, ResolveRequest},
+    };
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     let dictionary = |name: &str, definition_tags: &str, term_tags: &str| {
@@ -282,7 +285,7 @@ fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
         common::index("freq"),
         &[("term_meta_bank_1.json", serde_json::to_vec(&ranks).unwrap())],
     );
-    let installer = HostInstaller::open(&root).unwrap();
+    let installer = HostCatalog::open(&root).unwrap();
     let a = installer
         .import(
             std::fs::File::open(dictionary("A", "n x", "P")).unwrap(),
@@ -318,48 +321,49 @@ fn reader_cards_join_articles_metadata_and_tags_in_dictionary_order() {
         .unwrap();
 
     let response = session(&root)
-        .lookup_reader_cards(&ReaderLookupRequest::new(
-            7,
-            "白熊が",
-            0,
-            CoordinateUnit::Utf8Bytes,
-        ))
+        .lookup_words(
+            &ResolveRequest::new(7, "白熊が", 0, CoordinateUnit::Utf8Bytes),
+            &CancellationToken::default(),
+        )
         .unwrap();
     assert_eq!(response.request_id, 7);
-    let card = &response.cards[0];
+    let word = &response.words[0];
     assert_eq!(
-        (card.word.term.as_str(), card.word.reading.as_str()),
+        (word.term.as_str(), word.reading.as_str()),
         ("白熊", "しろくま")
     );
-    assert_eq!(response.highlight, Some(card.word.span));
-    let titles: Vec<&str> = card
+    assert_eq!(response.decision.highlight, Some(word.span));
+    let titles: Vec<&str> = word
         .sections
         .iter()
         .map(|section| section.title.as_str())
         .collect();
     assert_eq!(titles, ["B", "A"]);
-    assert_eq!(card.sections[0].dictionary_id, b.dictionary_id);
-    assert_eq!(card.sections[1].snapshot_id, a.snapshot_id);
-    assert_eq!(card.sections[1].articles[0].definition_tags, ["n", "x"]);
-    let tags: Vec<(&str, &str)> = card.sections[1]
+    assert_eq!(word.sections[0].dictionary_id, b.dictionary_id);
+    assert_eq!(word.sections[1].snapshot_id, a.snapshot_id);
+    assert_eq!(word.sections[1].articles[0].definition_tags, ["n", "x"]);
+    let tags: Vec<(&str, &str)> = word.sections[1]
         .tags
         .iter()
         .map(|tag| (tag.name.as_str(), tag.category.as_str()))
         .collect();
     assert_eq!(tags, [("n", "partOfSpeech"), ("x", "")]);
-    let term_tags: Vec<&str> = card
+    let term_tags: Vec<&str> = word
         .term_tags
         .iter()
         .map(|tag| tag.notes.as_str())
         .collect();
     assert_eq!(term_tags, ["common word"]);
-    let ranks: Vec<Option<i64>> = card.meta.frequencies.iter().map(|f| f.value).collect();
+    let ranks: Vec<Option<i64>> = word.meta.frequencies.iter().map(|f| f.value).collect();
     assert_eq!(ranks, [Some(900)]);
 }
 
 #[test]
-fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
-    use tachibana::contract::{CoordinateUnit, ReaderLookupRequest};
+fn reader_words_fold_the_entries_of_one_dictionary_into_one_section() {
+    use tachibana::{
+        CancellationToken,
+        contract::{CoordinateUnit, ResolveRequest},
+    };
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     let zip = dir.path().join("a.zip");
@@ -374,17 +378,15 @@ fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
     );
     install(&root, &zip);
     let response = session(&root)
-        .lookup_reader_cards(&ReaderLookupRequest::new(
-            1,
-            "橋",
-            0,
-            CoordinateUnit::Utf16CodeUnits,
-        ))
+        .lookup_words(
+            &ResolveRequest::new(1, "橋", 0, CoordinateUnit::Utf16CodeUnits),
+            &CancellationToken::default(),
+        )
         .unwrap();
-    let card = &response.cards[0];
-    assert_eq!(card.word.hits.len(), 2);
-    assert_eq!(card.sections.len(), 1);
-    let mut glossaries: Vec<&tachibana::contract::GlossaryItem> = card.sections[0]
+    let word = &response.words[0];
+    assert_eq!(word.hits.len(), 2);
+    assert_eq!(word.sections.len(), 1);
+    let mut glossaries: Vec<&tachibana::contract::GlossaryItem> = word.sections[0]
         .articles
         .iter()
         .map(|article| &article.glossary[0])
@@ -404,8 +406,11 @@ fn reader_cards_fold_the_entries_of_one_dictionary_into_one_section() {
 }
 
 #[test]
-fn reader_cards_interleave_multiple_dictionaries_and_prevent_starvation() {
-    use tachibana::contract::{CoordinateUnit, ReaderLookupRequest};
+fn reader_words_interleave_multiple_dictionaries_and_prevent_starvation() {
+    use tachibana::{
+        CancellationToken,
+        contract::{CoordinateUnit, ResolveRequest},
+    };
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("root");
     let zip_a = dir.path().join("dict_a.zip");
@@ -456,7 +461,7 @@ fn reader_cards_interleave_multiple_dictionaries_and_prevent_starvation() {
         &[("term_bank_1.json", serde_json::to_vec(&rows_b).unwrap())],
     );
 
-    let installer = HostInstaller::open(&root).unwrap();
+    let installer = HostCatalog::open(&root).unwrap();
     installer
         .import(
             std::fs::File::open(&zip_a).unwrap(),
@@ -475,23 +480,26 @@ fn reader_cards_interleave_multiple_dictionaries_and_prevent_starvation() {
         .unwrap();
 
     let response = session(&root)
-        .lookup_reader_cards(&ReaderLookupRequest::new(
-            1,
-            "きょう一日なんぎしたけれど",
-            3,
-            CoordinateUnit::Utf16CodeUnits,
-        ))
+        .lookup_words(
+            &ResolveRequest::new(
+                1,
+                "きょう一日なんぎしたけれど",
+                3,
+                CoordinateUnit::Utf16CodeUnits,
+            ),
+            &CancellationToken::default(),
+        )
         .unwrap();
 
-    // Find the card for (一日, いちにち)
-    let card = response
-        .cards
+    // Find the word for (一日, いちにち)
+    let word = response
+        .words
         .iter()
-        .find(|c| c.word.term == "一日" && c.word.reading == "いちにち")
-        .expect("card for 一日 (いちにち) should exist");
+        .find(|c| c.term == "一日" && c.reading == "いちにち")
+        .expect("word for 一日 (いちにち) should exist");
 
     // Must have sections from BOTH dictionaries!
-    let section_titles: Vec<&str> = card.sections.iter().map(|s| s.title.as_str()).collect();
+    let section_titles: Vec<&str> = word.sections.iter().map(|s| s.title.as_str()).collect();
     assert_eq!(
         section_titles,
         ["Dict A (High Homophones)", "Dict B (Kolobok)"],

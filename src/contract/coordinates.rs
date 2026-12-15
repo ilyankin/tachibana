@@ -200,7 +200,7 @@ pub(super) fn resolve_tap_position(
     Ok((utf8_offset, dual))
 }
 
-pub(super) fn map_dual_span(
+pub(crate) fn map_dual_span(
     map: &TextCoordinateMap,
     span: Utf8Span,
     request_id: Option<u64>,

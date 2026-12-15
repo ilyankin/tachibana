@@ -1,0 +1,5 @@
+{
+  "automatic": {"context": null, "max_words": null, "ruby": []},
+  "dictionary_only": {"context": "Disabled", "max_words": null, "ruby": []},
+  "required_first": {"context": "Required", "max_words": 1, "ruby": []}
+}

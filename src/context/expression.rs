@@ -3,93 +3,14 @@
 
 use std::ops::Range;
 
-use crate::{Error, NormalizationRule, Utf8Offset};
-
 use super::{
-    AnalyzedToken, ContextAnalyzer, ContextPromotion,
+    AnalyzedToken, ContextPromotion,
     boundaries::Context,
     boundaries::tail_token,
     candidate::Candidate,
     hiragana,
     pos::{Particle, Word},
-    validate_tokens,
 };
-
-/// If a literal interjection crosses the tap from the left (はは in 新幹線ははやーい), offer the literal
-/// adjective at the tap second. Retokenizing its ordinary spelling can confirm the alternative particle
-/// boundary, but the original interjection can also be valid in unpunctuated dialogue.
-pub(super) fn prefer_tapped_adjective(
-    text: &str,
-    position: Utf8Offset,
-    candidates: &[Candidate<'_>],
-    context: &Context<'_>,
-    order: &mut [usize],
-    analyzer: &dyn ContextAnalyzer,
-) -> Result<(), Error> {
-    let tap = position.get();
-    let (Some(&first @ 1..), Some(token)) = (order.first(), context.target()) else {
-        return Ok(());
-    };
-    let (baseline, proposed) = (&candidates[0], &candidates[first]);
-    if token.oov
-        || token.word() != Word::Interjection
-        || !proposed.literal()
-        || proposed.span != token.span.range()
-        || !baseline.literal()
-        || !baseline.has_form_of
-        || baseline.term == proposed.term
-        || baseline.span.start != tap
-        || !(proposed.span.start < tap
-            && tap < proposed.span.end
-            && proposed.span.end < baseline.span.end)
-    {
-        return Ok(());
-    }
-    let Some(slot @ 2..) = order.iter().position(|&index| index == 0) else {
-        return Ok(());
-    };
-    let Some(spelling) = candidates.iter().find_map(|candidate| {
-        if candidate.span != baseline.span
-            || candidate
-                .normalizations
-                .iter()
-                .any(|step| step.rule != NormalizationRule::ProlongedSound)
-        {
-            return None;
-        }
-        let spelling = candidate.canonical_normalization()?;
-        baseline.entries[1..]
-            .contains(&(candidate.term, spelling))
-            .then_some(spelling)
-    }) else {
-        return Ok(());
-    };
-
-    let normalized_text = format!("{}{spelling}{}", &text[..tap], &text[baseline.span.end..]);
-    let tokens = match analyzer.analyze(&normalized_text) {
-        Ok(tokens) => tokens,
-        Err(Error::ContextAnalysis(_)) => return Ok(()),
-        Err(error) => return Err(error),
-    };
-    validate_tokens(&normalized_text, &tokens)?;
-    let particle_start = proposed.span.start;
-    let adjective_end = tap + spelling.len();
-    let confirmed = tokens.windows(2).any(|pair| {
-        let (particle, adjective) = (&pair[0], &pair[1]);
-        !particle.oov
-            && particle.word() == Word::Particle
-            && particle.span.range() == (particle_start..tap)
-            && particle.surface == text[particle_start..tap]
-            && !adjective.oov
-            && adjective.word() == Word::Adjective
-            && adjective.span.range() == (tap..adjective_end)
-            && adjective.surface == spelling
-    });
-    if confirmed {
-        order[1..=slot].rotate_right(1);
-    }
-    Ok(())
-}
 
 /// Two-character expressions starting on a particle or auxiliary that UniDic reads as one long unit, so tapping
 /// their first token targets the full expression.
@@ -224,6 +145,16 @@ impl<'a> Expression<'a> {
                 || prev.word() == Word::Adnominal
                 || (prev.word() == Word::Particle && prev.surface == "の")
         });
+        // In 受けなく + なる + ように + なる the first verb completes the preceding predicate. Check this
+        // before both the exact-key and inflected-expression paths. Standalone なるようになる remains an idiom.
+        if first.is_naru()
+            && previous.is_some_and(|p| p.end() == first.begin() && p.is_predicate())
+            && group.get(1).is_some_and(|t| t.is_auxiliary_stem())
+            && group.get(2).is_some_and(|t| t.is_adverbial_copula())
+            && group.get(3).is_some_and(|t| t.is_naru())
+        {
+            return None;
+        }
         // After a suffix the noun continues a compound: ここ+ら+へん+に is ここら辺に, not 変に.
         let after_suffix = previous.is_some_and(|prev| prev.word() == Word::Suffix);
         let noun_particle_adverb = loose
@@ -331,7 +262,7 @@ impl<'a> Expression<'a> {
     /// あるがまま), a clause-initial verb + grammatical tail (すると at sentence start, leaving 勉強すると as する),
     /// a lexicalized verb + noun/suffix (見る目, 見やすい) or adjective + noun idiom (いい気味, 早い話が, 青い鳥),
     /// or an adjective + grammatical tail of 3+ chars (少なくとも).
-    /// When the top card already deinflects the exact same span (`same_span`), a verb followed solely by
+    /// When the top word already deinflects the exact same span (`same_span`), a verb followed solely by
     /// auxiliaries/particles (表立って, 食べられる, 忘れられない) is an inflected entry of that verb, not a
     /// multi-word expression to promote over its lemma.
     fn predicate_whole_tokens(&self, same_span: bool) -> bool {
@@ -416,16 +347,6 @@ fn dictionary_expression(
     )
 }
 
-/// Adverbial particles that dictionaries also write in kanji (それ程, 此処迄, どれ位, 此れ丈), while UniDic keeps them in
-/// kana as both the lemma and the normalized form.
-const PARTICLE_KANJI: [(&str, &str); 5] = [
-    ("ほど", "程"),
-    ("まで", "迄"),
-    ("くらい", "位"),
-    ("ぐらい", "位"),
-    ("だけ", "丈"),
-];
-
 /// Each token, in order, starts the rest of the headword with its surface, normalized form or lemma; an inflected token
 /// may use its normalized stem with the typed ending (なく for 無く). With `loose`, an adverbial particle may also use its
 /// kanji (ほど for 程) and a kana content word the kanji it leaves out (かえる for 返る).
@@ -446,13 +367,13 @@ fn token_rests<'h>(rest: &'h str, token: &AnalyzedToken, loose: bool) -> Vec<&'h
         token.normalized.clone(),
         token.lemma.clone(),
     ];
-    if loose
-        && token.particle() == Some(Particle::Adverbial)
-        && let Some(&(_, kanji)) = PARTICLE_KANJI
-            .iter()
-            .find(|(kana, _)| *kana == token.surface)
-    {
-        forms.push(kanji.to_owned());
+    if loose && token.particle() == Some(Particle::Adverbial) {
+        use crate::language::particles::{Usage, spellings};
+        forms.extend(
+            spellings(&token.surface, Usage::Expression)
+                .iter()
+                .map(|s| (*s).to_owned()),
+        );
     }
     // UniDic normalizes the polite prefix to 御 inside a noun (おかげ is 御陰); dictionaries write お陰.
     if loose
@@ -525,8 +446,8 @@ fn kana_spelling_of(headword: &str, surface: &str) -> bool {
 /// The first token requests the whole expression; a tap on a later token keeps
 /// the analyzer's local word. Move only the confirmed span, retaining the order
 /// within it and among all other hits, including unrelated longer candidates.
-/// An expression of the first card's own span comes before it too when it needs fewer
-/// deinflection steps, because the dictionary spells out part of the first card's chain:
+/// An expression of the first word's own span comes before it too when it needs fewer
+/// deinflection steps, because the dictionary spells out part of the first word's chain:
 /// 出て来る (Past, Progressive) before 出る (Past, Progressive, DirectionalToward) for 出て来ていた.
 pub(super) fn prefer_expression_at_start(
     text: &str,
@@ -573,7 +494,7 @@ pub(super) fn prefer_expression_at_start(
     let Some(expression) = expression else {
         return false;
     };
-    // The confirmed card leads the cards of its span, so an inflected homophone of the same span does not come first.
+    // The confirmed word leads the words of its span, so an inflected homophone of the same span does not come first.
     let span = &candidates[expression].span;
     order.sort_by_key(|&i| {
         if i == expression {
@@ -595,7 +516,7 @@ pub(super) fn prefer_particle_pair(
     order: &mut [usize],
     policies: &crate::ContextPolicies,
 ) -> Option<ContextPromotion> {
-    if !(policies.particle_pairs || policies.final_particle_pairs || policies.split_pairs) {
+    if !(policies.particle_pairs || policies.final_particle_pairs || policies.split_pairs()) {
         return None;
     }
     let index = context.target_index()?;
@@ -634,7 +555,7 @@ pub(super) fn prefer_particle_pair(
         && surface == "では"
         && joined == first
         && is_case_particle_de(context.tokens, index))
-        || (policies.split_pairs && !PARTICLE_PAIRS.contains(&surface))
+        || (policies.split_pairs() && !PARTICLE_PAIRS.contains(&surface))
     {
         (
             word?,

@@ -1,7 +1,8 @@
 //! Reader taps over a text corpus, for checking that a change keeps every response and for timing it.
 //!
-//! Every token that Sudachi finds in the first `--lines` lines of the corpus is a tap, as in the reader: the tap is at the
-//! token start, and punctuation and blanks are skipped. `digest` prints one FNV-1a hash of the serialized responses of all
+//! By default, tap each Sudachi token start except punctuation and blanks in the first `--lines` lines.
+//! With `--all-chars`, tap every non-whitespace character, including punctuation and positions inside tokens.
+//! `digest` prints one FNV-1a hash of the serialized responses of all
 //! taps, `dump` prints one JSON line per tap for `diff`, and `time` repeats the taps for the given seconds and prints
 //! p50, p95 and p99 of the lookups without serialization. See “Compare tap output before and after a change” in `tests/README.md`.
 
@@ -11,27 +12,30 @@ use std::{
     time::{Duration, Instant},
 };
 use tachibana::{
-    ContextAnalyzer, Engine, FrequencyDictionary, FrequencySource,
-    contract::{
-        CoordinateUnit, HostEngine, HostSession, ReaderLookupOptions, ReaderLookupProfile,
-        ReaderLookupRequest,
-    },
+    CancellationToken, ContextAnalyzer, ContextMode, Engine, FrequencyDictionary, FrequencySource,
+    contract::{CoordinateUnit, HostEngine, HostSession, ResolveRequest},
 };
 use tachibana_sudachi::SudachiAnalyzer;
 
 const USAGE: &str = "usage: reader_taps <installation> <corpus.txt> <system.dic> <frequency.zip> \
-[--cards] [--profile contextual|extended] [--lines N] [--drop-particle-homophones true|false] digest|dump|time <seconds>";
+[--words] [--context automatic|disabled|required] [--profile contextual|extended] \
+[--max-words N] [--lines N] [--all-chars] digest|dump|time <seconds>";
 
 struct Taps {
     session: HostSession,
-    config: ReaderLookupOptions,
-    cards: bool,
+    context: ContextMode,
+    max_words: Option<u32>,
+    words: bool,
     taps: Vec<(String, u32)>,
 }
 
 impl Taps {
-    fn request(id: u64, (text, position): &(String, u32)) -> ReaderLookupRequest {
-        ReaderLookupRequest::new(id, text.clone(), *position, CoordinateUnit::Utf8Bytes)
+    fn request(&self, id: u64, (text, position): &(String, u32)) -> ResolveRequest {
+        let mut request =
+            ResolveRequest::new(id, text.clone(), *position, CoordinateUnit::Utf8Bytes);
+        request.context = Some(self.context);
+        request.max_words = self.max_words;
+        request
     }
 
     fn response(
@@ -39,35 +43,28 @@ impl Taps {
         id: u64,
         tap: &(String, u32),
     ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
-        let request = Self::request(id, tap);
-        Ok(if self.cards {
-            serde_json::to_vec(
-                &self
-                    .session
-                    .lookup_reader_cards(&request.clone().with_options(self.config.clone()))?,
-            )?
+        let request = self.request(id, tap);
+        let cancel = CancellationToken::default();
+        Ok(if self.words {
+            serde_json::to_vec(&self.session.lookup_words(&request, &cancel)?)?
         } else {
-            serde_json::to_vec(
-                &self
-                    .session
-                    .lookup_reader(&request.clone().with_options(self.config.clone()))?,
-            )?
+            let resolved = self.session.resolve(&request, &cancel)?;
+            let encoded = serde_json::to_vec(&resolved)?;
+            self.session.release_resolution(&resolved.resolution_id)?;
+            encoded
         })
     }
 
     /// One lookup without serializing it, so that `time` measures the engine only.
     fn lookup(&self, id: u64, tap: &(String, u32)) -> Result<(), Box<dyn std::error::Error>> {
-        let request = Self::request(id, tap);
-        if self.cards {
-            std::hint::black_box(
-                self.session
-                    .lookup_reader_cards(&request.clone().with_options(self.config.clone()))?,
-            );
+        let request = self.request(id, tap);
+        let cancel = CancellationToken::default();
+        if self.words {
+            std::hint::black_box(self.session.lookup_words(&request, &cancel)?);
         } else {
-            std::hint::black_box(
-                self.session
-                    .lookup_reader(&request.clone().with_options(self.config.clone()))?,
-            );
+            let resolved = self.session.resolve(&request, &cancel)?;
+            self.session.release_resolution(&resolved.resolution_id)?;
+            std::hint::black_box(resolved);
         }
         Ok(())
     }
@@ -75,23 +72,31 @@ impl Taps {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut positional = Vec::new();
-    let (mut cards, mut profile, mut lines) = (false, ReaderLookupProfile::Contextual, 3000);
-    let mut drop_homophones = None;
+    let (mut words, mut context, mut lines) = (false, ContextMode::Automatic, 3000);
+    let mut max_words = None;
+    let mut all_chars = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--cards" => cards = true,
-            "--profile" => {
-                profile = match args.next().as_deref() {
-                    Some("contextual") => ReaderLookupProfile::Contextual,
-                    Some("extended") => ReaderLookupProfile::Extended,
+            "--words" => words = true,
+            "--all-chars" => all_chars = true,
+            "--context" => {
+                context = match args.next().as_deref() {
+                    Some("automatic") => ContextMode::Automatic,
+                    Some("disabled") => ContextMode::Disabled,
+                    Some("required") => ContextMode::Required,
                     _ => return Err(USAGE.into()),
                 }
             }
-            "--lines" => lines = args.next().ok_or(USAGE)?.parse()?,
-            "--drop-particle-homophones" => {
-                drop_homophones = Some(args.next().ok_or(USAGE)?.parse()?);
+            "--profile" => {
+                context = match args.next().as_deref() {
+                    Some("contextual") => ContextMode::Automatic,
+                    Some("extended") => ContextMode::Disabled,
+                    _ => return Err(USAGE.into()),
+                }
             }
+            "--max-words" => max_words = Some(args.next().ok_or(USAGE)?.parse()?),
+            "--lines" => lines = args.next().ok_or(USAGE)?.parse()?,
             _ => positional.push(arg),
         }
     }
@@ -104,13 +109,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let engine = Engine::open(store)?
         .with_context_analyzer(analyzer.clone())
         .with_frequency(FrequencySource::Archive(Arc::new(frequency)));
-    let mut config = ReaderLookupOptions::default();
-    config.profile = profile;
-    config.drop_particle_homophones = drop_homophones;
     let mut taps = Vec::new();
     let reader = std::io::BufReader::new(std::fs::File::open(corpus)?);
     for line in reader.lines().take(lines) {
         let text = line?;
+        if all_chars {
+            for (byte, ch) in text.char_indices() {
+                if !ch.is_whitespace() {
+                    taps.push((text.clone(), u32::try_from(byte)?));
+                }
+            }
+            continue;
+        }
         for token in analyzer.analyze(&text)? {
             if token.span.start() < token.span.end()
                 && !matches!(token.pos[0].as_str(), "補助記号" | "空白")
@@ -121,8 +131,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let taps = Taps {
         session: HostEngine::from(engine).session()?,
-        config,
-        cards,
+        context,
+        max_words,
+        words,
         taps,
     };
     let mut out = std::io::stdout().lock();
@@ -143,6 +154,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
         ("time", [seconds]) => {
+            if taps.taps.is_empty() {
+                return Err("no taps to time".into());
+            }
             let budget = Duration::from_secs(seconds.parse()?);
             let (start, mut times) = (Instant::now(), Vec::new());
             'taps: for id in 1.. {

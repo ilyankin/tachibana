@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use std::assert_matches;
 use std::{fs::File, io::Write, path::Path};
 use tachibana::{
-    AnalyzedToken, ContextAnalyzer, Engine, Error, ImportOptions, Importer, Utf8Span,
+    AnalyzedToken, Catalog, ContextAnalyzer, Engine, Error, ImportOptions, Utf8Span,
     eval::{
         AcceptedEntry, AnnotationStatus, DatasetSplit, DictionarySnapshotRef, EvalCase, OffsetUnit,
         evaluate_reader_profiles, load_dataset_jsonl, parse_dataset_jsonl,
@@ -99,6 +99,7 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
             transformation_costs: true,
             nested_context: true,
             reading_ranking: true,
+            normalized_spelling: true,
             particle_pairs: true,
             kana_expressions: true,
             particle_capture: true,
@@ -107,9 +108,16 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
         },
     )
     .unwrap();
-    assert_eq!(experiments.variants.len(), 15);
+    assert_eq!(experiments.variants.len(), 16);
     for (name, variant) in &experiments.variants {
         let options = &variant.reader_options;
+        if name == "reader_contextual_normalized_spelling" {
+            let mut expected = tachibana::eval::presets::reader(true, false);
+            expected.context.normalized_spelling = true;
+            assert_eq!(options, &expected);
+            continue;
+        }
+        assert!(!options.context.normalized_spelling);
         if name == "reader_contextual_without_final_pairs" {
             let mut expected = tachibana::eval::presets::reader(true, false);
             expected.context.final_particle_pairs = false;
@@ -160,7 +168,7 @@ fn name_filter_eval_preserves_controls_and_measures_any_forbidden_hit() {
             "{name}"
         );
         assert_eq!(
-            options.transformation_ranking != tachibana::TransformationRanking::PathLength,
+            options.transformation_ranking != tachibana::search::TransformationRanking::PathLength,
             profile || name.contains("weighted"),
             "{name}"
         );
@@ -188,7 +196,7 @@ fn reader_recall_distinguishes_the_bounded_response_from_the_diagnostic_probe() 
         crate::common::index("many"),
         &[("term_bank_1.json", serde_json::to_vec(&rows).unwrap())],
     );
-    let info = Importer::open(&store)
+    let info = Catalog::open(&store)
         .unwrap()
         .import_file(&archive, &ImportOptions::default())
         .unwrap();
@@ -249,7 +257,7 @@ fn install_synthetic(root: &Path) -> DictionarySnapshotRef {
         zip.write_all(&serde_json::to_vec(&value).unwrap()).unwrap();
     }
     zip.finish().unwrap();
-    let info = Importer::open(root)
+    let info = Catalog::open(root)
         .unwrap()
         .import_file(&source, &ImportOptions::default())
         .unwrap();
@@ -288,6 +296,7 @@ fn make_case(
         accepted_lemmas: lemmas.into_iter().map(str::to_owned).collect(),
         accepted_readings: readings.into_iter().map(str::to_owned).collect(),
         accepted_entries: entries,
+        reader_labels: Default::default(),
         forbidden_spans,
         forbidden_lemmas: forbidden_lemmas.into_iter().map(str::to_owned).collect(),
         dictionary_snapshot: snapshot.clone(),

@@ -2,12 +2,12 @@ use crate::common;
 
 use rusqlite::Connection;
 use std::path::Path;
-use tachibana::{DictionaryInfo, Engine, ImportOptions, Importer};
+use tachibana::{Catalog, DictionaryInfo, Engine, ImportOptions};
 
 fn install(root: &Path, title: &str, rows: usize) -> DictionaryInfo {
     let zip = root.join(format!("{title}.zip"));
     common::synthetic_zip(&zip, title, rows);
-    Importer::open(root)
+    Catalog::open(root)
         .unwrap()
         .import_file(&zip, &ImportOptions::default())
         .unwrap()
@@ -31,7 +31,7 @@ fn has_enabled_column(root: &Path) -> bool {
 #[test]
 fn empty_installation_opens_with_an_empty_session() {
     let dir = tempfile::tempdir().unwrap();
-    Importer::open(dir.path()).unwrap();
+    Catalog::open(dir.path()).unwrap();
     let session = Engine::open(dir.path()).unwrap().session().unwrap();
     assert!(session.lookup_exact("語0", 10).unwrap().hits.is_empty());
     assert_eq!(session.dictionaries().len(), 0);

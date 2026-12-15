@@ -523,6 +523,18 @@ pub(super) struct Node {
     pub parent: Option<u32>,
 }
 
+/// A contracted desire before final な (見てーな) can also be analyzed as a stretched request
+/// (見てー！). Only prefer the desire when both traces reach the same entry.
+pub(crate) fn desire_before_final_na(text: &str, span: Utf8Span) -> bool {
+    let end = span.end().get();
+    text[span.range()].ends_with("てー")
+        && text[end..].strip_prefix('な').is_some_and(|tail| {
+            tail.chars().next().is_none_or(|ch| {
+                ch.is_whitespace() || matches!(ch, '。' | '！' | '!' | '…' | '」' | '』')
+            })
+        })
+}
+
 pub(crate) struct Candidate {
     pub word: String,
     pub span: Utf8Span,
@@ -614,6 +626,9 @@ pub(crate) fn generate(
                 ));
             }
             if rule_set.auxiliary {
+                if variants.len() < max_variants {
+                    variants.extend(normalize::colloquial_auxiliary(source));
+                }
                 variants.extend(normalize::polite_prefix_variants(
                     source,
                     normalization,

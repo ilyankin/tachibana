@@ -90,7 +90,7 @@ pub(crate) fn create(location: &Location) -> Result<(), Error> {
 fn require_no_snapshots(location: &Location) -> Result<(), Error> {
     if !location.snapshot_entries()?.is_empty() {
         return Err(Error::InvalidStore(
-            "catalog is missing or uninitialized but snapshots exist; restore the catalog before opening the installer".into(),
+            "catalog is missing or uninitialized but snapshots exist; restore the catalog before opening it".into(),
         ));
     }
     Ok(())

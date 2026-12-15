@@ -2,13 +2,12 @@ use crate::meta::{
     self, MetaSource, SourcedFrequency, SourcedIpa, SourcedPitch, Tag, TermKey, TermMeta,
 };
 use crate::{
-    CancellationToken, ContextAnalyzer, DictionaryId, DictionaryKind, InflectionClass,
-    JapaneseLookupOptions, JapaneseLookupResults, TextPosition,
-};
-use crate::{
-    DictionaryInfo, Entry, EntryRef, Error, FormOfLink, FormOfOptions, FormOfResolution,
-    FrequencyDictionary, FrequencyMode, LookupAtOptions, LookupAtResults, LookupHit, LookupResults,
-    Metadata, SnapshotId,
+    Analysis, ContextMode, ContextStatus, DictionaryInfo, DictionaryMetadata, Entry, EntryRef,
+    Error, FormOfLink, FormOfOptions, FormOfResolution, FrequencyDictionary, FrequencyMode,
+    LookupAtOptions, LookupAtResults, LookupHit, LookupResults, SnapshotId, Utf8Offset,
+    diagnostics::{Observer, Reason, Stage, TraceEvent},
+    installation::EntryHeader,
+    query::{PreparedAnalysis, ReaderContext},
     ranking::RankedHit,
     storage::{
         Location, catalog,
@@ -16,9 +15,14 @@ use crate::{
         validate_path,
     },
 };
+use crate::{
+    CancellationToken, ContextAnalyzer, DictionaryId, DictionaryKind, InflectionClass,
+    JapaneseLookupOptions, JapaneseLookupResults, TextPosition,
+};
 use rusqlite::TransactionBehavior;
 use serde_json::value::RawValue;
 use std::cell::RefCell;
+use std::collections::{HashMap, HashSet, hash_map::Entry as MapEntry};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -195,7 +199,32 @@ impl Engine {
             readers.push(reader);
         }
         transaction.commit().map_err(Error::storage)?;
+        // Detached decisions keep only the presentation inputs, without connections or snapshot pins.
+        let identity = Arc::new(SessionIdentity {
+            dictionaries: readers
+                .iter()
+                .map(|reader| {
+                    let info = &reader.info;
+                    (
+                        info.dictionary_id.clone(),
+                        info.snapshot_id.clone(),
+                        info.title.clone(),
+                    )
+                })
+                .collect(),
+            installed: match &self.frequency {
+                Some(FrequencySource::Installed { preferred, mode }) => {
+                    Some((preferred.clone(), *mode))
+                }
+                _ => None,
+            },
+            frequency: frequency.as_ref().map(|profile| {
+                let info = profile.info();
+                (info.source_sha256.clone(), info.mode)
+            }),
+        });
         Ok(LookupSession {
+            identity,
             readers,
             frequency,
             context: self.context.clone(),
@@ -233,7 +262,7 @@ impl Engine {
     fn installed_prior(
         &self,
         info: &DictionaryInfo,
-        metadata: &Metadata,
+        metadata: &DictionaryMetadata,
         mode: FrequencyMode,
     ) -> Result<Option<Arc<FrequencyDictionary>>, Error> {
         let cached = |priors: &InstalledPriors| {
@@ -272,12 +301,20 @@ impl Engine {
 /// sync::<tachibana::LookupSession>();
 /// ```
 pub struct LookupSession {
+    pub(crate) identity: Arc<SessionIdentity>,
     readers: Vec<Reader>,
     frequency: Option<Arc<FrequencyDictionary>>,
     context: Option<Arc<dyn ContextAnalyzer>>,
     /// Interior mutability without a lock: a session holds SQLite connections, which are `!Sync`, so it is
     /// confined to one thread at a time anyway (`HostSession` serializes access with its own mutex).
-    analysis_cache: RefCell<Option<(String, bool, Arc<crate::ContextAnalysis>)>>,
+    analysis_cache: RefCell<Option<(String, bool, Analysis)>>,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct SessionIdentity {
+    dictionaries: Vec<(DictionaryId, SnapshotId, String)>,
+    installed: Option<(Option<DictionaryId>, Option<FrequencyMode>)>,
+    frequency: Option<(String, FrequencyMode)>,
 }
 
 impl std::fmt::Debug for LookupSession {
@@ -308,48 +345,153 @@ impl LookupSession {
     pub fn context_analyzer(&self) -> Option<&dyn ContextAnalyzer> {
         self.context.as_deref()
     }
-    pub(crate) fn analyze_text(
+
+    /// Analyze the whole text, including any nested units the analyzer supplies.
+    /// Returns [`Error::ContextUnavailable`] without an analyzer and propagates analyzer errors.
+    pub fn analyze(&self, text: &str) -> Result<Analysis, Error> {
+        self.primary_analysis(text, true, None)
+    }
+
+    /// The v1 profile is chosen before analysis and treats a recoverable failure as absent tokens.
+    pub(crate) fn analyze_text(&self, text: &str, nested: bool) -> Result<Option<Analysis>, Error> {
+        match self.primary_analysis(text, nested, None) {
+            Ok(analysis) => Ok(Some(analysis)),
+            Err(Error::ContextUnavailable | Error::ContextAnalysis(_)) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn primary_analysis(
         &self,
         text: &str,
         nested: bool,
-    ) -> Result<Option<Arc<crate::ContextAnalysis>>, Error> {
-        let Some(analyzer) = self.context.as_deref() else {
-            return Ok(None);
-        };
+        cancel: Option<&CancellationToken>,
+    ) -> Result<Analysis, Error> {
+        if let Some((cached_text, has_units, tokens)) = self.analysis_cache.borrow().as_ref()
+            && cached_text == text
+            && (!nested || *has_units)
         {
-            let cache = self.analysis_cache.borrow();
-            if let Some((cached_text, has_units, tokens)) = cache.as_ref()
-                && cached_text == text
-                && (!nested || *has_units)
-            {
-                return Ok(Some(tokens.clone()));
-            }
+            return Ok(tokens.clone());
         }
-        let analyzed = if nested {
+        let analysis = self.analyze_original(text, nested, cancel, None)?;
+        *self.analysis_cache.borrow_mut() = Some((text.to_owned(), nested, analysis.clone()));
+        Ok(analysis)
+    }
+
+    pub(crate) fn analyze_original(
+        &self,
+        text: &str,
+        nested: bool,
+        cancel: Option<&CancellationToken>,
+        primary: Option<&Analysis>,
+    ) -> Result<Analysis, Error> {
+        let analyzer = self.context_analyzer().ok_or(Error::ContextUnavailable)?;
+        let output = if nested {
             analyzer.analyze_with_units(text)
         } else {
-            analyzer.analyze(text).map(|tokens| crate::ContextAnalysis {
-                tokens,
-                units: Vec::new(),
-            })
+            analyzer.analyze(text).map(crate::ContextAnalysis::new)
         };
-        let tokens = match analyzed {
-            Ok(tokens) => Arc::new(tokens),
-            // An unavailable analyzer leaves the dictionary search complete. Do not cache failures: a later
-            // request for the same text may succeed after a transient analyzer error.
-            Err(Error::ContextAnalysis(_)) => return Ok(None),
-            Err(error) => return Err(error),
-        };
-        *self.analysis_cache.borrow_mut() = Some((text.to_owned(), nested, tokens.clone()));
-        Ok(Some(tokens))
+        if let Some(cancel) = cancel {
+            cancel.check()?;
+        }
+        let analysis = Analysis::checked(text, output?, primary)?;
+        if let Some(cancel) = cancel {
+            cancel.check()?;
+        }
+        Ok(analysis)
     }
+
+    fn reader_context(
+        &self,
+        text: &str,
+        mode: ContextMode,
+        cancel: &CancellationToken,
+        prepared: Option<&PreparedAnalysis>,
+    ) -> Result<ReaderContext, Error> {
+        cancel.check()?;
+        if mode == ContextMode::Disabled {
+            return Ok(ReaderContext::Disabled);
+        }
+        let analysis = match prepared {
+            Some(prepared) => prepared.with_units(self, text, cancel).cloned(),
+            None => self.primary_analysis(text, true, Some(cancel)),
+        };
+        match analysis {
+            Ok(tokens) => Ok(ReaderContext::Applied(tokens)),
+            Err(Error::ContextUnavailable) if mode == ContextMode::Automatic => {
+                Ok(ReaderContext::Unavailable)
+            }
+            Err(Error::ContextAnalysis(_)) if mode == ContextMode::Automatic => {
+                Ok(ReaderContext::Failed)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Select the reader profile once, after primary analysis. The resolver uses the returned
+    /// context for token and unit access even if ranking made a secondary spelling probe.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn reader_candidates(
+        &self,
+        text: &str,
+        position: Utf8Offset,
+        mode: ContextMode,
+        cancel: &CancellationToken,
+        prepared: Option<&PreparedAnalysis>,
+        options: Option<&JapaneseLookupOptions>,
+        observer: &mut dyn Observer,
+    ) -> Result<(ReaderContext, crate::japanese_lookup::RankedLookup, bool), Error> {
+        let position = TextPosition::from(position).to_utf8(text)?;
+        let context = self.reader_context(text, mode, cancel, prepared)?;
+        let status = context.status();
+        if let Some(trace) = observer.trace() {
+            trace.push(TraceEvent::new(
+                Stage::Analysis,
+                Reason::PrimaryAnalysis(status),
+            ));
+        }
+        let frequency = self.frequency_dictionary().is_some();
+        let default;
+        let options = match options {
+            Some(options)
+                if status != ContextStatus::Applied
+                    && (options.context.rerank || options.context.filter_katakana_names) =>
+            {
+                // Preserve explicit retrieval budgets when contextual analysis falls back.
+                let fallback = JapaneseLookupOptions::reader(false, frequency);
+                default = JapaneseLookupOptions {
+                    limit: options.limit,
+                    word_hits: options.word_hits,
+                    ..fallback
+                };
+                &default
+            }
+            Some(options) => options,
+            None => {
+                default =
+                    JapaneseLookupOptions::reader(status == ContextStatus::Applied, frequency);
+                &default
+            }
+        };
+        let result = crate::japanese_lookup::lookup_analyzed(
+            self,
+            text,
+            Some(position),
+            options,
+            cancel,
+            context.analysis(),
+            observer,
+        )?;
+        Ok((context, result, options.context.drop_particle_homophones))
+    }
+
     /// Enabled dictionaries pinned in this session, in installation order.
     pub fn dictionaries(&self) -> impl ExactSizeIterator<Item = &DictionaryInfo> {
         self.readers.iter().map(|reader| &reader.info)
     }
 
     /// Parsed `index.json` metadata for a pinned `snapshot`, or [`Error::SnapshotUnavailable`] if not in this session.
-    pub fn metadata(&self, snapshot: &SnapshotId) -> Result<&Metadata, Error> {
+    pub fn metadata(&self, snapshot: &SnapshotId) -> Result<&DictionaryMetadata, Error> {
         Ok(&self.reader(snapshot)?.metadata)
     }
 
@@ -470,7 +612,7 @@ impl LookupSession {
     /// `JapaneseRanking::SourceOrder` retains the original path/row ordering.
     ///
     /// ```no_run
-    /// use tachibana::{CancellationToken, Engine, JapaneseLookupOptions, Utf8Offset};
+    /// use tachibana::{CancellationToken, Engine, Utf8Offset, search::JapaneseLookupOptions};
     /// # fn main() -> Result<(), tachibana::Error> {
     /// let session = Engine::open("data/dictionaries")?.session()?;
     /// let cancel = CancellationToken::default();
@@ -497,8 +639,9 @@ impl LookupSession {
     /// The same linguistic pipeline over source fragments containing the tapped
     /// scalar. Each result retains the span of its original inflected source form.
     ///
-    /// `position` is a UTF-8 byte or a UTF-16 code-unit offset ([`TextPosition`]); a UTF-16 position inside a
-    /// surrogate pair or at the end of the text is [`Error::InvalidUtf16Position`].
+    /// `position` must point to the start of a Unicode scalar in `text`. Invalid taps, including the end of
+    /// the input, return [`Error::InvalidPosition`] for UTF-8 or [`Error::InvalidUtf16Position`] for UTF-16
+    /// before context analysis runs.
     pub fn lookup_japanese_at(
         &self,
         text: &str,
@@ -508,6 +651,81 @@ impl LookupSession {
     ) -> Result<JapaneseLookupResults, Error> {
         let position = position.into().to_utf8(text)?;
         crate::japanese_lookup::lookup(self, text, Some(position), options, cancellation)
+    }
+
+    /// Fetch selection data once per distinct reference, without reading article bodies.
+    /// Validate each snapshot before issuing SQL. Callers keep their own ranking and multiplicity.
+    pub(crate) fn entry_headers(
+        &self,
+        refs: &[EntryRef],
+        cancel: &CancellationToken,
+    ) -> Result<HashMap<EntryRef, EntryHeader>, Error> {
+        self.read_entries(refs, cancel, Reader::entry_headers)
+    }
+
+    pub(crate) fn articles(
+        &self,
+        refs: &[EntryRef],
+        cancel: &CancellationToken,
+    ) -> Result<HashMap<EntryRef, Arc<Entry>>, Error> {
+        self.read_entries(refs, cancel, Reader::articles)
+    }
+
+    fn read_entries<T>(
+        &self,
+        refs: &[EntryRef],
+        cancel: &CancellationToken,
+        read: impl Fn(
+            &Reader,
+            &[crate::EntryId],
+            &CancellationToken,
+        ) -> Result<Vec<(crate::EntryId, T)>, Error>,
+    ) -> Result<HashMap<EntryRef, T>, Error> {
+        cancel.check()?;
+        if refs.is_empty() {
+            return Ok(HashMap::new());
+        }
+
+        let mut seen = HashSet::new();
+        let mut batches = HashMap::new();
+        for reference in refs {
+            cancel.check()?;
+            if !seen.insert(reference) {
+                continue;
+            }
+            let snapshot = reference.snapshot();
+            let (_, ids) = match batches.entry(snapshot) {
+                MapEntry::Occupied(batch) => batch.into_mut(),
+                MapEntry::Vacant(slot) => slot.insert((self.reader(snapshot)?, Vec::new())),
+            };
+            ids.push(reference.id());
+        }
+
+        let mut records = HashMap::with_capacity(seen.len());
+        for (snapshot, (reader, ids)) in batches {
+            for (entry, record) in read(reader, &ids, cancel)? {
+                records.insert(
+                    EntryRef {
+                        snapshot: snapshot.clone(),
+                        entry,
+                    },
+                    record,
+                );
+            }
+        }
+        cancel.check()?;
+        if records.len() != seen.len() {
+            // Report the first missing input regardless of the snapshot query order.
+            if let Some(missing) = refs.iter().find(|r| !records.contains_key(*r)) {
+                return Err(Error::EntryNotFound(missing.clone()));
+            }
+        }
+        Ok(records)
+    }
+
+    #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+    pub(crate) fn article_reads(&self) -> usize {
+        self.readers.iter().map(Reader::article_reads).sum()
     }
 
     /// Loads and decompresses the full article for `reference` from its pinned snapshot.
@@ -523,7 +741,7 @@ impl LookupSession {
     /// Exact and text-position lookups do not implicitly invoke this operation.
     ///
     /// ```no_run
-    /// use tachibana::{CancellationToken, Engine, FormOfOptions, FormOfOutcome};
+    /// use tachibana::{CancellationToken, Engine, search::{FormOfOptions, FormOfOutcome}};
     /// # fn main() -> Result<(), tachibana::Error> {
     /// let session = Engine::open("data/dictionaries")?.session()?;
     /// let cancel = CancellationToken::default();
@@ -582,19 +800,18 @@ impl LookupSession {
     /// to its left. Longer fragments first, then earlier starts, installation/row
     /// order. Returns headers and original spans; never reads article bodies.
     ///
-    /// `position` must be a UTF-8 boundary strictly inside this text. Whitespace,
-    /// punctuation and emoji are boundaries. This is not linguistic segmentation:
-    /// deinflection is available separately through `lookup_japanese_at`.
-    /// Normalization is not implemented. FormOf traversal is explicit through
-    /// `resolve_form_of`, preserving this hit's original span.
+    /// Pass a UTF-8 byte or UTF-16 code-unit offset at the start of a scalar in `text`.
+    /// Whitespace, punctuation and emoji separate words. Use [`Self::lookup_japanese_at`]
+    /// for normalization and deinflection or [`Self::resolve_form_of`] to follow dictionary links.
     ///
     /// ```no_run
-    /// use tachibana::{CancellationToken, Engine, LookupAtOptions, Utf8Offset};
+    /// use tachibana::{CancellationToken, Engine, Utf8Span, search::LookupAtOptions};
     /// # fn main() -> Result<(), tachibana::Error> {
     /// let session = Engine::open("data/dictionaries")?.session()?;
     /// let cancel = CancellationToken::default();
-    /// let text = "🍡日本へ行く。";
-    /// let position = Utf8Offset::new(text, 7)?; // 本, after the emoji and 日.
+    /// let text = "🍡猫と猫";
+    /// let (_, last_cat) = text.split_once('と').unwrap();
+    /// let position = Utf8Span::of(text, last_cat).unwrap().start();
     /// for found in session.lookup_at(text, position, &LookupAtOptions::default(), &cancel)?.hits {
     ///     println!("{} → {}", &text[found.span.range()], found.hit.term);
     /// }
@@ -615,48 +832,49 @@ impl LookupSession {
     /// Frequency, pitch and IPA rows for each key, in key order. Dictionaries without metadata contribute nothing.
     pub fn term_meta(&self, keys: &[TermKey]) -> Result<Vec<TermMeta>, Error> {
         keys.iter()
-            .map(|TermKey { term, reading }| {
-                let mut found = TermMeta::default();
-                for reader in &self.readers {
-                    let source = MetaSource {
-                        dictionary_id: reader.info.dictionary_id.clone(),
-                        snapshot_id: reader.info.snapshot_id.clone(),
-                        title: reader.info.title.clone(),
-                    };
-                    for (mode, row_reading, data) in reader.term_meta_rows(term)? {
-                        if !meta::reading_matches(&row_reading, reading) {
-                            continue;
-                        }
-                        let data: Box<RawValue> = serde_json::from_str(&data)
-                            .map_err(|error| Error::InvalidStore(error.to_string()))?;
-                        let corrupt = |message: String| {
-                            Error::InvalidStore(format!("term_meta row of {term}: {message}"))
-                        };
-                        match mode.as_str() {
-                            "freq" => found.frequencies.push(SourcedFrequency {
-                                source: source.clone(),
-                                value: meta::parse_frequency(&data).map_err(corrupt)?,
-                            }),
-                            "pitch" => found.pitches.push(SourcedPitch {
-                                source: source.clone(),
-                                pitch: meta::parse_pitch(&data).map_err(corrupt)?,
-                            }),
-                            "ipa" => {
-                                let (reading, transcriptions) =
-                                    meta::parse_ipa(&data).map_err(corrupt)?;
-                                found.ipa.push(SourcedIpa {
-                                    source: source.clone(),
-                                    reading,
-                                    transcriptions,
-                                });
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                Ok(found)
-            })
+            .map(|key| self.metadata_for(&key.term, &key.reading))
             .collect()
+    }
+
+    pub(crate) fn metadata_for(&self, term: &str, reading: &str) -> Result<TermMeta, Error> {
+        let mut found = TermMeta::default();
+        for reader in &self.readers {
+            let source = MetaSource {
+                dictionary_id: reader.info.dictionary_id.clone(),
+                snapshot_id: reader.info.snapshot_id.clone(),
+                title: reader.info.title.clone(),
+            };
+            for (mode, row_reading, data) in reader.term_meta_rows(term)? {
+                if !meta::reading_matches(&row_reading, reading) {
+                    continue;
+                }
+                let data: Box<RawValue> = serde_json::from_str(&data)
+                    .map_err(|error| Error::InvalidStore(error.to_string()))?;
+                let corrupt = |message: String| {
+                    Error::InvalidStore(format!("term_meta row of {term}: {message}"))
+                };
+                match mode.as_str() {
+                    "freq" => found.frequencies.push(SourcedFrequency {
+                        source: source.clone(),
+                        value: meta::parse_frequency(&data).map_err(corrupt)?,
+                    }),
+                    "pitch" => found.pitches.push(SourcedPitch {
+                        source: source.clone(),
+                        pitch: meta::parse_pitch(&data).map_err(corrupt)?,
+                    }),
+                    "ipa" => {
+                        let (reading, transcriptions) = meta::parse_ipa(&data).map_err(corrupt)?;
+                        found.ipa.push(SourcedIpa {
+                            source: source.clone(),
+                            reading,
+                            transcriptions,
+                        });
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(found)
     }
 
     /// Rows of the snapshot's `tag_bank`; empty when it had none.
@@ -690,3 +908,12 @@ fn checked_limit(limit: u32) -> Result<usize, Error> {
         .map(|_| limit as usize)
         .ok_or(Error::InvalidLimit)
 }
+
+#[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+pub(crate) mod header_batch;
+
+#[cfg(test)]
+mod reader_context;
+
+#[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+mod lazy_body;

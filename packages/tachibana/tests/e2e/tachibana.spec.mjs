@@ -32,14 +32,14 @@ test("OPFS persistence, import progress, lookup, resources, CRUD, and structured
       }
     }
 
-    // UTF-16 emoji tap lookup ("😀" is 2 UTF-16 code units).
-    const cards = await db.lookupReaderCards({ text: "😀食べました", position: 2 });
+    // UTF-16 emoji lookup ("😀" is 2 UTF-16 code units).
+    const loaded = await db.lookupWords({ text: "😀食べました", position: 2 });
     const cssBytes = await db.loadResource(installed.snapshot_id, "styles.css");
     const cssText = cssBytes ? new TextDecoder().decode(cssBytes) : null;
 
     await db.rename(installed.dictionary_id, "My Mini Dict");
     await db.setEnabled(installed.dictionary_id, false);
-    const disabledCards = await db.lookupReaderCards({ text: "食べました", position: 0 });
+    const disabledLoaded = await db.lookupWords({ text: "食べました", position: 0 });
     await db.setEnabled(installed.dictionary_id, true);
     const verified = await db.verifyIntegrity();
     const list = await db.list();
@@ -52,9 +52,9 @@ test("OPFS persistence, import progress, lookup, resources, CRUD, and structured
       dupCode,
       dupConflictId,
       installedId: installed.dictionary_id,
-      topTerm: cards.cards[0]?.word.term ?? null,
+      topTerm: loaded.words[0]?.term ?? null,
       cssText,
-      disabledCount: disabledCards.cards.length,
+      disabledCount: disabledLoaded.words.length,
       verified: String(verified),
       customTitle: list[0]?.custom_title ?? null,
     };
@@ -77,14 +77,14 @@ test("OPFS persistence, import progress, lookup, resources, CRUD, and structured
   const afterReload = await page.evaluate(async (directory) => {
     const db = await window.Tachibana.open({ directory });
     const list = await db.list();
-    const cards = await db.lookupReaderCards({ text: "猫です", position: 0 });
+    const loaded = await db.lookupWords({ text: "猫です", position: 0 });
     await db.delete(list[0].dictionary_id);
     const remaining = await db.list();
     await db.close();
     return {
       persistedCount: list.length,
       persistedTitle: list[0]?.custom_title ?? null,
-      topTerm: cards.cards[0]?.word.term ?? null,
+      topTerm: loaded.words[0]?.term ?? null,
       remainingCount: remaining.length,
     };
   }, dir);
@@ -159,13 +159,16 @@ test("multi-tab BroadcastChannel proxy, change events, and seamless leader failo
   });
 
   const tab2Query = await tab2.evaluate(async () => {
-    const cards = await window.__db.lookupReaderCards({ text: "食べました", position: 0 });
+    const loaded = await window.__db.lookupWords({ text: "食べました", position: 0 });
+    window.__resolvedOnTab1 = await window.__db.resolve({ text: "食べました", position: 0 });
     return {
-      term: cards.cards[0]?.word.term ?? null,
+      term: loaded.words[0]?.term ?? null,
       changes: window.__changes,
+      resolvedTerm: window.__resolvedOnTab1.words[0]?.term ?? null,
     };
   });
   expect(tab2Query.term).toBe("食べる");
+  expect(tab2Query.resolvedTerm).toBe("食べる");
   expect(tab2Query.changes).toContain("install");
 
   // Follower Tab 2 installs a second dictionary (proxied as Blob to Leader Tab 1).
@@ -186,17 +189,31 @@ test("multi-tab BroadcastChannel proxy, change events, and seamless leader failo
   const afterFailover = await tab2.evaluate(async () => {
     const isLeader = window.__db.isLeader;
     const list = await window.__db.list();
-    const dog = await window.__db.lookupReaderCards({ text: "犬が走る", position: 0 });
+    let staleFailoverCode = null;
+    try {
+      await window.__db.loadSelected({
+        resolutionId: window.__resolvedOnTab1.resolution_id,
+        wordIds: [window.__resolvedOnTab1.words[0].id],
+        requestId: 501n,
+      });
+    } catch (err) {
+      if (err instanceof window.TachibanaError) {
+        staleFailoverCode = err.code;
+      }
+    }
+    const dog = await window.__db.lookupWords({ text: "犬が走る", position: 0 });
     await window.__db.close();
     return {
       isLeader,
       count: list.length,
-      dogTerm: dog.cards[0]?.word.term ?? null,
+      staleFailoverCode,
+      dogTerm: dog.words[0]?.term ?? null,
     };
   });
 
   expect(afterFailover.isLeader).toBe(true);
   expect(afterFailover.count).toBe(2);
+  expect(afterFailover.staleFailoverCode).toBe("ForeignResolution");
   expect(afterFailover.dogTerm).toBe("犬");
 });
 
@@ -218,23 +235,153 @@ test("memory storage mode and Sudachi error resilience", async ({ page }) => {
     }
 
     const status = await db.status();
-    const cards = await db.lookupReaderCards({ text: "食べました", position: 0 });
+    const loaded = await db.lookupWords({ text: "食べました", position: 0 });
     const hasCached = await db.hasCachedSudachi();
     await db.close();
     return {
       storage: status.storage,
+      contractSchemaVersion: status.contract_schema_version,
       hasSudachi: status.has_sudachi,
       sudachiErrCode,
-      term: cards.cards[0]?.word.term ?? null,
+      term: loaded.words[0]?.term ?? null,
       hasCached,
     };
   });
 
   expect(res.storage).toBe("memory");
+  expect(res.contractSchemaVersion).toBe(2);
   expect(res.hasSudachi).toBe(false);
   expect(res.sudachiErrCode).toBe("ContextAnalysis");
   expect(res.term).toBe("食べる");
   expect(res.hasCached).toBe(false);
+});
+
+test("v2 resolve, subset load, release, reconfiguration, and worker restart on mixed Unicode fixture", async ({
+  page,
+}) => {
+  await openHarness(page);
+
+  const res = await page.evaluate(async () => {
+    const db = await window.Tachibana.open({ storage: "memory" });
+    const installed = await db.install(
+      window.makeYomitanZip("UnicodeV2", [
+        ["生", "せい", null, "", 10, ["life"], 1, ""],
+        ["生", "しょう", null, "", 5, ["birth"], 2, ""],
+        ["生", "なま", null, "", 1, ["raw"], 3, ""],
+      ]),
+    );
+
+    const requestId = 18446744073709551615n;
+    const resolved = await db.resolve({
+      text: "🍡生",
+      position: 2,
+      requestId,
+    });
+
+    // Reordered and duplicated word IDs collapse into selection order [0, 2].
+    const subset = await db.loadSelected({
+      resolutionId: resolved.resolution_id,
+      wordIds: [resolved.words[2].id, resolved.words[0].id, resolved.words[0].id],
+      requestId,
+    });
+    const emptySubset = await db.loadSelected({
+      resolutionId: resolved.resolution_id,
+      wordIds: [],
+      requestId: 9n,
+    });
+    const eager = await db.lookupWords({
+      text: "🍡生",
+      position: 2,
+      requestId,
+    });
+
+    // Idempotent release invalidates subsequent subset loads.
+    await db.releaseResolution(resolved.resolution_id);
+    await db.releaseResolution(resolved.resolution_id);
+    let staleCode = null;
+    let staleReqId = null;
+    try {
+      await db.loadSelected({
+        resolutionId: resolved.resolution_id,
+        wordIds: [resolved.words[0].id],
+        requestId: 77n,
+      });
+    } catch (err) {
+      if (err instanceof window.TachibanaError) {
+        staleCode = err.code;
+        staleReqId = String(err.requestId);
+      }
+    }
+
+    // Reconfiguring the dictionary invalidates live handles with ForeignResolution.
+    const beforeReconfig = await db.resolve({ text: "🍡生", position: 2 });
+    await db.setEnabled(installed.dictionary_id, true);
+    let reconfigCode = null;
+    try {
+      await db.loadSelected({
+        resolutionId: beforeReconfig.resolution_id,
+        wordIds: [beforeReconfig.words[0].id],
+        requestId: 78n,
+      });
+    } catch (err) {
+      if (err instanceof window.TachibanaError) {
+        reconfigCode = err.code;
+      }
+    }
+
+    // Restarting the worker invalidates handles bound to the old worker generation.
+    const beforeRestart = await db.resolve({ text: "🍡生", position: 2 });
+    await db.cancelImport();
+    let restartCode = null;
+    try {
+      await db.loadSelected({
+        resolutionId: beforeRestart.resolution_id,
+        wordIds: [beforeRestart.words[0].id],
+        requestId: 79n,
+      });
+    } catch (err) {
+      if (err instanceof window.TachibanaError) {
+        restartCode = err.code;
+      }
+    }
+
+    await db.close();
+    return {
+      schemaVersion: resolved.schema_version,
+      requestId: String(resolved.request_id),
+      resolvedPos: resolved.decision.resolved_position,
+      outcome: resolved.decision.outcome,
+      contextStatus: resolved.decision.context_status,
+      wordCount: resolved.words.length,
+      subsetReadings: subset.words.map((w) => w.details.reading),
+      eagerMatchesFirst: subset.words[0].details.reading === eager.words[0].reading,
+      eagerMatchesThird: subset.words[1].details.reading === eager.words[2].reading,
+      emptyCount: emptySubset.words.length,
+      emptyKeepsHighlight:
+        JSON.stringify(emptySubset.decision.highlight) ===
+        JSON.stringify(resolved.decision.highlight),
+      staleCode,
+      staleReqId,
+      reconfigCode,
+      restartCode,
+    };
+  });
+
+  expect(res.schemaVersion).toBe(2);
+  expect(res.requestId).toBe("18446744073709551615");
+  expect(res.resolvedPos).toEqual({ utf8: 4, utf16: 2 });
+  expect(res.outcome).toBe("Found");
+  expect(res.contextStatus).toBe("Unavailable");
+  expect(res.wordCount).toBe(3);
+  expect(res.subsetReadings).toEqual(["せい", "なま"]);
+  expect(res.eagerMatchesFirst).toBe(true);
+  expect(res.eagerMatchesThird).toBe(true);
+  expect(res.emptyCount).toBe(0);
+  expect(res.emptyKeepsHighlight).toBe(true);
+  expect(res.staleCode).toBe("StaleResolution");
+  expect(res.staleReqId).toBe("77");
+  expect(res.reconfigCode).toBe("ForeignResolution");
+  expect(res.restartCode).toBe("ForeignResolution");
 });
 
 test("optional Sudachi OPFS cache, chunked streaming, and contextual analysis", async ({ page }) => {

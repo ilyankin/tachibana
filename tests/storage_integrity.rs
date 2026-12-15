@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use tachibana::{
-    Engine, ImportOptions, Importer,
+    Catalog, Engine, ImportOptions,
     contract::{ContractErrorCode, HostEngine},
 };
 
@@ -22,7 +22,7 @@ fn install(root: &Path, rows: serde_json::Value, meta: serde_json::Value) -> Pat
             ("kanji_bank_1.json", b"[]".to_vec()),
         ],
     );
-    let info = Importer::open(root)
+    let info = Catalog::open(root)
         .unwrap()
         .import_file(&archive, &ImportOptions::default())
         .unwrap();

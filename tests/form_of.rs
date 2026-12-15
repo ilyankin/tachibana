@@ -3,8 +3,10 @@ use std::assert_matches;
 use std::{fs::File, io::Write, path::Path};
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, Error, FormOfLimit, FormOfOptions, FormOfOutcome, FormOfResolution, ImportOptions,
-    Importer, LookupAtOptions, LookupSession, MatchKind, Utf8Offset,
+    Catalog, Engine, Error, ImportOptions, LookupSession, Utf8Offset,
+    search::{
+        FormOfLimit, FormOfOptions, FormOfOutcome, FormOfResolution, LookupAtOptions, MatchKind,
+    },
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -35,7 +37,7 @@ fn install(
             .unwrap();
     }
     archive.finish().unwrap();
-    Importer::open(root)
+    Catalog::open(root)
         .unwrap()
         .import_file(&source, &{
             let mut options = ImportOptions::default();
@@ -104,7 +106,7 @@ fn resolves_dictionary_form_preserving_rules_source_and_original_text_span() {
     assert_eq!(&text[source.span.range()], "食べました");
     assert_eq!(result.source, source.hit.entry);
     assert_eq!((result.links_read, result.targets_followed), (1, 1));
-    assert!(!result.truncated());
+    assert!(!result.is_truncated());
     assert_eq!(result.paths.len(), 1);
     let path = &result.paths[0];
     assert_matches!(path.outcome, FormOfOutcome::Terminal);
@@ -170,7 +172,7 @@ fn follows_multiple_links_without_claiming_that_a_terminal_has_a_translation() {
     assert_eq!(leaf.paths.len(), 1);
     assert!(leaf.paths[0].steps.is_empty());
     assert_matches!(leaf.paths[0].outcome, FormOfOutcome::Terminal);
-    assert!(!leaf.truncated());
+    assert!(!leaf.is_truncated());
 }
 
 #[test]
@@ -198,7 +200,7 @@ fn preserves_missing_empty_and_duplicate_links_in_source_order() {
     let session = Engine::open(&root).unwrap().session().unwrap();
     let result = resolve(&session, "A", &FormOfOptions::default());
     assert_eq!(result.paths.len(), 4);
-    assert!(!result.truncated());
+    assert!(!result.is_truncated());
     assert_matches!(result.paths[0].outcome, FormOfOutcome::Terminal);
     assert_matches!(&result.paths[1].outcome, FormOfOutcome::MissingTarget(link) if link.position == 1 && link.form.term.is_empty());
     assert_matches!(&result.paths[2].outcome, FormOfOutcome::MissingTarget(link) if link.position == 2 && link.form.rules == ["unknown rule"]);
@@ -297,7 +299,7 @@ fn detects_self_and_multi_entry_cycles_without_suppressing_diamond_paths() {
             result.paths[0].steps.last().unwrap().target.entry,
             result.source
         );
-        assert!(!result.truncated());
+        assert!(!result.is_truncated());
     }
     let diamond = resolve(&session, "A", &FormOfOptions::default());
     assert_eq!(diamond.paths.len(), 2);
@@ -313,7 +315,7 @@ fn detects_self_and_multi_entry_cycles_without_suppressing_diamond_paths() {
     );
     assert_eq!(diamond.paths[0].steps[0].target.term, "B");
     assert_eq!(diamond.paths[1].steps[0].target.term, "C");
-    assert!(!diamond.truncated());
+    assert!(!diamond.is_truncated());
 }
 
 #[test]
@@ -382,7 +384,7 @@ fn reports_depth_limit_with_the_unfollowed_link_and_does_not_mark_an_exact_bound
     }
     options.max_depth = 2;
     let result = resolve(&session, "A", &options);
-    assert!(!result.truncated());
+    assert!(!result.is_truncated());
     assert_eq!(result.paths[0].steps.len(), 2);
 }
 
@@ -409,7 +411,7 @@ fn bounds_global_link_reads_without_reporting_unexamined_entries_as_terminal() {
     assert_eq!(result.limits_reached, [FormOfLimit::Links]);
     assert_matches!(&result.paths[2].outcome, FormOfOutcome::LinkLimit(entry) if entry == &result.source);
     options.max_links = 3;
-    assert!(!resolve(&session, "A", &options).truncated());
+    assert!(!resolve(&session, "A", &options).is_truncated());
     install(&temporary.path().join("chain"), chain(), None);
     let chain_session = Engine::open(temporary.path().join("chain"))
         .unwrap()
@@ -450,11 +452,11 @@ fn bounds_targets_across_all_links_and_distinguishes_missing_from_unexplored_tar
     assert_eq!(result.limits_reached, [FormOfLimit::Targets]);
     assert_matches!(result.paths[2].outcome, FormOfOutcome::TargetLimit(_));
     options.max_targets = 3;
-    assert!(!resolve(&session, "A", &options).truncated());
+    assert!(!resolve(&session, "A", &options).is_truncated());
     options.max_targets = 1;
     let missing = resolve(&session, "missing-after-full-budget", &options);
     assert_matches!(missing.paths[1].outcome, FormOfOutcome::MissingTarget(_));
-    assert!(!missing.truncated());
+    assert!(!missing.is_truncated());
 }
 
 #[test]
@@ -607,7 +609,7 @@ fn contested_form_of_hit_inherits_target_score_over_homophone_in_ranked_lookup()
     let session = Engine::open(&root).unwrap().session().unwrap();
     let cancel = CancellationToken::default();
 
-    let mut with_form_of = tachibana::JapaneseLookupOptions::default();
+    let mut with_form_of = tachibana::search::JapaneseLookupOptions::default();
     with_form_of.form_of = Some(FormOfOptions::default());
     let ranked = session
         .lookup_japanese("喰べる", &with_form_of, &cancel)
@@ -615,7 +617,7 @@ fn contested_form_of_hit_inherits_target_score_over_homophone_in_ranked_lookup()
     assert_eq!(ranked.hits[0].hit.source.row, 1);
     assert_eq!(ranked.hits[0].form_of[0].steps[0].target.term, "食べる");
 
-    let mut without_form_of = tachibana::JapaneseLookupOptions::default();
+    let mut without_form_of = tachibana::search::JapaneseLookupOptions::default();
     without_form_of.form_of = None;
     let unlinked = session
         .lookup_japanese("喰べる", &without_form_of, &cancel)
@@ -650,7 +652,7 @@ fn contested_form_of_ranking_respects_link_and_target_budgets() {
     );
     let session = Engine::open(&root).unwrap().session().unwrap();
     let cancel = CancellationToken::default();
-    let mut options = tachibana::JapaneseLookupOptions::extended();
+    let mut options = tachibana::search::JapaneseLookupOptions::extended();
     let mut budget = FormOfOptions::default();
     budget.max_links = 1;
     budget.max_targets = 1;
@@ -675,12 +677,12 @@ fn contested_form_of_ranking_respects_link_and_target_budgets() {
     assert!(
         bounded
             .limits_reached
-            .contains(&tachibana::JapaneseLookupLimit::FormOfLinks)
+            .contains(&tachibana::search::JapaneseLookupLimit::FormOfLinks)
     );
     assert!(
         bounded
             .limits_reached
-            .contains(&tachibana::JapaneseLookupLimit::FormOfTargets)
+            .contains(&tachibana::search::JapaneseLookupLimit::FormOfTargets)
     );
 
     options.form_of.as_mut().unwrap().max_targets = 2;

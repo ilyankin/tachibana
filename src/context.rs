@@ -8,20 +8,24 @@
 //! [`guards`] restore the lexical order when they distrust the proposal, and [`expression`] moves a dictionary
 //! expression that starts at the tap to the front. [`pos`] names the UniDic parts of speech the stages ask about.
 
+pub(crate) mod alignment;
 mod boundaries;
 mod candidate;
 mod expression;
 mod guards;
 mod katakana;
 mod pos;
+mod reanalysis;
+pub(crate) use boundaries::before_negative_motion;
 
 pub(crate) use katakana::name_spans as katakana_name_spans;
 
 use crate::{Error, JapaneseLookupHit, Utf8Offset, Utf8Span};
 use boundaries::{Context, extend_explained_tail, extend_negative, extend_polite_prefix};
 use candidate::Candidate;
-use expression::{prefer_expression_at_start, prefer_particle_pair, prefer_tapped_adjective};
+use expression::{prefer_expression_at_start, prefer_particle_pair};
 use guards::{confidence_guarded, particle_inside_literal_word, whole_entry_protection};
+use reanalysis::prefer_tapped_adjective;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -160,10 +164,10 @@ pub trait ContextAnalyzer: fmt::Debug + Send + Sync {
     /// Analyzes `text` into primary tokens in source order.
     fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error>;
 
-    /// Existing analyzers have no nested units. Implementations must keep the primary
-    /// tokens in source order and each split inside its stated parent. Normalization may insert zero-width tokens
-    /// at split boundaries; they never supply a tapped unit. A reader tap whose word no card spans keeps
-    /// the fragment cards that are one of these units (国際 of 国際連合) and drops the rest, so an analyzer without
+    /// Analyzes `text` into the same primary tokens as [`Self::analyze`], with optional nested units.
+    /// Keep each split inside its stated parent. Normalization may insert zero-width tokens
+    /// at split boundaries; they never supply a tapped unit. A position lookup whose word no entry spans keeps
+    /// the fragment words that are one of these units (国際 of 国際連合) and drops the rest, so an analyzer without
     /// units drops every fragment.
     fn analyze_with_units(&self, text: &str) -> Result<ContextAnalysis, Error> {
         Ok(ContextAnalysis {
@@ -173,19 +177,17 @@ pub trait ContextAnalyzer: fmt::Debug + Send + Sync {
     }
 }
 
-/// Primary noun and the nested units under the tap, ordered for the reader.
-pub(crate) fn unit_spans(
-    text: &str,
-    position: Utf8Offset,
-    analysis: &ContextAnalysis,
-) -> Result<Vec<Utf8Span>, Error> {
+/// Validate the full stream before publishing it to the session cache, even for untapped units.
+pub(crate) fn validate_analysis(text: &str, analysis: &ContextAnalysis) -> Result<(), Error> {
     validate_tokens(text, &analysis.tokens)?;
     for unit in &analysis.units {
         validate_tokens(text, &unit.tokens)?;
-        if !analysis
+        // Validated, non-overlapping tokens are ordered by both span endpoints.
+        let parent = (unit.parent.start(), unit.parent.end());
+        if analysis
             .tokens
-            .iter()
-            .any(|token| token.span == unit.parent)
+            .binary_search_by_key(&parent, |token| (token.span.start(), token.span.end()))
+            .is_err()
             || unit.tokens.len() < 2
             || unit
                 .tokens
@@ -200,9 +202,7 @@ pub(crate) fn unit_spans(
                 .windows(2)
                 .any(|pair| pair[0].span.end() != pair[1].span.start())
             || unit.tokens.iter().any(|token| {
-                token.span.start() < unit.parent.start()
-                    || token.span.end() > unit.parent.end()
-                    || text[token.span.range()] != token.surface
+                token.span.start() < unit.parent.start() || token.span.end() > unit.parent.end()
             })
         {
             return Err(Error::InvalidLookupOptions(
@@ -210,20 +210,22 @@ pub(crate) fn unit_spans(
             ));
         }
     }
+    Ok(())
+}
+
+/// Primary noun and the nested units under the tap, ordered for the reader.
+pub(crate) fn unit_spans(position: Utf8Offset, analysis: &crate::Analysis) -> Vec<Utf8Span> {
     let tap = position.get();
-    let Some(parent) = analysis.tokens.iter().find(|token| {
-        token.begin() <= tap
-            && tap < token.end()
-            && !token.oov
-            && token.word() == pos::Word::Noun
-            && text[token.span.range()] == token.surface
-    }) else {
-        return Ok(Vec::new());
+    let Some(parent) = analysis
+        .token_at(position)
+        .filter(|token| !token.oov && token.word() == pos::Word::Noun)
+    else {
+        return Vec::new();
     };
     let mut spans = Vec::new();
     for mode in [AnalysisMode::A, AnalysisMode::B] {
         for unit in analysis
-            .units
+            .units()
             .iter()
             .filter(|unit| unit.parent == parent.span && unit.mode == mode)
         {
@@ -245,7 +247,7 @@ pub(crate) fn unit_spans(
             spans.insert(1.min(spans.len()), parent.span);
         }
     }
-    Ok(spans)
+    spans
 }
 
 /// A guard that kept the lexical/frequency order instead of the context proposal.
@@ -335,16 +337,98 @@ fn is_kana(word: &str) -> bool {
 
 use crate::language::kana::to_hiragana as hiragana;
 
+/// A normalized spelling may confirm a boundary. It never replaces the primary analysis.
+pub(crate) struct SpellingProbe<'a> {
+    pub(crate) analyzer: &'a dyn ContextAnalyzer,
+    pub(crate) cancellation: &'a crate::CancellationToken,
+    pub(crate) observer: &'a mut dyn crate::diagnostics::Observer,
+}
+
+impl SpellingProbe<'_> {
+    fn analyze(&mut self, spelling: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        self.cancellation.check()?;
+        let output = self.analyzer.analyze(spelling);
+        self.cancellation.check()?;
+        match output {
+            Ok(tokens) => {
+                validate_tokens(spelling, &tokens)?;
+                Ok(tokens)
+            }
+            Err(Error::ContextAnalysis(_)) => {
+                self.observer
+                    .analysis(crate::query::AnalysisEvent::SpellingFailed);
+                Ok(Vec::new())
+            }
+            Err(error) => Err(error),
+        }
+    }
+}
+
+/// Keep dictionary compounds longer than the analyzer's widest unit ahead of nested units at compound start.
+///
+/// Sudachi Core omits rare full compounds (`日本語教育`) and emits their primary splits (`日本語`, `教育`), so a
+/// dictionary entry starting at the tap and exceeding the widest unit must stay above its parts. Under the same start
+/// offset, components still run long-to-short (`神奈川県` before `神奈川`) while mid-compound taps stay short-first.
+pub(crate) fn outranks_units(
+    units: &[Utf8Span],
+    tap: Option<Utf8Offset>,
+    start: Utf8Offset,
+    end: Utf8Offset,
+) -> bool {
+    let Some(tap) = tap else {
+        return false;
+    };
+    units
+        .iter()
+        .max_by_key(|unit| unit.end().get() - unit.start().get())
+        .is_some_and(|widest| widest.start() == tap && start == tap && end > widest.end())
+}
+
+// Reserve and promote with the same precedence. Keep indices until the final permutation
+// so a later promotion cannot inherit an earlier winner's expression protection.
+fn promote_units(
+    units: &[Utf8Span],
+    tap: Utf8Offset,
+    hits: &[JapaneseLookupHit],
+    order: &mut [usize],
+) -> bool {
+    let mut front = 0;
+    let mut moved = false;
+    for index in 0..order.len() {
+        let span = hits[order[index]].span;
+        if outranks_units(units, Some(tap), span.start(), span.end()) {
+            moved |= index != front;
+            order[front..=index].rotate_right(1);
+            front += 1;
+        }
+    }
+    for &unit in units {
+        if let Some(offset) = order[front..].iter().position(|&i| hits[i].span == unit) {
+            moved |= offset != 0;
+            order[front..=front + offset].rotate_right(1);
+            front += 1;
+        }
+    }
+    moved
+}
+
+/// Evidence for the first hit after all context permutations.
+#[derive(Default)]
+pub(crate) struct LeadingEvidence {
+    pub(crate) expression: bool,
+    pub(crate) confirmed_noun: bool,
+}
+
 /// Reorders `hits` in place by analyzer context. `tokens` must analyze `text`.
 pub(crate) fn rerank(
     text: &str,
     position: Utf8Offset,
     tokens: &[AnalyzedToken],
+    units: &[Utf8Span],
     hits: &mut Vec<JapaneseLookupHit>,
     policies: &crate::ContextPolicies,
-    analyzer: &dyn ContextAnalyzer,
-) -> Result<ContextRanking, Error> {
-    validate_tokens(text, tokens)?;
+    analyzer: &mut SpellingProbe<'_>,
+) -> Result<(ContextRanking, LeadingEvidence), Error> {
     let candidates: Vec<_> = hits
         .iter()
         .map(|found| Candidate::new(text, found))
@@ -353,55 +437,132 @@ pub(crate) fn rerank(
         &candidates,
         &extend_explained_tail(
             &candidates,
-            &extend_negative(&Context::new(position, tokens, policies.reading_ranking)),
+            &extend_negative(&Context::new(position, tokens, policies)),
         ),
     );
+    use crate::diagnostics::Reason;
+
     let mut fallbacks = Vec::new();
+    let mut remaining_order = analyzer
+        .observer
+        .trace()
+        .map(|_| (0..hits.len()).collect::<Vec<_>>());
     let mut order = confidence_guarded(
         text,
         &candidates,
         &context,
         policies.particle_capture,
         &mut fallbacks,
+        |proposed, fallback| {
+            if let (Some(trace), Some(before)) =
+                (analyzer.observer.trace(), remaining_order.as_mut())
+            {
+                let reason = fallback.map_or(Reason::ContextProposal, Reason::ContextFallback);
+                trace.order(hits, before, proposed, reason);
+                before.copy_from_slice(proposed);
+            }
+        },
     );
     if particle_inside_literal_word(&candidates, &order, &context) {
-        fallbacks.push(ContextFallback::ParticleInsideLiteralWord);
-        order = (0..candidates.len()).collect();
+        let reason = ContextFallback::ParticleInsideLiteralWord;
+        let restored: Vec<_> = (0..candidates.len()).collect();
+        if let Some(trace) = analyzer.observer.trace() {
+            trace.order(hits, &order, &restored, Reason::ContextFallback(reason));
+        }
+        fallbacks.push(reason);
+        order = restored;
     }
     let protection = whole_entry_protection(&candidates, &order, &context);
     if !protection.is_empty() {
+        let restored: Vec<_> = (0..candidates.len()).collect();
+        if let Some(trace) = analyzer.observer.trace() {
+            let mut before = order.as_slice();
+            for &reason in &protection {
+                trace.order(hits, before, &restored, Reason::ContextFallback(reason));
+                before = &restored;
+            }
+        }
         fallbacks.extend(protection);
-        order = (0..candidates.len()).collect();
+        order = restored;
     }
     let mut promotions = Vec::new();
-    if prefer_expression_at_start(
-        text,
-        &candidates,
-        &context,
-        &mut order,
-        policies.particle_pairs,
-        policies.kana_expressions,
-    ) {
+    let before = analyzer.observer.trace().map(|_| order.clone());
+    if reanalysis::prefer_split_comparison(text, &candidates, &context, &mut order, analyzer)?
+        || prefer_expression_at_start(
+            text,
+            &candidates,
+            &context,
+            &mut order,
+            policies.particle_pairs,
+            policies.kana_expressions,
+        )
+    {
         promotions.push(ContextPromotion::DictionaryExpressionAtStart);
     } else if let Some(promotion) =
         prefer_particle_pair(&candidates, &context, &mut order, policies)
     {
         promotions.push(promotion);
     }
+    if let (Some(trace), Some(before), Some(&promotion)) =
+        (analyzer.observer.trace(), before, promotions.last())
+    {
+        trace.order(hits, &before, &order, Reason::ContextPromotion(promotion));
+    }
+    let before = analyzer.observer.trace().map(|_| order.clone());
+    let expression = order
+        .first()
+        .copied()
+        .filter(|_| promotions.last() == Some(&ContextPromotion::DictionaryExpressionAtStart));
     prefer_tapped_adjective(text, position, &candidates, &context, &mut order, analyzer)?;
+    if let (Some(trace), Some(before)) = (analyzer.observer.trace(), before) {
+        trace.order(hits, &before, &order, Reason::TappedAdjective);
+    }
+    if !units.is_empty() {
+        let before = analyzer.observer.trace().map(|_| order.clone());
+        if promote_units(units, position, hits, &mut order) {
+            promotions.push(ContextPromotion::NestedUnitsAtTap);
+        }
+        if let (Some(trace), Some(before)) = (analyzer.observer.trace(), before) {
+            trace.order(
+                hits,
+                &before,
+                &order,
+                Reason::ContextPromotion(ContextPromotion::NestedUnitsAtTap),
+            );
+        }
+    }
+    let noun = reanalysis::adjective_noun(text, &candidates, &context, &order, analyzer)?;
+    if let Some(slot) = noun {
+        let before = analyzer.observer.trace().map(|_| order.clone());
+        order[..=slot].rotate_right(1);
+        if let (Some(trace), Some(before)) = (analyzer.observer.trace(), before) {
+            trace.order(hits, &before, &order, Reason::AdjectiveNounBoundary);
+        }
+    }
+    let expression_first = expression.is_some_and(|i| order.first() == Some(&i));
+    if let Some(trace) = analyzer.observer.trace() {
+        trace.commit_order(&order);
+    }
     let reordered = order.iter().enumerate().any(|(slot, &index)| slot != index);
     if reordered {
         let mut slots: Vec<_> = hits.drain(..).map(Some).collect();
         hits.extend(order.into_iter().filter_map(|index| slots[index].take()));
     }
-    Ok(ContextRanking {
-        reordered,
-        fallbacks,
-        promotions,
-    })
+    Ok((
+        ContextRanking {
+            reordered,
+            fallbacks,
+            promotions,
+        },
+        LeadingEvidence {
+            expression: expression_first,
+            confirmed_noun: noun.is_some(),
+        },
+    ))
 }
 
-pub(crate) fn validate_tokens(text: &str, tokens: &[AnalyzedToken]) -> Result<(), Error> {
+fn validate_tokens(text: &str, tokens: &[AnalyzedToken]) -> Result<(), Error> {
+    let mut end = 0;
     for token in tokens {
         let range = token.span.range();
         if range.end > text.len()
@@ -413,6 +574,12 @@ pub(crate) fn validate_tokens(text: &str, tokens: &[AnalyzedToken]) -> Result<()
                 end: range.end,
             });
         }
+        if range.start < end || text[range.clone()] != token.surface {
+            return Err(Error::InvalidLookupOptions(
+                "analyzer tokens must match non-overlapping source slices in order",
+            ));
+        }
+        end = range.end;
     }
     Ok(())
 }

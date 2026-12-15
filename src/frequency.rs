@@ -1,6 +1,6 @@
 //! Independently loaded, immutable term/reading frequency priors.
 
-use crate::{DictionaryInfo, Error, Metadata};
+use crate::{DictionaryInfo, DictionaryMetadata, Error};
 #[cfg(feature = "import")]
 use crate::{ImportOptions, import::yomitan::read_file, storage::validate_path};
 use serde::{Deserialize, Serialize};
@@ -236,7 +236,7 @@ impl FrequencyDictionary {
             }
             hash.update(&buffer[..n]);
         }
-        Ok(Some(crate::importer::hex_digest(&hash.finalize())))
+        Ok(Some(crate::catalog::hex_digest(&hash.finalize())))
     }
 
     #[cfg(feature = "import")]
@@ -310,7 +310,7 @@ impl FrequencyDictionary {
                     source,
                 })?;
         // `version` is the old synonym of `format`; `format` wins when both are present.
-        // A null field counts as absent, as in `Metadata`, so `{"format": null, "version": 3}` is format 3.
+        // A null field counts as absent, as in `DictionaryMetadata`, so `{"format": null, "version": 3}` is format 3.
         let field = |name| index.get(name).filter(|value| !value.is_null());
         let format = field("format").or_else(|| field("version"));
         if format.and_then(Value::as_u64) != Some(3) {
@@ -340,7 +340,7 @@ impl FrequencyDictionary {
         let mut info = FrequencyInfo {
             title: string("title")?,
             revision: string("revision")?,
-            source_sha256: crate::importer::hex_digest(&hash.finalize()),
+            source_sha256: crate::catalog::hex_digest(&hash.finalize()),
             mode,
             entries: 0,
             rows: 0,
@@ -422,7 +422,7 @@ impl FrequencyDictionary {
     pub(crate) fn from_installed(
         location: &crate::storage::Location,
         info: &DictionaryInfo,
-        metadata: &Metadata,
+        metadata: &DictionaryMetadata,
         mode: FrequencyMode,
     ) -> Result<Option<Self>, Error> {
         let freq_info = FrequencyInfo {

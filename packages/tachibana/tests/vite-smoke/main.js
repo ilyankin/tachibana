@@ -70,8 +70,8 @@ const out = document.getElementById("out");
 try {
   const db = await Tachibana.open({ directory: `vite-smoke-${Date.now()}` });
   await db.install(makeZip("ViteDict"));
-  const cards = await db.lookupReaderCards({ text: "食べました", position: 0 });
-  const term = cards.cards[0]?.word.term ?? "NONE";
+  const result = await db.lookupWords({ text: "食べました", position: 0 });
+  const term = result.words[0]?.term ?? "NONE";
   await db.close();
   out.textContent = `OK:${term}`;
 } catch (err) {

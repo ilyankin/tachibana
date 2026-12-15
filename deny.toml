@@ -7,12 +7,7 @@ all-features = true
 # Security vulnerabilities and unsoundness advisories are denied by default across the full graph.
 yanked = "warn"
 unmaintained = "workspace"
-ignore = [
-    # serde_json < 1.0.156 can build a non-UTF-8 error message when JSON is deserialized straight into a map with
-    # `bool` keys; Tachibana has no such map. The fix is younger than the 7-day cooldown in .cargo/config.toml.
-    # Remove this entry and run `cargo update -p serde_json` after 2026-12-13.
-    { id = "RUSTSEC-2026-0659", reason = "no bool-keyed map deserialization; fix waits for the publish-age cooldown" },
-]
+ignore = []
 
 [licenses]
 allow = [
@@ -27,13 +22,11 @@ allow = [
 # MPL-2.0 is limited to the optional `uniffi` feature (see THIRD_PARTY_NOTICES.md).
 exceptions = [
     { allow = ["MPL-2.0"], crate = "uniffi" },
-    { allow = ["MPL-2.0"], crate = "uniffi_bindgen" },
     { allow = ["MPL-2.0"], crate = "uniffi_core" },
     { allow = ["MPL-2.0"], crate = "uniffi_internal_macros" },
     { allow = ["MPL-2.0"], crate = "uniffi_macros" },
     { allow = ["MPL-2.0"], crate = "uniffi_meta" },
     { allow = ["MPL-2.0"], crate = "uniffi_pipeline" },
-    { allow = ["MPL-2.0"], crate = "uniffi_udl" },
 ]
 
 [licenses.private]
@@ -42,6 +35,8 @@ ignore = false
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# The private workspace crates (publish = false) depend on each other and on vendored Sudachi by path.
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"

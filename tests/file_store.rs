@@ -11,9 +11,9 @@ use std::{
     sync::Arc,
 };
 use tachibana::contract::{
-    ContractErrorCode, HostEngine, HostEngineOptions, HostInstaller, ImportJob,
+    ContractErrorCode, HostCatalog, HostEngine, HostEngineOptions, ImportJob,
 };
-use tachibana::{Engine, FileStore, HostStore, ImportOptions, Importer};
+use tachibana::{Catalog, Engine, FileStore, HostStore, ImportOptions};
 
 #[derive(Debug)]
 struct FlatStore {
@@ -68,7 +68,7 @@ fn zip_bytes(directory: &Path, title: &str, rows: usize) -> Vec<u8> {
     fs::read(zip).unwrap()
 }
 
-fn add(installer: &HostInstaller, directory: &Path, title: &str, rows: usize) -> String {
+fn add(installer: &HostCatalog, directory: &Path, title: &str, rows: usize) -> String {
     installer
         .import(
             Cursor::new(zip_bytes(directory, title, rows)),
@@ -93,7 +93,7 @@ fn snapshot_files(store: &FlatStore) -> Vec<String> {
 fn imported_bytes_are_found_and_read_from_the_store() {
     let dir = tempfile::tempdir().unwrap();
     let (store, host) = store(dir.path());
-    let installer = HostInstaller::open_store(host.clone()).unwrap();
+    let installer = HostCatalog::open_store(host.clone()).unwrap();
     add(&installer, dir.path(), "a", 5);
 
     let listed = installer.list().unwrap();
@@ -116,7 +116,7 @@ fn imported_bytes_are_found_and_read_from_the_store() {
 fn the_catalog_keeps_a_rollback_journal() {
     let dir = tempfile::tempdir().unwrap();
     let (store, host) = store(dir.path());
-    let installer = HostInstaller::open_store(host.clone()).unwrap();
+    let installer = HostCatalog::open_store(host.clone()).unwrap();
     add(&installer, dir.path(), "a", 3);
     let connection = rusqlite::Connection::open(store.path("catalog.sqlite3")).unwrap();
     let mode: String = connection
@@ -129,7 +129,7 @@ fn the_catalog_keeps_a_rollback_journal() {
 fn a_deleted_dictionary_stays_readable_until_its_last_session_closes() {
     let dir = tempfile::tempdir().unwrap();
     let (store, host) = store(dir.path());
-    let installer = HostInstaller::open_store(host.clone()).unwrap();
+    let installer = HostCatalog::open_store(host.clone()).unwrap();
     let a = add(&installer, dir.path(), "a", 3);
     add(&installer, dir.path(), "b", 3);
     let engine = Engine::open_store(host.clone()).unwrap();
@@ -156,7 +156,7 @@ fn a_deleted_dictionary_stays_readable_until_its_last_session_closes() {
 fn a_dictionary_no_session_reads_is_removed_at_once() {
     let dir = tempfile::tempdir().unwrap();
     let (store, host) = store(dir.path());
-    let installer = HostInstaller::open_store(host.clone()).unwrap();
+    let installer = HostCatalog::open_store(host.clone()).unwrap();
     let a = add(&installer, dir.path(), "a", 3);
     add(&installer, dir.path(), "b", 3);
     installer.delete(&a).unwrap();
@@ -167,13 +167,13 @@ fn a_dictionary_no_session_reads_is_removed_at_once() {
 fn garbage_collection_spares_a_deleted_snapshot_an_open_session_reads() {
     let dir = tempfile::tempdir().unwrap();
     let (store, host) = store(dir.path());
-    let installer = HostInstaller::open_store(host.clone()).unwrap();
+    let installer = HostCatalog::open_store(host.clone()).unwrap();
     let a = add(&installer, dir.path(), "a", 3);
     let session = Engine::open_store(host.clone()).unwrap().session().unwrap();
     installer.delete(&a).unwrap();
 
     // A second installer, as after a reload of the worker that kept the handle, collects garbage on opening.
-    let reopened = HostInstaller::open_store(host.clone()).unwrap();
+    let reopened = HostCatalog::open_store(host.clone()).unwrap();
     reopened.collect_garbage().unwrap();
     assert_eq!(snapshot_files(&store).len(), 1);
     assert_eq!(session.lookup_exact("語1", 10).unwrap().hits.len(), 1);
@@ -185,13 +185,13 @@ fn garbage_collection_spares_a_deleted_snapshot_an_open_session_reads() {
 fn replaced_snapshots_leave_the_catalog_and_the_last_session_releases_their_files() {
     let dir = tempfile::tempdir().unwrap();
     let (store, host) = store(dir.path());
-    let installer = HostInstaller::open_store(host.clone()).unwrap();
+    let installer = HostCatalog::open_store(host.clone()).unwrap();
     let id = add(&installer, dir.path(), "a", 3);
     let engine = Engine::open_store(host.clone()).unwrap();
     let old = engine.session().unwrap();
     let hit = old.lookup_exact("語1", 10).unwrap().hits.remove(0);
     let first = old.dictionaries().next().unwrap().snapshot_id.clone();
-    let second = Importer::open_store(host.clone())
+    let second = Catalog::open_store(host.clone())
         .unwrap()
         .import_reader(
             Cursor::new(zip_bytes(dir.path(), "a", 5)),
@@ -240,9 +240,9 @@ fn replaced_snapshots_leave_the_catalog_and_the_last_session_releases_their_file
 fn garbage_collection_during_an_import_spares_the_snapshot_being_written() {
     let dir = tempfile::tempdir().unwrap();
     let (store, host) = store(dir.path());
-    let installer = HostInstaller::open_store(host.clone()).unwrap();
+    let installer = HostCatalog::open_store(host.clone()).unwrap();
     let mut collected = false;
-    let info = Importer::open_store(host.clone())
+    let info = Catalog::open_store(host.clone())
         .unwrap()
         .import_reader(
             Cursor::new(zip_bytes(dir.path(), "a", 3)),
@@ -267,7 +267,7 @@ fn garbage_collection_during_an_import_spares_the_snapshot_being_written() {
 fn a_failed_import_leaves_no_snapshot() {
     let dir = tempfile::tempdir().unwrap();
     let (store, host) = store(dir.path());
-    let installer = HostInstaller::open_store(host.clone()).unwrap();
+    let installer = HostCatalog::open_store(host.clone()).unwrap();
     // The bad row fails the import after the snapshot file was created.
     let zip = dir.path().join("bad.zip");
     let mut rows = common::term_rows(3);
@@ -300,13 +300,13 @@ fn a_failed_import_leaves_no_snapshot() {
 fn opening_removes_snapshots_the_catalog_does_not_know() {
     let dir = tempfile::tempdir().unwrap();
     let (store, host) = store(dir.path());
-    let installer = HostInstaller::open_store(host.clone()).unwrap();
+    let installer = HostCatalog::open_store(host.clone()).unwrap();
     add(&installer, dir.path(), "a", 3);
     let orphan = "snapshots/00000000-0000-4000-8000-000000000000/dictionary.sqlite3";
     fs::write(store.file(orphan), b"left by an import the tab closed").unwrap();
     drop(installer);
 
-    let installer = HostInstaller::open_store(host.clone()).unwrap();
+    let installer = HostCatalog::open_store(host.clone()).unwrap();
     assert_eq!(snapshot_files(&store).len(), 1);
     assert!(!store.exists(orphan).unwrap());
     assert_eq!(installer.list().unwrap().len(), 1);
@@ -317,7 +317,7 @@ fn a_catalog_whose_creation_was_interrupted_is_created_again() {
     let dir = tempfile::tempdir().unwrap();
     let (store, host) = store(dir.path());
     fs::write(store.file("catalog.sqlite3"), b"").unwrap();
-    let installer = HostInstaller::open_store(host.clone()).unwrap();
+    let installer = HostCatalog::open_store(host.clone()).unwrap();
     add(&installer, dir.path(), "a", 3);
     assert_eq!(installer.list().unwrap().len(), 1);
 }
@@ -331,7 +331,7 @@ fn a_foreign_file_in_place_of_the_catalog_is_refused() {
         .execute_batch("CREATE TABLE notes(text TEXT)")
         .unwrap();
     drop(connection);
-    let Err(error) = HostInstaller::open_store(host.clone()) else {
+    let Err(error) = HostCatalog::open_store(host.clone()) else {
         panic!("a foreign database became a catalog");
     };
     assert_eq!(error.code, ContractErrorCode::CorruptData);
@@ -341,18 +341,22 @@ fn a_foreign_file_in_place_of_the_catalog_is_refused() {
 fn the_host_engine_taps_an_installation_in_the_store() {
     let dir = tempfile::tempdir().unwrap();
     let (_, host) = store(dir.path());
-    let installer = HostInstaller::open_store(host.clone()).unwrap();
+    let installer = HostCatalog::open_store(host.clone()).unwrap();
     add(&installer, dir.path(), "a", 5);
     let engine = HostEngine::open_store(host.clone(), &HostEngineOptions::default()).unwrap();
     let session = engine.session().unwrap();
     let response = session
-        .lookup_reader(&tachibana::contract::ReaderLookupRequest::new(
-            1,
-            "語2です",
-            0,
-            tachibana::contract::CoordinateUnit::Utf8Bytes,
-        ))
+        .resolve(
+            &tachibana::contract::ResolveRequest::new(
+                1,
+                "語2です",
+                0,
+                tachibana::contract::CoordinateUnit::Utf8Bytes,
+            ),
+            &tachibana::CancellationToken::default(),
+        )
         .unwrap();
+    session.release_resolution(&response.resolution_id).unwrap();
     assert_eq!(response.words[0].term, "語2");
 }
 
@@ -360,7 +364,7 @@ fn the_host_engine_taps_an_installation_in_the_store() {
 fn concurrent_imports_in_store_succeed() {
     let dir = tempfile::tempdir().unwrap();
     let (_store, host) = store(dir.path());
-    let installer = HostInstaller::open_store(host.clone()).unwrap();
+    let installer = HostCatalog::open_store(host.clone()).unwrap();
 
     let bytes1 = zip_bytes(dir.path(), "dict1", 5);
     let bytes2 = zip_bytes(dir.path(), "dict2", 5);
@@ -401,7 +405,7 @@ fn a_missing_or_uninitialized_store_catalog_preserves_snapshot_files() {
     for uninitialized in [false, true] {
         let dir = tempfile::tempdir().unwrap();
         let (store, host) = store(dir.path());
-        let installer = HostInstaller::open_store(host.clone()).unwrap();
+        let installer = HostCatalog::open_store(host.clone()).unwrap();
         add(&installer, dir.path(), "preserved", 3);
         drop(installer);
         let names = snapshot_files(&store);
@@ -411,7 +415,7 @@ fn a_missing_or_uninitialized_store_catalog_preserves_snapshot_files() {
             fs::write(store.file("catalog.sqlite3"), []).unwrap();
         }
         for _ in 0..2 {
-            let error = HostInstaller::open_store(host.clone()).err().unwrap();
+            let error = HostCatalog::open_store(host.clone()).err().unwrap();
             assert_eq!(error.code, ContractErrorCode::CorruptData);
             assert_eq!(snapshot_files(&store), names);
             assert_eq!(fs::read(store.file(&names[0])).unwrap(), bytes);
@@ -427,7 +431,7 @@ fn whole_missing_pages_of_a_store_snapshot_fail_when_a_session_opens() {
     for pages in [1u64, 2] {
         let dir = tempfile::tempdir().unwrap();
         let (store, host) = store(dir.path());
-        let installer = HostInstaller::open_store(host.clone()).unwrap();
+        let installer = HostCatalog::open_store(host.clone()).unwrap();
         add(&installer, dir.path(), "a", 400);
         let path = store.file(&snapshot_files(&store)[0]);
         let len = fs::metadata(&path).unwrap().len();
@@ -452,7 +456,7 @@ fn whole_missing_pages_of_a_store_snapshot_fail_when_a_session_opens() {
 fn a_refused_import_leaves_no_snapshot_in_the_store() {
     let dir = tempfile::tempdir().unwrap();
     let (store, host) = store(dir.path());
-    let installer = HostInstaller::open_store(host).unwrap();
+    let installer = HostCatalog::open_store(host).unwrap();
     let mut published = None;
     let error = installer
         .import(

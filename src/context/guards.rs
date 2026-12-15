@@ -7,7 +7,7 @@ use super::{
     candidate::Candidate,
     pos::Word,
 };
-use crate::InflectionClass;
+use crate::{NormalizationRule, language::normalize::is_vowel_stretch};
 use std::ops::Range;
 
 fn conflicting_shortening(candidates: &[Candidate], order: &[usize], context: &Context) -> bool {
@@ -25,20 +25,12 @@ fn conflicting_shortening(candidates: &[Candidate], order: &[usize], context: &C
     {
         return false;
     }
-    let expected = match last.required_class {
-        InflectionClass::Godan
-        | InflectionClass::Ichidan
-        | InflectionClass::Suru
-        | InflectionClass::Zuru
-        | InflectionClass::Kuru => Word::Verb,
-        InflectionClass::IAdjective => Word::Adjective,
-    };
     // The guard distrusts the analyzer on open-class words (かさんできた: Sudachi reads かさん as an adverb). It does not
     // second-guess a particle or an auxiliary: a verb form that starts inside one (薙いでください inside the ない of
     // 食べないでください) is a homophone.
-    context
-        .target()
-        .is_some_and(|target| target.word() != expected && !target.is_grammatical())
+    context.target().is_some_and(|target| {
+        !target.matches_class(last.required_class) && !target.is_grammatical()
+    })
 }
 
 /// The proposal keeps at least the common stem of the inflected surface and its lemma.
@@ -60,13 +52,21 @@ fn reaches_stem(baseline: &Candidate, proposed: &Candidate) -> bool {
 }
 
 /// Context order with the particle repair; `true` when the POS guard vetoed it.
-fn stem_guarded(text: &str, candidates: &[Candidate], context: &Context) -> (Vec<usize>, bool) {
+fn stem_guarded(
+    text: &str,
+    candidates: &[Candidate],
+    context: &Context,
+    observe: &mut impl FnMut(&[usize], Option<ContextFallback>),
+) -> (Vec<usize>, bool) {
     let repaired = repair_particle_boundary(text, context);
     let order = proposal(candidates, &repaired);
+    observe(&order, None);
     if conflicting_shortening(candidates, &order, &repaired)
         && reaches_stem(&candidates[0], &candidates[order[0]])
     {
-        return ((0..candidates.len()).collect(), true);
+        let restored: Vec<_> = (0..candidates.len()).collect();
+        observe(&restored, Some(ContextFallback::InflectionPosConflict));
+        return (restored, true);
     }
     (order, false)
 }
@@ -79,6 +79,22 @@ fn supported(text: &str, candidate: &Candidate, context: &Context) -> bool {
     let Some(word) = candidate.normalization_target() else {
         return false;
     };
+    // The analyzer reads the elongated spelling as one token of its own (いー of いーんじゃ for いい): both edges of
+    // the word are the analyzer's, whatever lemma it gives the colloquial form.
+    if candidate.steps.is_empty()
+        && candidate.surface.chars().any(is_vowel_stretch)
+        && candidate.normalizations.iter().all(|step| {
+            matches!(
+                step.rule,
+                NormalizationRule::ProlongedSound | NormalizationRule::EmphaticSequence
+            )
+        })
+        && context.target().is_some_and(|target| {
+            super::alignment::SpanAlignment::new(candidate.span.clone(), target.span).is_exact()
+        })
+    {
+        return true;
+    }
     if candidate
         .steps
         .first()
@@ -101,8 +117,9 @@ pub(super) fn confidence_guarded(
     context: &Context,
     particle_capture: bool,
     fallbacks: &mut Vec<ContextFallback>,
+    mut observe: impl FnMut(&[usize], Option<ContextFallback>),
 ) -> Vec<usize> {
-    let (order, vetoed) = stem_guarded(text, candidates, context);
+    let (order, vetoed) = stem_guarded(text, candidates, context, &mut observe);
     if vetoed {
         fallbacks.push(ContextFallback::InflectionPosConflict);
     }
@@ -115,31 +132,137 @@ pub(super) fn confidence_guarded(
     if !oov
         && (!normalized_span_changed
             || supported(text, &candidates[first], context)
+            || spells_target(&candidates[0], &candidates[first], context)
             || (particle_capture && captures_particle(&candidates[0], context)))
     {
         return order;
     }
+    let restored: Vec<_> = (0..candidates.len()).collect();
     if oov {
-        fallbacks.push(ContextFallback::AnalyzerOov);
+        let reason = ContextFallback::AnalyzerOov;
+        observe(&restored, Some(reason));
+        fallbacks.push(reason);
     }
     if normalized_span_changed {
-        fallbacks.push(ContextFallback::UnsupportedNormalizedSpan);
+        let reason = ContextFallback::UnsupportedNormalizedSpan;
+        observe(&restored, Some(reason));
+        fallbacks.push(reason);
     }
-    (0..candidates.len()).collect()
+    restored
 }
 
-/// A particle token lies at the start or the end of the candidate's span and the span reaches past it, while no
-/// headword of the candidate spells that particle at the same edge, so the candidate reads the particle as part of a
-/// word: `は` + `いつ` as `ハイツ`, `ある` + `と` as `アルト`, sentence-final `ね` in `なったね` as `菜種`. A headword that keeps the particle (`二度と` for
-/// `２度と`) is a word with it. A conjunctive `て` closing a deinflected expression counts as captured too: on a tap
-/// on `言っ` in `ハッキリ言って` the analyzer's `言う` leads, as it does for `はっきり言って`. The particle must be
-/// spelled as its normalized form: Sudachi reads an elongated `しー` in `肉々しー` as a particle, and there the
-/// normalized word is right.
+/// A normalized hit starting inside a token can swallow both sides of a boundary (チョーしたら
+/// in カンチョーしたら). Trust the literal word on the left, or the confirmed inflection on the right.
+/// A hit starting at a token boundary can still be a whole word the analyzer split (はぁーやく).
+fn spells_target(baseline: &Candidate, candidate: &Candidate, context: &Context) -> bool {
+    let Some(index) = context.target_index() else {
+        return false;
+    };
+    let target = &context.tokens[index];
+    if target.oov || target.begin() != candidate.span.start {
+        return false;
+    }
+    // A trailing emphasis mark can produce a longer hit for exactly the same inflection.
+    if baseline.article == candidate.article
+        && baseline.span.start == candidate.span.start
+        && !candidate.steps.is_empty()
+        && candidate.normalizations.is_empty()
+        && candidate.span.end < baseline.span.end
+        && baseline.surface.strip_prefix(candidate.surface) == Some("~")
+        && context.tokens[index + 1..]
+            .iter()
+            .any(|t| t.begin() == candidate.span.end && t.word() == Word::Symbol)
+    {
+        return true;
+    }
+    // A normalized spelling can consume an adjacent token even when both words start together.
+    if candidate.literal()
+        && candidate.span.end == target.end()
+        && baseline.span.start == target.begin()
+        && baseline
+            .normalizations
+            .iter()
+            .any(|s| s.rule == NormalizationRule::EmphaticSequence)
+        && context.tokens.get(index + 1).is_some_and(|next| {
+            next.begin() == target.end()
+                && ((target.is_common_noun()
+                    && next.end() == baseline.span.end
+                    && next.is_grammatical())
+                    || (!next.oov
+                        && target.end() < baseline.span.end
+                        && baseline.span.end < next.end()))
+        })
+    {
+        return true;
+    }
+    if target.begin() < baseline.span.start {
+        return candidate.literal()
+            && target.end() == candidate.span.end
+            && baseline.span.start < target.end()
+            && baseline.span.end > target.end();
+    }
+    let Some(previous) = index.checked_sub(1).map(|i| &context.tokens[i]) else {
+        return false;
+    };
+    // Dropping long vowel marks across two katakana nouns can turn リースー in ギリースーツ
+    // into りす. Keep the literal noun when the competing span cuts through both tokens.
+    if candidate.literal()
+        && candidate.span.end == target.end()
+        && target.is_common_noun()
+        && previous.is_common_noun()
+        && previous.end() == target.begin()
+        && previous.begin() < baseline.span.start
+        && baseline.span.start < target.begin()
+        && target.begin() < baseline.span.end
+        && baseline.span.end < target.end()
+        && baseline
+            .surface
+            .chars()
+            .all(|c| c == 'ー' || crate::language::normalize::is_katakana(c))
+        && baseline
+            .normalizations
+            .iter()
+            .any(|s| s.rule == NormalizationRule::ProlongedSound)
+    {
+        return true;
+    }
+    // Sudachi marks numbers OOV. A width-folded number plus part of a unit (25時 in 25時間)
+    // cannot justify rejecting the exact unit proposed at the tap.
+    if previous.is_numeral()
+        && previous.end() == target.begin()
+        && previous.begin() == baseline.span.start
+        && target.begin() < baseline.span.end
+        && baseline.span.end < target.end()
+        && target.is_common_noun()
+        && candidate.literal()
+        && candidate.span.end == target.end()
+        && baseline
+            .normalizations
+            .iter()
+            .all(|s| s.rule == NormalizationRule::FullwidthAlphanumeric)
+    {
+        return true;
+    }
+    !previous.oov
+        && previous.end() == target.begin()
+        && previous.begin() < baseline.span.start
+        && baseline.span.start < previous.end()
+        && candidate.normalizations.is_empty()
+        && starts_at_boundary(candidate, context)
+        && candidate.steps.last().is_some_and(|last| {
+            target.matches_class(last.required_class) && last.to == target.lemma
+        })
+}
+
+/// A candidate captures an edge particle when none of its headwords spells it there (は + いつ as
+/// ハイツ, ある + と as アルト, なった + ね as 菜種). 二度と keeps と. A conjunctive て can also be
+/// captured, so 言う leads a tap on 言っ in ハッキリ言って. Use the actual spelling of a contraction
+/// (ない + ん as ナイン), but ignore vowel stretches tagged as particles (しー in 肉々しー).
 fn captures_particle(candidate: &Candidate, context: &Context) -> bool {
     let span = &candidate.span;
     context.tokens.iter().any(|token| {
         if token.word() != Word::Particle
-            || token.surface != token.normalized
+            || token.surface.chars().any(is_vowel_stretch)
             || token.begin() >= token.end()
             || token.begin() < span.start
             || token.end() > span.end
@@ -288,7 +411,11 @@ mod tests {
         span: Range<usize>,
         term: &str,
     ) -> bool {
-        let context = Context::new(Utf8Offset::new(text, tap).unwrap(), tokens, false);
+        let context = Context::new(
+            Utf8Offset::new(text, tap).unwrap(),
+            tokens,
+            &crate::ContextPolicies::default(),
+        );
         let article = EntryRef {
             snapshot: SnapshotId::from_str("00000000-0000-0000-0000-000000000000").unwrap(),
             entry: EntryId(1),

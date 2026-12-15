@@ -1,6 +1,6 @@
 [package]
 name = "tachibana-cli"
-description = "Command-line tool for tachibana installations: import, lookup, reader cards and evaluation"
+description = "Command-line tool for tachibana installations: import, lookup, reader queries and evaluation"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,7 +16,7 @@ name = "tachibana"
 path = "src/main.rs"
 
 [dependencies]
-tachibana = { path = "../..", version = "1.1.0", default-features = false, features = ["import", "eval"] }
+tachibana = { path = "../..", version = "2.0.0", default-features = false, features = ["import", "eval"] }
 tachibana-sudachi = { path = "../tachibana-sudachi", optional = true }
 clap = { version = "4.6", features = ["derive", "wrap_help", "unicode"] }
 serde = { version = "1", features = ["derive"] }

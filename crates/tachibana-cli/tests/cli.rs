@@ -152,7 +152,7 @@ fn cli_frequency_without_a_mode_falls_back_and_respects_an_explicit_direction() 
                 &result["response"]
             };
             let reading = if command == "reader" {
-                &response["cards"][0]["word"]["reading"]
+                &response["words"][0]["reading"]
             } else {
                 &response["hits"][0]["hit"]["reading"]
             };
@@ -275,7 +275,21 @@ fn cli_clap_checks_flag_dependencies_before_accessing_files() {
             "--context",
         ),
         (
-            vec!["reader", missing, "--reading-ranking", "true", "0", "猫"],
+            vec![
+                "eval-words",
+                missing,
+                "unused.jsonl",
+                "--without-particle-filter",
+            ],
+            "--context",
+        ),
+        (
+            vec![
+                "eval-words",
+                missing,
+                "unused.jsonl",
+                "--normalized-spelling",
+            ],
             "--context",
         ),
     ] {
@@ -580,7 +594,7 @@ fn cli_exits_successfully_when_the_output_pipe_is_closed() {
 }
 
 #[test]
-fn cli_reader_prints_the_cards_of_the_contract_for_a_tap() {
+fn cli_reader_prints_the_words_of_the_contract_for_a_tap() {
     let temporary = tempfile::tempdir().unwrap();
     let (archive, store) = dictionary(temporary.path());
     assert!(run(&["import", &archive, &store, "-q"]).status.success());
@@ -589,11 +603,14 @@ fn cli_reader_prints_the_cards_of_the_contract_for_a_tap() {
     let result = json_result(&output, "reader");
     assert_eq!(result["text"], "猫です");
     let response = &result["response"];
-    assert_eq!(response["cards"][0]["word"]["term"], "猫");
-    assert_eq!(response["cards"][0]["word"]["reading"], "ねこ");
-    assert_eq!(response["highlight"]["utf8"], json!({"start": 0, "end": 3}));
+    assert_eq!(response["words"][0]["term"], "猫");
+    assert_eq!(response["words"][0]["reading"], "ねこ");
+    assert_eq!(
+        response["decision"]["highlight"]["utf8"],
+        json!({"start": 0, "end": 3})
+    );
     // Without an analyzer there is no token.
-    assert!(response["token"].is_null());
+    assert!(response["decision"]["token"].is_null());
 
     let text = run(&["-q", "reader", &store, "0", "猫です"]);
     assert!(text.status.success());
@@ -602,7 +619,7 @@ fn cli_reader_prints_the_cards_of_the_contract_for_a_tap() {
     assert!(text.contains("#1 猫 [ねこ]"), "{text}");
     assert!(text.contains("cat"), "{text}");
 
-    // Ruby that contradicts the card's reading is accepted; a malformed one is an argument error.
+    // Ruby that contradicts the word's reading is accepted; a malformed one is an argument error.
     let ruby = run(&[
         "--format",
         "json",

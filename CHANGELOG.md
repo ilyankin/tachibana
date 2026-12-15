@@ -1,5 +1,85 @@
 # Changelog
 
+## 2.0.0
+
+Tachibana 2.0 brings Japanese reader lookup into the Rust engine. Rust, Kotlin, Swift,
+and browser clients can use the same word selection, highlighting, and article grouping.
+
+**Breaking changes affect the Rust API, host contract, CLI, and browser client.**
+Keep your existing 1.x dictionary directory. The SQLite schema is unchanged, so you
+can open it directly without reimporting your dictionaries.
+
+### What's new
+
+- **Choose when to load definitions.** Resolve a tap to get the selected words and
+  highlight first, then load only the entries the reader opens. For a popup that
+  shows definitions immediately, use a single eager lookup.
+- **Reuse a passage across taps.** Call `session.prepare(text)?` once to reuse
+  coordinate mapping and analysis. Sudachi remains optional. Automatic mode falls
+  back to dictionary lookup if analysis fails and reports the failure in the result.
+- **See why a word appeared.** The reader groups hits by term and reading, removes
+  duplicate dictionary entries, and retains alternative spans and transformations.
+  Use `.explain()?` in Rust or `--explain` in the CLI to inspect ranking and filtering.
+- **Measure what readers see.** `eval-words` scores loaded words separately for taps
+  at the start of a word and taps inside it. It also checks whether the displayed
+  rank matches the selection made before loading definitions.
+
+### Migrating from 1.x
+
+Follow the steps for the interfaces you use. The
+[migration guide](https://github.com/ilyankin/tachibana/blob/v2.0.0/docs/migration-v2.md)
+includes Kotlin and Swift examples, request limits, and recovery steps.
+
+#### Rust
+
+Use Rust 1.100 or newer and update your dependency with `cargo add tachibana@2.0.0`.
+Open your existing store with `Engine::open`. For a UTF-16 tap, call
+`session.at_utf16(text, offset).load()?` to get definitions or
+`session.at_utf16(text, offset).resolve()?` to defer loading. Use `at_utf8` for byte offsets.
+
+| 1.x | 2.0 |
+| --- | --- |
+| `Importer` / `contract::HostInstaller` | `Catalog` / `contract::HostCatalog` |
+| `Metadata` / `contract::Metadata` | `DictionaryMetadata` / `contract::DictionaryMetadata` |
+| Low-level lookup, normalization, ranking, and `FormOf` types at the crate root | Import them from `tachibana::search` |
+| `truncated()` / `HostSession::articles` | `is_truncated()` / `HostSession::load_articles` |
+
+The experimental `normalized_spelling`, `split_pairs`, and
+`hiragana_to_katakana_min_chars` settings now require the `eval` feature.
+
+#### Host bindings and browser clients
+
+1. Upgrade the native library and regenerate bindings together. Send `schema_version: 2`
+   in host requests. For the browser, use `@ilyankin/tachibana` 0.3.0 with its matching
+   worker and WASM bundle. Reload older tabs after deploying the update.
+2. Replace `lookup_reader_cards` with `lookup_words` for eager loading. For lazy loading,
+   replace `lookup_reader` with `resolve`, pass the selected word IDs to `load_selected`,
+   and call `release_resolution` even if no words matched. Browser equivalents are
+   `lookupWords`, `resolve`, `loadSelected`, and `releaseResolution`.
+3. Keep resolution handles within the session that created them. Resolve again after
+   a worker restart. For native v2 reader calls, cancel with a `CancellationToken`.
+   Use `request_id` only to correlate requests and responses.
+
+#### CLI and evaluation scripts
+
+- Replace `reader --profile` with `--context-mode automatic`, `disabled`, or `required`.
+  Replace `--limit` and `--word-hits` with `--max-words` to cap displayed words after grouping.
+- Rename `eval-cards` to `eval-words` and `eval::cards` to `eval::words`. Update report
+  parsers for `reader-words-v1`, including `shown_*`, `shown`, and `positions` in place of
+  `card_*`, `cards`, and `taps`. Write new datasets with `reader_labels` and `position_span`
+  instead of `card_labels` and `tap_span`. Existing datasets still load, and `--compare-with` accepts
+  `reader-cards-v1` through `reader-cards-v3` baselines.
+
+To check the upgrade, run `tachibana verify data/dictionaries` and
+`tachibana reader data/dictionaries 0 食べました`. Substitute your store path and
+a word your dictionaries contain.
+
+### Known highlighting limitation
+
+In phrases such as 喉風邪引いて行った, the reader may highlight 引いて行った
+when the intended action is 引いて. The entry for 引く still ranks first in the
+[documented cases](https://github.com/ilyankin/tachibana/blob/v2.0.0/docs/evaluation/reader-lexical-cleanup.md).
+
 ## 1.1.0
 
 - **Reader taps on particles.** The `Contextual` reader profile drops the homophones of a

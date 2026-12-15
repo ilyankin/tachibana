@@ -3,13 +3,23 @@ use super::{
     args::{Command, PositionOptions},
 };
 use serde::Serialize;
-use std::{collections::HashSet, fs, io::Write, sync::Arc, time::Instant};
-use tachibana::{
-    AnalyzedToken, ContextAnalysis, ContextAnalyzer, Engine, FrequencyDictionary, FrequencySource,
-    ImportOptions, Importer, JapaneseLookupStats, JapaneseRanking, NormalizationOptions, Utf8Span,
-    contract::*, eval,
+use std::{
+    collections::{HashMap, HashSet},
+    fs,
+    io::Write,
+    sync::Arc,
+    time::Instant,
 };
-use tachibana::{FormOfOptions, JapaneseLookupOptions};
+use tachibana::{
+    AnalyzedToken, CancellationToken, Catalog, ContextAnalysis, ContextAnalyzer, ContextMode,
+    Engine, FrequencyDictionary, FrequencySource, ImportOptions, Utf8Span,
+    contract::*,
+    diagnostics, eval,
+    search::{
+        FormOfOptions, JapaneseLookupOptions, JapaneseLookupStats, JapaneseRanking,
+        NormalizationOptions, TransformationRanking,
+    },
+};
 
 #[derive(Serialize)]
 #[serde(tag = "command", content = "result", rename_all = "kebab-case")]
@@ -25,6 +35,7 @@ pub(crate) enum CommandOutput {
     At(PositionResult),
     List(Vec<DictionaryInfo>),
     Eval(Box<eval::EvalReport>),
+    EvalWords(Box<eval::words::Report>),
 }
 
 #[derive(Serialize)]
@@ -51,7 +62,56 @@ pub(crate) struct PositionResult {
 #[derive(Serialize)]
 pub(crate) struct ReaderResult {
     pub text: String,
-    pub response: ReaderCardsResponse,
+    pub response: LookupWordsResponse,
+    pub budgets: ReaderBudgets,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diagnostics: Option<ReaderDiagnostics>,
+}
+
+/// Separates the display word cap from retrieval and recovery hit budgets.
+#[derive(Serialize)]
+pub(crate) struct ReaderBudgets {
+    pub word_cap: Option<u32>,
+    pub word_cap_reached: bool,
+    pub retrieval_limits_reached: Vec<String>,
+}
+
+/// Native observer output requested with `--explain`.
+#[derive(Serialize)]
+pub(crate) struct ReaderDiagnostics {
+    pub direct_hits: usize,
+    pub pre_filter_groups: Vec<ObservedGroupView>,
+    pub events: Vec<TraceEventView>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct ObservedGroupView {
+    pub term: String,
+    pub reading: String,
+    pub span: DualSpan,
+    pub hits: usize,
+}
+
+#[derive(Serialize)]
+pub(crate) struct TraceEventView {
+    pub stage: String,
+    pub reason: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub candidate: Option<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parents: Vec<usize>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub entries: Vec<EntryRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub old_rank: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub new_rank: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub old_span: Option<DualSpan>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub new_span: Option<DualSpan>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub term: Option<String>,
 }
 
 /// The analyzer's tokens of a text, in both coordinate units.
@@ -113,7 +173,7 @@ pub(crate) fn execute(
                 options
             };
             let start = Instant::now();
-            let info = Importer::open(store)?
+            let info = Catalog::open(store)?
                 .import_file(archive, &options)
                 .map_err(ContractError::from)?;
             writeln!(diagnostics, "import: {:.2}s", start.elapsed().as_secs_f64())?;
@@ -314,6 +374,7 @@ pub(crate) fn execute(
                 options.context.as_deref(),
                 diagnostics,
             )?;
+            let native_engine = options.explain.then(|| engine.clone());
             let session = HostEngine::from(engine).session()?;
             require_dictionaries(&session)?;
             writeln!(
@@ -321,39 +382,72 @@ pub(crate) fn execute(
                 "open + session: {:.3}ms",
                 start.elapsed().as_secs_f64() * 1000.0
             )?;
-            let request = ReaderLookupRequest::new(1, text.clone(), position, options.unit())
-                .with_ruby(
-                    options
-                        .ruby
-                        .iter()
-                        .map(|spec| parse_ruby(spec))
-                        .collect::<Result<_, _>>()?,
-                );
-            let config = {
-                let mut config = ReaderLookupOptions::default();
-                config.profile = options.profile.into();
-                config.limit = options.limit.unwrap_or(config.limit);
-                config.word_hits = options.word_hits;
-                config.filter_katakana_names = options.filter_katakana_names;
-                config.nested_units = options.nested_context;
-                config.reading_ranking = options.reading_ranking;
-                config.particle_pairs = options.particle_pairs;
-                config.final_particle_pairs = options.final_particle_pairs;
-                config.kana_expressions = options.kana_expressions;
-                config.particle_capture = options.particle_capture;
-                config.drop_particle_homophones = options.drop_particle_homophones;
-                config
-            };
+            let ruby = options
+                .ruby
+                .iter()
+                .map(|spec| parse_ruby(spec))
+                .collect::<Result<Vec<_>, _>>()?;
+            let mode: ContextMode = options.context_mode.into();
+            let mut request = ResolveRequest::new(1, text.clone(), position, options.unit());
+            request.context = Some(mode);
+            request.max_words = options.max_words;
+            request.ruby = ruby.clone();
             let start = Instant::now();
-            let response =
-                session.lookup_reader_cards(&request.clone().with_options(config.clone()))?;
+            let response = session.lookup_words(&request, &CancellationToken::default())?;
             writeln!(
                 diagnostics,
-                "reader cards: {:.3}ms; cards: {}",
+                "reader words: {:.3}ms; words: {}; outcome: {}; context: {}",
                 start.elapsed().as_secs_f64() * 1000.0,
-                response.cards.len()
+                response.words.len(),
+                response.decision.outcome,
+                response.decision.context_status
             )?;
-            CommandOutput::Reader(ReaderResult { text, response })
+            let budgets = ReaderBudgets {
+                word_cap: options.max_words,
+                word_cap_reached: response
+                    .decision
+                    .limits_reached
+                    .iter()
+                    .any(|limit| limit == "MaxWords"),
+                retrieval_limits_reached: response
+                    .decision
+                    .limits_reached
+                    .iter()
+                    .filter(|limit| limit.as_str() != "MaxWords")
+                    .cloned()
+                    .collect(),
+            };
+            let trace = if let Some(native_engine) = native_engine {
+                let native_session = native_engine.session()?;
+                let mut native_ruby = Vec::with_capacity(ruby.len());
+                for item in &ruby {
+                    let dual = convert_span(&text, item.base, options.unit())?;
+                    let span =
+                        Utf8Span::new(&text, dual.utf8.start as usize..dual.utf8.end as usize)?;
+                    native_ruby.push(tachibana::Ruby::new(span, &item.reading));
+                }
+                let mut query = match options.unit() {
+                    CoordinateUnit::Utf8Bytes => native_session.at_utf8(&text, position as usize),
+                    CoordinateUnit::Utf16CodeUnits => {
+                        native_session.at_utf16(&text, position as usize)
+                    }
+                }
+                .context(mode)
+                .ruby(&native_ruby);
+                if let Some(max_words) = options.max_words {
+                    query = query.max_words(max_words);
+                }
+                let explanation = query.explain()?;
+                Some(reader_diagnostics(&text, &explanation)?)
+            } else {
+                None
+            };
+            CommandOutput::Reader(ReaderResult {
+                text,
+                response,
+                budgets,
+                diagnostics: trace,
+            })
         }
         Command::Analyze {
             dictionary,
@@ -391,6 +485,59 @@ pub(crate) fn execute(
                 units: unit_views,
             })
         }
+        Command::EvalWords {
+            compare_with,
+            parity_output,
+            store,
+            dataset,
+            output,
+            frequency,
+            frequency_mode,
+            context,
+            check_utf16,
+            without_particle_filter,
+            normalized_spelling,
+            limit,
+            word_hits,
+        } => {
+            let dataset = eval::load_dataset_jsonl(dataset)?;
+            let (engine, attached) = open_engine(
+                &store,
+                frequency.as_deref(),
+                frequency_mode.map(Into::into),
+                context.as_deref(),
+                diagnostics,
+            )?;
+            if frequency.is_some() && !attached {
+                return Err(
+                    "word evaluation requires an effective frequency mode for --frequency".into(),
+                );
+            }
+            let mut options = eval::words::Options::default();
+            options.check_utf16 = check_utf16;
+            options.limit = limit.unwrap_or(options.limit);
+            options.word_hits = word_hits;
+            options.without_particle_filter = without_particle_filter;
+            options.normalized_spelling = normalized_spelling;
+            options.analyzer_sha256 = context.as_deref().map(eval::file_sha256).transpose()?;
+            let mut report = if let Some(path) = parity_output {
+                if output.as_deref() == Some(&path) || compare_with.as_deref() == Some(&path) {
+                    return Err("use a separate file for --parity-output".into());
+                }
+                eval::words::evaluate_with_parity(&engine, &dataset, &options, path.as_ref())?
+            } else {
+                eval::words::evaluate(&engine, &dataset, &options)?
+            };
+            if let Some(path) = compare_with {
+                let previous = serde_json::from_slice(&fs::read(path)?)?;
+                report.compare_with(&previous)?;
+            }
+            if let Some(path) = output {
+                fs::write(&path, serde_json::to_vec_pretty(&report)?)?;
+                writeln!(diagnostics, "saved report: {path}")?;
+            }
+            CommandOutput::EvalWords(Box::new(report))
+        }
         Command::Eval {
             store,
             dataset,
@@ -403,6 +550,7 @@ pub(crate) fn execute(
             hiragana_min,
             nested_context,
             reading_ranking,
+            normalized_spelling,
             particle_pairs,
             final_particle_pairs,
             kana_expressions,
@@ -436,6 +584,7 @@ pub(crate) fn execute(
                         transformation_costs,
                         nested_context,
                         reading_ranking,
+                        normalized_spelling,
                         particle_pairs,
                         final_particle_pairs,
                         kana_expressions,
@@ -505,9 +654,9 @@ fn search_session(
         options.context.filter_katakana_names = config.filter_katakana_names;
         options.context.nested_units = config.nested_context;
         options.transformation_ranking = if config.weighted_costs {
-            tachibana::TransformationRanking::WeightedTieBreak
+            TransformationRanking::WeightedTieBreak
         } else {
-            tachibana::TransformationRanking::PathLength
+            TransformationRanking::PathLength
         };
         options
     };
@@ -597,6 +746,53 @@ fn span_view(text: &str, span: Utf8Span) -> Result<DualSpan, CliError> {
     )?)
 }
 
+fn reader_diagnostics(
+    text: &str,
+    explanation: &diagnostics::Explanation,
+) -> Result<ReaderDiagnostics, CliError> {
+    let mut ids: HashMap<diagnostics::CandidateId, usize> = HashMap::new();
+    let mut resolve_id = |id: diagnostics::CandidateId| {
+        let next = ids.len();
+        *ids.entry(id).or_insert(next)
+    };
+    let mut pre_filter_groups = Vec::with_capacity(explanation.pre_filter_groups().len());
+    for group in explanation.pre_filter_groups() {
+        pre_filter_groups.push(ObservedGroupView {
+            term: group.term().to_owned(),
+            reading: group.reading().to_owned(),
+            span: span_view(text, group.span())?,
+            hits: group.hits().len(),
+        });
+    }
+    let mut events = Vec::with_capacity(explanation.events().len());
+    for event in explanation.events() {
+        events.push(TraceEventView {
+            stage: format!("{:?}", event.stage),
+            reason: event.reason.as_str(),
+            candidate: event.candidate.map(&mut resolve_id),
+            parents: event.parents.iter().copied().map(&mut resolve_id).collect(),
+            entries: event
+                .entries
+                .iter()
+                .map(|entry| EntryRef {
+                    snapshot_id: entry.snapshot().to_string(),
+                    entry_id: entry.id().get(),
+                })
+                .collect(),
+            old_rank: event.old_rank,
+            new_rank: event.new_rank,
+            old_span: event.old_span.map(|s| span_view(text, s)).transpose()?,
+            new_span: event.new_span.map(|s| span_view(text, s)).transpose()?,
+            term: event.term.clone(),
+        });
+    }
+    Ok(ReaderDiagnostics {
+        direct_hits: explanation.direct_hits().len(),
+        pre_filter_groups,
+        events,
+    })
+}
+
 fn token_view(text: &str, token: &AnalyzedToken) -> Result<TokenView, CliError> {
     Ok(TokenView {
         span: span_view(text, token.span)?,
@@ -666,6 +862,6 @@ fn load_articles<'a>(
         .cloned()
         .collect();
     Ok(session
-        .articles(&ArticlesRequest::new(request_id, references))?
+        .load_articles(&ArticlesRequest::new(request_id, references))?
         .articles)
 }

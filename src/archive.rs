@@ -1,6 +1,6 @@
 //! Eager in-memory reader for callers that do not need a persistent installation.
 
-use crate::{Entry, Error, Metadata, import};
+use crate::{DictionaryMetadata, Entry, Error, import};
 use std::{
     collections::HashMap,
     fs::File,
@@ -8,10 +8,10 @@ use std::{
     path::Path,
 };
 
-/// Eager in-memory ZIP reader without an installation. [`crate::Importer`] and [`crate::Engine`] keep a persistent one.
+/// Eager in-memory ZIP reader without an installation. [`crate::Catalog`] and [`crate::Engine`] keep a persistent one.
 #[derive(Debug)]
 pub struct YomitanArchive {
-    metadata: Metadata,
+    metadata: DictionaryMetadata,
     entries: Vec<Entry>,
     index: HashMap<String, Vec<usize>>,
 }
@@ -44,7 +44,7 @@ impl YomitanArchive {
     }
 
     /// Parsed `index.json` metadata of the archive.
-    pub fn metadata(&self) -> &Metadata {
+    pub fn metadata(&self) -> &DictionaryMetadata {
         &self.metadata
     }
 

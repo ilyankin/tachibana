@@ -5,8 +5,8 @@ use crate::InflectionClass;
 #[cfg(feature = "import")]
 use crate::import::yomitan::ArchiveSummary;
 use crate::{
-    DictionaryId, DictionaryInfo, DictionaryKind, EntryId, EntryRef, Error, FormOfLink,
-    FrequencyDictionary, FrequencyMode, LookupHit, MatchKind, Metadata, SnapshotId,
+    DictionaryId, DictionaryInfo, DictionaryKind, DictionaryMetadata, EntryId, EntryRef, Error,
+    FormOfLink, FrequencyDictionary, FrequencyMode, LookupHit, MatchKind, SnapshotId,
     installation::SnapshotPin,
     meta::Tag,
     model::{Entry, FormOf, SourceLocation, TermEntry},
@@ -18,6 +18,15 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "import")]
 use std::path::Path;
 use std::sync::Arc;
+
+mod articles;
+mod headers;
+
+// Stay below SQLite's historical default of 999 bound variables.
+#[cfg(not(test))]
+const BATCH_LIMIT: usize = 512;
+#[cfg(test)]
+const BATCH_LIMIT: usize = 2;
 
 pub(crate) const FILE: &str = "dictionary.sqlite3";
 
@@ -63,7 +72,7 @@ struct Manifest {
 }
 
 impl Manifest {
-    fn info(&self, metadata: &Metadata) -> Result<DictionaryInfo, Error> {
+    fn info(&self, metadata: &DictionaryMetadata) -> Result<DictionaryInfo, Error> {
         Ok(DictionaryInfo {
             dictionary_id: self.dictionary_id.parse()?,
             snapshot_id: self.snapshot_id.parse()?,
@@ -382,14 +391,16 @@ pub(crate) struct Reader {
     /// Keeps the file in a store while the connection reads it.
     _pin: Option<SnapshotPin>,
     bodies: std::sync::Mutex<super::codec::Decompressor>,
+    #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+    article_reads: std::cell::Cell<usize>,
     filter: super::filter::TermFilter,
     meta_filter: super::filter::TermFilter,
     pub info: DictionaryInfo,
-    pub metadata: Metadata,
+    pub metadata: DictionaryMetadata,
 }
 
 #[cfg(feature = "import")]
-fn frequency_mode(metadata: &Metadata) -> Option<String> {
+fn frequency_mode(metadata: &DictionaryMetadata) -> Option<String> {
     let index: serde_json::Value = serde_json::from_str(metadata.raw_json().get()).ok()?;
     index.get("frequencyMode")?.as_str().map(str::to_owned)
 }
@@ -399,7 +410,7 @@ fn load_summary(
     connection: &Connection,
     dictionary: &DictionaryId,
     snapshot: &SnapshotId,
-) -> Result<(DictionaryInfo, Metadata), Error> {
+) -> Result<(DictionaryInfo, DictionaryMetadata), Error> {
     let manifest: String = connection
         .query_row("SELECT value FROM metadata WHERE key='manifest'", [], |r| {
             r.get(0)
@@ -411,7 +422,7 @@ fn load_summary(
         })
         .map_err(Error::storage)?;
     let manifest: Manifest = serde_json::from_str(&manifest).map_err(json_error)?;
-    let metadata: Metadata = serde_json::from_str(&index).map_err(json_error)?;
+    let metadata: DictionaryMetadata = serde_json::from_str(&index).map_err(json_error)?;
     let info = manifest.info(&metadata)?;
     if &info.dictionary_id != dictionary || &info.snapshot_id != snapshot || metadata.format() != 3
     {
@@ -462,7 +473,7 @@ pub(crate) fn read_info(
     location: &Location,
     dictionary: &DictionaryId,
     snapshot: &SnapshotId,
-) -> Result<(DictionaryInfo, Metadata), Error> {
+) -> Result<(DictionaryInfo, DictionaryMetadata), Error> {
     let _pin = location.pin(snapshot.as_str());
     let connection = open_existing(location, &snapshot_name(snapshot), false)?;
     validate(&connection, SNAPSHOT_APP, "snapshot")?;
@@ -559,6 +570,8 @@ impl Reader {
             connection,
             _pin: pin,
             bodies,
+            #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+            article_reads: std::cell::Cell::new(0),
             filter,
             meta_filter,
             info,
@@ -920,6 +933,8 @@ impl Reader {
     }
 
     pub(crate) fn article(&self, reference: &EntryRef) -> Result<Entry, Error> {
+        #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+        self.article_reads.set(self.article_reads.get() + 1);
         let (bank, row) = self
             .connection
             .prepare_cached("SELECT bank,row FROM entries WHERE id=?1")
@@ -944,6 +959,11 @@ impl Reader {
         let source = SourceLocation { bank, row };
         let record: TermEntry = serde_json::from_slice(&json?).map_err(json_error)?;
         Ok(Entry::new(source, record))
+    }
+
+    #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+    pub(crate) fn article_reads(&self) -> usize {
+        self.article_reads.get()
     }
 
     pub(crate) fn verify_integrity(&self) -> Result<(), Error> {
@@ -1052,5 +1072,26 @@ impl Reader {
             })
             .optional()
             .map_err(Error::storage)
+    }
+}
+
+/// Synchronous test probes at the first row of a batch, isolated from parallel test threads.
+#[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+pub(crate) mod row_probe {
+    use std::cell::RefCell;
+    type Hook = Box<dyn FnOnce()>;
+    thread_local! {
+        static HEADER: RefCell<Option<Hook>>=const {RefCell::new(None)};
+        static BODY: RefCell<Option<Hook>>=const {RefCell::new(None)};
+    }
+    pub(crate) fn on_row(header: bool, hook: impl FnOnce() + 'static) {
+        let slot = if header { &HEADER } else { &BODY };
+        slot.set(Some(Box::new(hook)));
+    }
+    pub(super) fn reached(header: bool) {
+        let slot = if header { &HEADER } else { &BODY };
+        if let Some(hook) = slot.take() {
+            hook();
+        }
     }
 }

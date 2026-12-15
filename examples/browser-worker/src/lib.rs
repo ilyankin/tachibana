@@ -1,5 +1,5 @@
 //! tachibana in a browser: a dedicated worker installs Yomitan ZIPs into the origin private file system (OPFS) and
-//! answers taps with reader cards. `worker.js` next to this crate shows the JavaScript side.
+//! answers lookups with loaded words. `worker.js` next to this crate shows the JavaScript side.
 //!
 //! The `opfs-sahpool` VFS uses synchronous access handles, which exist only in dedicated workers, so the whole engine
 //! lives in one worker; the page talks to it with `postMessage`.
@@ -14,10 +14,10 @@ use std::{fmt, io, io::Cursor, sync::Arc};
 use sqlite_wasm_rs::{WasmOsCallback, vfs::VfsFilesManager};
 use sqlite_wasm_vfs::sahpool::{self, OpfsSAHPoolCfgBuilder, OpfsSAHPoolUtil};
 use tachibana::{
-    FileStore, HostStore,
+    CancellationToken, FileStore, HostStore,
     contract::{
-        CoordinateUnit, HostEngine, HostEngineOptions, HostInstaller, ImportJob, ImportRequest,
-        ReaderLookupRequest,
+        CoordinateUnit, HostCatalog, HostEngine, HostEngineOptions, ImportJob, ImportRequest,
+        ResolveRequest,
     },
 };
 use wasm_bindgen::prelude::*;
@@ -55,7 +55,7 @@ impl FileStore for OpfsFiles {
 #[wasm_bindgen]
 pub struct Dictionaries {
     store: HostStore,
-    installer: HostInstaller,
+    catalog: HostCatalog,
 }
 
 #[wasm_bindgen]
@@ -73,14 +73,14 @@ impl Dictionaries {
             reason = "single-threaded wasm32-unknown-unknown"
         )]
         let store = HostStore::new(Arc::new(OpfsFiles(pool)));
-        let installer = HostInstaller::open_store(store.clone()).map_err(error)?;
-        Ok(Self { store, installer })
+        let catalog = HostCatalog::open_store(store.clone()).map_err(error)?;
+        Ok(Self { store, catalog })
     }
 
     /// Installs a Yomitan ZIP and returns its `InstalledDictionary`. The ZIP is not needed afterwards.
     pub fn install(&self, zip: Vec<u8>) -> Result<JsValue, JsError> {
         let installed = self
-            .installer
+            .catalog
             .import(
                 Cursor::new(zip),
                 &ImportRequest::new(),
@@ -94,22 +94,22 @@ impl Dictionaries {
     /// The installed dictionaries, in the order of the results.
     pub fn list(&self) -> Result<JsValue, JsError> {
         Ok(serde_wasm_bindgen::to_value(
-            &self.installer.list().map_err(error)?,
+            &self.catalog.list().map_err(error)?,
         )?)
     }
 
-    /// The reader cards for a tap at `position`, a UTF-16 offset as JavaScript strings count it.
+    /// The loaded words for a lookup at `position`, a UTF-16 offset as JavaScript strings count it.
     pub fn lookup(&self, text: String, position: u32) -> Result<JsValue, JsError> {
-        // A real worker keeps the session between taps and opens a new one after an install or a delete.
+        // A real worker keeps the session between lookups and opens a new one after an install or a delete.
         let engine = HostEngine::open_store(self.store.clone(), &HostEngineOptions::default())
             .map_err(error)?;
-        let request = ReaderLookupRequest::new(0, text, position, CoordinateUnit::Utf16CodeUnits);
-        let cards = engine
+        let request = ResolveRequest::new(0, text, position, CoordinateUnit::Utf16CodeUnits);
+        let loaded = engine
             .session()
             .map_err(error)?
-            .lookup_reader_cards(&request)
+            .lookup_words(&request, &CancellationToken::default())
             .map_err(error)?;
-        Ok(serde_wasm_bindgen::to_value(&cards)?)
+        Ok(serde_wasm_bindgen::to_value(&loaded)?)
     }
 }
 

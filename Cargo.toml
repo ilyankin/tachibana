@@ -6,7 +6,7 @@ exclude = ["third_party", "fuzz"]
 resolver = "3"
 
 [workspace.package]
-version = "1.1.0"
+version = "2.0.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT OR Apache-2.0"
@@ -37,7 +37,15 @@ include = [
     "/THIRD_PARTY_NOTICES.md",
     "/third_party/kanji-variants/kanji-processor-LICENSE",
     "/third_party/kanji-variants/unicode-license.txt",
+    "/examples/custom_analyzer.rs",
+    "/examples/diagnostics.rs",
+    "/examples/lazy_loading.rs",
     "/examples/lookup.rs",
+    "/examples/morphology.rs",
+    "/examples/multiple_dictionaries.rs",
+    "/examples/prepared_text.rs",
+    "/examples/quickstart.rs",
+    "/examples/reader.rs",
 ]
 
 [package.metadata.docs.rs]
@@ -85,6 +93,14 @@ libtest-mimic = "0.8.2"
 [target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dev-dependencies]
 wasm-bindgen-test = "0.3"
 sqlite-wasm-rs = { version = "0.6", features = ["wasm-bindgen"] }
+
+[[example]]
+name = "quickstart"
+required-features = ["import"]
+
+[[example]]
+name = "multiple_dictionaries"
+required-features = ["import"]
 
 [[example]]
 name = "lookup"

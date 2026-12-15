@@ -10,14 +10,15 @@ for development commands.
   [context POS](../src/context/pos.rs), and Jitendex markup in the [content module](../src/content.rs).
   Keep generic Yomitan lookup independent of dictionary names.
 - Return lightweight references from lookup. Load the article body only when the caller
-  selects a hit. See [`LookupSession`](../src/engine.rs) and the [host contract](decisions/0006-host-contract.md).
+  selects a hit or word. See [`LookupSession`](../src/engine.rs) and
+  [host contract v2](decisions/0011-host-contract-v2.md).
 - Keep the hit set, spans, and transformations intact during context reranking. Use
   [`word_hits`](../src/japanese_lookup.rs) to add hits for selected words while preserving the
   first `limit` hits and their order. See the [ranking decision](decisions/0010-context-reranking.md)
   and [tap cases](../tests/cases/tap.md).
 - Attach analyzers through [`ContextAnalyzer`](../src/context.rs). Keep dictionary lookup
   available without an analyzer. Let dictionary data take precedence when adding analyzer
-  tags to [reader cards](../src/contract/analysis.rs). Keep Sudachi in its [adapter crate](../crates/tachibana-sudachi/).
+  tags to [loaded words](../src/loaded.rs). Keep Sudachi in its [adapter crate](../crates/tachibana-sudachi/).
 
 ## Evaluation and experiments
 
@@ -38,9 +39,11 @@ for development commands.
   enum values in clients. Bump the version and update fixtures for incompatible changes.
 - Keep extensible Rust options and configs `#[non_exhaustive]`. Run the
   [compatibility tests](../tests/contract_compatibility.rs) against the
-  [JSON](../tests/fixtures/contract-v1.json) and [code](../tests/fixtures/contract-codes-v1.json) fixtures.
-- Keep lookup, article grouping, and tag resolution in the SDK. The client formats
-  [reader cards](../src/contract/reader.rs) and localizes the UI.
+  [v2 JSON](../tests/fixtures/contract-v2.json), [v2 code](../tests/fixtures/contract-codes-v2.json),
+  and [shared v1](../tests/fixtures/contract-v1.json) fixtures.
+- Keep lookup, selection, article grouping, and tag resolution in a single native decision
+  ([`resolution`](../src/resolution.rs) and [`v2 host`](../src/contract/v2.rs)). The client formats
+  words and localizes the UI.
 
 ## Storage and platforms
 

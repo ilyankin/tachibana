@@ -3,7 +3,7 @@
 //! and `experimental`.
 
 use serde_json::{Map, Value};
-use tachibana::{JapaneseLookupOptions, eval::presets};
+use tachibana::{eval::presets, search::JapaneseLookupOptions};
 
 #[test]
 fn presets_keep_their_frozen_values() {

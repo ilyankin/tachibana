@@ -1,13 +1,13 @@
-//! Installation management for hosts: import with progress, order, enable, delete. A thin layer over [`Importer`] that
+//! Installation management for hosts: import with progress, order, enable, delete. A thin layer over [`Catalog`] that
 //! maps the contract's string ids and DTOs.
 //!
-//! Everything here is synchronous. A host runs [`HostInstaller::import`] on a worker thread and polls
+//! Everything here is synchronous. A host runs [`HostCatalog::import`] on a worker thread and polls
 //! [`ImportJob::progress`] from another; sessions opened earlier keep their pinned snapshots.
 
 use crate as native;
 use crate::{
-    CancellationToken, DictionaryId, DictionaryKind, Error, FrequencyMode, HostStore, ImportLimits,
-    ImportOptions, Importer,
+    CancellationToken, Catalog, DictionaryId, DictionaryKind, Error, FrequencyMode, HostStore,
+    ImportLimits, ImportOptions,
     contract::{ContractError, ContractErrorCode},
 };
 use serde::{Deserialize, Serialize};
@@ -30,7 +30,7 @@ pub struct InstalledDictionary {
     pub snapshot_id: String,
     /// Original title from the imported archive (`index.json`), preserved across renames for catalog matching.
     pub title: String,
-    /// User-supplied display name set via [`HostInstaller::rename`]; `None` clears the override and uses `title`.
+    /// User-supplied display name set via [`HostCatalog::rename`]; `None` clears the override and uses `title`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "uniffi", uniffi(default = None))]
     pub custom_title: Option<String>,
@@ -235,34 +235,34 @@ impl ImportJob {
     }
 }
 
-/// Manages one installation. Call [`HostInstaller::open`] or [`HostInstaller::open_store`] once per process, before
+/// Manages one installation. Call [`HostCatalog::open`] or [`HostCatalog::open_store`] once per process, before
 /// any import.
-pub struct HostInstaller {
-    importer: Importer,
+pub struct HostCatalog {
+    catalog: Catalog,
 }
 
-impl HostInstaller {
+impl HostCatalog {
     /// Creates the installation if needed and removes leftovers of interrupted imports.
     /// Refuses to recreate a missing catalog while snapshot files exist, preserving them for recovery.
     pub fn open(root: impl AsRef<Path>) -> Result<Self, ContractError> {
-        Self::with_importer(Importer::open(root.as_ref()).map_err(wrap)?)
+        Self::with_catalog(Catalog::open(root.as_ref()).map_err(wrap)?)
     }
 
     /// The same for an installation in a host's file store, such as a SQLite VFS of the browser. Open the engines of
     /// the installation from clones of the same `store`, so that removing files spares the snapshots they read.
     pub fn open_store(store: HostStore) -> Result<Self, ContractError> {
-        Self::with_importer(Importer::open_store(store).map_err(wrap)?)
+        Self::with_catalog(Catalog::open_store(store).map_err(wrap)?)
     }
 
-    fn with_importer(importer: Importer) -> Result<Self, ContractError> {
-        importer.collect_garbage().map_err(wrap)?;
-        Ok(Self { importer })
+    fn with_catalog(catalog: Catalog) -> Result<Self, ContractError> {
+        catalog.collect_garbage().map_err(wrap)?;
+        Ok(Self { catalog })
     }
 
     /// Lists all installed dictionaries in display/priority order.
     pub fn list(&self) -> Result<Vec<InstalledDictionary>, ContractError> {
         Ok(self
-            .importer
+            .catalog
             .list()
             .map_err(wrap)?
             .into_iter()
@@ -297,7 +297,7 @@ impl HostInstaller {
             refuse_installed_title: true,
         };
         let info = self
-            .importer
+            .catalog
             .import_reader(source, &options, |progress| {
                 job.update(progress);
                 observe(job.progress());
@@ -324,32 +324,32 @@ impl HostInstaller {
             .map(|id| id.parse())
             .collect::<Result<Vec<DictionaryId>, _>>()
             .map_err(wrap)?;
-        self.importer.set_order(&ids).map_err(wrap)
+        self.catalog.set_order(&ids).map_err(wrap)
     }
 
     /// Enables or disables the dictionary `id` for subsequent sessions.
     pub fn set_enabled(&self, id: &str, enabled: bool) -> Result<(), ContractError> {
         let id = id.parse().map_err(wrap)?;
-        self.importer.set_enabled(&id, enabled).map_err(wrap)
+        self.catalog.set_enabled(&id, enabled).map_err(wrap)
     }
 
     /// Sets or clears the user-defined display title for dictionary `id`.
     pub fn rename(&self, id: &str, title: Option<&str>) -> Result<(), ContractError> {
         let id = id.parse().map_err(wrap)?;
-        self.importer.rename(&id, title).map_err(wrap)
+        self.catalog.rename(&id, title).map_err(wrap)
     }
 
     /// Removes the dictionary from the catalog, then its snapshot files. Open sessions keep reading; in a file store
     /// the files go when the last of them closes.
     pub fn delete(&self, id: &str) -> Result<(), ContractError> {
         let id = id.parse().map_err(wrap)?;
-        self.importer.delete(&id).map_err(wrap)
+        self.catalog.delete(&id).map_err(wrap)
     }
 
     /// Removes replaced snapshots from the catalog, then their files and leftovers of interrupted imports. Open
     /// directory sessions keep reading unlinked files; a store removes replaced files after their last session closes.
     pub fn collect_garbage(&self) -> Result<(), ContractError> {
-        self.importer.collect_garbage().map_err(wrap)
+        self.catalog.collect_garbage().map_err(wrap)
     }
 }
 

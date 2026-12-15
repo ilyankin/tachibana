@@ -4,7 +4,7 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
 };
-use tachibana::{ImportOptions, Importer};
+use tachibana::{Catalog, ImportOptions};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 fn archive(root: &Path, name: &str, bank: &str, index: Value, rows: Value) -> PathBuf {
@@ -78,7 +78,7 @@ fn the_cli_shows_the_guarded_order_with_an_attached_frequency_dictionary() {
         ]),
     );
     let store = temporary.path().join("store");
-    Importer::open(&store)
+    Catalog::open(&store)
         .unwrap()
         .import_file(source, &ImportOptions::default())
         .unwrap();

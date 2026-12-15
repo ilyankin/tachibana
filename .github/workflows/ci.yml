@@ -1,6 +1,7 @@
 name: Rust
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -19,12 +20,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {profile: reader, os: ubuntu-24.04, args: '-p tachibana --no-default-features'}
-          - {profile: rust-import, os: ubuntu-24.04, args: '-p tachibana --no-default-features --features import'}
-          - {profile: default, os: ubuntu-24.04, args: '--workspace'}
-          - {profile: all, os: ubuntu-24.04, args: '--workspace --all-features'}
-          - {profile: all, os: macos-15, args: '--workspace --all-features'}
-          - {profile: all, os: windows-2025, args: '--workspace --all-features'}
+          - {profile: default, os: ubuntu-24.04, args: '--workspace', workspaces: '. -> target'}
+          - {profile: all, os: ubuntu-24.04, args: '--workspace --all-features', workspaces: ". -> target\ntests/bindings -> target"}
+          - {profile: all, os: macos-15, args: '--workspace --all-features', workspaces: '. -> target'}
+          - {profile: all, os: windows-2025, args: '--workspace --all-features', workspaces: '. -> target'}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -33,9 +32,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.profile }}-${{ matrix.os }}
+          workspaces: ${{ matrix.workspaces }}
       - if: matrix.profile == 'all' && matrix.os == 'ubuntu-24.04'
         run: cargo fmt --all -- --check
-      - run: cargo check --all-targets --locked ${{ matrix.args }}
       - run: cargo clippy --all-targets --locked ${{ matrix.args }} -- -D warnings
       - run: cargo test --locked ${{ matrix.args }}
       - if: matrix.profile == 'all' && matrix.os == 'ubuntu-24.04'
@@ -43,7 +42,48 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc -p tachibana --no-deps --locked --features import,zstd-c,typescript,uniffi
       - if: matrix.profile == 'all' && matrix.os == 'ubuntu-24.04'
-        run: python3 -m unittest discover -s scripts/tests
+        run: |
+          python3 -m unittest discover -s scripts/tests
+          python3 scripts/check-api-baseline.py check --rust --wire --uniffi
+
+  minimal-features:
+    name: minimal features (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: minimal-features
+      - run: |
+          cargo clippy --all-targets --locked -p tachibana --no-default-features -- -D warnings
+          cargo test --locked -p tachibana --no-default-features
+          cargo clippy --all-targets --locked -p tachibana --no-default-features --features import -- -D warnings
+          cargo test --locked -p tachibana --no-default-features --features import
+
+  reader-bindings:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: reader-bindings
+          workspaces: |
+            . -> target
+            tests/bindings -> target
+      - name: Run Kotlin and Swift against the pinned UniFFI wrapper
+        run: |
+          export JAVA_HOME="$(/usr/libexec/java_home -v 21)"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          command -v kotlinc || brew install kotlin
+          export JNA_JAR="$RUNNER_TEMP/jna-5.17.0.jar"
+          curl -fsSL --retry 3 https://repo.maven.apache.org/maven2/net/java/dev/jna/jna/5.17.0/jna-5.17.0.jar -o "$JNA_JAR"
+          bash tests/bindings/check.sh
 
   wasm:
     runs-on: ubuntu-24.04
@@ -130,6 +170,8 @@ jobs:
           npm run test:unit
           npm run test:e2e
           npm pack --dry-run
+      - name: Verify generated TypeScript and WASM API baseline
+        run: python3 scripts/check-api-baseline.py check --ts
 
   mobile:
     name: ${{ matrix.platform }}

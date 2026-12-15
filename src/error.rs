@@ -78,11 +78,15 @@ pub enum Error {
     SnapshotUnavailable(SnapshotId),
     /// Referenced entry ID was not found in its snapshot.
     EntryNotFound(EntryRef),
+    /// The requested word does not belong to this resolution.
+    InvalidWordId,
+    /// A detached resolution requires a different set of pinned dictionaries or frequency profile.
+    StaleResolution,
     /// Identifier string or dictionary ordering list failed validation.
     InvalidId(String),
     /// Lookup result limit was zero or too large to add a probe row.
     InvalidLimit,
-    /// UTF-8 byte offset is out of bounds or not on a Unicode scalar boundary.
+    /// UTF-8 byte offset is out of bounds, at end-of-text for a lookup, or inside a Unicode scalar.
     InvalidPosition {
         /// Invalid UTF-8 byte offset.
         offset: usize,
@@ -121,6 +125,8 @@ pub enum Error {
     },
     /// Operation was stopped via a [`crate::CancellationToken`].
     Cancelled,
+    /// Explicit analysis or required context was requested without an attached analyzer.
+    ContextUnavailable,
     /// External morphological context analyzer returned an error.
     ContextAnalysis(Box<dyn std::error::Error + Send + Sync>),
     /// An import without a dictionary to replace found the archive's dictionary installed already.
@@ -137,7 +143,7 @@ pub enum Error {
 }
 
 /// The installed dictionary an import collides with, and what the archive says about itself. The two `title`s name
-/// the same dictionary; see `Importer::import_reader` for how they are compared.
+/// the same dictionary; see `Catalog::import_reader` for how they are compared.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct AlreadyInstalled {
@@ -180,6 +186,8 @@ impl fmt::Display for Error {
             Self::InvalidStore(message) => write!(f, "invalid installed dictionary: {message}"),
             Self::UnknownDictionary(id) => write!(f, "unknown dictionary: {id}"),
             Self::SnapshotUnavailable(id) => write!(f, "snapshot is not in this session: {id}"),
+            Self::InvalidWordId => f.write_str("word does not belong to this resolution"),
+            Self::StaleResolution => f.write_str("resolution is incompatible with this session"),
             Self::EntryNotFound(entry) => {
                 write!(
                     f,
@@ -209,6 +217,7 @@ impl fmt::Display for Error {
                 write!(f, "limit exceeded: {what} ({limit})")
             }
             Self::Cancelled => write!(f, "operation cancelled"),
+            Self::ContextUnavailable => f.write_str("no context analyzer is configured"),
             Self::ContextAnalysis(source) => write!(f, "context analysis failed: {source}"),
             Self::AlreadyInstalled(found) => write!(
                 f,

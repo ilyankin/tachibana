@@ -3,8 +3,8 @@ use std::assert_matches;
 use std::{fs::File, io::Write, path::Path};
 use tachibana::CancellationToken;
 use tachibana::{
-    Engine, Error, ImportOptions, Importer, LookupAtLimit, LookupAtOptions, LookupSession,
-    MatchKind, Utf8Offset, Utf8Span,
+    Catalog, Engine, Error, ImportOptions, LookupSession, Utf8Offset, Utf8Span,
+    search::{LookupAtLimit, LookupAtOptions, MatchKind},
 };
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -42,13 +42,13 @@ fn install(root: &Path, terms: &[(&str, &str)]) -> tachibana::DictionaryInfo {
             .unwrap();
     }
     archive.finish().unwrap();
-    Importer::open(root)
+    Catalog::open(root)
         .unwrap()
         .import_file(&path, &ImportOptions::default())
         .unwrap()
 }
 
-fn lookup(session: &LookupSession, text: &str, byte: usize) -> tachibana::LookupAtResults {
+fn lookup(session: &LookupSession, text: &str, byte: usize) -> tachibana::search::LookupAtResults {
     session
         .lookup_at(
             text,
@@ -76,7 +76,7 @@ fn finds_words_from_every_tapped_character_with_original_byte_spans() {
     let text = "🍡日本語。猫";
     for byte in [4, 7, 10] {
         let found = lookup(&session, text, byte);
-        assert!(!found.truncated());
+        assert!(!found.is_truncated());
         assert_eq!(found.hits[0].hit.term, "日本語");
         assert_eq!(found.hits[0].span.range(), 4..13);
         for hit in found.hits {
@@ -109,7 +109,7 @@ fn preserves_distinct_ranges_and_installed_sources_in_deterministic_order() {
     let second = install(&root, &[("ああ", "")]);
     let session = Engine::open(&root).unwrap().session().unwrap();
     let found = lookup(&session, "あああ", 3);
-    assert!(!found.truncated());
+    assert!(!found.is_truncated());
     assert_eq!(
         found
             .hits
@@ -226,7 +226,7 @@ fn punctuation_emoji_whitespace_and_untransformed_forms_do_not_match() {
         } else {
             assert!(found.hits.is_empty(), "{text:?}");
         }
-        assert!(!found.truncated());
+        assert!(!found.is_truncated());
     }
     // A neighbouring dictionary word does not contain the tapped character.
     assert!(lookup(&session, "日本犬", 6).hits.is_empty());
@@ -262,7 +262,7 @@ fn reports_candidate_word_length_and_result_limits_without_false_truncation() {
         .lookup_at("日本語", position, &options, &CancellationToken::default())
         .unwrap();
     assert_eq!(exact.hits.len(), 3);
-    assert!(!exact.truncated());
+    assert!(!exact.is_truncated());
     assert_eq!(exact.candidates_searched, 4);
     options.limit = 2;
     let limited = session
@@ -288,7 +288,7 @@ fn reports_candidate_word_length_and_result_limits_without_false_truncation() {
         !session
             .lookup_at("日本語", position, &options, &CancellationToken::default())
             .unwrap()
-            .truncated()
+            .is_truncated()
     );
     options.max_candidates = 1024;
     options.max_word_chars = 2;
@@ -302,7 +302,7 @@ fn reports_candidate_word_length_and_result_limits_without_false_truncation() {
         .lookup_at("未知語", position, &options, &CancellationToken::default())
         .unwrap();
     assert!(miss.hits.is_empty());
-    assert!(miss.truncated());
+    assert!(miss.is_truncated());
     options.max_word_chars = 32;
     let text = "未".repeat(1_000_000);
     let bounded = session
@@ -337,7 +337,7 @@ fn applies_result_limit_globally_and_checks_cancellation_and_invalid_budgets() {
         !session
             .lookup_at("猫", position, &options, &CancellationToken::default())
             .unwrap()
-            .truncated()
+            .is_truncated()
     );
     for limit in [0, u32::MAX] {
         options.limit = limit;
@@ -351,7 +351,7 @@ fn applies_result_limit_globally_and_checks_cancellation_and_invalid_budgets() {
         !session
             .lookup_at("猫", position, &options, &CancellationToken::default())
             .unwrap()
-            .truncated()
+            .is_truncated()
     );
     options.limit = 20;
     for max_word_chars in [0, 257, u32::MAX] {
@@ -401,7 +401,7 @@ fn text_lookup_is_lazy_and_keeps_the_sessions_snapshot_after_replacement() {
 
     // Replace the source ZIP but publish under the existing dictionary ID.
     install(&temporary.path().join("other-store"), &[("猫", "")]);
-    let next = Importer::open(&root)
+    let next = Catalog::open(&root)
         .unwrap()
         .import_file(temporary.path().join("source.zip"), &{
             let mut options = ImportOptions::default();

@@ -1,4 +1,4 @@
-//! `tap.md`: sentence-tap cards without the analyzer and with row-recorded analyses, verifying forward ordering of
+//! `tap.md`: sentence-tap words without the analyzer and with row-recorded analyses, verifying forward ordering of
 //! words starting at the tap.
 
 use crate::{Store, cases, tables};
@@ -6,8 +6,8 @@ use libtest_mimic::Trial;
 use std::sync::Arc;
 use tachibana::CancellationToken;
 use tachibana::{
-    AnalyzedToken, ContextAnalyzer, ContextPromotion, Engine, Error, JapaneseLookupHit,
-    JapaneseLookupOptions, Utf8Offset, Utf8Span,
+    AnalyzedToken, ContextAnalyzer, Engine, Error, Utf8Offset,
+    search::{ContextPromotion, JapaneseLookupHit, JapaneseLookupOptions},
 };
 
 #[derive(Debug)]
@@ -19,56 +19,16 @@ impl ContextAnalyzer for Written {
     }
 }
 
-/// `surface/lemma/normalized:POS1.POS2.POS3` per token, separated by spaces, consecutive from the start of `text`.
-/// The lemma defaults to the surface and the normalized form to the lemma; missing POS levels are `*`; a trailing `?`
-/// marks a token the analyzer does not know (OOV).
-fn tokens(text: &str, written: &str) -> Result<Vec<AnalyzedToken>, String> {
-    let mut start = 0;
-    let mut tokens = Vec::new();
-    for token in written.split_whitespace() {
-        let (token, oov) = token
-            .strip_suffix('?')
-            .map_or((token, false), |t| (t, true));
-        let (forms, pos) = token
-            .split_once(':')
-            .ok_or_else(|| format!("«{token}»: missing part of speech after `:`"))?;
-        let mut forms = forms.split('/');
-        let surface = forms.next().unwrap();
-        let lemma = forms.next().unwrap_or(surface);
-        let normalized = forms.next().unwrap_or(lemma);
-        let mut levels: Vec<String> = pos.split('.').map(str::to_owned).collect();
-        levels.resize(6, "*".to_owned());
-        if !text[start..].starts_with(surface) {
-            return Err(format!(
-                "analysis does not match the text: «{surface}» at byte {start}"
-            ));
-        }
-        let span = Utf8Span::new(text, start..start + surface.len()).map_err(|e| e.to_string())?;
-        start += surface.len();
-        tokens.push(
-            AnalyzedToken::new(surface, span)
-                .with_lemma(lemma)
-                .with_normalized(normalized)
-                .with_pos(levels)
-                .with_oov(oov),
-        );
-    }
-    if start != text.len() {
-        return Err("analysis ends before the text".into());
-    }
-    Ok(tokens)
-}
-
-/// A card as the tables write it: the headword and, in parentheses, the text it highlights.
-fn card(text: &str, hit: Option<&JapaneseLookupHit>) -> String {
+/// A word as the tables write it: the headword and, in parentheses, the text it highlights.
+fn word(text: &str, hit: Option<&JapaneseLookupHit>) -> String {
     hit.map_or("—".to_owned(), |hit| {
         format!("{} ({})", hit.hit.term, &text[hit.span.range()])
     })
 }
 
-fn cards(text: &str, hits: &[JapaneseLookupHit]) -> String {
-    let cards: Vec<_> = hits.iter().map(|hit| card(text, Some(hit))).collect();
-    cards.join(", ")
+fn words(text: &str, hits: &[JapaneseLookupHit]) -> String {
+    let rendered: Vec<_> = hits.iter().map(|hit| word(text, Some(hit))).collect();
+    rendered.join(", ")
 }
 
 /// The text without ［］ and the byte offset of the tapped character.
@@ -82,11 +42,12 @@ fn marked(row: &cases::Row) -> Result<(String, Utf8Offset), String> {
     Ok((text, position))
 }
 
-/// «Text | Analysis | Without analysis | First card | Expression».
+/// «Text | Analysis | Without analysis | First word | Expression».
 fn analyzed(store: &Store, row: &cases::Row) -> Result<(), String> {
     let (text, position) = marked(row)?;
-    let analyzer =
-        Written(tokens(&text, row.value("Analysis")).map_err(|e| format!("{}: {e}", row.at))?);
+    let analyzer = Written(
+        cases::tokens(&text, row.value("Analysis")).map_err(|e| format!("{}: {e}", row.at))?,
+    );
     let session = Engine::open(&store.root)
         .unwrap()
         .with_context_analyzer(Arc::new(analyzer))
@@ -105,14 +66,14 @@ fn analyzed(store: &Store, row: &cases::Row) -> Result<(), String> {
     let ranked = session
         .lookup_japanese_at(&text, position, &options, &CancellationToken::default())
         .unwrap();
-    // The analyzer only reorders the cards: the same hits with the same spans and steps come back.
+    // The analyzer only reorders the words: the same hits with the same spans and steps come back.
     let keys = |hits: &[JapaneseLookupHit]| {
         let mut keys: Vec<_> = hits.iter().map(|h| format!("{h:?}")).collect();
         keys.sort();
         keys
     };
     if keys(&plain.hits) != keys(&ranked.hits) {
-        return Err(format!("{}: analysis changed the set of cards", row.at));
+        return Err(format!("{}: analysis changed the set of words", row.at));
     }
     let promoted = ranked
         .context
@@ -123,14 +84,14 @@ fn analyzed(store: &Store, row: &cases::Row) -> Result<(), String> {
     cases::compare(
         row,
         &[
-            ("Without analysis", card(&text, plain.hits.first())),
-            ("First card", card(&text, ranked.hits.first())),
+            ("Without analysis", word(&text, plain.hits.first())),
+            ("First word", word(&text, ranked.hits.first())),
             ("Expression", if promoted { "yes" } else { "no" }.to_owned()),
         ],
     )
 }
 
-/// «Text | Cards | Cards with rule 0017»: every card in order, without the analyzer.
+/// «Text | Words | Words with rule 0017»: every word in order, without the analyzer.
 fn forward(store: &Store, row: &cases::Row) -> Result<(), String> {
     let (text, position) = marked(row)?;
     let session = Engine::open(&store.root).unwrap().session().unwrap();
@@ -145,13 +106,13 @@ fn forward(store: &Store, row: &cases::Row) -> Result<(), String> {
     cases::compare(
         row,
         &[
-            ("Cards", cards(&text, &by_length.hits)),
-            ("Cards with rule 0017", cards(&text, &forward.hits)),
+            ("Words", words(&text, &by_length.hits)),
+            ("Words with rule 0017", words(&text, &forward.hits)),
         ],
     )
 }
 
-/// «Text | Analysis | Cards | Cards with policy …»: every card in order, with the same analyzer, without and
+/// «Text | Analysis | Words | Words with policy …»: every word in order, with the same analyzer, without and
 /// with one policy (`particle_pairs` for 0043, `kana_expressions`, `split_pairs` on top of 0043). The policy only moves hits, so the set of hits
 /// has to stay the same. The base is what the reader profile `contextual` sets besides `context_ranking` when no
 /// frequency dictionary is attached: the order by span length is left to the analyzer (`forward_span_chars = 0`).
@@ -162,8 +123,9 @@ fn with_policy(
     enable: Enable,
 ) -> Result<(), String> {
     let (text, position) = marked(row)?;
-    let analyzer =
-        Written(tokens(&text, row.value("Analysis")).map_err(|e| format!("{}: {e}", row.at))?);
+    let analyzer = Written(
+        cases::tokens(&text, row.value("Analysis")).map_err(|e| format!("{}: {e}", row.at))?,
+    );
     let session = Engine::open(&store.root)
         .unwrap()
         .with_context_analyzer(Arc::new(analyzer))
@@ -185,13 +147,13 @@ fn with_policy(
         keys
     };
     if keys(&before.hits) != keys(&after.hits) {
-        return Err(format!("{}: the policy changed the set of cards", row.at));
+        return Err(format!("{}: the policy changed the set of words", row.at));
     }
     cases::compare(
         row,
         &[
-            ("Cards", cards(&text, &before.hits)),
-            (column, cards(&text, &after.hits)),
+            ("Words", words(&text, &before.hits)),
+            (column, words(&text, &after.hits)),
         ],
     )
 }
@@ -200,14 +162,17 @@ fn with_policy(
 type Enable = fn(&mut JapaneseLookupOptions);
 
 /// Policy columns of the tables and the option each one turns on.
-const POLICIES: [(&str, Enable); 3] = [
-    ("Cards with policy 0043", |o| {
+const POLICIES: [(&str, Enable); 4] = [
+    ("Words with normalized_spelling", |o| {
+        o.context.normalized_spelling = true
+    }),
+    ("Words with policy 0043", |o| {
         o.context.particle_pairs = true
     }),
-    ("Cards with kana_expressions", |o| {
+    ("Words with kana_expressions", |o| {
         o.context.kana_expressions = true
     }),
-    ("Cards with 0043 and split_pairs", |o| {
+    ("Words with 0043 and split_pairs", |o| {
         o.context.particle_pairs = true;
         o.context.split_pairs = true;
     }),
