@@ -1522,12 +1522,19 @@ fn extended_promotes_local_particle_on_second_tap_of_final_particle_pair() {
     );
     assert_eq!(first_kana.words[0].term, "かな");
 
-    // Quoted かなと思っ and だよね。 also promote the local particle on the final char.
+    // Without analysis, と alone does not establish a clause boundary.
     let quoted_kana = lookup_words(
         &session,
         &tap_with_context("かなと思う", "か".len() as u32, ContextMode::Disabled),
     );
-    assert_eq!(quoted_kana.words[0].term, "な");
+    assert_eq!(quoted_kana.words[0].term, "かな");
+    assert_eq!(quoted_kana.words[1].term, "な");
+
+    let explicit_quote = lookup_words(
+        &session,
+        &tap_with_context("かなって聞く", "か".len() as u32, ContextMode::Disabled),
+    );
+    assert_eq!(explicit_quote.words[0].term, "な");
 
     let dayone = lookup_words(
         &session,
