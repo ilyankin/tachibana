@@ -524,6 +524,13 @@ pub(crate) fn rerank(
             );
         }
     }
+    if let Some(slot) = reanalysis::adjective_noun(text, &candidates, &context, &order, analyzer)? {
+        let before = analyzer.observer.trace().map(|_| order.clone());
+        order[..=slot].rotate_right(1);
+        if let (Some(trace), Some(before)) = (analyzer.observer.trace(), before) {
+            trace.order(hits, &before, &order, Reason::AdjectiveNounBoundary);
+        }
+    }
     let expression_first = expression.is_some_and(|i| order.first() == Some(&i));
     if let Some(trace) = analyzer.observer.trace() {
         trace.commit_order(&order);

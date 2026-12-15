@@ -606,6 +606,38 @@ impl ContextAnalyzer for BoundaryAnalysis {
                     ("。", "。", "補助記号", "句点")
                 },
             ],
+            "青いくつを" => &[
+                ("青", "青", "名詞", "普通名詞"),
+                ("いく", "いく", "名詞", "数詞"),
+                ("つ", "つ", "接尾辞", "名詞的"),
+                ("を", "を", "助詞", "格助詞"),
+            ],
+            "青い靴を" => &[
+                ("青い", "青い", "形容詞", "一般"),
+                ("靴", "靴", "名詞", "普通名詞"),
+                ("を", "を", "助詞", "格助詞"),
+            ],
+            "白いくつを" => &[
+                ("白", "白", "名詞", "普通名詞"),
+                ("いくつ", "いくつ", "名詞", "普通名詞"),
+                ("を", "を", "助詞", "格助詞"),
+            ],
+            "白い靴を" => &[
+                ("白い", "白い", "形容詞", "一般"),
+                ("靴", "靴", "名詞", "普通名詞"),
+                ("を", "を", "助詞", "格助詞"),
+            ],
+            "箱いくつを" => &[
+                ("箱", "箱", "名詞", "普通名詞"),
+                ("いくつ", "いくつ", "名詞", "普通名詞"),
+                ("を", "を", "助詞", "格助詞"),
+            ],
+            "箱い靴を" => &[
+                ("箱", "箱", "名詞", "普通名詞"),
+                ("い", "いる", "動詞", "一般"),
+                ("靴", "靴", "名詞", "普通名詞"),
+                ("を", "を", "助詞", "格助詞"),
+            ],
             _ => panic!("unexpected analysis {text}"),
         };
         let mut start = 0;
@@ -616,6 +648,7 @@ impl ContextAnalyzer for BoundaryAnalysis {
                 let t = AnalyzedToken::new(s, Utf8Span::new(text, start..end)?)
                     .with_lemma(l)
                     .with_normalized(if l == "行ける" { "行く" } else { l })
+                    .with_reading(if s == "靴" { "クツ" } else { "" })
                     .with_pos(vec![p.into(), q.into()]);
                 start = end;
                 Ok(t)
@@ -668,6 +701,29 @@ fn failed_trip_uses_an_existing_short_path_without_losing_directional_evidence()
     let unchanged = compare(&engine, "熱を出して行けなかった。", 6, &[]);
     assert_eq!(unchanged.words()[0].span().range(), 6..33);
 }
+#[test]
+fn crossing_reading_requires_an_adjective_and_a_confirmed_noun() {
+    let (_dir, engine) = dictionary(json!([
+        ["靴", "くつ", "", "", 0, ["shoe"], 1, ""],
+        ["幾つ", "いくつ", "", "", 0, ["how many"], 2, ""],
+        ["つ", "つ", "", "", 0, ["suffix"], 3, ""]
+    ]));
+    let engine = engine.with_context_analyzer(Arc::new(BoundaryAnalysis));
+    for offset in [6, 9] {
+        assert_eq!(
+            compare(&engine, "青いくつを", offset, &[]).words()[0].term(),
+            "靴"
+        );
+        let resolved = compare(&engine, "白いくつを", offset, &[]);
+        assert_eq!(resolved.words()[0].term(), "靴");
+        assert_eq!(resolved.words()[0].span().range(), 6..12);
+        assert_eq!(
+            compare(&engine, "箱いくつを", offset, &[]).words()[0].term(),
+            "幾つ"
+        );
+    }
+}
+
 #[test]
 fn expression_protection_follows_the_group_when_ruby_changes_the_leader() {
     let (_dir, engine) = dictionary(json!([

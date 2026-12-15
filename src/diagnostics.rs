@@ -66,6 +66,8 @@ pub enum Reason {
     ContextPromotion(ContextPromotion),
     /// A normalized spelling comparison promoted an adjective.
     TappedAdjective,
+    /// A dictionary spelling confirmed an adjective followed by a noun.
+    AdjectiveNounBoundary,
     /// An entry was added from another dictionary for a word in the bounded pool.
     WordHitExpansion,
     /// A higher-ranked path already represents this entry in the same source span.
@@ -131,6 +133,7 @@ impl Reason {
             Self::ContextProposal => "ContextProposal",
             Self::ContextFallback(reason) => reason.as_str(),
             Self::ContextPromotion(reason) => reason.as_str(),
+            Self::AdjectiveNounBoundary => "AdjectiveNounBoundary",
             Self::TappedAdjective => "TappedAdjective",
             Self::WordHitExpansion => "WordHitExpansion",
             Self::RejectedDuplicatePath => "RejectedDuplicatePath",

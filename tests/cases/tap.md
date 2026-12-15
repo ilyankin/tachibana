@@ -655,3 +655,14 @@ Only the optional normalized spelling tier selects a homophone by its spelling. 
 | 風邪を［引］いて行く | 風邪:名詞.普通名詞 を:助詞.格助詞 引い/引く:動詞.一般 て:助詞.接続助詞 行く:動詞.非自立可能 | 引く (引いて行く) | 引く (引いて) | no | The same idiom with the object particle |
 | 荷物を［持］って行った | 荷物:名詞.普通名詞 を:助詞.格助詞 持っ/持つ:動詞.一般 て:助詞.接続助詞 行っ/行く:動詞.非自立可能 た:助動詞 | 持つ (持って行った) | 持つ (持って行った) | no | Keep the directional reading of carrying something away |
 | そりを［引］いて行けなかった道 | そり:名詞.普通名詞 を:助詞.格助詞 引い/引く:動詞.一般 て:助詞.接続助詞 行け/行ける/行く:動詞.非自立可能 なかっ/ない:助動詞 た:助動詞 道:名詞.普通名詞 | 引く (引いて行けなかった) | 引く (引いて行けなかった) | no | Negative potential alone cannot exclude a directional reading |
+
+## Counting and noun readings
+
+| Word | Reading | Class |
+|---|---|---|
+| 幾つ | いくつ | |
+| 靴 | くつ | |
+
+| Text | Analysis | Without analysis | First word | Expression | Why |
+|---|---|---|---|---|---|
+| 箱はい［く］つある | 箱:名詞.普通名詞 は:助詞.係助詞 いくつ:名詞.普通名詞 ある:動詞.非自立可能 | 幾つ (いくつ) | 幾つ (いくつ) | no | The topic particle separates the question from its subject |

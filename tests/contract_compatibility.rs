@@ -659,6 +659,7 @@ fn current_wire_and_reasons() -> Value {
         Reason::FrequencyRanking,
         Reason::ContextProposal,
         Reason::TappedAdjective,
+        Reason::AdjectiveNounBoundary,
         Reason::WordHitExpansion,
         Reason::RejectedDuplicatePath,
         Reason::RejectedKatakanaName,

@@ -1,6 +1,9 @@
 //! Confirm alternative boundaries with one spelling probe per eligible rule.
 //! All returned positions refer to candidates from the original analysis.
-use super::{AnalyzedToken, SpellingProbe, boundaries::Context, candidate::Candidate, pos::Word};
+use super::{
+    AnalyzedToken, SpellingProbe, boundaries::Context, candidate::Candidate, hiragana, is_kana,
+    pos::Word,
+};
 use crate::{Error, NormalizationRule, Utf8Offset};
 use std::ops::Range;
 
@@ -155,4 +158,86 @@ pub(super) fn prefer_tapped_adjective(
         order[1..=slot].rotate_right(1);
     }
     Ok(())
+}
+
+/// A token may absorb the final い of an adjective into a following kana noun.
+/// Probe only the first dictionary spelling at that cut. The replacement can
+/// change byte length, so compare its end in the probe's own coordinates.
+pub(super) fn adjective_noun(
+    text: &str,
+    candidates: &[Candidate<'_>],
+    context: &Context<'_>,
+    order: &[usize],
+    analyzer: &mut SpellingProbe<'_>,
+) -> Result<Option<usize>, Error> {
+    let Some(&leader) = order.first() else {
+        return Ok(None);
+    };
+    let leading_start = candidates[leader].span.start;
+    let Some(index) = context.target_index() else {
+        return Ok(None);
+    };
+    let tokens = context.tokens;
+    let head = if tokens[index].is_nominal_suffix() {
+        index.saturating_sub(1)
+    } else {
+        index
+    };
+    let Some(previous) = head.checked_sub(1).map(|i| &tokens[i]) else {
+        return Ok(None);
+    };
+    let token = &tokens[head];
+    let start = token.begin();
+    // A finer analysis can start the winner on the nominal suffix itself.
+    if (leading_start != start && !(head < index && leading_start == tokens[index].begin()))
+        || token.oov
+        || token.word() != Word::Noun
+        || !token.surface.starts_with('い')
+        || previous.end() != start
+        || previous.oov
+        || !previous.is_common_noun()
+    {
+        return Ok(None);
+    }
+    let cut = start + 'い'.len_utf8();
+    let tail = if tokens
+        .get(head + 1)
+        .is_some_and(|next| next.is_nominal_suffix() && !next.oov && next.begin() == token.end())
+    {
+        head + 1
+    } else {
+        head
+    };
+    let end = tokens[tail].end();
+    if index > tail
+        || cut >= end
+        || !tokens
+            .get(tail + 1)
+            .is_some_and(|t| !t.oov && t.begin() == end && t.is_particle())
+    {
+        return Ok(None);
+    }
+    let Some(slot) = order.iter().position(|&i| {
+        let c = &candidates[i];
+        c.span == (cut..end)
+            && c.exact()
+            && is_kana(c.surface)
+            && c.term.chars().any(crate::language::normalize::is_kanji)
+    }) else {
+        return Ok(None);
+    };
+    let noun = &candidates[order[slot]];
+    let probe = analyze_spelling(text, noun.span.clone(), noun.term, analyzer)?;
+    let confirmed = probe.windows(2).any(|pair| {
+        let (adj, n) = (&pair[0], &pair[1]);
+        !adj.oov
+            && adj.word() == Word::Adjective
+            && adj.span.range() == (previous.begin()..cut)
+            && !n.oov
+            && n.is_common_noun()
+            && n.span.range() == (cut..cut + noun.term.len())
+            && n.surface == noun.term
+            && hiragana(&n.reading) == hiragana(noun.surface)
+    });
+    Ok(confirmed.then_some(slot))
 }
