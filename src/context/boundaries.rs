@@ -219,6 +219,51 @@ pub(super) fn tail_token(token: &AnalyzedToken) -> bool {
     }
 }
 
+pub(crate) struct MotionBoundary {
+    pub(crate) end: crate::Utf8Offset,
+    pub(crate) object_marker: Option<crate::Utf8Offset>,
+}
+
+/// End of the first predicate before a negated motion clause modifying a noun.
+/// The path selector independently requires potential and directional morphology.
+pub(crate) fn before_negative_motion(
+    verb: &AnalyzedToken,
+    tokens: &[AnalyzedToken],
+) -> Option<MotionBoundary> {
+    if verb.oov || verb.word() != Word::Verb {
+        return None;
+    }
+    let start = tokens.iter().position(|token| token.span == verb.span)?;
+    let [_, te, motion, negative, rest @ ..] = &tokens[start..] else {
+        return None;
+    };
+    if !te.is_te()
+        || motion.word() != Word::Verb
+        || !motion.surface.starts_with('行')
+        || !negative.has_negative_lemma()
+    {
+        return None;
+    }
+    let tail = rest
+        .iter()
+        .take_while(|t| t.word() == Word::Auxiliary)
+        .count();
+    let noun = rest.get(tail)?;
+    let chain = &tokens[start..=start + 4 + tail];
+    (noun.word() == Word::Noun
+        && chain.iter().all(|t| !t.oov)
+        && chain
+            .windows(2)
+            .all(|pair| pair[0].end() == pair[1].begin()))
+    .then(|| MotionBoundary {
+        end: te.span.end(),
+        object_marker: tokens[..start]
+            .last()
+            .filter(|p| p.surface == "を" && p.end() == verb.begin())
+            .map(|p| p.span.start()),
+    })
+}
+
 // 風邪を引く names a condition, so a following 行く expresses a separate trip.
 // The object particle can be omitted in speech. Keep directional readings elsewhere.
 pub(super) fn separate_motion(context: &Context, candidate: &Candidate) -> bool {

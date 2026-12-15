@@ -8,6 +8,7 @@ use crate::{
     query::{PreparedAnalysis, ReaderContext},
 };
 
+mod display;
 mod eligibility;
 pub(crate) mod grammar;
 mod grouping;
@@ -230,6 +231,9 @@ pub(crate) fn resolve_tap(
         ..
     } = input;
     let mut groups = grouped(lookup.hits, MatchOrigin::Direct);
+    if let Some(analysis) = context.analysis() {
+        display::select_paths(&mut groups, analysis, position);
+    }
     if let Some(first) = groups.first_mut() {
         first.promoted_expression = lookup.expression_first;
     }

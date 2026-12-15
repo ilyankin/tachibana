@@ -587,6 +587,87 @@ fn a_later_promotion_preserves_the_selected_path_and_its_alternatives() {
     );
 }
 
+#[derive(Debug)]
+struct BoundaryAnalysis;
+impl ContextAnalyzer for BoundaryAnalysis {
+    fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        let pieces: &[(&str, &str, &str, &str)] = match text {
+            "熱を出して行けなかった会" | "熱を出して行けなかった。" => &[
+                ("熱", "熱", "名詞", "普通名詞"),
+                ("を", "を", "助詞", "格助詞"),
+                ("出し", "出す", "動詞", "一般"),
+                ("て", "て", "助詞", "接続助詞"),
+                ("行け", "行ける", "動詞", "非自立可能"),
+                ("なかっ", "ない", "助動詞", "*"),
+                ("た", "た", "助動詞", "*"),
+                if text.ends_with('会') {
+                    ("会", "会", "名詞", "普通名詞")
+                } else {
+                    ("。", "。", "補助記号", "句点")
+                },
+            ],
+            _ => panic!("unexpected analysis {text}"),
+        };
+        let mut start = 0;
+        pieces
+            .iter()
+            .map(|&(s, l, p, q)| {
+                let end = start + s.len();
+                let t = AnalyzedToken::new(s, Utf8Span::new(text, start..end)?)
+                    .with_lemma(l)
+                    .with_normalized(if l == "行ける" { "行く" } else { l })
+                    .with_pos(vec![p.into(), q.into()]);
+                start = end;
+                Ok(t)
+            })
+            .collect()
+    }
+}
+#[test]
+fn failed_trip_uses_an_existing_short_path_without_losing_directional_evidence() {
+    let (_dir, engine) = dictionary(json!([
+        ["出す", "だす", "", "v5", 0, ["put out"], 1, ""],
+        [
+            "熱を出す",
+            "ねつをだす",
+            "",
+            "v5",
+            0,
+            ["develop a fever"],
+            2,
+            ""
+        ]
+    ]));
+    let engine = engine.with_context_analyzer(Arc::new(BoundaryAnalysis));
+    let result = compare(&engine, "熱を出して行けなかった会", 6, &[]);
+    let word = &result.words()[0];
+    assert_eq!(word.span().range(), 6..15);
+    assert_eq!(word.primary_evidence().span(), word.span());
+    assert!(
+        word.entries()[0]
+            .evidence()
+            .iter()
+            .any(|e| e.span().range() == (6..33))
+    );
+    let session = engine.session().unwrap();
+    let trace = session
+        .at_utf8("熱を出して行けなかった会", 6)
+        .explain()
+        .unwrap();
+    let selected = trace
+        .events()
+        .iter()
+        .find(|e| e.reason == Reason::SelectedWord)
+        .unwrap();
+    let path = trace
+        .events()
+        .iter()
+        .find(|e| e.candidate == Some(selected.parents[1]) && e.reason == Reason::DictionaryHit)
+        .unwrap();
+    assert_eq!(path.new_span, Some(word.span()));
+    let unchanged = compare(&engine, "熱を出して行けなかった。", 6, &[]);
+    assert_eq!(unchanged.words()[0].span().range(), 6..33);
+}
 #[test]
 fn expression_protection_follows_the_group_when_ruby_changes_the_leader() {
     let (_dir, engine) = dictionary(json!([
@@ -620,4 +701,12 @@ fn expression_protection_follows_the_group_when_ruby_changes_the_leader() {
     assert_eq!(groups[0].reading, reading);
     assert!(!eligibility::expression_first(&groups));
     assert!(groups[1].promoted_expression);
+}
+
+#[test]
+fn an_object_alone_does_not_prove_a_separate_trip() {
+    let (_dir, engine) = dictionary(json!([["出す", "だす", "", "v5", 0, ["put out"], 1, ""]]));
+    let engine = engine.with_context_analyzer(Arc::new(BoundaryAnalysis));
+    let unresolved = compare(&engine, "熱を出して行けなかった会", 6, &[]);
+    assert_eq!(unresolved.words()[0].span().range(), 6..33);
 }

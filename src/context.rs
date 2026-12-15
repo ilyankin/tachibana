@@ -16,6 +16,7 @@ mod guards;
 mod katakana;
 mod pos;
 mod reanalysis;
+pub(crate) use boundaries::before_negative_motion;
 
 pub(crate) use katakana::name_spans as katakana_name_spans;
 
