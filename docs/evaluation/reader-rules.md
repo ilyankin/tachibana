@@ -1,6 +1,6 @@
 # Japanese reader rule inventory
 
-See the [release checks](reader-release-checks.md) for the current reader and the
+See the [lexical cleanup](reader-lexical-cleanup.md) for the current reader and the
 [refactoring report](reader-refactoring.md) for earlier removal experiments.
 Use this inventory to choose the smallest stage that can explain a failed tap.
 The [audit and implementation order](reader-layers.md) give measured outcomes and
@@ -68,7 +68,7 @@ See [retrieval](../../src/japanese_lookup/retrieval.rs),
 | L9 | pre | Prefer desire trace before deduplication, preserve auxiliary alternative in groups of at least three | Preserve article order and document protected slot. E004–007 and P075. Test two versus three hits. |
 | L10 | V1 | Extended-only capture repair with はがをにでともねよのて and continuous katakana checks | Keep a fallback without analyzer dependency. Share spelling evidence with C6. E048–050. |
 | L11 | V1 | Extended-only nested compound promotion, including potential できる → する | Keep path comparison. P059–061. Add suppletive and literal homophone controls. |
-| L12 | V1 | Extended-only final tail promotion for かな, よね, かよ, かね, だよね with 思, おも and って checks | Share the pair vocabulary with C11, keeping tap side explicit. E012–015. Measure interior ranks separately. |
+| L12 | V1 | Extended-only final tail promotion for かな, よね, かよ, かね, だよね at clause end or before って | Bare と is ambiguous. Keep the same order regardless of the following verb. Test each tap separately. |
 
 ## Analyzer interpretation and contextual order
 
@@ -90,7 +90,7 @@ See [POS](../../src/context/pos.rs), [boundaries](../../src/context/boundaries.r
 | C11 | V1 | かも, だが, のだ, ので, んだ, んで, clause-final pairs, special では and それ handling | Keep pair switches. P025–029, E010–017. Replace duplicate literals with one role-aware table. |
 | C12 | V1 | Secondary adjective probe for crossing interjection, literal FormOf and prolonged spelling with rank constraints | Quarantine as narrow. Require an isolated on/off test before retaining the slot threshold. No confirmed trigger here. |
 | C13 | pre | Reanalyze comparison after noun plus apparent verb and て before copula or な continuation | Keep the secondary probe isolated and bounded. E004–007 compare resemblance and desire. |
-| C14 | local | DirectionalAway veto for 風邪 + optional を + 引く + て + written 行く, consulted in boundaries and expressions | First lexical deletion candidate. Compare with a shared independent-predicate test. E000–003 and P012–015 cannot establish causality alone. |
+| C14 | local | Removed the lexical veto on directional motion after 風邪を引く | Keep the longer reading without independent evidence. See [known losses](reader-lexical-cleanup.md) and R13. |
 | C15 | local | Confirm a disputed い boundary using a single dictionary spelling probe | Require adjacent known adjective and noun tokens with the expected reading. A prefix can leave part of the adjective inside a kana noun. Preserve the confirmed group during fragment filtering. |
 
 ## Filtering, recovery and display

@@ -91,8 +91,8 @@ ranking errors. These audit samples now serve as regression tests.
   In もっとはっきり this prevents 元は from consuming は.
 
 The [regression tests](../../src/resolution/reader_resolution.rs) cover all three
-mechanisms. The earlier lexical rule for 風邪を引く in separate_motion remains
-independent of the negative potential display rule.
+mechanisms. The [subsequent cleanup](reader-lexical-cleanup.md) removed the separate
+lexical rule for 風邪を引く.
 
 ## Reproduce the comparison
 
