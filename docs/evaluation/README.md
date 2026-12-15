@@ -2,7 +2,8 @@
 
 Run these commands from the repository root. Use `eval` to inspect lookup hits and
 `eval-words` to measure the popup after grouping, filtering, and lemma recovery.
-The [boundary selection report](reader-boundary-selection.md) covers the current ordering, display paths,
+The [release checks](reader-release-checks.md) cover API compatibility, boundary changes and remaining losses.
+The [boundary selection report](reader-boundary-selection.md) covers the earlier ordering, display paths,
 paired results and regressions in rejected rules.
 The [post-refactoring audit](post-audit.md) compares both builds on fresh texts and traces boundary and display errors.
 The [reader refactoring report](reader-refactoring.md) records paired checks, rejected

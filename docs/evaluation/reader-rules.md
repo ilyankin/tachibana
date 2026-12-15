@@ -1,6 +1,6 @@
 # Japanese reader rule inventory
 
-See the [boundary selection results](reader-boundary-selection.md) for the current reader and the
+See the [release checks](reader-release-checks.md) for the current reader and the
 [refactoring report](reader-refactoring.md) for earlier removal experiments.
 Use this inventory to choose the smallest stage that can explain a failed tap.
 The [audit and implementation order](reader-layers.md) give measured outcomes and
@@ -82,7 +82,7 @@ See [POS](../../src/context/pos.rs), [boundaries](../../src/context/boundaries.r
 | C3 | V1 | Split ては, では, ても, でも after a continuous predicate and auxiliaries | Keep predicate requirement. E016/017 control noun contexts. Add positive predicate pairs. |
 | C4 | V1 + pre | Stable boundary, lemma, classical verb and uninflected reading tiers | Keep reading switch pending homograph controls. P062/063. Separate surface and lemma readings. |
 | C5 | pre | Prefixed headword spelling preference and optional normalized spelling within tied tiers | Keep broader normalized_spelling off. P052/065. Test surname and ordinary word collisions. |
-| C6 | V1 | Conflicting shortening, stem reach, OOV veto, coherent normalization and edge particle capture | Keep reasons separate. The particle_capture switch helps P030 but harms P051. Carry contradictory whole-word evidence into R7. |
+| C6 | V1 | Conflicting shortening, stem reach, OOV veto, coherent normalization and edge particle capture | Keep a literal whole token if emphatic normalization cuts into the next known token. The particle_capture switch helps P030 but harms P051. Carry contradictory whole-word evidence into R7. |
 | C7 | pre + local | spells_target allows literal or conjugated boundary repair, emphatic noun, number plus partial unit and prolonged sound across nouns | Generalize to an explicit relation between rival edges, rewrite and token support. G067, E031–037. Require negatives with real compounds. |
 | C8 | V1 | Restore literal grammatical runs, suffix inside literal, linked literal fragment and same-article normalization | Keep whole-entry support. Replace repeated full-order resets with recorded vetoes after parity. P043, E050. |
 | C9 | V1 + pre | Expression at start uses whole tokens, predicate tails, clause boundary, formal noun modifiers, adjectival copula and case particles | Keep structural tests and the kana switch. P035–038. Record scope before any later promotion. |
@@ -91,7 +91,7 @@ See [POS](../../src/context/pos.rs), [boundaries](../../src/context/boundaries.r
 | C12 | V1 | Secondary adjective probe for crossing interjection, literal FormOf and prolonged spelling with rank constraints | Quarantine as narrow. Require an isolated on/off test before retaining the slot threshold. No confirmed trigger here. |
 | C13 | pre | Reanalyze comparison after noun plus apparent verb and て before copula or な continuation | Keep the secondary probe isolated and bounded. E004–007 compare resemblance and desire. |
 | C14 | local | DirectionalAway veto for 風邪 + optional を + 引く + て + written 行く, consulted in boundaries and expressions | First lexical deletion candidate. Compare with a shared independent-predicate test. E000–003 and P012–015 cannot establish causality alone. |
-| C15 | local | Confirm a disputed い boundary using a single dictionary spelling probe | Require adjacent known adjective and noun tokens with the expected reading. Test merged and split suffix analyses, plus genuine counting questions. |
+| C15 | local | Confirm a disputed い boundary using a single dictionary spelling probe | Require adjacent known adjective and noun tokens with the expected reading. A prefix can leave part of the adjective inside a kana noun. Preserve the confirmed group during fragment filtering. |
 
 ## Filtering, recovery and display
 
@@ -114,7 +114,7 @@ See [grouping](../../src/resolution/grouping.rs), [eligibility](../../src/resolu
 | R10 | local | Recover lemma reading from っ plus う, つ or る before て/た if the preferred reading is absent | Keep the constrained recovery until a class-based reading path matches it. P000 versus P001/002. Do not infer arbitrary readings from spelling. |
 | R11 | local | Prefer explicit auxiliary article after て. POS aliases differ between recovered eligibility and article preference | Decode aliases once while preserving the two roles. P016/017 need sense labels before scoring article order. |
 | R12 | V2 | Merge direct and recovered rows, preserve primary path, fall back to token highlight, supplement missing tag categories only on covered known tokens | Keep as host behavior. G125 and P078 show why a token highlight cannot count as a loaded word. |
-| R13 | local | [Select an existing shorter path](../../src/resolution/display.rs) for negative potential motion before a noun | Require the same article, a contiguous predicate and an independent dictionary phrase when を marks an object. Preserve alternative paths and directional controls. |
+| R13 | local | [Select an existing shorter path](../../src/resolution/display.rs) for negative potential motion before a noun | Require the same article, a contiguous predicate and a dictionary phrase spanning an explicit object, を and the predicate. Preserve alternative paths and directional controls. |
 
 The [removal trials](reader-boundary-trials.tsv) retain C14, R5 and R6 pending stronger evidence.
 A zero delta alone does not establish that a rule is redundant.

@@ -1,6 +1,8 @@
 # Reader ordering and display boundaries · 2026-12-15
 
-The final reader gained 40 strict first places and lost none across 25,923 primary
+The [release checks](reader-release-checks.md) supersede the motion and adjective rules below.
+
+The reader in this trial gained 40 strict first places and lost none across 25,923 primary
 tap observations. Sixteen gains restored the requested span of an article that was
 already available. Extended stayed unchanged. The [matrix](reader-boundary-matrix.tsv)
 counts repeated profiles and taps on the same texts.
