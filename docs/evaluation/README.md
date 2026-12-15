@@ -2,7 +2,30 @@
 
 Run these commands from the repository root. Use `eval` to inspect lookup hits and
 `eval-words` to measure the popup after grouping, filtering, and lemma recovery.
-Last exercised on macOS with Sudachi on 2026-12-14.
+The [boundary selection report](reader-boundary-selection.md) covers the current ordering, display paths,
+paired results and regressions in rejected rules.
+The [post-refactoring audit](post-audit.md) compares both builds on fresh texts and traces boundary and display errors.
+The [reader refactoring report](reader-refactoring.md) records paired checks, rejected
+policies and remaining losses. The [reader layer audit](reader-layers.md) maps the rules inherited from v1, tests
+new sentences and lists proposed changes in implementation order.
+
+The [reader recovery report](reader-recovery.md) compares the latest fixes across four
+regression matrices and a separate sample of 278 new sentences.
+
+The [third independent audit](reader-independent.md) covers 321 new texts, including
+a controlled comparison of katakana prefixes in names and a release checklist.
+
+The [component and past-tense review](reader-components.md) repeats all three matrices and
+checks seven disputed automatic labels separately.
+The [boundary and recovery report](reader-boundaries.md) covers both regression matrices
+and a second independent sample of 266 sentences on 2026-12-15.
+
+Earlier checks ran on macOS with Sudachi. The [selection audit](reader-selection.md)
+accounts for all 96 rank changes between grouping and display in the migration baseline.
+The [follow-up](reader-selection.md#follow-up-on-senses-and-spans) separates article order,
+progressive spans and dictionary coverage from word rank.
+The [held-out check](held-out-reader.md) measures the changes on 230 new prose sentences
+and 40 targeted examples, including first-article accuracy and interior taps.
 
 Pin the dictionary ZIP, installed snapshot, and any frequency data or analyzer dictionary
 used in the run. Each JSONL case records its source document, text, tap position, acceptable
@@ -90,8 +113,13 @@ tree status, input hashes, build mode, and lookup settings.
 
 In `reader-words-v1`, `eval-words` runs only the v2 host (`measured_call: "HostSession::lookup_words"`)
 and stores its results directly in top-level `variants`, `comparisons`, and `previous`.
-`--compare-with` still reads legacy `reader-cards-v1` (no `schema` field) and `reader-cards-v2`
-migration reports (pairing against `native_v2.variants` when present).
+`--compare-with` also reads `reader-cards-v1` (no `schema` field), `reader-cards-v2`
+(using `native_v2.variants` when present) and `reader-cards-v3`.
+
+Use the original JSONL file when comparing against a saved report. The evaluator hashes the exact
+file bytes. Even renaming `card_labels` to `reader_labels` changes the hash and triggers
+`word dataset or verified cases differ`. If you need the renamed dataset, rerun both builds
+on the same file with field names both builds accept.
 
 | Tap field | Interpretation |
 |---|---|
@@ -110,6 +138,17 @@ from direct-hit, grouped-word, lost and recovered scores. The measured words sti
 Use `by_split.held_out` for held-out results. The contrast fixtures contain tuning examples only.
 The [word evaluator](../../src/eval/words.rs) lists excluded unverified IDs. A zero denominator
 appears as `n/a` in the CLI. Only the primary tap contributes to case scores.
+
+For position scores use `start_top_1`, `interior_top_1` and `labeled_top_1`. Each
+counts loaded matches on verified positives with an accepted span and dictionary
+coverage. A byte offset at the start of any accepted span counts as a start.
+All other labeled offsets lie strictly inside the accepted spans. A primary tap
+can be interior. The older `all_character_top_1` only covers cases with an
+explicit `position_span`. Old reports have no observations for the new metrics.
+
+In each position, `first_word` records the first group before selection.
+Use `shown[0].term` when present or `first_loaded_word()` in Rust to inspect the
+first loaded word. The two can differ after filtering or recovery.
 
 | Question | Measures |
 |---|---|
@@ -140,11 +179,11 @@ including tags, article content, duplicate rows and interior taps. Choose a new 
 its diff can contain full dictionary entries. Keep both in a private directory outside Git.
 
 ```sh
-run_words --output "$reports/v1.json" --parity-output "$reports/v1.tsv"
+run_words --output "$reports/baseline.json" --parity-output "$reports/baseline.tsv"
 # Rebuild the CLI with the change under review.
-run_words --compare-with "$reports/v1.json" --output "$reports/candidate.json" \
+run_words --compare-with "$reports/baseline.json" --output "$reports/candidate.json" \
   --parity-output "$reports/candidate.tsv"
-python3 scripts/compare-reader-parity.py "$reports/v1.tsv" "$reports/candidate.tsv" > "$reports/changes.jsonl"
+python3 scripts/compare-reader-parity.py "$reports/baseline.tsv" "$reports/candidate.tsv" > "$reports/changes.jsonl"
 ```
 
 Exit 0 means identical records. Exit 1 lists differences by profile, case, UTF-8 byte and field path.
@@ -153,7 +192,9 @@ A missing `before` or `after` field means the value was added or removed. JSON n
 
 Each line contains a SHA-256 digest, a tab and compact JSON. The first line (`schema: "reader-parity-v2"`)
 pins the inputs, resolved profiles and expected tap count. Each tap preserves ordered arrays from
-direct lookup (`direct.hits`), pre-filter groups (`grouped.words`), and final v2 words (`reader`).
+direct lookup (`direct.hits`), pre-filter groups (`grouped.words`), and loaded words (`reader.words`).
+The script also compares two `reader-parity-v1` snapshots (`reader.cards`). If the schemas differ,
+regenerate both snapshots with the same schema. Editing only the header leaves incompatible rows.
 Dictionary slots follow manifest order. Bank and row identify entries within each slot.
 Request IDs are omitted. Extra reads can warm caches, so collect performance numbers in a separate
 run without capture or replay.
