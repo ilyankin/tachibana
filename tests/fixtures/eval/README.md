@@ -27,3 +27,27 @@ kana and kanji articles when they express the same meaning.
 6. Run the [word evaluation](../../../docs/evaluation/README.md#compare-reader-words).
    Check the affected IDs and denominators. Correct label errors against the archive and source
    sentence. Keep disagreements with the reader visible for review.
+
+## Run the reader audit controls
+
+Run `reader-audit-kolobok.jsonl` and `reader-audit-nyars.jsonl` separately from the frozen
+controls. Both reuse the sentence in `guarded-v2-0003` with a reviewed progressive span.
+Keep them in tuning to avoid counting the same document twice. Empty accepted entries
+for standalone 文 in NYARS record missing coverage. See the
+[paired results](../../../docs/evaluation/reader-selection.md#follow-up-on-senses-and-spans).
+
+## Check compound components and verb spans
+
+Run [Kolobok](reader-components-kolobok.jsonl) and [NYARS](reader-components-nyars.jsonl)
+as separate tuning sets. Each reuses ten sentences from the second GSD sample. Keep the
+original IDs for comparison and exclude these rows from held-out totals. Check every
+character of ソフト and 売品. For verbs, tap the stem and check the complete highlighted
+form. The [label review](../../../docs/evaluation/reader-components.md#reviewed-labels)
+records the dictionary spellings and span decisions.
+
+## Check reviewed GSD labels
+
+Use [Kolobok](reader-reviewed-kolobok.jsonl) and [NYARS](reader-reviewed-nyars.jsonl) in
+separate tuning runs. Each reuses 12 IDs from the third GSD sample. Keep the original
+automatic answers in the regression matrix. The [review](../../../docs/evaluation/reader-recovery.md#reviewed-labels)
+explains the accepted rows, auxiliary spans and the two remaining lower ranks.
