@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "tachibana-kmp"
+include(":tachibana-bindings")

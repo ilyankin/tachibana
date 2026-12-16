@@ -8,7 +8,7 @@ and JVM. Powered by [`crates/tachibana-ffi`](../../crates/tachibana-ffi) (UniFFI
 
 | Component | Version |
 |---|---|
-| Kotlin Multiplatform | `2.4.21` (compatible with `2.4.x` and `2.5.x` consumers) |
+| Kotlin Multiplatform | `2.4.21` |
 | Android Gradle Plugin | `9.3.1` (`com.android.kotlin.multiplatform.library`) |
 | Android `compileSdk` / `minSdk` | `37` (required by `dev.oxikt:runtime-android:1.5.0`) / `24` |
 | Gradle | `9.7.1` (included via `./gradlew`) |
@@ -20,8 +20,8 @@ and JVM. Powered by [`crates/tachibana-ffi`](../../crates/tachibana-ffi) (UniFFI
 Run commands from `packages/kmp/`:
 
 ```sh
-# Fast debug tests on JVM and iOS Simulator
-./gradlew jvmTest iosSimulatorArm64Test
+# Run on macOS with an iOS Simulator and a connected Android device.
+./gradlew jvmTest testAndroidHostTest iosSimulatorArm64Test connectedAndroidDeviceTest checkKotlinAbi
 
 # Release build and local Maven publication for Android (arm64-v8a, armeabi-v7a, x86_64), iOS, and KMP metadata
 ./gradlew -PreleaseBuild=true \
@@ -36,6 +36,20 @@ and run the matching `publish*PublicationToGitHubPackagesRepository` tasks.
 
 > Multi-OS desktop JVM release publishing (`publishJvmPublicationTo*` with `-PreleaseBuild=true`) compiles Linux and
 > Windows native libraries in addition to macOS; run it in CI with prebuilt libraries via `cargo.prebuiltLibraries`.
+
+## Check the API
+
+The facade exports coroutines and the generated DTOs from `:tachibana-bindings`. Publish both modules
+with the same version. The bindings artifact carries the native libraries and Android consumer rules.
+Run `./gradlew checkKotlinAbi` for both modules. After an intentional API change, run
+`./gradlew updateKotlinAbi` on macOS and review the Android, JVM and Apple dumps before committing.
+
+## Cancellation and ownership
+
+Close each resolution with `use`, including empty selections. If cancellation prevents delivery,
+the bridge releases the result. Cancellation signals a running reader call or import and waits for
+native cleanup. A blocked Android provider read can delay cancellation until the read returns.
+If an import reaches publication before cancellation, call `catalog.list()` to refresh the UI.
 
 ## Usage
 

@@ -1,0 +1,2 @@
+# Kotlin ABI dumps end each declaration with a blank line.
+*.api whitespace=-blank-at-eof linguist-generated=true
