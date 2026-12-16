@@ -27,7 +27,7 @@ can open it directly without reimporting your dictionaries.
 ### Migrating from 1.x
 
 Follow the steps for the interfaces you use. The
-[migration guide](https://github.com/ilyankin/tachibana/blob/v2.0.0/docs/migration-v2.md)
+[migration guide](https://github.com/ilyankin/tachibana/blob/main/docs/migration-v2.md)
 includes Kotlin and Swift examples, request limits, and recovery steps.
 
 #### Rust
@@ -41,7 +41,7 @@ Open your existing store with `Engine::open`. For a UTF-16 tap, call
 | --- | --- |
 | `Importer` / `contract::HostInstaller` | `Catalog` / `contract::HostCatalog` |
 | `Metadata` / `contract::Metadata` | `DictionaryMetadata` / `contract::DictionaryMetadata` |
-| Low-level lookup, normalization, ranking, and `FormOf` types at the crate root | Import them from `tachibana::search` |
+| Low-level lookup, normalization, ranking, and FormOf traversal types at the crate root | Import them from `tachibana::search` |
 | `truncated()` / `HostSession::articles` | `is_truncated()` / `HostSession::load_articles` |
 
 The experimental `normalized_spelling`, `split_pairs`, and
@@ -50,15 +50,16 @@ The experimental `normalized_spelling`, `split_pairs`, and
 #### Host bindings and browser clients
 
 1. Upgrade the native library and regenerate bindings together. Send `schema_version: 2`
-   in host requests. For the browser, use `@ilyankin/tachibana` 0.3.0 with its matching
+   for `resolve`, `lookup_words` and `load_selected`. For the browser, use `@ilyankin/tachibana` 0.3.0 with its matching
    worker and WASM bundle. Reload older tabs after deploying the update.
 2. Replace `lookup_reader_cards` with `lookup_words` for eager loading. For lazy loading,
    replace `lookup_reader` with `resolve`, pass the selected word IDs to `load_selected`,
    and call `release_resolution` even if no words matched. Browser equivalents are
    `lookupWords`, `resolve`, `loadSelected`, and `releaseResolution`.
 3. Keep resolution handles within the session that created them. Resolve again after
-   a worker restart. For native v2 reader calls, cancel with a `CancellationToken`.
-   Use `request_id` only to correlate requests and responses.
+   a worker restart. Cancel the three versioned calls with a
+   `CancellationToken`. Their `request_id` only correlates requests and responses.
+   Pass just the handle to `release_resolution`.
 
 #### CLI and evaluation scripts
 

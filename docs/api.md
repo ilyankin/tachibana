@@ -49,7 +49,8 @@ sessions for independent requests or `HostSession` to serialize access with a mu
 | `load_article(&EntryRef)` | The article body for a hit. The reference identifies a snapshot and row in this session. |
 
 Exact matches follow bank and row order. A row that matches both keys appears once.
-The limit must be positive. Check `truncated` for omitted matches. See
+The limit must be positive. Check the `truncated` field after `lookup_exact` and call
+`is_truncated()` after `lookup_at` to detect omitted matches. See
 [`LookupSession`](../src/engine.rs) and [exact lookup](../src/lookup.rs).
 
 ```rust,no_run
@@ -130,8 +131,8 @@ Rust defaults leave `normalization` and `form_of` unset. The CLI enables both fo
 katakana-to-hiragana conversion. It defaults to true in Rust normalization options
 and false when omitted from older JSON. `kana_script_boundary` protects spans such as
 `急いで|ﾀｸｼｰ`. Direct and deinflected readings on the same span outrank reverse kana
-conversion. `hiragana_to_katakana_min_chars` defaults to 0 and is outside the reader
-profiles. See [normalization rules](../src/language/normalize.rs).
+conversion. The `eval` feature exposes `hiragana_to_katakana_min_chars` for experiments.
+It defaults to 0. See [normalization rules](../src/language/normalize.rs).
 
 ### Deinflection
 
@@ -223,10 +224,16 @@ Ruby bases always use UTF-8 spans. Whole-text search skips analysis and reports 
 | `session.search("食べました").matching(MatchMode::Inflected)` | Direct matches and standard deinflection |
 | `session.search("ﾈｺ")` | The default extended profile, including normalization and FormOf traversal |
 
-Choose one operation per query. `candidates()?` returns ranked hits before grouping, ruby
-adjustment and lemma recovery. `resolve()?` selects words. Both leave article bodies unread.
-`load()?` selects words and loads their articles under one cancellation token.
-Use [`explain()?`](#explain-a-selection) for the selection and its decision history.
+For a popup that shows definitions immediately, call `load()?`. If the user picks a
+word from a list first, call `resolve()?` and load the selected word later.
+
+| Call | What you get | Reads article bodies |
+|---|---|---|
+| `candidates()?` | Ranked hits before grouping, ruby adjustment and lemma recovery | No |
+| `resolve()?` | Selected words and the range to highlight | No |
+| `load()?` | Selected words and their articles under one cancellation token | Yes |
+
+To see why the engine picked a word, use [`explain()?`](#explain-a-selection).
 
 ```rust
 use tachibana::{Error, LoadedResolution, LookupSession, Resolution};
@@ -512,7 +519,8 @@ The legacy `cancel(request_id)` applies only to earlier operations. Use a new to
 Each session retains up to 32 resolutions and 4 MiB of serialized selections in total.
 Pass at most 1,024 IDs per request, including duplicates. Each response is limited to 16 MiB
 of uncompressed JSON. See the [host limits](../src/contract/v2/registry.rs).
-On `ResolutionCapacity`, release an unused handle. On `ResponseTooLarge`, try a smaller subset.
+On `ResolutionCapacity`, release unused handles. If one selection alone exceeds the budget,
+reduce `max_words` and resolve again. On `ResponseTooLarge`, try a smaller subset.
 A single oversized word fails as a unit.
 
 ### Shared wire rules
@@ -526,9 +534,9 @@ A single oversized word fails as a unit.
   `context_status`, `origins`, `limits_reached`) in schema v2. `GlossaryItem` and `FormOfOutcome`
   use a `type` discriminator.
 - Build Rust options from defaults or a profile, then set fields.
-  `#[non_exhaustive]` permits new fields. Serde and UniFFI share input defaults.
-  The required enum fields are `JapaneseLookupOptions.ranking`,
-  `JapaneseLookupOptions.transformation_ranking`, and `HostEngineOptions.frequency`.
+  `#[non_exhaustive]` permits new fields. UniFFI constructors require explicit values for
+  `JapaneseLookupOptions.ranking`, `JapaneseLookupOptions.transformation_ranking` and
+  `HostEngineOptions.frequency`. JSON clients can omit these fields to use their defaults.
 - `Article::score` is the exact number as a string. `score_f64` is approximate.
   Article content is in `glossary`. Frequency, pitch, and IPA use `MetaSource`.
 
@@ -582,9 +590,3 @@ boundaries, and image alt text. The host contract delivers the original glossary
 Use `metadata(snapshot)` for source metadata and `load_resource(snapshot, path)`
 for original resource bytes. Missing resources return `None`. The engine stores
 resources as data. Sanitize HTML and CSS before rendering them.
-
-The host contract loads the original glossary. Call `Entry::meanings()` to
-extract marked translations from Jitendex-style dictionaries. An empty result
-means the projection found no marked translations. For general text, use
-`Entry::glossary_text()`, which keeps ruby bases, block boundaries, and image alt
-text. `Entry::source()` reports the one-based bank and row.

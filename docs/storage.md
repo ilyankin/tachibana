@@ -1,5 +1,9 @@
 # Dictionary installations
 
+Open your existing 1.x dictionary directory with `Engine::open`. Tachibana 2.0
+uses the same SQLite schema (`SCHEMA_VERSION`). To check an installation, run
+`tachibana verify <store>` and see [recovery steps](#open-or-verify-an-installation).
+
 | Path | Purpose |
 |---|---|
 | `catalog.sqlite3` | Active dictionary versions. Uses WAL on native directory installations. |
@@ -21,8 +25,7 @@ The [SQLite reader](../src/storage/sqlite/headers.rs) selects the source locatio
 reading, rules and tag names from `entries`. It looks up only the referenced categories in
 the same snapshot's `tags` table. An unknown name keeps its place with no category.
 Both queries use existing primary keys. Reading headers requires no access to `bodies`
-and no schema migration. Tachibana 2.0 keeps the same SQLite `SCHEMA_VERSION` as 1.x;
-existing dictionary installations open without reimport.
+and no schema migration.
 
 ## Open or verify an installation
 
@@ -34,14 +37,15 @@ is writable. The reader returns an I/O error until the lock file exists.
 Before moving a copy to read-only media, close the hosts and switch the catalog to
 `journal_mode=DELETE`. See [SQLite on read-only WAL databases](https://sqlite.org/wal.html#read_only_databases).
 
-| Error | Meaning and recovery |
+| Rust error | Meaning and recovery |
 |---|---|
-| `InvalidStore` | The SQLite `application_id` does not match. Reimport the ZIP into a fresh installation. |
+| `InvalidStore` | Check the directory, SQLite header, page lengths and `application_id`. If snapshots remain without a catalog, restore a matching backup. Opening `Catalog` preserves those snapshots. Without a backup, reimport the ZIPs into a fresh installation. |
 | `SchemaVersion` | The SQLite `user_version` differs from [`SCHEMA_VERSION`](../src/storage.rs). Reimport the ZIP. |
-| `CorruptData` | The catalog is missing despite existing snapshots, or a database is damaged. Restore a matching backup. Opening `Catalog` or `HostCatalog` with a missing catalog database preserves the snapshots and skips cleanup. |
 
-Directory opens check SQLite headers and file lengths. A partial page or a snapshot
-page-count mismatch gives `CorruptData`. To scan all pages, call `Engine::verify_integrity`
+Directory opens return `InvalidStore` for a partial page or snapshot page-count mismatch.
+The [host contract](../src/contract/error.rs) reports `InvalidStore` as `CorruptData`.
+
+To scan all pages, call `Engine::verify_integrity`
 or `HostEngine::verify_integrity`, or run `tachibana verify <store>`. The scan covers the
 catalog and active snapshots, including disabled dictionaries. It checks SQLite integrity,
 foreign keys, article bodies, filters, and manifest counts. It reports the number of
@@ -50,7 +54,8 @@ values or unused bytes can pass these checks.
 
 The scan holds a shared snapshot lock until it completes. Dictionary removal, garbage
 collection, and `HostCatalog::open` wait for it. `FileStore` supports the same scan.
-The VFS adapter detects partial pages at open because `FileStore` exposes no physical file length.
+With `FileStore`, Tachibana checks file existence and relies on SQLite and the host VFS
+to detect truncation. The adapter cannot compare physical file length with the header.
 
 ## Publish and collect snapshots
 

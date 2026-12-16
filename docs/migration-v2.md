@@ -1,8 +1,14 @@
 # Migrate from Tachibana 1.x to 2.0
 
-Tachibana 2.0 moves reader selection into native Rust, replaces host contract v1 reader calls with
-`CONTRACT_SCHEMA_VERSION = 2`, narrows crate-root exports, and updates CLI and browser clients.
-SQLite storage `SCHEMA_VERSION` is unchanged: existing 1.x installations open without reimport.
+Keep your 1.x dictionary directory. The SQLite schema stays the same.
+If your app calls the host API, update its reader requests to schema version 2.
+
+| If you use | Start here |
+|---|---|
+| Rust | [Update imports and lookup calls](#rust-api-changes) |
+| Native bindings | [Update host requests](#host-contract-v1-to-v2) and [regenerate Kotlin or Swift bindings](#kotlin-and-swift-adapter-example) |
+| The command line | [Update reader flags](#cli-reader) or [migrate evaluation scripts](#evaluation-scripts) |
+| npm | [Update the client, worker and WASM together](#browser-client) |
 
 ## Store compatibility and recovery
 
@@ -10,23 +16,28 @@ SQLite storage `SCHEMA_VERSION` is unchanged: existing 1.x installations open wi
 |---|---|---|
 | Existing 1.x dictionary directory opens normally | `SCHEMA_VERSION` did not change | Reuse the directory directly; no reimport required. |
 | `UnsupportedContractVersion` (host or browser tab) | Client sent schema/RPC v1 to a v2 host or vice versa | Upgrade the client, worker bundle, and native binary together. Keep the dictionary directory. |
-| `SchemaVersion` or `InvalidStore` | Incompatible or damaged SQLite storage layout | Reimport source Yomitan ZIPs into a fresh directory. See [storage recovery](storage.md#open-or-verify-an-installation). |
+| `SchemaVersion` | Incompatible SQLite schema | Reimport source Yomitan ZIPs into a fresh directory. |
+| Rust `InvalidStore` or host `CorruptData` | Wrong installation path, missing catalog or damaged data | Check the directory and restore a matching backup. See [storage recovery](storage.md#open-or-verify-an-installation). |
 | `StaleResolution` or `ForeignResolution` | Handle used after release, session close, or worker restart | Call `resolve` again on the current session; never reuse handles across sessions or worker generations. |
 
 ## Rust API changes
 
-Core lookup types (`Engine`, `Catalog`, `LookupSession`, `PositionQuery`, `TextQuery`, `PreparedText`, `Resolution`,
-`OwnedResolution`, `Word`, `OwnedWord`, `LoadedResolution`, `LoadedWord`, `DictionarySection`, `DictionaryMetadata`,
-typed offsets/spans, `ContextAnalyzer`, errors, `CancellationToken`) remain at the crate root. Low-level retrieval
-options, hits, normalization rules, deinflection steps, context ranking metadata, and `FormOf` types move to
-`tachibana::search`. Experimental policy knobs (`ContextPolicies::normalized_spelling`, `ContextPolicies::split_pairs`,
-`NormalizationOptions::hiragana_to_katakana_min_chars`) are gated behind `feature = "eval"`.
+Keep importing `Engine`, `Catalog`, `LookupSession` and the reader types from the crate root.
+This includes queries, prepared text, resolutions, words, dictionary sections and metadata,
+typed offsets and spans, `ContextAnalyzer`, errors and `CancellationToken`.
+
+Move low-level options, hits, normalization rules, deinflection steps, context ranking
+metadata and FormOf traversal types to `tachibana::search`. The glossary type
+`tachibana::FormOf` stays at the root.
+
+Enable `eval` if your experiments use `ContextPolicies::normalized_spelling`,
+`ContextPolicies::split_pairs` or `NormalizationOptions::hiragana_to_katakana_min_chars`.
 
 | 1.x Rust call | 2.0 replacement |
 |---|---|
 | `use tachibana::{JapaneseLookupOptions, NormalizationOptions, FormOfOptions, ...}` | `use tachibana::search::{JapaneseLookupOptions, NormalizationOptions, FormOfOptions, ...}` |
 | `Importer`, `contract::HostInstaller`, `Metadata`, `contract::Metadata` | `Catalog`, `contract::HostCatalog`, `DictionaryMetadata`, `contract::DictionaryMetadata` |
-| `search::*::truncated()` | `is_truncated()` |
+| `truncated()` on `LookupAtResults`, `JapaneseLookupResults` and `FormOfResolution` | `is_truncated()` |
 | `HostSession::articles(&req)` | `HostSession::load_articles(&req)` |
 | `HostSession::lookup_reader(&req)` | `session.at_utf16(text, unit).resolve()?` (native) or `host.resolve(&req, &cancel)?` (host v2) |
 | `HostSession::lookup_reader_cards(&req)` | `session.at_utf16(text, unit).load()?` (native) or `host.lookup_words(&req, &cancel)?` (host v2) |
@@ -39,8 +50,14 @@ See compiling examples under [`examples/`](../examples/): `quickstart`, `reader`
 
 ## Host contract v1 to v2
 
-`CONTRACT_SCHEMA_VERSION` is now `2`. Every v2 request requires `schema_version: 2`, rejects unknown JSON fields, and
-takes an explicit `CancellationToken` instead of cancelling by `request_id`.
+`CONTRACT_SCHEMA_VERSION` is now `2`. For `resolve`, `lookup_words` and `load_selected`, pass a
+`CancellationToken` and set `schema_version: 2`. These requests reject unknown JSON fields.
+The Rust constructors [`ResolveRequest::new` and `LoadSelectedRequest::new`](../src/contract/v2/model.rs)
+set the version automatically. `release_resolution` takes only the resolution ID.
+
+Read the first term at `response.words[0].term` after `lookup_words`. After `load_selected`,
+each item pairs its selected word ID with the article details at `response.words[0].details`.
+Check for an empty list before indexing either response.
 
 ### Calls and payloads
 
@@ -70,35 +87,61 @@ takes an explicit `CancellationToken` instead of cancelling by `request_id`.
 | `InvalidWordId` | Word ID missing or belongs to another resolution | Pass only `SelectedWord.id` from the same `ResolveResponse`. |
 | `ForeignResolution` | Handle belongs to another `HostSession` or worker generation | Resolve again on the active session. |
 | `StaleResolution` | Handle was already released | Resolve again if still needed. |
-| `ResolutionCapacity` | Session holds 32 resolutions or 4 MiB of selections | Release unused handles before calling `resolve`. Existing handles stay valid. |
+| `ResolutionCapacity` | The next selection would exceed 32 handles or 4 MiB in total | Release unused handles. If the selection alone is too large, reduce `max_words`. Existing handles stay valid. |
 | `ResponseTooLarge` | Serialized response exceeds 16 MiB | Load a smaller subset via `load_selected`. |
 | `ContextAnalysis` | `ContextMode::Required` with missing or failed analyzer, or failed `analyze_text` | Check analyzer availability or fall back to `Automatic` / `Disabled`. |
 
-## CLI and browser package (`@ilyankin/tachibana` 0.3.0)
+## CLI reader
 
-- **CLI `tachibana reader`:** Replaced `--profile`, `--limit`, `--word-hits`, and policy override flags with
-  `--context-mode automatic|disabled|required`, `--max-words <N>`, and `--explain`. JSON output exposes `response`
-  (`LookupWordsResponse`), `budgets` (`word_cap`, `word_cap_reached`, `retrieval_limits_reached`), and optional `diagnostics`.
-- **CLI `tachibana eval-cards` → `eval-words`:** Emits `schema: "reader-words-v1"` with
-  `measured_call: "HostSession::lookup_words"` and single-reader v2 results in top-level `variants`.
-  Report and dataset fields are renamed: `card_top_1`, `card_top_3`, `card_recall`, `card_span`, `card_rank` →
-  `shown_*`; `cards` → `shown`; `taps` → `positions`; `all_taps_top_1` → `all_positions_top_1`; dataset
-  `card_labels` → `reader_labels`; `tap_span` → `position_span`. Writers emit only the new names. Readers accept
-  both, and `--compare-with` reads `reader-cards-v1`, `-v2` and `-v3` baselines. The `reader_taps` example flag
-  `--cards` is now `--words`.
-- **Browser package `@ilyankin/tachibana` `0.3.0` (`tachibana-wasm` `0.3.0`):** Replaced `lookupReader` and
-  `lookupReaderCards` with `resolve`, `loadSelected`, `releaseResolution`, and `lookupWords` (UTF-16 offsets by
-  default, `schema_version: 2`, camelCase `*Input` wrappers). Multi-tab coordination keeps the shared OPFS lock
-  `tachibana:leader:<directory>`, negotiates RPC/contract v2, rejects mismatched v1/future peers with
-  `UnsupportedContractVersion`, binds `ResolutionId` handles to `workerGeneration`, and never replays `loadSelected`
-  or `releaseResolution` across worker restarts or leader failover.
+Replace `reader --profile` with `--context-mode automatic`, `disabled` or `required`.
+Remove the old policy overrides. To limit what the reader displays, pass
+`--max-words <N>`. The old `--limit` and `--word-hits` flags counted hits before grouping,
+so the same number can give a different result.
 
-## Kotlin and Swift adapter usage (Hotaru)
+For JSON output, read `result.response` for the words and `result.budgets` for limits.
+Add `--explain` for `result.diagnostics`. The [CLI guide](cli.md#reader-lookup-and-sudachi)
+shows how to pass a tap position.
+
+## Evaluation scripts
+
+Rename `eval-cards` to `eval-words`. In the `reader_taps` example, replace `--cards`
+with `--words`. The new report uses `schema: "reader-words-v1"` and
+`measured_call: "HostSession::lookup_words"`. Read the results from `variants`.
+
+| Input or report | Old field | New field |
+|---|---|---|
+| Dataset | `card_labels` | `reader_labels` |
+| Dataset | `tap_span` | `position_span` |
+| Report | `card_top_1`, `card_top_3` | `shown_top_1`, `shown_top_3` |
+| Report | `card_recall`, `card_span`, `card_rank` | `shown_recall`, `shown_span`, `shown_rank` |
+| Report | `cards`, `taps` | `shown`, `positions` |
+| Report comparison | `all_taps_top_1` | `all_positions_top_1` |
+
+Tachibana reads both sets of names and writes only the new ones. You can still
+compare against `reader-cards-v1` through `reader-cards-v3` with `--compare-with`.
+
+## Browser client
+
+Deploy `@ilyankin/tachibana` 0.3.0 with its worker and `tachibana-wasm` 0.3.0.
+Reload older tabs. The client uses UTF-16 positions by default and accepts camelCase
+input fields. It sets `schema_version: 2` for you.
+
+- Replace `lookupReaderCards` with `lookupWords` to get definitions immediately.
+- Replace `lookupReader` with `resolve`, then call `loadSelected` for the words you
+  need. Always call `releaseResolution` in a `finally` block, even for an empty list.
+
+Tabs still share the OPFS lock `tachibana:leader:<directory>`. They check RPC and
+host contract versions before sharing a worker. A mismatch raises `UnsupportedContractVersion`.
+If the worker restarts or another tab takes over, call `resolve` again. Each
+`ResolutionId` belongs to one `workerGeneration`, so the client never replays
+`loadSelected` or `releaseResolution` on a replacement worker.
+
+## Kotlin and Swift adapter example
 
 Pin `uniffi = "=0.32.0"` in the host binding crate to match `tachibana`. The snippets below mirror the tested UniFFI
 smoke wrapper in [`tests/bindings/`](../tests/bindings/) (verified on macOS via `bash tests/bindings/check.sh`).
-Full downstream Android and iOS Hotaru app builds live in their own repository and are **not** built or verified in
-this repository; CI cross-compiles the Rust library targets only.
+`Reader` and `Operation` belong to the [test wrapper](../tests/bindings/src/lib.rs).
+Expose equivalent operations in your own binding crate before using these snippets.
 
 ### Kotlin (JVM / Android adapter)
 

@@ -1,33 +1,17 @@
 # Evaluate lookup and reader words
 
-Run these commands from the repository root. Use `eval` to inspect lookup hits and
-`eval-words` to measure the popup after grouping, filtering, and lemma recovery.
-The [lexical cleanup](reader-lexical-cleanup.md) records the final rule removals and their regressions.
-The [release checks](reader-release-checks.md) cover API compatibility, boundary changes and remaining losses.
-The [boundary selection report](reader-boundary-selection.md) covers the earlier ordering, display paths,
-paired results and regressions in rejected rules.
-The [post-refactoring audit](post-audit.md) compares both builds on fresh texts and traces boundary and display errors.
-The [reader refactoring report](reader-refactoring.md) records paired checks, rejected
-policies and remaining losses. The [reader layer audit](reader-layers.md) maps the rules inherited from v1, tests
-new sentences and lists proposed changes in implementation order.
+Run the commands from the repository root. Choose a command based on the question
+you want to answer.
 
-The [reader recovery report](reader-recovery.md) compares the latest fixes across four
-regression matrices and a separate sample of 278 new sentences.
+| Question | Command |
+|---|---|
+| Did the search find the right entry, and where did it rank? | [`eval`](#run-lookup-evaluation) |
+| Which word and highlight did the reader show after grouping, filtering and lemma recovery? | [`eval-words`](#compare-reader-words) |
+| Which fields changed between two builds? | [`eval-words --parity-output`](#compare-every-reader-field) |
 
-The [third independent audit](reader-independent.md) covers 321 new texts, including
-a controlled comparison of katakana prefixes in names and a release checklist.
-
-The [component and past-tense review](reader-components.md) repeats all three matrices and
-checks seven disputed automatic labels separately.
-The [boundary and recovery report](reader-boundaries.md) covers both regression matrices
-and a second independent sample of 266 sentences on 2026-12-15.
-
-Earlier checks ran on macOS with Sudachi. The [selection audit](reader-selection.md)
-accounts for all 96 rank changes between grouping and display in the migration baseline.
-The [follow-up](reader-selection.md#follow-up-on-senses-and-spans) separates article order,
-progressive spans and dictionary coverage from word rank.
-The [held-out check](held-out-reader.md) measures the changes on 230 new prose sentences
-and 40 targeted examples, including first-article accuracy and interior taps.
+For a concrete example, see [why the reader highlighted 引いて行く instead of 引いて](reader-lexical-cleanup.md).
+The [release checks](reader-release-checks.md) cover earlier boundary changes and API compatibility.
+Use the [rule inventory](reader-rules.md) to trace a result back to the code.
 
 Pin the dictionary ZIP, installed snapshot, and any frequency data or analyzer dictionary
 used in the run. Each JSONL case records its source document, text, tap position, acceptable
@@ -215,6 +199,36 @@ run without capture or replay.
 Run either script with `python3` from the repository root. Pass `--store`,
 `--dataset`, and a new directory with `--output`. Use `--help` for profile
 and input options.
+
+## Earlier reader audits
+
+These reports describe successive development builds. Their comparisons overlap.
+Use the [final cleanup](reader-lexical-cleanup.md) for the last changes before 2.0.
+
+The [boundary selection report](reader-boundary-selection.md) covers the earlier ordering, display paths,
+paired results and regressions in rejected rules.
+The [post-refactoring audit](post-audit.md) compares both builds on fresh texts and traces boundary and display errors.
+The [reader refactoring report](reader-refactoring.md) records paired checks, rejected
+policies and remaining losses. The [reader layer audit](reader-layers.md) maps the rules inherited from v1, tests
+new sentences and lists proposed changes in implementation order.
+
+The [reader recovery report](reader-recovery.md) compares the recovery fixes across four
+regression matrices and a separate sample of 278 new sentences.
+
+The [third independent audit](reader-independent.md) covers 321 new texts, including
+a controlled comparison of katakana prefixes in names and a release checklist.
+
+The [component and past-tense review](reader-components.md) repeats all three matrices and
+checks seven disputed automatic labels separately.
+The [boundary and recovery report](reader-boundaries.md) covers both regression matrices
+and a second independent sample of 266 sentences on 2026-12-15.
+
+Earlier checks ran on macOS with Sudachi. The [selection audit](reader-selection.md)
+accounts for all 96 rank changes between grouping and display in the migration baseline.
+The [follow-up](reader-selection.md#follow-up-on-senses-and-spans) separates article order,
+progressive spans and dictionary coverage from word rank.
+The [held-out check](held-out-reader.md) measures the changes on 230 new prose sentences
+and 40 targeted examples, including first-article accuracy and interior taps.
 
 ## Archive
 

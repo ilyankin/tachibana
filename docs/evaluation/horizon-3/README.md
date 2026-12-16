@@ -1,5 +1,8 @@
 # Horizon 3 reader lookup baseline
 
+> Archived experiment. The old CLI names, revisions and local paths describe the original runs.
+> Some revisions are absent from this repository. For Tachibana 2.0 use the [evaluation guide](../README.md).
+
 Stage 3.0 compares the existing `Extended` and `Contextual` profiles before the lookup rules changed.
 The earlier labeled data serve as a regression baseline. A new independent dataset with human review of senses
 and negative cases is still pending. The [queue of 60 excerpts](review-v1/README.md) for that review was frozen

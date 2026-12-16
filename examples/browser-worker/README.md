@@ -3,7 +3,9 @@
 > For JavaScript and TypeScript websites without a Rust toolchain, use the prebuilt
 > [`@ilyankin/tachibana`](../../packages/tachibana/README.md) npm package instead.
 
-The worker installs Yomitan ZIPs into OPFS and looks up Japanese text by position.
+The worker installs Yomitan ZIPs into OPFS and looks up Japanese text at UTF-16 offsets.
+Run one worker per OPFS directory. This example uses `tachibana`, the npm default,
+and does not coordinate with other tabs. Use a separate origin when testing both clients.
 [`src/lib.rs`](src/lib.rs) exposes the Rust API. [`worker.js`](worker.js) handles messages.
 
 ## Build and run

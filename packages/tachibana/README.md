@@ -4,9 +4,12 @@
 [![CI](https://github.com/ilyankin/tachibana/actions/workflows/ci.yml/badge.svg)](https://github.com/ilyankin/tachibana/actions/workflows/ci.yml)
 [![License](https://img.shields.io/npm/l/%40ilyankin%2Ftachibana.svg)](#license)
 
-Offline Japanese dictionary engine for browsers, powered by WebAssembly, SQLite on OPFS (`opfs-sahpool`), Web Workers, transparent multi-tab coordination, and optional Sudachi morphological ranking.
+Look up Japanese words offline in a browser. A Web Worker runs Tachibana’s
+WebAssembly build. SQLite keeps the dictionaries in the browser’s origin private
+file system (OPFS). You can add Sudachi for context ranking.
 
-No `Cross-Origin-Opener-Policy` / `Cross-Origin-Embedder-Policy` headers required.
+You can serve the package without `Cross-Origin-Opener-Policy` or
+`Cross-Origin-Embedder-Policy` headers.
 
 ## Install
 
@@ -16,17 +19,20 @@ npm install @ilyankin/tachibana
 
 ## Quick start
 
+Choose a Yomitan v3 term ZIP containing 食べる. Pass the selected `File` as `zipFile`
+(or use a `Blob`, `Uint8Array` or `ArrayBuffer`). A frequency ZIP alone provides no definitions.
+
 ```ts
 import { Tachibana } from "@ilyankin/tachibana";
 
 const db = await Tachibana.open();
 
-// Install any Yomitan v3 dictionary or frequency ZIP (persisted in OPFS).
+// Install once. On later visits, open the same OPFS directory and skip install.
 await db.install(zipFile, {
   onProgress: (p) => console.log(p.phase, p.processed_bytes, p.total_bytes),
 });
 
-// One-call eager position lookup using JavaScript UTF-16 string indices by default.
+// Use the same index you would pass to JavaScript’s string.slice().
 const result = await db.lookupWords({
   text: "😀パンを食べました",
   position: 5, // index of '食'
@@ -35,6 +41,8 @@ const result = await db.lookupWords({
 console.log(result.words[0]?.term); // "食べる"
 console.log(result.decision.highlight);  // UTF-8 and UTF-16 highlight span
 ```
+
+Call `await db.close()` when the application is done with the client.
 
 ## Lazy article loading
 
@@ -59,7 +67,9 @@ try {
 }
 ```
 
-Handles are bound to the issuing worker generation. After a worker restart, leader failover, or dictionary reconfiguration, `loadSelected` and `releaseResolution` reject with `ForeignResolution` instead of replaying against a replacement worker; call `resolve` again.
+Resolve again after a worker restart, leader failover, catalog change, `collectGarbage`,
+`configure` or a change to the loaded Sudachi analyzer. Handles belong to the session
+that issued them. A replacement session rejects them with `ForeignResolution`.
 
 ## Vite configuration
 
@@ -80,39 +90,46 @@ If a custom bundler or strict CSP requires hosting the Worker or `.wasm` at expl
 
 ## Multi-tab coordination
 
-`opfs-sahpool` holds exclusive file handles per OPFS directory. In `"opfs"` mode (the default), `Tachibana.open()` elects one leader tab via the Web Locks API (`navigator.locks`, lock name `tachibana:leader:<directory>`) to own the Dedicated Worker, and follower tabs proxy calls transparently over `BroadcastChannel`:
+SQLite’s `opfs-sahpool` needs exclusive access to its files. In the default
+`"opfs"` mode, one tab owns the worker. Other tabs send requests to it through
+`BroadcastChannel`. The tabs choose an owner using the Web Lock
+`tachibana:leader:<directory>`.
 
-- Peers negotiate `RPC_PROTOCOL_VERSION = 2` and `HOST_CONTRACT_SCHEMA_VERSION = 2`. Incompatible tabs from older or newer builds fail fast with `UnsupportedContractVersion` before dispatch.
-- Mutations (`install`, `delete`, `rename`, `setEnabled`, `setOrder`, `configure`, Sudachi changes) emit `onChange` events across all open tabs.
-- When the leader tab closes or crashes, a standby tab acquires the lock, starts its Worker on the same OPFS directory, and replays stateless read queries (`lookupWords`, `resolve`, `analyzeText`, etc.) automatically. Handle-dependent calls (`loadSelected`, `releaseResolution`) are never replayed on a replacement worker.
-- For ephemeral demos, tests, or environments without OPFS (such as non-HTTPS origins), open with `{ storage: "memory" }`.
+If Web Locks or `BroadcastChannel` is unavailable, each client starts its own worker.
+Use one tab per directory in that case. For tests or environments without OPFS,
+open with `{ storage: "memory" }`.
+
+| Event | What happens |
+|---|---|
+| A tab connects | The peers check `RPC_PROTOCOL_VERSION = 2` and `HOST_CONTRACT_SCHEMA_VERSION = 2`. A mismatch raises `UnsupportedContractVersion` before the worker receives the request. |
+| A tab changes the catalog or configuration | All tabs receive `onChange` for `install`, `delete`, `rename`, `setEnabled`, `setOrder`, `configure` and Sudachi changes. |
+| The owner closes or crashes | A standby tab takes the lock and opens the same directory. The client retries reads such as `lookupWords`, `resolve` and `analyzeText`. For `loadSelected` or `releaseResolution`, [resolve again](#lazy-article-loading). |
 
 ## Optional Sudachi analyzer
 
-Dictionary lookup works immediately without Sudachi. To enable contextual ranking and `analyzeText`, stream a SudachiDict `system.dic` (or `.dic.gz`) once into OPFS:
+For contextual ranking and `analyzeText`, assign the selected SudachiDict `File`
+to `dicFile`. Keep the `.gz` extension on compressed files for automatic decompression.
+In OPFS mode, check the cache before selecting a new dictionary.
 
 ```ts
-// First visit: download (auto-decompresses .gz), cache in OPFS, and stream into WASM in 2 MiB chunks.
-await db.installSudachi("https://cdn.example.com/sudachi/system_small.dic.gz", {
-  onProgress: (p) => console.log(p.phase, p.loadedBytes, p.totalBytes),
-});
-
-// Subsequent visits: load directly from OPFS with zero network traffic.
 if (await db.hasCachedSudachi()) {
   await db.loadCachedSudachi();
+} else {
+  await db.installSudachi(dicFile);
 }
-
 const analysis = await db.analyzeText({ text: "国家公務員です" });
-
-// Free ~115 MB WASM memory when leaving the reader (keeps OPFS cache intact).
-await db.unloadSudachi();
 ```
 
-With the analyzer loaded, `lookupWords` and `resolve` can return `decision.outcome === "TokenOnly"` with no words while `decision.token` names the word at the lookup position (for example, a particle absent from installed dictionaries). Show `decision.token.lemma` and `decision.token.reading` instead of an empty result.
+Alternatively, pass `autoLoadSudachi: true` to `Tachibana.open` to load the cached dictionary
+when the worker starts. `await db.unloadSudachi()` detaches the analyzer and keeps the cache.
+
+With Sudachi loaded, `lookupWords` and `resolve` can return `decision.outcome === "TokenOnly"`
+when the dictionaries have no matching word. Show `decision.token.lemma` and the reading if available.
 
 ## Installed frequency ranking
 
-Install a Yomitan frequency ZIP via `db.install(...)` and enable it on the engine:
+Install a Yomitan frequency ZIP via `db.install(...)`. Configure the current worker
+and repeat the configuration if a new worker takes over.
 
 ```ts
 await db.configure({
@@ -123,7 +140,7 @@ await db.configure({
 ## Structured errors and `bigint` fields
 
 - Engine and lifecycle errors reject with `TachibanaError`, exposing `code`, `message`, `requestId`, and `conflict` (populated on `AlreadyInstalled` so the UI can prompt for `{ replace: err.conflict.dictionary_id }`).
-- 64-bit contract fields (`request_id`, `sequence`, `entry_id`, `entry_count`, `size_bytes`, etc.) are represented as JavaScript `bigint` to preserve exact precision. Text offsets (`position`, `Span`, `max_words`) are `number`.
+- 64-bit contract fields (`request_id`, `sequence`, `entry_id`, `entry_count`, `size_bytes`, etc.) are represented as JavaScript `bigint` to preserve exact precision. Text offsets and the `maxWords` display limit use `number`.
 
 ## Entrypoints
 
@@ -135,7 +152,7 @@ await db.configure({
 
 ## Migrating from `0.2.x`
 
-`0.3.0` adopts Tachibana host contract v2 (`schema_version: 2`). Replace `lookupReader` with `resolve` + `loadSelected` + `releaseResolution`, and replace `lookupReaderCards` with `lookupWords`. See [the v2 migration guide](../../docs/migration-v2.md).
+`0.3.0` adopts Tachibana host contract v2 (`schema_version: 2`). Replace `lookupReader` with `resolve` + `loadSelected` + `releaseResolution`, and replace `lookupReaderCards` with `lookupWords`. See [the v2 migration guide](https://github.com/ilyankin/tachibana/blob/main/docs/migration-v2.md).
 
 ## License
 

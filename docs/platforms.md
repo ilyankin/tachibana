@@ -8,7 +8,11 @@ For websites and web apps, install the prebuilt WebAssembly package [`@ilyankin/
 npm install @ilyankin/tachibana
 ```
 
-It bundles SQLite on OPFS (`opfs-sahpool`, no COOP/COEP headers), a Dedicated Web Worker, automatic OPFS pool scaling, multi-tab coordination via Web Locks and `BroadcastChannel`, full TypeScript declarations, and optional chunked Sudachi dictionary loading.
+A dedicated worker runs SQLite and grows the OPFS file pool as needed.
+You can serve the package without COOP or COEP headers. See the browser guide for
+[sharing a database across tabs](../packages/tachibana/README.md#multi-tab-coordination)
+and [loading Sudachi in chunks](../packages/tachibana/README.md#optional-sudachi-analyzer).
+The package includes TypeScript declarations.
 
 ## Rust WebAssembly hosts
 
@@ -25,6 +29,7 @@ sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
 Browser SQLite comes from `sqlite-wasm-rs` through rusqlite. Its `wasm-bindgen`
 feature supplies clocks, sleep, and randomness. Without it, the host supplies them.
 
+Install the target with `rustup target add wasm32-unknown-unknown`.
 Build with a `clang` that targets wasm32 and `llvm-ar` from `rustup component add llvm-tools`.
 The macOS system `ar` can leave an empty archive and cause unresolved `sqlite3_*`
 symbols. [`scripts/cargo-wasm.sh`](../scripts/cargo-wasm.sh) selects both tools.

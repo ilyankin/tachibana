@@ -1,6 +1,13 @@
 # Security Policy
 
-## Supported Versions
+## Current releases
+
+For reports about the 2.0 release, include the exact version of each affected component.
+The [Rust library](https://crates.io/crates/tachibana) and
+[CLI](https://github.com/ilyankin/tachibana/releases/tag/v2.0.0) use `2.0.0`.
+The [browser package](https://www.npmjs.com/package/@ilyankin/tachibana) uses `0.3.0`.
+
+## Earlier versions
 
 | Package / Version | Supported |
 |---|---|
