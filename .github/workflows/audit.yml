@@ -3,7 +3,14 @@ name: Security Audit
 on:
   push:
     branches: [main]
+    # tests/cases/*.md drive regression tests. docs/ also contains code and datasets.
+    paths-ignore: &documentation
+      - '*.md'
+      - '**/README.md'
+      - 'docs/**/*.md'
+      - 'tests/fixtures/**/*.md'
   pull_request:
+    paths-ignore: *documentation
   schedule:
     # Weekly advisory check on Monday at 06:00 UTC.
     - cron: '0 6 * * 1'

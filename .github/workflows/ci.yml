@@ -2,7 +2,14 @@ name: Rust
 on:
   push:
     branches: [main]
+    # tests/cases/*.md drive regression tests. docs/ also contains code and datasets.
+    paths-ignore: &documentation
+      - '*.md'
+      - '**/README.md'
+      - 'docs/**/*.md'
+      - 'tests/fixtures/**/*.md'
   pull_request:
+    paths-ignore: *documentation
   workflow_dispatch:
 
 permissions:
