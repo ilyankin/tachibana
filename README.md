@@ -7,14 +7,14 @@
 [![License](https://img.shields.io/crates/l/tachibana.svg)](#license)
 
 Tachibana is a Rust library for adding **offline Japanese dictionary lookup** to reading apps and browser extensions.
-Pass in a sentence and the position of a tap or mouse click. Tachibana returns the words it found and the range to highlight.
+Give it a sentence and the position of a tap. It returns matching words and the range to highlight.
 
-Suppose a reader taps **食** in this sentence.
+[![Try it live](docs/images/try-it-live.svg)](https://ilyankin.github.io/tachibana/)
 
-> 昨日、友達と寿司を**食べました**。
+The playground opens with **食べました** highlighted and the entry for **食べる** (たべる) on screen.
+Tap **友** or **寿** to look up another word in the same sentence.
 
-Your app can highlight the whole verb, including the polite past ending, and show **食べる** (たべる).
-If you’re building a popup, you can load definitions only when someone opens an entry.
+[![Tapping 友, 寿 and 食 highlights 友達, 寿司 and 食べました and shows each dictionary entry.](docs/images/playground.gif)](https://ilyankin.github.io/tachibana/)
 
 | Where you want to use Tachibana | Start here |
 |---|---|
