@@ -1,24 +1,38 @@
-昨日	きのう		yesterday
-友達	ともだち		friend
-寿司	すし		sushi
-食べる	たべる	v1	to eat
-猫	ねこ		cat
-窓	まど		window
-外	そと		outside
-見る	みる	v1	to look at; to see
-今日	きょう		today
-暑い	あつい	adj-i	hot (weather)
-とても			very
-本	ほん		book
-読む	よむ	v5	to read
-図書館	としょかん		library
-橋	はし		bridge
-箸	はし		chopsticks
-渡る	わたる	v5	to cross
-を			marks the object of an action
-と			with; and
-の			connects two nouns
-が			marks the subject
-は			marks the topic
-で			at; in; by means of
-です			to be (polite)
+昨日	きのう		Noun	yesterday
+友達	ともだち		Noun	friend	駅で友達に会った。	I met a friend at the station.
+寿司	すし		Noun	sushi	父は寿司を作った。	My father made sushi.
+食べる	たべる	v1	Ichidan verb,Transitive	to eat|to make a living	昨日、友達と寿司を食べました。	Yesterday I had sushi with a friend.
+猫	ねこ		Noun	cat	猫が窓の外を見ました。	The cat looked out the window.
+窓	まど		Noun	window
+外	そと		Noun	outside|outdoors
+見る	みる	v1	Ichidan verb,Transitive	to see|to watch|to look at	映画を見ました。	I watched a movie.
+今日	きょう		Noun	today
+暑い	あつい	adj-i	I-adjective	hot (weather or air temperature)	今日はとても暑い。	It’s very hot today.
+とても			Adverb	very
+本	ほん		Noun	book
+読む	よむ	v5	Godan verb,Transitive	to read|to anticipate	図書館で本を読みました。	I read a book at the library.
+図書館	としょかん		Noun	library
+橋	はし		Noun	bridge	川に橋が架かっている。	A bridge spans the river.
+箸	はし		Noun	chopsticks	箸でご飯を食べる。	I eat rice with chopsticks.
+端	はし		Noun	edge|end	机の端に本を置いた。	I put a book on the edge of the desk.
+渡る	わたる	v5	Godan verb,Intransitive	to cross
+を			Particle	marks the object of an action
+と			Particle	with|and
+の			Particle	connects two nouns
+が			Particle	marks the subject
+は			Particle	marks the topic
+で			Particle	at (place of an action)|by means of
+です			Copula	to be (polite)
+野菜	やさい		Noun	vegetables
+漢字	かんじ		Noun	kanji (Chinese characters used in Japanese)
+難しい	むずかしい	adj-i	I-adjective	difficult
+先生	せんせい		Noun	teacher|doctor (when addressing one)
+手紙	てがみ		Noun	letter
+書く	かく	v5	Godan verb,Transitive	to write	手紙を書きました。	I wrote a letter.
+映画	えいが		Noun	movie
+朝	あさ		Noun	morning
+ご飯	ごはん		Noun	cooked rice|meal
+食事	しょくじ		Noun	meal
+行く	いく	v5	Godan verb,Intransitive	to go
+駅	えき		Noun	station
+に			Particle	marks a destination or a point in time
