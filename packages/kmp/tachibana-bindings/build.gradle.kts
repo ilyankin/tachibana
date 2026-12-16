@@ -141,7 +141,7 @@ abstract class IsolateIosStaticLibTask : DefaultTask() {
 
         val nmOut = ByteArrayOutputStream()
         execOperations.exec {
-            commandLine("nm", "-gU", rawLib.absolutePath)
+            commandLine("nm", "-gU", "--no-llvm-bc", rawLib.absolutePath)
             standardOutput = nmOut
             // Rust stdlib objects may emit non-fatal warnings under older Apple LLVM when debug/thin-LTO.
             errorOutput = ByteArrayOutputStream()
@@ -191,9 +191,11 @@ abstract class IsolateIosStaticLibTask : DefaultTask() {
         }
 
         // Guardrail: fail the build if any SQLite or ZSTD global symbol leaked out.
+        // Older Xcode ld -r keeps the __LLVM,__bitcode section of Rust std objects, and nm would parse that rustc
+        // bitcode instead of the Mach-O symbol table the linker reads; Xcode 16.4 nm cannot parse LLVM 23 bitcode.
         val verifyOut = ByteArrayOutputStream()
         execOperations.exec {
-            commandLine("nm", "-gU", outLib.absolutePath)
+            commandLine("nm", "-gU", "--no-llvm-bc", outLib.absolutePath)
             standardOutput = verifyOut
         }
         val leaked = verifyOut.toString(Charsets.UTF_8)
