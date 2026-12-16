@@ -1,11 +1,17 @@
 # Evaluate lookup and reader words
 
-Run these commands from the repository root. Use `eval` to inspect lookup hits and
-`eval-words` to measure the popup after grouping, filtering, and lemma recovery.
+Run the commands from the repository root. Choose a command based on the question
+you want to answer.
 
-For the 2.0 results, start with the [rule inventory](reader-rules.md).
-The [lexical cleanup](reader-lexical-cleanup.md) records the final rule removals and their regressions.
-The [release checks](reader-release-checks.md) cover API compatibility, boundary changes and remaining losses.
+| Question | Command |
+|---|---|
+| Did the search find the right entry, and where did it rank? | [`eval`](#run-lookup-evaluation) |
+| Which word and highlight did the reader show after grouping, filtering and lemma recovery? | [`eval-words`](#compare-reader-words) |
+| Which fields changed between two builds? | [`eval-words --parity-output`](#compare-every-reader-field) |
+
+For a concrete example, see [why the reader highlighted 引いて行く instead of 引いて](reader-lexical-cleanup.md).
+The [release checks](reader-release-checks.md) cover earlier boundary changes and API compatibility.
+Use the [rule inventory](reader-rules.md) to trace a result back to the code.
 
 Pin the dictionary ZIP, installed snapshot, and any frequency data or analyzer dictionary
 used in the run. Each JSONL case records its source document, text, tap position, acceptable

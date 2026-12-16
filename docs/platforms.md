@@ -8,7 +8,11 @@ For websites and web apps, install the prebuilt WebAssembly package [`@ilyankin/
 npm install @ilyankin/tachibana
 ```
 
-It bundles SQLite on OPFS (`opfs-sahpool`, no COOP/COEP headers), a Dedicated Web Worker, automatic OPFS pool scaling, multi-tab coordination via Web Locks and `BroadcastChannel`, full TypeScript declarations, and optional chunked Sudachi dictionary loading.
+A dedicated worker runs SQLite and grows the OPFS file pool as needed.
+You can serve the package without COOP or COEP headers. See the browser guide for
+[sharing a database across tabs](../packages/tachibana/README.md#multi-tab-coordination)
+and [loading Sudachi in chunks](../packages/tachibana/README.md#optional-sudachi-analyzer).
+The package includes TypeScript declarations.
 
 ## Rust WebAssembly hosts
 

@@ -4,9 +4,12 @@
 [![CI](https://github.com/ilyankin/tachibana/actions/workflows/ci.yml/badge.svg)](https://github.com/ilyankin/tachibana/actions/workflows/ci.yml)
 [![License](https://img.shields.io/npm/l/%40ilyankin%2Ftachibana.svg)](#license)
 
-Offline Japanese dictionary engine for browsers, powered by WebAssembly, SQLite on OPFS (`opfs-sahpool`), Web Workers, transparent multi-tab coordination, and optional Sudachi morphological ranking.
+Look up Japanese words offline in a browser. A Web Worker runs Tachibana’s
+WebAssembly build. SQLite keeps the dictionaries in the browser’s origin private
+file system (OPFS). You can add Sudachi for context ranking.
 
-No `Cross-Origin-Opener-Policy` / `Cross-Origin-Embedder-Policy` headers required.
+You can serve the package without `Cross-Origin-Opener-Policy` or
+`Cross-Origin-Embedder-Policy` headers.
 
 ## Install
 
@@ -29,7 +32,7 @@ await db.install(zipFile, {
   onProgress: (p) => console.log(p.phase, p.processed_bytes, p.total_bytes),
 });
 
-// One-call eager position lookup using JavaScript UTF-16 string indices by default.
+// Use the same index you would pass to JavaScript’s string.slice().
 const result = await db.lookupWords({
   text: "😀パンを食べました",
   position: 5, // index of '食'
@@ -87,15 +90,20 @@ If a custom bundler or strict CSP requires hosting the Worker or `.wasm` at expl
 
 ## Multi-tab coordination
 
-Sharing requires both Web Locks and `BroadcastChannel`. Without either API, the client
-starts an isolated worker. In that case use one tab per OPFS directory.
+SQLite’s `opfs-sahpool` needs exclusive access to its files. In the default
+`"opfs"` mode, one tab owns the worker. Other tabs send requests to it through
+`BroadcastChannel`. The tabs choose an owner using the Web Lock
+`tachibana:leader:<directory>`.
 
-`opfs-sahpool` holds exclusive file handles per OPFS directory. In `"opfs"` mode (the default), `Tachibana.open()` elects one leader tab via the Web Locks API (`navigator.locks`, lock name `tachibana:leader:<directory>`) to own the Dedicated Worker, and follower tabs proxy calls transparently over `BroadcastChannel`:
+If Web Locks or `BroadcastChannel` is unavailable, each client starts its own worker.
+Use one tab per directory in that case. For tests or environments without OPFS,
+open with `{ storage: "memory" }`.
 
-- Peers negotiate `RPC_PROTOCOL_VERSION = 2` and `HOST_CONTRACT_SCHEMA_VERSION = 2`. Incompatible tabs from older or newer builds fail fast with `UnsupportedContractVersion` before dispatch.
-- Mutations (`install`, `delete`, `rename`, `setEnabled`, `setOrder`, `configure`, Sudachi changes) emit `onChange` events across all open tabs.
-- When the leader tab closes or crashes, a standby tab acquires the lock, starts its Worker on the same OPFS directory, and replays stateless read queries (`lookupWords`, `resolve`, `analyzeText`, etc.) automatically. Handle-dependent calls (`loadSelected`, `releaseResolution`) are never replayed on a replacement worker.
-- For ephemeral demos, tests, or environments without OPFS (such as non-HTTPS origins), open with `{ storage: "memory" }`.
+| Event | What happens |
+|---|---|
+| A tab connects | The peers check `RPC_PROTOCOL_VERSION = 2` and `HOST_CONTRACT_SCHEMA_VERSION = 2`. A mismatch raises `UnsupportedContractVersion` before the worker receives the request. |
+| A tab changes the catalog or configuration | All tabs receive `onChange` for `install`, `delete`, `rename`, `setEnabled`, `setOrder`, `configure` and Sudachi changes. |
+| The owner closes or crashes | A standby tab takes the lock and opens the same directory. The client retries reads such as `lookupWords`, `resolve` and `analyzeText`. For `loadSelected` or `releaseResolution`, [resolve again](#lazy-article-loading). |
 
 ## Optional Sudachi analyzer
 

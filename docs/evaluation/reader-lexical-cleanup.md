@@ -1,15 +1,20 @@
 # Reader lexical exceptions removed · 2026-12-16
 
-Removing the two exceptions cost 19 strict first places across 26,637 covered
-positive taps. The [matrix](reader-lexical-matrix.tsv) compares the source at
-cb1ebc5 with 852048b. Both use the frozen inputs from the [release checks](reader-release-checks.md).
-The [change ledger](reader-lexical-changes.tsv) records all 63 changed observations
-across variants. Each byte range is half-open. Ranks start at one.
+In three sentences the reader now highlights 引いて行く or 引いて行った
+where the label calls for 引いて. The right article still comes first.
+The shorter range is still available on that entry.
 
-Keep the general motion analysis unless independent evidence supports a
-separate predicate. In all 20 losses the correct article remained first and
-the shorter span survived on that same entry. The reader still highlights
-too much text. The labels retain the intended shorter span.
+Those three sentences account for 20 losses across repeated taps and configurations.
+One other tap improved. That leaves 19 fewer first-place matches across 26,637
+covered positive taps. A strict match requires both the right entry and the right range.
+
+The [matrix](reader-lexical-matrix.tsv) compares cb1ebc5 with 852048b using
+the frozen inputs from the [release checks](reader-release-checks.md).
+The [change ledger](reader-lexical-changes.tsv) lists all 63 changed observations
+across variants. Byte ranges exclude the end offset. Ranks start at one.
+
+Keep the shorter labels in the tests. Only split the predicate when independent
+evidence supports that reading.
 
 ## What changed
 

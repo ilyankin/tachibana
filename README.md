@@ -6,11 +6,11 @@
 [![CI](https://github.com/ilyankin/tachibana/actions/workflows/ci.yml/badge.svg)](https://github.com/ilyankin/tachibana/actions/workflows/ci.yml)
 [![License](https://img.shields.io/crates/l/tachibana.svg)](#license)
 
-Tachibana is an offline Rust engine for Japanese dictionary lookup. It imports Yomitan v3
-dictionaries into SQLite and finds the dictionary form, reading, and source span of a word
-at a position in Japanese text.
+Tachibana is a Rust library for offline Japanese dictionary lookup. Import a Yomitan v3 dictionary into SQLite,
+then pass the text and the position the reader tapped.
 
-Tap **食** in 食べました:
+For example, tap **食** in 食べました. The reader highlights 食べました and
+opens the entry for 食べる (たべる). The CLI shows the highlighted range in UTF-8 bytes.
 
 ```text
 highlight: 0..15 «食べました»
@@ -23,9 +23,8 @@ highlight: 0..15 «食べました»
 [CLI quickstart](#cli-quickstart) · [Kotlin and Swift](docs/migration-v2.md#kotlin-and-swift-adapter-example) ·
 [Migrating to 2.0](docs/migration-v2.md)
 
-Upgrading from 1.x? Keep your existing dictionary directory. Tachibana 2.0 changes the
-reader API and host contract while keeping the SQLite schema. See the
-[release notes](CHANGELOG.md#200) for breaking changes and known highlighting limits.
+If you use 1.x, keep your dictionaries. The SQLite format is unchanged.
+See the [release notes](CHANGELOG.md#200) for API changes and known highlighting issues.
 
 ## Use from Rust
 
@@ -61,8 +60,9 @@ multiple dictionaries, and decision diagnostics.
 
 ## Use from the browser (npm)
 
-Install the prebuilt WebAssembly package (OPFS SQLite without COOP/COEP headers, Dedicated Web
-Worker, transparent multi-tab coordination, TypeScript declarations, and optional Sudachi):
+The npm package runs the engine in a Web Worker and stores dictionaries in the
+browser’s origin private file system (OPFS). It includes TypeScript declarations
+and works without COOP or COEP headers.
 
 ```sh
 npm install @ilyankin/tachibana
@@ -80,9 +80,9 @@ console.log(result.words[0]?.term); // "食べる"
 await db.close();
 ```
 
-See the [`@ilyankin/tachibana` README](packages/tachibana/README.md)
-for lazy `resolve`/`loadSelected`/`releaseResolution` loading, Vite setup, multi-tab events,
-installed frequency ranking, and chunked Sudachi OPFS caching.
+If your popup shows a list of words first, [load definitions on demand](packages/tachibana/README.md#lazy-article-loading).
+The [browser guide](packages/tachibana/README.md) also covers Vite, sharing dictionaries
+across tabs, frequency ranking and caching Sudachi dictionaries.
 
 ## CLI quickstart
 

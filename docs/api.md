@@ -224,10 +224,16 @@ Ruby bases always use UTF-8 spans. Whole-text search skips analysis and reports 
 | `session.search("食べました").matching(MatchMode::Inflected)` | Direct matches and standard deinflection |
 | `session.search("ﾈｺ")` | The default extended profile, including normalization and FormOf traversal |
 
-Choose one operation per query. `candidates()?` returns ranked hits before grouping, ruby
-adjustment and lemma recovery. `resolve()?` selects words. Both leave article bodies unread.
-`load()?` selects words and loads their articles under one cancellation token.
-Use [`explain()?`](#explain-a-selection) for the selection and its decision history.
+For a popup that shows definitions immediately, call `load()?`. If the user picks a
+word from a list first, call `resolve()?` and load the selected word later.
+
+| Call | What you get | Reads article bodies |
+|---|---|---|
+| `candidates()?` | Ranked hits before grouping, ruby adjustment and lemma recovery | No |
+| `resolve()?` | Selected words and the range to highlight | No |
+| `load()?` | Selected words and their articles under one cancellation token | Yes |
+
+To see why the engine picked a word, use [`explain()?`](#explain-a-selection).
 
 ```rust
 use tachibana::{Error, LoadedResolution, LookupSession, Resolution};
