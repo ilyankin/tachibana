@@ -1,0 +1,14 @@
+[workspace]
+
+[package]
+name = "ffi_bench_bindgen_java"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Note: uniffi-bindgen-java 0.5.0 fails to compile against uniffi_bindgen 0.32.0 due to a
+# toml 0.9 vs toml 1.x type mismatch in `uniffi_bindgen::interface::rename`. 0.5.2 fixes this
+# while remaining wire-compatible with libraries compiled against uniffi = "=0.32.0".
+[dependencies]
+uniffi-bindgen-java = "=0.5.2"
+uniffi_bindgen = "=0.32.2"

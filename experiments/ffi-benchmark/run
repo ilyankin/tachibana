@@ -348,6 +348,163 @@ def run_android_jna(args: argparse.Namespace) -> int:
     return 0
 
 
+def patch_java_ffm_external_option_bug(gen_dir: Path) -> list[str]:
+    """Documented workaround for uniffi-bindgen-java 0.5.2 missing external package qualifier on Option<Box<InstallConflict>>."""
+    patched: list[str] = []
+    targets = [
+        (
+            gen_dir / "uniffi/tachibana_ffi/FfiException.java",
+            "package uniffi.tachibana_ffi;\n",
+            "package uniffi.tachibana_ffi;\nimport uniffi.tachibana.InstallConflict;\n",
+        ),
+        (
+            gen_dir / "uniffi/tachibana_ffi/FfiConverterOptionalTypeInstallConflict.java",
+            "package uniffi.tachibana_ffi;\n",
+            "package uniffi.tachibana_ffi;\nimport uniffi.tachibana.InstallConflict;\nimport uniffi.tachibana.FfiConverterTypeInstallConflict;\n",
+        ),
+    ]
+    for path, needle, repl in targets:
+        if path.is_file():
+            text = path.read_text()
+            if "import uniffi.tachibana.InstallConflict;" not in text and needle in text:
+                path.write_text(text.replace(needle, repl, 1))
+                patched.append(str(path.relative_to(gen_dir)))
+    return patched
+
+
+def ensure_host_release_libs() -> tuple[Path, Path]:
+    ext = "dylib" if platform.system() == "Darwin" else "so"
+    tachibana_lib = ROOT / f"target/release/libtachibana_ffi.{ext}"
+    fixture_lib = EXP_DIR / f"rust-fixture/target/release/libffi_bench_fixture.{ext}"
+    if not tachibana_lib.is_file():
+        run_cmd(["cargo", "build", "--release", "--locked", "--offline", "-p", "tachibana-ffi"])
+    if not fixture_lib.is_file():
+        run_cmd([
+            "cargo", "build", "--release", "--locked", "--offline",
+            "--manifest-path", str(EXP_DIR / "rust-fixture/Cargo.toml"),
+        ])
+    return tachibana_lib, fixture_lib
+
+
+def ensure_oxikt_fixture_bindings(fixture_lib: Path) -> None:
+    out_dir = EXP_DIR / "jvm/build/generated-oxikt-fixture"
+    if not (out_dir / "jvmMain/kotlin").is_dir():
+        bindgens = list((ROOT / "packages/kmp/build/uniffi/bindgen").glob("*/bin/uniffi-bindgen-kotlin-multiplatform"))
+        if not bindgens:
+            run_cmd([str(ROOT / "packages/kmp/gradlew"), "-p", str(ROOT / "packages/kmp"), ":tachibana-bindings:installBindgen"])
+            bindgens = list((ROOT / "packages/kmp/build/uniffi/bindgen").glob("*/bin/uniffi-bindgen-kotlin-multiplatform"))
+        if not bindgens:
+            raise SystemExit("Could not locate OxiKT uniffi-bindgen-kotlin-multiplatform binary")
+        run_cmd([str(bindgens[0]), "--library", str(fixture_lib), "--out-dir", str(out_dir)])
+    kmp_jar = ROOT / "packages/kmp/build/libs/tachibana-kmp-jvm-2.0.0.jar"
+    bindings_jar = ROOT / "packages/kmp/tachibana-bindings/build/libs/tachibana-bindings-jvm-2.0.0.jar"
+    if not kmp_jar.is_file() or not bindings_jar.is_file():
+        run_cmd([str(ROOT / "packages/kmp/gradlew"), "-p", str(ROOT / "packages/kmp"), ":jvmJar", ":tachibana-bindings:jvmJar"])
+
+
+def ensure_java_ffm_bindings(tachibana_lib: Path, fixture_lib: Path) -> list[str]:
+    bindgen = EXP_DIR / "bindgen-java/target/release/ffi_bench_bindgen_java"
+    if not bindgen.is_file():
+        run_cmd([
+            "cargo", "build", "--release", "--locked", "--offline",
+            "--manifest-path", str(EXP_DIR / "bindgen-java/Cargo.toml"),
+        ])
+    out_dir = EXP_DIR / "jvm/build/generated-ffm"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    run_cmd([str(bindgen), "generate", "--no-format", "--out-dir", str(out_dir), str(tachibana_lib)])
+    run_cmd([str(bindgen), "generate", "--no-format", "--out-dir", str(out_dir), str(fixture_lib)])
+    return patch_java_ffm_external_option_bug(out_dir)
+
+
+def run_jvm_variant(variant: str, args: argparse.Namespace) -> int:
+    tachibana_lib, fixture_lib = ensure_host_release_libs()
+    patched_files: list[str] = []
+    if variant == "jvm-jna":
+        ensure_oxikt_fixture_bindings(fixture_lib)
+        subproj = ":jna"
+        verify_task = ":jna:verifyJna"
+        generator_info = "oxikt-1.5.0 (uniffi-bindgen-kotlin-multiplatform 1.3.2, uniffi 0.32.0)"
+    else:
+        patched_files = ensure_java_ffm_bindings(tachibana_lib, fixture_lib)
+        subproj = ":ffm"
+        verify_task = ":ffm:verifyFfm"
+        generator_info = "uniffi-bindgen-java 0.5.2 (uniffi_bindgen 0.32.2; 0.5.0 failed to build against 0.32.0 due to toml 0.9 vs 1.2)"
+
+    gradle = str(ROOT / "packages/kmp/gradlew")
+    jvm_dir = str(EXP_DIR / "jvm")
+    verify_cmd = [gradle, "-p", jvm_dir, verify_task]
+    if args.tamper_span:
+        verify_cmd.append("-PtamperSpan=true")
+    if args.sudachi:
+        verify_cmd.append(f"-PsudachiPath={Path(args.sudachi).resolve()}")
+
+    if args.verify:
+        res = run_cmd(verify_cmd, check=False)
+        sys.stdout.write(res.stdout)
+        sys.stderr.write(res.stderr)
+        return res.returncode
+
+    out_dir = make_run_dir(variant, args.run_id)
+    payload_file = out_dir / f"{variant}-payload.json"
+    res = run_cmd([*verify_cmd, f"-PpayloadOutput={payload_file}"], check=False)
+    sys.stdout.write(res.stdout)
+    sys.stderr.write(res.stderr)
+    if res.returncode != 0:
+        return res.returncode
+
+    jmh_out = out_dir / f"{variant}-jmh.json"
+    jmh_cmd = [
+        gradle, "-p", jvm_dir, f"{subproj}:runJmh",
+        f"-PjmhOutput={jmh_out}",
+        f"-PjmhForks={args.jmh_forks}",
+        f"-PjmhWarmup={args.jmh_warmup}",
+        f"-PjmhIters={args.jmh_iters}",
+        f"-PjmhTime={args.jmh_time}",
+        f"-PjmhFilter={args.jmh_filter}",
+    ]
+    if args.sudachi:
+        jmh_cmd.append(f"-PsudachiPath={Path(args.sudachi).resolve()}")
+    jmh_res = run_cmd(jmh_cmd, check=False)
+    (out_dir / f"{variant}-jmh.log").write_text(jmh_res.stdout + "\n" + jmh_res.stderr)
+    if jmh_res.returncode != 0:
+        sys.stderr.write(jmh_res.stdout)
+        sys.stderr.write(jmh_res.stderr)
+        return jmh_res.returncode
+
+    java_ver = run_cmd(["java", "-version"], check=False).stderr.strip().splitlines()[0] if True else "unknown"
+    manifest = {
+        **git_metadata(),
+        "variant": variant,
+        "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "platform": platform.system().lower(),
+        "arch": platform.machine(),
+        "java_version": java_ver,
+        "generator": generator_info,
+        "post_generation_patches": patched_files,
+        "cases_sha256": sha256_file(CASES_PATH),
+        "native_libraries_sha256": {
+            tachibana_lib.name: sha256_file(tachibana_lib),
+            fixture_lib.name: sha256_file(fixture_lib),
+        },
+        "analyzer_status": f"on:{sha256_file(Path(args.sudachi))[:12]}" if args.sudachi else "unavailable (no licensed system.dic provided)",
+        "jmh_settings": {
+            "forks": args.jmh_forks,
+            "warmup": args.jmh_warmup,
+            "iters": args.jmh_iters,
+            "time": args.jmh_time,
+            "filter": args.jmh_filter,
+        },
+        "artifacts": {
+            "jmh": jmh_out.name,
+            "jmh_log": f"{variant}-jmh.log",
+            "payload": payload_file.name,
+        },
+    }
+    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    print(f"Saved {variant} JMH results in {out_dir.relative_to(ROOT)}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run Task 7 FFI transport verification and benchmarks.")
     parser.add_argument(
@@ -364,6 +521,11 @@ def main() -> int:
     parser.add_argument("--cold-samples", type=int, default=5, help="Number of fresh-process cold-start samples on Android.")
     parser.add_argument("--allow-emulator", action="store_true", help="Allow non-hardware emulator smoke measurements.")
     parser.add_argument("--repeat", type=int, default=1, help="Repeat identical measurement runs to quantify run-to-run noise.")
+    parser.add_argument("--jmh-forks", type=int, default=1, help="JMH fork count for JVM variants.")
+    parser.add_argument("--jmh-warmup", type=int, default=3, help="JMH warmup iterations for JVM variants.")
+    parser.add_argument("--jmh-iters", type=int, default=5, help="JMH measurement iterations for JVM variants.")
+    parser.add_argument("--jmh-time", default="1s", help="JMH iteration duration for JVM variants.")
+    parser.add_argument("--jmh-filter", default="BridgeBenchmark", help="JMH benchmark filter regex.")
     parser.add_argument("--run-id", help="Override output directory name under data/evaluation/ffi-benchmark/.")
     args = parser.parse_args()
 
@@ -371,6 +533,8 @@ def main() -> int:
         return run_rust_control(args)
     if args.variant == "android-jna":
         return run_android_jna(args)
+    if args.variant in ("jvm-jna", "jvm-ffm"):
+        return run_jvm_variant(args.variant, args)
     raise SystemExit(f"Variant {args.variant!r} is scheduled for a later Task 7 step.")
 
 

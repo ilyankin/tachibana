@@ -27,10 +27,36 @@ artifacts. Raw results and run manifests are written under `data/evaluation/ffi-
 ```sh
 experiments/ffi-benchmark/run rust-control --verify
 experiments/ffi-benchmark/run rust-control --verify --tamper-span   # must fail
-experiments/ffi-benchmark/run rust-control --measure
+experiments/ffi-benchmark/run rust-control --measure --repeat 2     # measures run-to-run noise
 # Optional licensed Sudachi run:
 experiments/ffi-benchmark/run rust-control --measure --sudachi /path/to/system.dic
 ```
+
+### Desktop JVM comparison (`jvm-jna` vs `jvm-ffm`, JDK 25 + JMH)
+
+Both variants execute `jvm/src/jmh/java/BridgeBenchmark.java` in separate JVM processes with
+`--enable-native-access=ALL-UNNAMED` against the exact same hashed release native binaries
+(`libtachibana_ffi` and `libffi_bench_fixture`).
+
+```sh
+experiments/ffi-benchmark/run jvm-jna --verify
+experiments/ffi-benchmark/run jvm-ffm --verify
+experiments/ffi-benchmark/run jvm-jna --measure
+experiments/ffi-benchmark/run jvm-ffm --measure
+```
+
+Notes on Java FFM generator compatibility:
+- `uniffi-bindgen-java 0.5.0` fails to compile against `uniffi_bindgen 0.32.0` due to a `toml 0.9`
+  vs `toml 1.x` type mismatch in `uniffi_bindgen::interface::rename`. `0.5.2` (with
+  `uniffi_bindgen 0.32.2`) compiles and passes wire checksums against our unmodified `0.32.0`
+  libraries.
+- `uniffi-bindgen-java 0.5.2` omits the `uniffi.tachibana.` external package qualifier for
+  `Option<Box<InstallConflict>>` in `FfiException.java` and
+  `FfiConverterOptionalTypeInstallConflict.java`; `run` applies a narrow two-file import patch
+  and records it in `manifest.json`.
+- Java FFM maps Rust unsigned integers (`u32`/`u64`) to signed `int`/`long`, omits Kotlin default
+  arguments (all 14 fields of `JapaneseLookupOptions` and all 8 fields of `ResolveRequest` must be
+  passed explicitly), and emits unannotated nullable references by default.
 
 ### Android OxiKT/JNA baseline (`android-jna`)
 
