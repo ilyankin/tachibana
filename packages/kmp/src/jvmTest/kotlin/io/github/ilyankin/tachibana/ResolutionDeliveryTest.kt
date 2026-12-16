@@ -1,5 +1,6 @@
 package io.github.ilyankin.tachibana
 
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
@@ -11,9 +12,12 @@ class ResolutionDeliveryTest {
         val worker = Executors.newSingleThreadExecutor()
         worker.asCoroutineDispatcher().use { dispatcher ->
             var closed = 0
+            val gate = CountDownLatch(1)
+            worker.execute { gate.await(5, TimeUnit.SECONDS) }
             val task = launch(start = CoroutineStart.UNDISPATCHED) {
                 acquireNative(dispatcher) { AutoCloseable { closed++ } }
             }
+            gate.countDown()
             worker.submit {}.get(5, TimeUnit.SECONDS)
             task.cancelAndJoin()
             assertEquals(1, closed)
@@ -32,9 +36,12 @@ class ResolutionDeliveryTest {
                 TachibanaEngine.open(dir, dispatcher = dispatcher).use { engine ->
                     engine.session().use { session ->
                         repeat(32) {
+                            val gate = CountDownLatch(1)
+                            worker.execute { gate.await(5, TimeUnit.SECONDS) }
                             val task = launch(start = CoroutineStart.UNDISPATCHED) {
                                 session.resolve("食べました", 0u).use { fail("caller should be cancelled") }
                             }
+                            gate.countDown()
                             worker.submit {}.get(5, TimeUnit.SECONDS)
                             task.cancelAndJoin()
                         }

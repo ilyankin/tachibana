@@ -25,6 +25,10 @@ allprojects {
                 }
             }
             repositories {
+                maven {
+                    name = "BridgeTest"
+                    url = rootProject.layout.buildDirectory.dir("bridge-repo").get().asFile.toURI()
+                }
                 val ghUser = providers.gradleProperty("gpr.user")
                     .orElse(providers.environmentVariable("GITHUB_ACTOR"))
                 val ghToken = providers.gradleProperty("gpr.key")
@@ -44,18 +48,20 @@ allprojects {
     }
 }
 
+val mobileOnly = providers.gradleProperty("mobileOnly").map(String::toBoolean).orElse(false).get()
+
 kotlin {
     explicitApi()
     @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
     abiValidation()
 
-    jvm()
+    if (!mobileOnly) jvm()
 
     android {
         namespace = "io.github.ilyankin.tachibana"
         compileSdk = 37
         minSdk = 24
-        withHostTest {}
+        if (!mobileOnly) withHostTest {}
         withDeviceTestBuilder { sourceSetTreeName = "test" }.configure {
             instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         }
@@ -79,20 +85,22 @@ kotlin {
     }
 }
 
-// Android host tests execute Android bindings on the host JVM. Supply only the matching
-// native resources from JVM artifacts, keeping their duplicate Kotlin classes off the classpath.
-val hostRuntime = configurations.named("jvmRuntimeClasspath")
-val hostLibraries = tasks.register<Sync>("extractHostLibraries") {
-    dependsOn(hostRuntime)
-    from(hostRuntime.map { files ->
-        files.filter { it.extension == "jar" }.map { zipTree(it) }
-    })
-    include("**/*.dylib", "**/*.jnilib", "**/*.so", "**/*.dll")
-    includeEmptyDirs = false
-    into(layout.buildDirectory.dir("host-libraries"))
-}
-afterEvaluate {
-    tasks.named<Test>("testAndroidHostTest") {
-        classpath += files(hostLibraries)
+if (!mobileOnly) {
+    // Android host tests execute Android bindings on the host JVM. Supply only the matching
+    // native resources from JVM artifacts, keeping their duplicate Kotlin classes off the classpath.
+    val hostRuntime = configurations.named("jvmRuntimeClasspath")
+    val hostLibraries = tasks.register<Sync>("extractHostLibraries") {
+        dependsOn(hostRuntime)
+        from(hostRuntime.map { files ->
+            files.filter { it.extension == "jar" }.map { zipTree(it) }
+        })
+        include("**/*.dylib", "**/*.jnilib", "**/*.so", "**/*.dll")
+        includeEmptyDirs = false
+        into(layout.buildDirectory.dir("host-libraries"))
+    }
+    afterEvaluate {
+        tasks.named<Test>("testAndroidHostTest") {
+            classpath += files(hostLibraries)
+        }
     }
 }

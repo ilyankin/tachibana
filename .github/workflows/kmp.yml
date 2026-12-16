@@ -1,0 +1,84 @@
+# Runs macOS host/iOS simulator/ABI verification and isolated Android x86_64 release consumption.
+# Unavailable CI lanes (verified locally before release):
+# - arm64-v8a 16 KB page-size runtime (ELF alignment and zipalign -P 16 are checked here)
+# - armeabi-v7a 32-bit runtime (packaged binary presence is checked by verify-apk.sh)
+# - Licensed Sudachi system.dic runtime (-PsmokeAssets=...)
+# - Physical Android arm64 and iOS arm64 devices (iosArm64 is cross-compiled and ABI-checked)
+name: KMP bridge
+on:
+  push:
+    branches: [main]
+    paths: &bridge
+      - 'packages/kmp/**'
+      - 'packages/kmp-consumer-test/**'
+      - 'crates/tachibana-ffi/**'
+      - 'crates/tachibana-sudachi/**'
+      - 'third_party/**'
+      - 'src/**'
+      - 'build.rs'
+      - '**/Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - '**/uniffi.toml'
+      - '.github/workflows/kmp.yml'
+  pull_request:
+    paths: *bridge
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sdk:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Prepare native targets
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_ARM64" >> "$GITHUB_ENV"
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.14206865"
+      - name: Verify host, simulator and ABI
+        working-directory: packages/kmp
+        run: ./gradlew jvmTest testAndroidHostTest iosSimulatorArm64Test checkKotlinAbi
+      - name: Assemble mobile repository
+        working-directory: packages/kmp
+        run: |
+          ./gradlew -PmobileOnly=true -PreleaseBuild=true \
+            publishKotlinMultiplatformPublicationToBridgeTestRepository \
+            publishAndroidPublicationToBridgeTestRepository \
+            publishIosArm64PublicationToBridgeTestRepository \
+            publishIosSimulatorArm64PublicationToBridgeTestRepository
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mobile-repository
+          path: packages/kmp/build/bridge-repo
+          retention-days: 1
+          if-no-files-found: error
+
+  consumer:
+    needs: sdk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: mobile-repository
+          path: packages/kmp/build/bridge-repo
+      - name: Set up Android emulator
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.14206865" "system-images;android-35;google_apis;x86_64"
+          echo no | avdmanager create avd -n consumer -k "system-images;android-35;google_apis;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -avd consumer -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+      - name: Check the minified consumer
+        timeout-minutes: 20
+        run: |
+          python3 packages/kmp-consumer-test/verify-repo.py
+          packages/kmp/gradlew -p packages/kmp-consumer-test :app:assembleDebug :app:assembleRelease
+          packages/kmp-consumer-test/verify-apk.sh packages/kmp-consumer-test/app/build/outputs/apk/release/app-release.apk
+          adb wait-for-device
+          until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done
+          packages/kmp/gradlew -p packages/kmp-consumer-test :app:connectedReleaseAndroidTest

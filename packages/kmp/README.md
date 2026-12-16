@@ -24,7 +24,7 @@ Run commands from `packages/kmp/`:
 ./gradlew jvmTest testAndroidHostTest iosSimulatorArm64Test connectedAndroidDeviceTest checkKotlinAbi
 
 # Release build and local Maven publication for Android (arm64-v8a, armeabi-v7a, x86_64), iOS, and KMP metadata
-./gradlew -PreleaseBuild=true \
+./gradlew -PmobileOnly=true -PreleaseBuild=true \
   publishKotlinMultiplatformPublicationToMavenLocal \
   publishAndroidPublicationToMavenLocal \
   publishIosArm64PublicationToMavenLocal \

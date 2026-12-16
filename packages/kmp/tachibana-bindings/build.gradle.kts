@@ -26,11 +26,13 @@ val isReleaseBuild = providers.gradleProperty("releaseBuild")
     .map { it.equals("true", ignoreCase = true) }
     .orElse(false)
 
+val mobileOnly = providers.gradleProperty("mobileOnly").map(String::toBoolean).orElse(false).get()
+
 kotlin {
     @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
     abiValidation()
 
-    jvm()
+    if (!mobileOnly) jvm()
 
     android {
         namespace = "io.github.ilyankin.tachibana.bindings"
@@ -81,6 +83,8 @@ tasks.withType<CargoBuildTask>().configureEach {
     val isIos = taskName.contains("Ios", ignoreCase = true)
 
     if (isAndroid) {
+        // Keep symbols in the private Cargo output for crash reports. AGP strips packaged libraries.
+        if (isReleaseBuild.get()) additionalEnvironment.put("CARGO_PROFILE_RELEASE_STRIP", "none")
         additionalEnvironment.put(
             "RUSTFLAGS",
             isReleaseBuild.map { rel ->
