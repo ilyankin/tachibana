@@ -3,6 +3,9 @@ package io.github.ilyankin.tachibana
 import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.withContext
@@ -10,6 +13,8 @@ import uniffi.tachibana.ContractErrorCode
 import uniffi.tachibana.ImportProgress
 import uniffi.tachibana.InstalledDictionary
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 
 /**
  * Installs a Yomitan ZIP dictionary selected via Android Storage Access Framework (`content://` [uri]).
@@ -23,35 +28,45 @@ public suspend fun TachibanaCatalog.importUri(
     replaceDictionaryId: String? = null,
     onProgress: (suspend (ImportProgress) -> Unit)? = null,
     progressPollIntervalMs: Long = TachibanaCatalog.DEFAULT_PROGRESS_POLL_MS,
-): InstalledDictionary {
-    val stagingFile = withContext(Dispatchers.IO) {
-        val tempFile = File.createTempFile("tachibana-import-", ".zip", context.cacheDir)
-        try {
-            val input = context.contentResolver.openInputStream(uri)
-                ?: throw TachibanaException(
-                    code = ContractErrorCode.IO,
-                    detail = "ContentResolver returned null InputStream for $uri",
-                )
-            input.use { src ->
-                tempFile.outputStream().use { dst ->
-                    src.copyTo(dst)
+): InstalledDictionary = withStagedArchive(context.cacheDir, { context.contentResolver.openInputStream(uri) }) {
+    importFile(it.absolutePath, replaceDictionaryId, onProgress, progressPollIntervalMs)
+}
+
+internal suspend fun <T> withStagedArchive(
+    cacheDir: File,
+    open: () -> InputStream?,
+    consume: suspend (File) -> T,
+): T {
+    // Keep ownership outside the dispatcher switch. Cancellation can discard its return value.
+    var staged: File? = null
+    try {
+        val archive = try {
+            withContext(Dispatchers.IO) {
+                val file = File.createTempFile("tachibana-import-", ".zip", cacheDir)
+                staged = file
+                val input = open() ?: throw IOException("Provider returned no stream")
+                input.use { source ->
+                    file.outputStream().use { sink ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            ensureActive()
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            sink.write(buffer, 0, count)
+                        }
+                    }
                 }
+                file
             }
-            tempFile
-        } catch (err: Throwable) {
-            tempFile.delete()
-            throw err
+        } catch (error: IOException) {
+            throw TachibanaException(ContractErrorCode.IO, "Cannot copy dictionary archive", cause = error)
+        } catch (error: SecurityException) {
+            throw TachibanaException(ContractErrorCode.IO, "Dictionary access denied", cause = error)
         }
-    }
-    return try {
-        importFile(
-            archivePath = stagingFile.absolutePath,
-            replaceDictionaryId = replaceDictionaryId,
-            onProgress = onProgress,
-            progressPollIntervalMs = progressPollIntervalMs,
-        )
+        currentCoroutineContext().ensureActive()
+        return consume(archive)
     } finally {
-        stagingFile.delete()
+        withContext(NonCancellable + Dispatchers.IO) { staged?.delete() }
     }
 }
 

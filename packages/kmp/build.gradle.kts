@@ -37,6 +37,9 @@ kotlin {
         compileSdk = 37
         minSdk = 24
         withHostTest {}
+        withDeviceTestBuilder { sourceSetTreeName = "test" }.configure {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        }
         optimization {
             consumerKeepRules.apply {
                 publish = true
@@ -51,6 +54,9 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(libs.kotlinx.coroutines.core)
+        }
+        getByName("androidDeviceTest").dependencies {
+            implementation("androidx.test:runner:1.7.0")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
