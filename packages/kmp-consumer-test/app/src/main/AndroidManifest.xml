@@ -1,1 +1,8 @@
-<manifest><application /></manifest>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Host for TapOnMainTest. Instrumentation cannot launch an activity from the test APK in the app process. -->
+        <activity
+            android:name="io.github.ilyankin.consumer.RenderActivity"
+            android:exported="true" />
+    </application>
+</manifest>

@@ -102,6 +102,21 @@ TachibanaEngine.open(storeDir, sudachi = sudachi).use { engine ->
 sudachi.close()
 ```
 
+### Run a tap in one dispatch
+
+Each suspend call switches to the session dispatcher and back. From `Dispatchers.Main`, wrap a series of calls in one
+`withContext` on the dispatcher the engine was opened with (`Dispatchers.IO` by default). The inner calls then run
+without switching threads; cancellation works the same way.
+
+```kotlin
+val loaded = withContext(Dispatchers.IO) {
+    session.resolve(text, position).use { handle -> handle.loadWords(handle.words) }
+}
+```
+
+On a Pixel 9 this saved about 1 ms per tap with an idle UI and about 3 ms while the UI redraws every frame
+([measurements](../../experiments/ffi-benchmark/results.md#facade-handoff-cost-pixel-9-task-8)).
+
 ### Android Storage Access Framework (`Uri`) import
 
 On Android, `androidMain` provides `importUri` and `importUriFlow` extensions on `TachibanaCatalog` that stage the

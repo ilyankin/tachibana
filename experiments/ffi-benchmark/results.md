@@ -10,7 +10,7 @@ alternative.
 |---|---|---|---|---|
 | Android (`minSdk 24`, `compileSdk 37`) | OxiKT 1.5.0 / UniFFI `0.32.0` / JNA `5.19.1` | `uniffi-bindgen-java 0.5.2` + PanamaPort `Core:v0.1.5` | **Reject** | Crashes with `SIGSEGV` inside ART `libart.so` (`dalvik.system.DexFile.openInMemoryDexFiles`) on Pixel 9 Android 17 (API 37); fails with `VerifyError` on API 31 (pre-API 33 `VarHandle`); excludes API 24–25 (requires JNA fallback); pulls 8 non-SDK/hidden-API transitive libraries. |
 | Android (`minSdk 24`, `compileSdk 37`) | OxiKT 1.5.0 / UniFFI `0.32.0` / JNA `5.19.1` | Mozilla `uniffi-bindgen-kotlin-jni 0.33.0` (experimental) | **Defer (re-evaluate when upstream matures)** | Strong hardware wins on Pixel 9 (**1.29x–15.6x** faster than Mozilla JNA 0.33; **2.14x–58.0x** faster than OxiKT 0.32; cold `.so` load **3.26 ms** vs **13.3–17.2 ms**; **-483 KB** native arm64 size vs OxiKT), but blocked against unmodified `tachibana` by upstream `E0639` on external `#[non_exhaustive]` structs (140 errors, see [repro-non-exhaustive](mozilla-033/repro-non-exhaustive/README.md)), emits 354 Rust 2024 `E0133` warnings, and is marked experimental by Mozilla. |
-| Android (`minSdk 24`, `compileSdk 37`) | OxiKT 1.5.0 / UniFFI `0.32.0` / JNA `5.19.1` | Mozilla `uniffi_bindgen 0.33.0` (stock Kotlin/JNA) | **Track for next major UniFFI bump** | Clean build and full parity without workarounds; **1.69x–3.65x** faster than OxiKT 1.5.0 on Pixel 9 with **2.5x–4.8x** fewer allocations and **-364 KB** native size (drops `liboxikt_runtime.so`), but loses KMP/iOS unified generation and requires a major `tachibana` UniFFI bump (`0.32.0` → `0.33.0`). |
+| Android (`minSdk 24`, `compileSdk 37`) | OxiKT 1.5.0 / UniFFI `0.32.0` / JNA `5.19.1` | Mozilla `uniffi_bindgen 0.33.0` (stock Kotlin/JNA) | **Track for next major UniFFI bump** | Clean build and full parity without workarounds; **1.70x–3.65x** faster than OxiKT 1.5.0 on Pixel 9 in the 6 of 9 workloads where all 5 pairs agree (`ffiLoadSelected`, `ffiLookupWords` and `ffiTermMeta` are inconclusive), with **2.5x–4.8x** fewer allocations and **-364 KB** native size (drops `liboxikt_runtime.so`), but loses KMP/iOS unified generation and requires a major `tachibana` UniFFI bump (`0.32.0` → `0.33.0`). |
 | Desktop JVM (JDK 25) | OxiKT 1.5.0 / UniFFI `0.32.0` / JNA `5.19.1` | `uniffi-bindgen-java 0.5.2` (standard `java.lang.foreign`) | **Retain OxiKT for KMP; consider FFM only for a dedicated JDK 22+ JVM-only artifact** | Real reader speedups (**1.66x–39.5x**, end-to-end tap **2.06x** faster, 57% fewer bytes allocated), but **0.83x** slower on large record batches (`1,000` records), requires `--enable-native-access`, needs a 2-file post-generation patch for `Option<Box<InstallConflict>>`, loses Kotlin defaults/unsigned types/nullability, and JVM publication is not yet part of the mobile SDK release. |
 
 ## Test environment and provenance
@@ -75,10 +75,10 @@ Metrics keep measurement kinds separate:
 | Android Pixel 9 | `android-jna-033` (Mozilla JNA 0.33) | `ffiAnalyzeText` | AndroidX batch median | 16.74 | 8.9% | 72 | **3.65x** vs OxiKT |
 | Android Pixel 9 | `android-jna-033` (Mozilla JNA 0.33) | `ffiLoadResource` | AndroidX batch median | 24.42 | 12.4% | 90 | **3.18x** vs OxiKT |
 | Android Pixel 9 | `android-jna-033` (Mozilla JNA 0.33) | `ffiLookupJapaneseAt` | AndroidX batch median | 53.32 | 12.4% | 129 | **1.75x** vs OxiKT |
-| Android Pixel 9 | `android-jna-033` (Mozilla JNA 0.33) | `ffiTermMeta` | AndroidX batch median | 64.63 | 152.2% | 182 | **1.75x** vs OxiKT |
+| Android Pixel 9 | `android-jna-033` (Mozilla JNA 0.33) | `ffiTermMeta` | AndroidX batch median | 64.63 | 152.2% | 182 | Inconclusive: paired ratios 0.80x–3.92x, pair 2 slower |
 | Android Pixel 9 | `android-jna-033` (Mozilla JNA 0.33) | `ffiResolve` | AndroidX batch median | 71.87 | 8.5% | 168 | **1.70x** vs OxiKT |
-| Android Pixel 9 | `android-jna-033` (Mozilla JNA 0.33) | `ffiLoadSelected` | AndroidX batch median | 195.51 | 71.8% | 269 | Paired median **1.80x** vs OxiKT |
-| Android Pixel 9 | `android-jna-033` (Mozilla JNA 0.33) | `ffiLookupWords` | AndroidX batch median | 111.05 | 154.8% | 241 | **1.69x** vs OxiKT |
+| Android Pixel 9 | `android-jna-033` (Mozilla JNA 0.33) | `ffiLoadSelected` | AndroidX batch median | 195.51 | 71.8% | 269 | Inconclusive: paired ratios 0.71x–1.98x, pair 3 slower |
+| Android Pixel 9 | `android-jna-033` (Mozilla JNA 0.33) | `ffiLookupWords` | AndroidX batch median | 111.05 | 154.8% | 241 | Inconclusive: paired ratios 0.75x–3.78x, pair 3 slower |
 | Android Pixel 9 | `android-jna-033` (Mozilla JNA 0.33) | `publicTapEndToEnd` | AndroidX batch median | 1099.86 | 28.3% | 547 | **1.72x** vs OxiKT |
 | Android Pixel 9 | `android-jna-033` (Mozilla JNA 0.33) | `publicEmptyTapCleanup` | AndroidX batch median | 487.85 | 24.7% | 163 | **1.98x** vs OxiKT |
 | Android Pixel 9 | `android-jni-033` (Mozilla JNI 0.33*) | `ffiAnalyzeText` | AndroidX batch median | 1.08 | 18.7% | 7 | **15.60x** vs JNA 0.33; **58.01x** vs OxiKT |
@@ -95,7 +95,7 @@ Metrics keep measurement kinds separate:
 | Android API 35 16KB (emu) | `android-panama` (`Core:v0.1.5`) | `BridgeParityTest` | parity only | — | — | — | Passed unminified + R8 minified + tamper rejection (non-hardware emulator; no hardware timing claimed) |
 
 \* `android-jni-033` required stripping `#[non_exhaustive]` in the disposable `build/engine-src/` copy to bypass upstream `E0639` on external structs.
-Note on Android unlocked-clock variance: On non-rooted Pixel 9, occasional runs of JNA variants migrated to a lower-frequency core cluster, causing >100% run-to-run spread on 3 JNA workloads while `android-jni-033` stayed within 9–19% spread across all 5 blocks.
+Note on Android unlocked-clock variance: On non-rooted Pixel 9, occasional runs of JNA variants migrated to a lower-frequency core cluster. Run-to-run spread exceeds 100% on 4 `android-jna` workloads and 2 `android-jna-033` workloads; `android-jni-033` stayed within 9–48%. A speedup counts as conclusive only when the candidate is faster in all 5 pairs; every `android-jni-033` comparison meets this, `android-jna-033` vs OxiKT fails it on 3 workloads.
 
 ### Android cold start and packaging (`arm64-v8a`, Pixel 9)
 
@@ -105,8 +105,10 @@ Cold-start medians across 15 fresh-process samples per variant (3 per pair × 5 
 |---|---:|---:|---:|---:|---:|---:|
 | `android-jna` (OxiKT 1.5.0 / 0.32) | 13.33 | 5.74 | 5.75 | 1644.0 | 6,999,128 B (`libtachibana_ffi` + `liboxikt_runtime` + `libjnidispatch`) | 47,544,087 B (3 ABIs) |
 | `android-jna-033` (Mozilla JNA 0.33) | 17.24 | 3.67 | 5.07 | 1653.5 | 6,634,864 B (`libtachibana_ffi` + `libjnidispatch`) | 33,458,033 B (`arm64-v8a`) |
-| `android-jni-033` (Mozilla JNI 0.33) | **3.26** | 5.16 | 6.20 | 1646.3 | **6,515,736 B** (`libtachibana_jni_033` only) | **33,230,094 B** (`arm64-v8a`) |
+| `android-jni-033` (Mozilla JNI 0.33) | **3.26** | 5.16 | 6.20 | 1646.3 | **6,515,736 B** (`libtachibana_jni_033` only) | 33,230,094 B (`arm64-v8a`) |
 | `android-panama` (`Core:v0.1.5`) | crashed (API 37) | — | — | — | 6,471,496 B (`libtachibana_ffi` only, bit-for-bit match with `android-jna`) | n/a (adds 8 PanamaPort DEX artifacts) |
+
+Bench APK sizes are not comparable across rows: the `android-jna` APK packages three ABIs, the 0.33 variants only `arm64-v8a`. Compare the per-ABI `.so` column instead.
 
 All tested Android APKs (`android-jna`, `android-jna-033`, `android-jni-033`, `android-panama`) passed `zipalign -c -P 16 4` and `0x4000` ELF `LOAD` alignment checks on `arm64-v8a`.
 
@@ -157,8 +159,58 @@ Trade-off: keeping `panic=abort` in production saves ~347–533 KB per ABI (~1.4
 
 ### R8 minification and dispatcher concurrency (Pixel 9, `android-jna`, `thermal=0`)
 
-- **R8 minification (`pixel9-r8-on` vs `pixel9-p5r-android-jna`, declared `build_settings.r8_minify`):** Warm FFI latencies are neutral within normal run-to-run variation (`0.88x–1.02x` across all 7 `ffi*` calls; `ffiResolve` 110.7 vs 125.3 µs, `ffiLoadSelected` 127.1 vs 127.4 µs, `ffiLookupWords` 170.4 vs 173.7 µs). All minified variants (`android-jna`, `android-jna-033`, `android-jni-033`, and `android-panama` on API 35) passed full parity, cancellation, and error-correlation checks.
-- **Dispatcher thread pool (`pixel9-disp4r` with `4` threads vs `pixel9-p5r-android-jna` with `1` thread, declared `build_settings.dispatcher_threads`):** Direct `ffi*` calls stay flat (`0.86x–1.00x`), while sequential coroutine taps slow down (`publicTapEndToEnd` **1662 µs → 3498 µs**, `0.47x`; `publicEmptyTapCleanup` **1050 µs → 1910 µs**, `0.55x`) due to thread-pool wakeup and core migration. Cancellation remains independent of blocked workers (verified by `CancellationTest` and the 32× undelivered cancellation + 33rd resolution replay inside `BridgeParityTest`).
+- **R8 minification (`pixel9-r8-on` vs `pixel9-p5r-android-jna`, declared `build_settings.r8_minify`; one unpaired run, order not alternated):** Warm FFI latencies are neutral within normal run-to-run variation (`0.88x–1.02x` across all 7 `ffi*` calls; `ffiResolve` 110.7 vs 125.3 µs, `ffiLoadSelected` 127.1 vs 127.4 µs, `ffiLookupWords` 170.4 vs 173.7 µs). All minified variants (`android-jna`, `android-jna-033`, `android-jni-033`, and `android-panama` on API 35) passed full parity, cancellation, and error-correlation checks.
+- **Dispatcher thread pool (`pixel9-disp4r` with `4` threads vs `pixel9-p5r-android-jna` with `1` thread, declared `build_settings.dispatcher_threads`; one unpaired run, order not alternated):** Direct `ffi*` calls stay flat (`0.86x–1.00x`), while sequential coroutine taps slow down (`publicTapEndToEnd` **1662 µs → 3498 µs**, `0.47x`; `publicEmptyTapCleanup` **1050 µs → 1910 µs**, `0.55x`) due to thread-pool wakeup and core migration. Cancellation remains independent of blocked workers (verified by `CancellationTest` and the 32× undelivered cancellation + 33rd resolution replay inside `BridgeParityTest`).
+
+## Facade handoff cost (Pixel 9, Task 8)
+
+Question: why a public suspend tap costs several times more than the FFI calls inside it. The tap is
+`session.resolve("🍣食べました", 2u).use { it.loadWords(it.words) }`. Each suspend call enters `withContext(dispatcher)`
+in `NativeCall.kt`, so the tap switches to the worker and back twice. Raw data lives under
+`data/evaluation/ffi-benchmark/handoff-8-*`; `thermal_status_end` and `thermalThrottleSleepSeconds` were 0 in every run.
+
+### Tight benchmark loop (AndroidX Benchmark, `status=speed`, single-thread executor)
+
+| Workload | Dispatches to worker | Median of 5 runs (µs) | Range (µs) |
+|---|---:|---:|---:|
+| `ffiResolve` + `ffiLoadSelected`, direct | 0 | 238 | 237–243 |
+| `publicTapSingleHop`, one `withContext` around the tap | 1 | 519 | 501–545 |
+| `publicTapEndToEnd`, current usage | 2 | 1916 | 1769–2491 |
+
+`verifyDispatchCounts` checks the dispatch counts outside the timed loop. Runs: `handoff-8-1-run{1..5}`.
+A Perfetto trace of 50 taps (`handoff-8-2-trace1`) shows wake-to-run latency of 41.5 µs p50 and 65.5 µs p95 per
+handoff, 168 µs per tap. That is about 10% of the gap. The worker ran on mid cores at 600–730 MHz.
+
+### Spaced taps from `Dispatchers.Main` (`TapOnMainTest`, release, R8 off, `status=speed`)
+
+100 taps per variant and UI state, 300–500 ms apart (seed 83), alternating order, SDK default dispatcher.
+Variant A is the current usage; variant B wraps the same calls in one `withContext(Dispatchers.IO)`.
+Paired A − B is computed per round from `taps-main.json`.
+
+| UI | A p50 (µs) | B p50 (µs) | Paired A − B p50 (µs) | Rounds where A is slower |
+|---|---:|---:|---:|---:|
+| Redraws every frame | 12461–13523 | 9115–10961 | 2822–3571 | 79–90% |
+| Idle | 7209–7716 | 6373–6892 | 881–1241 | 66% |
+
+Ranges cover `handoff-8-3-speed-run1` and `-run2`. Earlier runs at `status=verify` (`handoff-8-3-run1`, `-run2`)
+gave the same picture, so AOT compilation does not explain the cost.
+
+The trace of 60 variant-A taps with rendering (`handoff-8-3-speed-trace1`) shows:
+
+- The resume on Main after `resolve` waits 1403 µs p50 when Main is inside `Choreographer#doFrame` (30 of 60 taps)
+  and 227 µs otherwise.
+- The worker runs on CPU for 6447 µs p50 per tap, against 238 µs for the same FFI work in the tight loop. It starts on
+  little or mid cores (33 and 27 taps), never on the big core, at 955 MHz p50.
+
+### Conclusion
+
+- Each extra handoff from Main costs about 1 ms on an idle UI and about 3 ms while the UI renders. Main queue delay
+  behind frame work causes most of the rendering-case difference.
+- The SDK README documents the single-`withContext` pattern. A single-dispatch tap API would save the same time
+  without caller discipline; it changes the public API and needs a separate API and ABI decision.
+- The largest cost is still unexplained: 6.4 ms of worker CPU time per spaced tap. Low clocks and small cores account
+  for at most about 3x. Cold caches after 300–500 ms of idle are a hypothesis, not a measurement. Callstack sampling
+  (Perfetto `linux.perf`) would split this time between Rust and the Kotlin/JNA layer.
 
 ## Generator bugs, non-SDK dependencies, and ergonomic costs
 
@@ -186,4 +238,9 @@ experiments/ffi-benchmark/run android-jna --verify
 experiments/ffi-benchmark/run android-jna-033 --verify --minify
 experiments/ffi-benchmark/run android-jni-033 --verify --minify
 experiments/ffi-benchmark/run android-panama --verify --minify   # passes on API 35; fails on API 31 & API 37
+experiments/ffi-benchmark/run android-jna --measure --run-id handoff-8-1-run1
+# Consumer app: build with -PappMinify=false, then compile it with speed before measuring.
+adb shell cmd package compile -m speed -f io.github.ilyankin.consumer
+adb shell am instrument -w -e tapOnMain true -e class io.github.ilyankin.consumer.TapOnMainTest#tapsFromMain io.github.ilyankin.consumer.test/androidx.test.runner.AndroidJUnitRunner
+uv run --with perfetto python experiments/ffi-benchmark/analysis/handoff_8_3.py samples <run-dir>
 ```

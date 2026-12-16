@@ -3,6 +3,7 @@ package io.github.ilyankin.consumer.benchmark
 import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
+import android.os.Trace
 import android.util.Log
 import androidx.benchmark.junit4.BenchmarkRule
 import androidx.benchmark.junit4.measureRepeated
@@ -17,9 +18,13 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.AfterClass
 import org.junit.BeforeClass
 import org.junit.Rule
@@ -241,6 +246,80 @@ class BridgeBenchmark {
         }
     }
 
+    /** Same tap as [publicTapEndToEnd], but all calls share one withContext hop on the session dispatcher. */
+    @Test
+    fun publicTapSingleHop() {
+        benchmarkRule.measureRepeated {
+            runBlocking {
+                withContext(dispatcher) {
+                    publicSession.resolve(TAP_TEXT, TAP_POS).use { handle ->
+                        val loaded = handle.loadWords(handle.words)
+                        check(loaded.words.isNotEmpty())
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Not timed. Verifies the dispatch counts the handoff comparison relies on, on a separate engine whose
+     * dispatcher counts `dispatch` calls, so the timed sessions carry no counting overhead.
+     */
+    @Test
+    fun verifyDispatchCounts() = runBlocking {
+        val counting = CountingDispatcher(dispatcher)
+        val engine = TachibanaEngine.open(storeDir.path, dispatcher = counting)
+        try {
+            val session = engine.session()
+            try {
+                // Warm up so lazy initialization cannot add dispatches to the counted taps.
+                session.resolve(TAP_TEXT, TAP_POS).use { it.loadWords(it.words) }
+
+                counting.count.set(0)
+                session.resolve(TAP_TEXT, TAP_POS).use { handle ->
+                    check(handle.loadWords(handle.words).words.isNotEmpty())
+                }
+                val endToEnd = counting.count.get()
+
+                counting.count.set(0)
+                withContext(counting) {
+                    session.resolve(TAP_TEXT, TAP_POS).use { handle ->
+                        check(handle.loadWords(handle.words).words.isNotEmpty())
+                    }
+                }
+                val singleHop = counting.count.get()
+
+                Log.i("TachibanaDispatch", "DISPATCH_COUNTS endToEnd=$endToEnd singleHop=$singleHop")
+                check(endToEnd == 2) { "publicTapEndToEnd dispatched $endToEnd times, expected 2" }
+                check(singleHop == 1) { "publicTapSingleHop dispatched $singleHop times, expected 1" }
+            } finally {
+                session.close()
+            }
+        } finally {
+            engine.close()
+        }
+    }
+
+    /**
+     * Not a measurement. Runs 50 taps inside a Perfetto window marked by trace sections; the caller records the
+     * scheduler trace around this test (see experiments/ffi-benchmark/README.md).
+     */
+    @Test
+    fun traceTapEndToEnd50() = runBlocking {
+        repeat(500) { publicSession.resolve(TAP_TEXT, TAP_POS).use { it.loadWords(it.words) } }
+        Thread.sleep(300)
+        Trace.beginSection("tap50")
+        repeat(50) {
+            Trace.beginSection("tap")
+            publicSession.resolve(TAP_TEXT, TAP_POS).use { handle ->
+                check(handle.loadWords(handle.words).words.isNotEmpty())
+            }
+            Trace.endSection()
+        }
+        Trace.endSection()
+        Thread.sleep(300)
+    }
+
     @Test
     fun publicEmptyTapCleanup() {
         benchmarkRule.measureRepeated {
@@ -311,6 +390,17 @@ class BridgeBenchmark {
             worker.shutdownNow()
             storeDir.deleteRecursively()
         }
+    }
+}
+
+private class CountingDispatcher(private val delegate: CoroutineDispatcher) : CoroutineDispatcher() {
+    val count = AtomicInteger()
+
+    override fun isDispatchNeeded(context: CoroutineContext): Boolean = delegate.isDispatchNeeded(context)
+
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        count.incrementAndGet()
+        delegate.dispatch(context, block)
     }
 }
 
