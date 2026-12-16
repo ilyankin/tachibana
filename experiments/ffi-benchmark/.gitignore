@@ -1,0 +1,10 @@
+target/
+**/target/
+build/
+**/build/
+.gradle/
+**/.gradle/
+.kotlin/
+**/.kotlin/
+local.properties
+*.log

@@ -1,7 +1,7 @@
 [workspace]
 # The CLI and the Sudachi analyzer are crates of their own, so that the library brings neither clap nor the patched
 # Sudachi to an application. The vendored Sudachi is a path dependency of the analyzer, not a member.
-members = ["crates/tachibana-cli", "crates/tachibana-sudachi", "crates/tachibana-wasm", "examples/browser-worker"]
+members = ["crates/tachibana-cli", "crates/tachibana-ffi", "crates/tachibana-sudachi", "crates/tachibana-wasm", "examples/browser-worker"]
 exclude = ["third_party", "fuzz"]
 resolver = "3"
 

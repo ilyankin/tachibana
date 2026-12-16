@@ -1,0 +1,4 @@
+# Kotlin Multiplatform bindings via OxiKT (uniffi-bindgen-kotlin-multiplatform).
+package_name = "uniffi.tachibana_ffi"
+# Keep generated records immutable for Jetpack Compose stability.
+generate_immutable_records = true

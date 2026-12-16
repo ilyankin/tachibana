@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <provider
+            android:name="io.github.ilyankin.tachibana.ArchiveProvider"
+            android:authorities="io.github.ilyankin.tachibana.test.archive"
+            android:exported="false" />
+    </application>
+</manifest>

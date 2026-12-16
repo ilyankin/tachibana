@@ -1,0 +1,110 @@
+# Runs macOS host/iOS simulator/ABI verification and isolated Android x86_64 release consumption.
+# Unavailable CI lanes (verified locally before release):
+# - arm64-v8a 16 KB page-size runtime (ELF alignment and zipalign -P 16 are checked here)
+# - armeabi-v7a 32-bit runtime (packaged binary presence is checked by verify-apk.sh)
+# - Licensed Sudachi system.dic runtime (-PsmokeAssets=...)
+# - Physical Android arm64 and iOS arm64 devices (iosArm64 is cross-compiled and ABI-checked)
+name: KMP bridge
+on:
+  push:
+    branches: [main]
+    paths: &bridge
+      - 'packages/kmp/**'
+      - 'packages/kmp-consumer-test/**'
+      - 'crates/tachibana-ffi/**'
+      - 'crates/tachibana-sudachi/**'
+      - 'third_party/**'
+      - 'src/**'
+      - 'build.rs'
+      - '**/Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - '**/uniffi.toml'
+      - '.github/workflows/kmp.yml'
+  pull_request:
+    paths: *bridge
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sdk:
+    # macos-26 ships Xcode 26 by default; Xcode 16 on macos-15 cannot read the LLVM bitcode of current rustc.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      # Runner images set ANDROID_HOME but keep sdkmanager and adb off PATH; this action puts them on it.
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools platforms;android-37.0 build-tools;36.0.0 ndk;29.0.14206865
+      - uses: ./.github/actions/setup
+      - run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - name: Verify host, simulator and ABI
+        working-directory: packages/kmp
+        run: |
+          xcodebuild -version
+          ./gradlew jvmTest testAndroidHostTest iosSimulatorArm64Test checkKotlinAbi
+      - name: Assemble mobile repository
+        working-directory: packages/kmp
+        run: |
+          ./gradlew -PmobileOnly=true -PreleaseBuild=true \
+            publishKotlinMultiplatformPublicationToBridgeTestRepository \
+            publishAndroidPublicationToBridgeTestRepository \
+            publishIosArm64PublicationToBridgeTestRepository \
+            publishIosSimulatorArm64PublicationToBridgeTestRepository
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-repository
+          path: packages/kmp/build/bridge-repo
+          retention-days: 1
+          if-no-files-found: error
+
+  consumer:
+    needs: sdk
+    runs-on: ubuntu-24.04
+    env:
+      ANDROID_NDK_HOME: /usr/local/lib/android/sdk/ndk/29.0.14206865
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mobile-repository
+          path: packages/kmp/build/bridge-repo
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools platforms;android-37.0 build-tools;36.0.0 ndk;29.0.14206865
+      - name: Build and inspect the minified consumer
+        run: |
+          python3 packages/kmp-consumer-test/verify-repo.py
+          packages/kmp/gradlew -p packages/kmp-consumer-test :app:assembleDebug :app:assembleRelease
+          packages/kmp-consumer-test/verify-apk.sh packages/kmp-consumer-test/app/build/outputs/apk/release/app-release.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the minified consumer on an emulator
+        timeout-minutes: 20
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          script: packages/kmp/gradlew -p packages/kmp-consumer-test :app:connectedReleaseAndroidTest

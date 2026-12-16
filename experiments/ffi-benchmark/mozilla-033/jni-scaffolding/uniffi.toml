@@ -1,0 +1,4 @@
+[bindings.kotlin]
+cdylib_name = "tachibana_jni_033"
+android = true
+generate_immutable_records = true

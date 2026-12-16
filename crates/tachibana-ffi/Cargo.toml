@@ -1,0 +1,36 @@
+[package]
+name = "tachibana-ffi"
+description = "UniFFI bindings for Kotlin Multiplatform and native mobile hosts of tachibana"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+# The integration tests are modules of tests/it.rs, one binary as in the core crate.
+autotests = false
+
+[lib]
+name = "tachibana_ffi"
+crate-type = ["lib", "cdylib", "staticlib"]
+
+[features]
+default = ["sudachi"]
+# Include the optional Sudachi morphological analyzer engine (system.dic is still loaded by path at runtime).
+sudachi = ["dep:tachibana-sudachi"]
+
+[dependencies]
+tachibana = { path = "../..", version = "2.0.0", features = ["import", "zstd-c", "uniffi"] }
+tachibana-sudachi = { path = "../tachibana-sudachi", optional = true }
+uniffi = "=0.32.0"
+
+[dev-dependencies]
+tempfile = "3"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[[test]]
+name = "it"
+path = "tests/it.rs"
+
+[lints]
+workspace = true

@@ -1179,6 +1179,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tachibana-ffi"
+version = "2.0.0"
+dependencies = [
+ "tachibana",
+ "tachibana-sudachi",
+ "tempfile",
+ "uniffi",
+ "zip",
+]
+
+[[package]]
 name = "tachibana-sudachi"
 version = "2.0.0"
 dependencies = [

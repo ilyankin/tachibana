@@ -1,0 +1,140 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <io.github.ilyankin:tachibana-kmp>
+sealed interface io.github.ilyankin.tachibana/ImportEvent { // io.github.ilyankin.tachibana/ImportEvent|null[0]
+    final class Completed : io.github.ilyankin.tachibana/ImportEvent { // io.github.ilyankin.tachibana/ImportEvent.Completed|null[0]
+        constructor <init>(uniffi.tachibana/InstalledDictionary) // io.github.ilyankin.tachibana/ImportEvent.Completed.<init>|<init>(uniffi.tachibana.InstalledDictionary){}[0]
+
+        final val dictionary // io.github.ilyankin.tachibana/ImportEvent.Completed.dictionary|{}dictionary[0]
+            final fun <get-dictionary>(): uniffi.tachibana/InstalledDictionary // io.github.ilyankin.tachibana/ImportEvent.Completed.dictionary.<get-dictionary>|<get-dictionary>(){}[0]
+
+        final fun component1(): uniffi.tachibana/InstalledDictionary // io.github.ilyankin.tachibana/ImportEvent.Completed.component1|component1(){}[0]
+        final fun copy(uniffi.tachibana/InstalledDictionary = ...): io.github.ilyankin.tachibana/ImportEvent.Completed // io.github.ilyankin.tachibana/ImportEvent.Completed.copy|copy(uniffi.tachibana.InstalledDictionary){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.ilyankin.tachibana/ImportEvent.Completed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.ilyankin.tachibana/ImportEvent.Completed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.ilyankin.tachibana/ImportEvent.Completed.toString|toString(){}[0]
+    }
+
+    final class Progress : io.github.ilyankin.tachibana/ImportEvent { // io.github.ilyankin.tachibana/ImportEvent.Progress|null[0]
+        constructor <init>(uniffi.tachibana/ImportProgress) // io.github.ilyankin.tachibana/ImportEvent.Progress.<init>|<init>(uniffi.tachibana.ImportProgress){}[0]
+
+        final val progress // io.github.ilyankin.tachibana/ImportEvent.Progress.progress|{}progress[0]
+            final fun <get-progress>(): uniffi.tachibana/ImportProgress // io.github.ilyankin.tachibana/ImportEvent.Progress.progress.<get-progress>|<get-progress>(){}[0]
+
+        final fun component1(): uniffi.tachibana/ImportProgress // io.github.ilyankin.tachibana/ImportEvent.Progress.component1|component1(){}[0]
+        final fun copy(uniffi.tachibana/ImportProgress = ...): io.github.ilyankin.tachibana/ImportEvent.Progress // io.github.ilyankin.tachibana/ImportEvent.Progress.copy|copy(uniffi.tachibana.ImportProgress){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // io.github.ilyankin.tachibana/ImportEvent.Progress.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // io.github.ilyankin.tachibana/ImportEvent.Progress.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // io.github.ilyankin.tachibana/ImportEvent.Progress.toString|toString(){}[0]
+    }
+}
+
+final class io.github.ilyankin.tachibana/ResolutionHandle : kotlin/AutoCloseable { // io.github.ilyankin.tachibana/ResolutionHandle|null[0]
+    final val decision // io.github.ilyankin.tachibana/ResolutionHandle.decision|{}decision[0]
+        final fun <get-decision>(): uniffi.tachibana/LookupDecision // io.github.ilyankin.tachibana/ResolutionHandle.decision.<get-decision>|<get-decision>(){}[0]
+    final val resolutionId // io.github.ilyankin.tachibana/ResolutionHandle.resolutionId|{}resolutionId[0]
+        final fun <get-resolutionId>(): uniffi.tachibana/ResolutionId // io.github.ilyankin.tachibana/ResolutionHandle.resolutionId.<get-resolutionId>|<get-resolutionId>(){}[0]
+    final val response // io.github.ilyankin.tachibana/ResolutionHandle.response|{}response[0]
+        final fun <get-response>(): uniffi.tachibana/ResolveResponse // io.github.ilyankin.tachibana/ResolutionHandle.response.<get-response>|<get-response>(){}[0]
+    final val words // io.github.ilyankin.tachibana/ResolutionHandle.words|{}words[0]
+        final fun <get-words>(): kotlin.collections/List<uniffi.tachibana/SelectedWord> // io.github.ilyankin.tachibana/ResolutionHandle.words.<get-words>|<get-words>(){}[0]
+
+    final fun close() // io.github.ilyankin.tachibana/ResolutionHandle.close|close(){}[0]
+    final suspend fun loadSelected(kotlin.collections/List<uniffi.tachibana/SelectedWordId>): uniffi.tachibana/LoadSelectedResponse // io.github.ilyankin.tachibana/ResolutionHandle.loadSelected|loadSelected(kotlin.collections.List<uniffi.tachibana.SelectedWordId>){}[0]
+    final suspend fun loadWords(kotlin.collections/List<uniffi.tachibana/SelectedWord>): uniffi.tachibana/LoadSelectedResponse // io.github.ilyankin.tachibana/ResolutionHandle.loadWords|loadWords(kotlin.collections.List<uniffi.tachibana.SelectedWord>){}[0]
+}
+
+final class io.github.ilyankin.tachibana/SudachiUnavailableException : kotlin/Exception { // io.github.ilyankin.tachibana/SudachiUnavailableException|null[0]
+    constructor <init>(kotlin/String, kotlin/Throwable? = ...) // io.github.ilyankin.tachibana/SudachiUnavailableException.<init>|<init>(kotlin.String;kotlin.Throwable?){}[0]
+
+    final val detail // io.github.ilyankin.tachibana/SudachiUnavailableException.detail|{}detail[0]
+        final fun <get-detail>(): kotlin/String // io.github.ilyankin.tachibana/SudachiUnavailableException.detail.<get-detail>|<get-detail>(){}[0]
+}
+
+final class io.github.ilyankin.tachibana/TachibanaCatalog : kotlin/AutoCloseable { // io.github.ilyankin.tachibana/TachibanaCatalog|null[0]
+    final fun close() // io.github.ilyankin.tachibana/TachibanaCatalog.close|close(){}[0]
+    final fun importBytesFlow(kotlin/ByteArray, kotlin/String? = ..., kotlin/Long = ...): kotlinx.coroutines.flow/Flow<io.github.ilyankin.tachibana/ImportEvent> // io.github.ilyankin.tachibana/TachibanaCatalog.importBytesFlow|importBytesFlow(kotlin.ByteArray;kotlin.String?;kotlin.Long){}[0]
+    final fun importFileFlow(kotlin/String, kotlin/String? = ..., kotlin/Long = ...): kotlinx.coroutines.flow/Flow<io.github.ilyankin.tachibana/ImportEvent> // io.github.ilyankin.tachibana/TachibanaCatalog.importFileFlow|importFileFlow(kotlin.String;kotlin.String?;kotlin.Long){}[0]
+    final suspend fun collectGarbage() // io.github.ilyankin.tachibana/TachibanaCatalog.collectGarbage|collectGarbage(){}[0]
+    final suspend fun delete(kotlin/String) // io.github.ilyankin.tachibana/TachibanaCatalog.delete|delete(kotlin.String){}[0]
+    final suspend fun importBytes(kotlin/ByteArray, kotlin/String? = ..., kotlin.coroutines/SuspendFunction1<uniffi.tachibana/ImportProgress, kotlin/Unit>? = ..., kotlin/Long = ...): uniffi.tachibana/InstalledDictionary // io.github.ilyankin.tachibana/TachibanaCatalog.importBytes|importBytes(kotlin.ByteArray;kotlin.String?;kotlin.coroutines.SuspendFunction1<uniffi.tachibana.ImportProgress,kotlin.Unit>?;kotlin.Long){}[0]
+    final suspend fun importFile(kotlin/String, kotlin/String? = ..., kotlin.coroutines/SuspendFunction1<uniffi.tachibana/ImportProgress, kotlin/Unit>? = ..., kotlin/Long = ...): uniffi.tachibana/InstalledDictionary // io.github.ilyankin.tachibana/TachibanaCatalog.importFile|importFile(kotlin.String;kotlin.String?;kotlin.coroutines.SuspendFunction1<uniffi.tachibana.ImportProgress,kotlin.Unit>?;kotlin.Long){}[0]
+    final suspend fun list(): kotlin.collections/List<uniffi.tachibana/InstalledDictionary> // io.github.ilyankin.tachibana/TachibanaCatalog.list|list(){}[0]
+    final suspend fun rename(kotlin/String, kotlin/String?) // io.github.ilyankin.tachibana/TachibanaCatalog.rename|rename(kotlin.String;kotlin.String?){}[0]
+    final suspend fun setEnabled(kotlin/String, kotlin/Boolean) // io.github.ilyankin.tachibana/TachibanaCatalog.setEnabled|setEnabled(kotlin.String;kotlin.Boolean){}[0]
+    final suspend fun setOrder(kotlin.collections/List<kotlin/String>) // io.github.ilyankin.tachibana/TachibanaCatalog.setOrder|setOrder(kotlin.collections.List<kotlin.String>){}[0]
+
+    final object Companion { // io.github.ilyankin.tachibana/TachibanaCatalog.Companion|null[0]
+        final const val DEFAULT_PROGRESS_POLL_MS // io.github.ilyankin.tachibana/TachibanaCatalog.Companion.DEFAULT_PROGRESS_POLL_MS|{}DEFAULT_PROGRESS_POLL_MS[0]
+            final fun <get-DEFAULT_PROGRESS_POLL_MS>(): kotlin/Long // io.github.ilyankin.tachibana/TachibanaCatalog.Companion.DEFAULT_PROGRESS_POLL_MS.<get-DEFAULT_PROGRESS_POLL_MS>|<get-DEFAULT_PROGRESS_POLL_MS>(){}[0]
+
+        final suspend fun open(kotlin/String, kotlinx.coroutines/CoroutineDispatcher = ...): io.github.ilyankin.tachibana/TachibanaCatalog // io.github.ilyankin.tachibana/TachibanaCatalog.Companion.open|open(kotlin.String;kotlinx.coroutines.CoroutineDispatcher){}[0]
+    }
+}
+
+final class io.github.ilyankin.tachibana/TachibanaEngine : kotlin/AutoCloseable { // io.github.ilyankin.tachibana/TachibanaEngine|null[0]
+    final fun close() // io.github.ilyankin.tachibana/TachibanaEngine.close|close(){}[0]
+    final suspend fun session(): io.github.ilyankin.tachibana/TachibanaSession // io.github.ilyankin.tachibana/TachibanaEngine.session|session(){}[0]
+    final suspend fun verifyIntegrity(): kotlin/ULong // io.github.ilyankin.tachibana/TachibanaEngine.verifyIntegrity|verifyIntegrity(){}[0]
+
+    final object Companion { // io.github.ilyankin.tachibana/TachibanaEngine.Companion|null[0]
+        final val contractSchemaVersion // io.github.ilyankin.tachibana/TachibanaEngine.Companion.contractSchemaVersion|{}contractSchemaVersion[0]
+            final fun <get-contractSchemaVersion>(): kotlin/UInt // io.github.ilyankin.tachibana/TachibanaEngine.Companion.contractSchemaVersion.<get-contractSchemaVersion>|<get-contractSchemaVersion>(){}[0]
+
+        final suspend fun open(kotlin/String, uniffi.tachibana/HostFrequency = ..., io.github.ilyankin.tachibana/TachibanaSudachi? = ..., kotlinx.coroutines/CoroutineDispatcher = ...): io.github.ilyankin.tachibana/TachibanaEngine // io.github.ilyankin.tachibana/TachibanaEngine.Companion.open|open(kotlin.String;uniffi.tachibana.HostFrequency;io.github.ilyankin.tachibana.TachibanaSudachi?;kotlinx.coroutines.CoroutineDispatcher){}[0]
+    }
+}
+
+final class io.github.ilyankin.tachibana/TachibanaException : kotlin/Exception { // io.github.ilyankin.tachibana/TachibanaException|null[0]
+    constructor <init>(uniffi.tachibana/ContractErrorCode, kotlin/String, kotlin/ULong? = ..., uniffi.tachibana/InstallConflict? = ..., kotlin/Throwable? = ...) // io.github.ilyankin.tachibana/TachibanaException.<init>|<init>(uniffi.tachibana.ContractErrorCode;kotlin.String;kotlin.ULong?;uniffi.tachibana.InstallConflict?;kotlin.Throwable?){}[0]
+
+    final val code // io.github.ilyankin.tachibana/TachibanaException.code|{}code[0]
+        final fun <get-code>(): uniffi.tachibana/ContractErrorCode // io.github.ilyankin.tachibana/TachibanaException.code.<get-code>|<get-code>(){}[0]
+    final val conflict // io.github.ilyankin.tachibana/TachibanaException.conflict|{}conflict[0]
+        final fun <get-conflict>(): uniffi.tachibana/InstallConflict? // io.github.ilyankin.tachibana/TachibanaException.conflict.<get-conflict>|<get-conflict>(){}[0]
+    final val detail // io.github.ilyankin.tachibana/TachibanaException.detail|{}detail[0]
+        final fun <get-detail>(): kotlin/String // io.github.ilyankin.tachibana/TachibanaException.detail.<get-detail>|<get-detail>(){}[0]
+    final val requestId // io.github.ilyankin.tachibana/TachibanaException.requestId|{}requestId[0]
+        final fun <get-requestId>(): kotlin/ULong? // io.github.ilyankin.tachibana/TachibanaException.requestId.<get-requestId>|<get-requestId>(){}[0]
+}
+
+final class io.github.ilyankin.tachibana/TachibanaSession : kotlin/AutoCloseable { // io.github.ilyankin.tachibana/TachibanaSession|null[0]
+    final val dictionaries // io.github.ilyankin.tachibana/TachibanaSession.dictionaries|{}dictionaries[0]
+        final fun <get-dictionaries>(): kotlin.collections/List<uniffi.tachibana/DictionaryInfo> // io.github.ilyankin.tachibana/TachibanaSession.dictionaries.<get-dictionaries>|<get-dictionaries>(){}[0]
+    final val hasContextAnalyzer // io.github.ilyankin.tachibana/TachibanaSession.hasContextAnalyzer|{}hasContextAnalyzer[0]
+        final fun <get-hasContextAnalyzer>(): kotlin/Boolean // io.github.ilyankin.tachibana/TachibanaSession.hasContextAnalyzer.<get-hasContextAnalyzer>|<get-hasContextAnalyzer>(){}[0]
+    final val hasFrequencyDictionary // io.github.ilyankin.tachibana/TachibanaSession.hasFrequencyDictionary|{}hasFrequencyDictionary[0]
+        final fun <get-hasFrequencyDictionary>(): kotlin/Boolean // io.github.ilyankin.tachibana/TachibanaSession.hasFrequencyDictionary.<get-hasFrequencyDictionary>|<get-hasFrequencyDictionary>(){}[0]
+
+    final fun close() // io.github.ilyankin.tachibana/TachibanaSession.close|close(){}[0]
+    final suspend fun analyzeText(kotlin/String): uniffi.tachibana/AnalyzeTextResponse // io.github.ilyankin.tachibana/TachibanaSession.analyzeText|analyzeText(kotlin.String){}[0]
+    final suspend fun loadArticle(uniffi.tachibana/EntryRef): uniffi.tachibana/ArticleResponse // io.github.ilyankin.tachibana/TachibanaSession.loadArticle|loadArticle(uniffi.tachibana.EntryRef){}[0]
+    final suspend fun loadArticles(kotlin.collections/List<uniffi.tachibana/EntryRef>): uniffi.tachibana/ArticlesResponse // io.github.ilyankin.tachibana/TachibanaSession.loadArticles|loadArticles(kotlin.collections.List<uniffi.tachibana.EntryRef>){}[0]
+    final suspend fun loadResource(kotlin/String, kotlin/String): uniffi.tachibana/ResourceResponse // io.github.ilyankin.tachibana/TachibanaSession.loadResource|loadResource(kotlin.String;kotlin.String){}[0]
+    final suspend fun loadSelected(uniffi.tachibana/ResolutionId, kotlin.collections/List<uniffi.tachibana/SelectedWordId>): uniffi.tachibana/LoadSelectedResponse // io.github.ilyankin.tachibana/TachibanaSession.loadSelected|loadSelected(uniffi.tachibana.ResolutionId;kotlin.collections.List<uniffi.tachibana.SelectedWordId>){}[0]
+    final suspend fun lookupAt(kotlin/String, kotlin/UInt, uniffi.tachibana/CoordinateUnit = ..., uniffi.tachibana/LookupAtOptions = ...): uniffi.tachibana/LookupAtResponse // io.github.ilyankin.tachibana/TachibanaSession.lookupAt|lookupAt(kotlin.String;kotlin.UInt;uniffi.tachibana.CoordinateUnit;uniffi.tachibana.LookupAtOptions){}[0]
+    final suspend fun lookupExact(kotlin/String, kotlin/UInt = ...): uniffi.tachibana/ExactLookupResponse // io.github.ilyankin.tachibana/TachibanaSession.lookupExact|lookupExact(kotlin.String;kotlin.UInt){}[0]
+    final suspend fun lookupJapanese(kotlin/String, uniffi.tachibana/JapaneseLookupOptions): uniffi.tachibana/JapaneseLookupResponse // io.github.ilyankin.tachibana/TachibanaSession.lookupJapanese|lookupJapanese(kotlin.String;uniffi.tachibana.JapaneseLookupOptions){}[0]
+    final suspend fun lookupJapaneseAt(kotlin/String, kotlin/UInt, uniffi.tachibana/CoordinateUnit = ..., uniffi.tachibana/JapaneseLookupOptions): uniffi.tachibana/JapaneseLookupAtResponse // io.github.ilyankin.tachibana/TachibanaSession.lookupJapaneseAt|lookupJapaneseAt(kotlin.String;kotlin.UInt;uniffi.tachibana.CoordinateUnit;uniffi.tachibana.JapaneseLookupOptions){}[0]
+    final suspend fun lookupWords(kotlin/String, kotlin/UInt, uniffi.tachibana/CoordinateUnit = ..., uniffi.tachibana/ContextMode? = ..., kotlin/UInt? = ..., kotlin.collections/List<uniffi.tachibana/Ruby> = ...): uniffi.tachibana/LookupWordsResponse // io.github.ilyankin.tachibana/TachibanaSession.lookupWords|lookupWords(kotlin.String;kotlin.UInt;uniffi.tachibana.CoordinateUnit;uniffi.tachibana.ContextMode?;kotlin.UInt?;kotlin.collections.List<uniffi.tachibana.Ruby>){}[0]
+    final suspend fun metadata(kotlin/String): uniffi.tachibana/MetadataResponse // io.github.ilyankin.tachibana/TachibanaSession.metadata|metadata(kotlin.String){}[0]
+    final suspend fun releaseResolution(uniffi.tachibana/ResolutionId) // io.github.ilyankin.tachibana/TachibanaSession.releaseResolution|releaseResolution(uniffi.tachibana.ResolutionId){}[0]
+    final suspend fun resolve(kotlin/String, kotlin/UInt, uniffi.tachibana/CoordinateUnit = ..., uniffi.tachibana/ContextMode? = ..., kotlin/UInt? = ..., kotlin.collections/List<uniffi.tachibana/Ruby> = ...): io.github.ilyankin.tachibana/ResolutionHandle // io.github.ilyankin.tachibana/TachibanaSession.resolve|resolve(kotlin.String;kotlin.UInt;uniffi.tachibana.CoordinateUnit;uniffi.tachibana.ContextMode?;kotlin.UInt?;kotlin.collections.List<uniffi.tachibana.Ruby>){}[0]
+    final suspend fun resolveFormOf(uniffi.tachibana/EntryRef, uniffi.tachibana/FormOfOptions): uniffi.tachibana/FormOfResponse // io.github.ilyankin.tachibana/TachibanaSession.resolveFormOf|resolveFormOf(uniffi.tachibana.EntryRef;uniffi.tachibana.FormOfOptions){}[0]
+    final suspend fun tags(kotlin/String): uniffi.tachibana/TagsResponse // io.github.ilyankin.tachibana/TachibanaSession.tags|tags(kotlin.String){}[0]
+    final suspend fun termMeta(kotlin.collections/List<uniffi.tachibana/TermKey>): uniffi.tachibana/TermMetaResponse // io.github.ilyankin.tachibana/TachibanaSession.termMeta|termMeta(kotlin.collections.List<uniffi.tachibana.TermKey>){}[0]
+}
+
+final class io.github.ilyankin.tachibana/TachibanaSudachi : kotlin/AutoCloseable { // io.github.ilyankin.tachibana/TachibanaSudachi|null[0]
+    final fun close() // io.github.ilyankin.tachibana/TachibanaSudachi.close|close(){}[0]
+
+    final object Companion { // io.github.ilyankin.tachibana/TachibanaSudachi.Companion|null[0]
+        final fun isCompiledIn(): kotlin/Boolean // io.github.ilyankin.tachibana/TachibanaSudachi.Companion.isCompiledIn|isCompiledIn(){}[0]
+        final suspend fun open(kotlin/String, kotlinx.coroutines/CoroutineDispatcher = ...): io.github.ilyankin.tachibana/TachibanaSudachi // io.github.ilyankin.tachibana/TachibanaSudachi.Companion.open|open(kotlin.String;kotlinx.coroutines.CoroutineDispatcher){}[0]
+    }
+}
