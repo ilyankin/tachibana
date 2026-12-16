@@ -6,38 +6,58 @@
 [![CI](https://github.com/ilyankin/tachibana/actions/workflows/ci.yml/badge.svg)](https://github.com/ilyankin/tachibana/actions/workflows/ci.yml)
 [![License](https://img.shields.io/crates/l/tachibana.svg)](#license)
 
-Tachibana is a Rust library for offline Japanese dictionary lookup. Import a Yomitan v3 dictionary into SQLite,
-then pass the text and the position the reader tapped.
+Tachibana is a Rust library for adding **offline Japanese dictionary lookup** to reading apps and browser extensions.
+Pass in a sentence and the position of a tap or mouse click. Tachibana returns the words it found and the range to highlight.
 
-For example, tap **食** in 食べました. The reader highlights 食べました and
-opens the entry for 食べる (たべる). The CLI shows the highlighted range in UTF-8 bytes.
+Suppose a reader taps **食** in this sentence.
 
-```text
-highlight: 0..15 «食べました»
+> 昨日、友達と寿司を**食べました**。
 
-#1 食べる [たべる] 0..15 «食べました»
-    食べました → 食べる (PolitePast, v1)
+Your app can highlight the whole verb, including the polite past ending, and show **食べる** (たべる).
+If you’re building a popup, you can load definitions only when someone opens an entry.
+
+| Where you want to use Tachibana | Start here |
+|---|---|
+| Terminal | [Try the prebuilt CLI](#cli-quickstart) |
+| Rust app | [Add the crate](#use-from-rust) |
+| Browser | [Install the WebAssembly package](#use-from-the-browser-npm) |
+| Kotlin or Swift app | [Build a UniFFI adapter](docs/migration-v2.md#kotlin-and-swift-adapter-example) |
+
+Already using 1.x? Keep your installed dictionaries. The SQLite format is unchanged.
+See the [migration guide](docs/migration-v2.md) and [2.0 release notes](CHANGELOG.md#200).
+
+## Try a lookup
+
+Download [Jitendex for Yomitan](https://jitendex.org/pages/downloads.html) and save the ZIP as `dictionary.zip`.
+Leave it zipped. You can also use another Yomitan v3 term dictionary that contains 食べる.
+
+Each example imports the dictionary into a local SQLite database. Once it’s installed, you can look up words offline.
+In all three examples, 食 starts at UTF-16 offset 9.
+
+### CLI quickstart
+
+Download the [CLI for your platform](https://github.com/ilyankin/tachibana/releases/tag/v2.0.0),
+extract the archive and put `tachibana` on your `PATH`. You can also [build it from source](docs/cli.md#install).
+Run these commands from the directory containing the dictionary ZIP.
+
+```sh
+tachibana import dictionary.zip data/readme-demo
+tachibana --quiet reader data/readme-demo --utf16 9 '昨日、友達と寿司を食べました。'
 ```
 
-[Use from Rust](#use-from-rust) · [Use from the browser (npm)](#use-from-the-browser-npm) ·
-[CLI quickstart](#cli-quickstart) · [Kotlin and Swift](docs/migration-v2.md#kotlin-and-swift-adapter-example) ·
-[Migrating to 2.0](docs/migration-v2.md)
+Look for `highlight: 9..14 «食べました»` and `食べる [たべる]` in the output.
+The range starts at 食 and excludes the final punctuation. Without `--utf16`, the CLI counts UTF-8 bytes
+and the same word spans `27..42`. See the [CLI reference](docs/cli.md) for JSON output and `--explain`.
 
-If you use 1.x, keep your dictionaries. The SQLite format is unchanged.
-See the [release notes](CHANGELOG.md#200) for API changes and known highlighting issues.
+### Use from Rust
 
-## Use from Rust
-
-From your Cargo project, add Tachibana with Rust 1.100 or newer.
+Create a new Cargo project with Rust 1.100 or newer. In the project directory, add Tachibana.
 
 ```sh
 cargo add tachibana@2.0.0
 ```
 
-Save a [Jitendex for Yomitan](https://jitendex.org/pages/downloads.html) ZIP as
-`dictionary.zip` in the project directory. Run this example there to import it
-into `data/dictionaries` and print `食べる [たべる]`. For subsequent lookups,
-open the existing installation with `Engine::open`.
+Place `dictionary.zip` next to `Cargo.toml`. Save this example as `src/main.rs` and run `cargo run`. It prints `食べる [たべる]`.
 
 ```rust,no_run
 use tachibana::{Catalog, Engine, ImportOptions};
@@ -46,7 +66,7 @@ fn main() -> Result<(), tachibana::Error> {
     let store = "data/dictionaries";
     Catalog::open(store)?.import_file("dictionary.zip", &ImportOptions::default())?;
     let session = Engine::open(store)?.session()?;
-    let loaded = session.at_utf16("食べました。", 0).load()?;
+    let loaded = session.at_utf16("昨日、友達と寿司を食べました。", 9).load()?;
 
     if let Some(entry) = loaded.first() {
         println!("{} [{}]", entry.word().term(), entry.word().reading());
@@ -55,59 +75,58 @@ fn main() -> Result<(), tachibana::Error> {
 }
 ```
 
-See [`examples/`](examples/) for lazy loading, prepared passages, morphology, custom analyzers,
-multiple dictionaries, and decision diagnostics.
+On subsequent runs, skip the `Catalog` import and open the existing store with `Engine::open`.
+The [Rust examples](examples/) cover lazy loading, prepared passages and multiple dictionaries.
 
-## Use from the browser (npm)
-
-The npm package runs the engine in a Web Worker and stores dictionaries in the
-browser’s origin private file system (OPFS). It includes TypeScript declarations
-and works without COOP or COEP headers.
+### Use from the browser (npm)
 
 ```sh
 npm install @ilyankin/tachibana
 ```
 
+In this example, `zipFile` is the `File` selected in a file input. The package runs in a Web Worker
+and stores dictionaries in the browser’s origin private file system (OPFS).
+
 ```ts
 import { Tachibana } from "@ilyankin/tachibana";
 
-// zipFile is a Yomitan v3 term dictionary selected in a file input.
 const db = await Tachibana.open();
-await db.install(zipFile); // Skip this step on later visits to the same OPFS store.
-
-const result = await db.lookupWords({ text: "食べました", position: 0 });
-console.log(result.words[0]?.term); // "食べる"
-await db.close();
+try {
+  await db.install(zipFile); // Skip this on later visits to the same store.
+  const text = "昨日、友達と寿司を食べました。";
+  const result = await db.lookupWords({ text, position: text.indexOf("食") });
+  console.log(result.words[0]?.term); // 食べる
+} finally {
+  await db.close();
+}
 ```
 
-If your popup shows a list of words first, [load definitions on demand](packages/tachibana/README.md#lazy-article-loading).
-The [browser guide](packages/tachibana/README.md) also covers Vite, sharing dictionaries
-across tabs, frequency ranking and caching Sudachi dictionaries.
+The [browser guide](packages/tachibana/README.md) covers Vite, sharing dictionaries across tabs
+and [loading definitions on demand](packages/tachibana/README.md#lazy-article-loading).
 
-## CLI quickstart
+## How lookup works
 
-Download the prebuilt `tachibana` archive for your platform from
-[Tachibana 2.0.0](https://github.com/ilyankin/tachibana/releases/tag/v2.0.0).
-The CLI includes Sudachi support. Supply your own `system.dic` to enable it.
-Alternatively, install from source with
-[Rust 1.100.0](rust-toolchain.toml):
+Tachibana tries word boundaries around the selected position and looks for matching entries
+in your installed dictionaries. Its deinflection rules let it find 食べる from 食べました.
+For matches covering the same span, the default ranking considers dictionary installation order first.
 
-```sh
-cargo install --git https://github.com/ilyankin/tachibana --tag v2.0.0 --locked --features sudachi tachibana-cli
-```
+### When to add Sudachi
 
-Download the **Jitendex for Yomitan** ZIP from the [Jitendex downloads page](https://jitendex.org/pages/downloads.html)
-and save it as `data/jitendex-yomitan.zip` (any Yomitan v3 ZIP with an entry for `食べる` works).
+The examples above work without a morphological analyzer. If several entries match, you can use
+the surrounding sentence to help decide which one to show first. Attach [Sudachi](crates/tachibana-sudachi)
+or your own `ContextAnalyzer` and enable [context ranking](docs/api.md#context-ranking).
+Reranking changes the order of the matches and leaves their highlight ranges intact.
 
-```sh
-tachibana import data/jitendex-yomitan.zip data/readme-demo
-tachibana --quiet reader data/readme-demo 0 '食べました。'
-```
+The prebuilt CLI includes the Sudachi adapter. To use it, supply a Sudachi system dictionary (`system.dic`).
 
-The first command creates a SQLite installation in `data/readme-demo`. The second resolves and
-loads dictionary words at UTF-8 byte offset `0` using that installation. See the
-[CLI reference](docs/cli.md) for JSON output and `--explain`, and
-[context ranking](docs/api.md#context-ranking) for Sudachi setup.
+### Check a result
+
+If a lookup returns no words, check that you imported a term dictionary. A frequency list alone
+has no definitions. If the highlight starts in the wrong place, check the [offset units](docs/cli.md).
+
+A lookup can find the right entry and still highlight too much text. For example, the reader may
+highlight [引いて行く when the intended selection is 引いて](docs/evaluation/reader-lexical-cleanup.md).
+The [evaluation guide](docs/evaluation/README.md) shows how to check word ranking and highlight boundaries separately.
 
 ## Documentation
 
