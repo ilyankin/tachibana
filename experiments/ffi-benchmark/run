@@ -106,21 +106,52 @@ def detect_android_device(serial: str | None) -> dict[str, str]:
     }
 
 
-def extract_so_hashes(apk: Path) -> dict[str, str]:
+def extract_so_metadata(apk: Path) -> tuple[dict[str, str], dict[str, int]]:
     hashes: dict[str, str] = {}
+    sizes: dict[str, int] = {}
     with zipfile.ZipFile(apk) as zf:
         for info in zf.infolist():
             if info.filename.startswith("lib/") and info.filename.endswith(".so"):
-                hashes[info.filename] = hashlib.sha256(zf.read(info)).hexdigest()
-    return dict(sorted(hashes.items()))
+                data = zf.read(info)
+                hashes[info.filename] = hashlib.sha256(data).hexdigest()
+                sizes[info.filename] = len(data)
+    return dict(sorted(hashes.items())), dict(sorted(sizes.items()))
 
 
-def build_benchmark_apk(sudachi_dir: str | None, suppress_errors: str | None) -> None:
+def android_ndk_env() -> dict[str, str]:
+    sdk = Path(os.environ.get("ANDROID_HOME", Path.home() / "Library/Android/sdk"))
+    ndk_root = sdk / "ndk"
+    ndk_versions = sorted(ndk_root.iterdir(), reverse=True) if ndk_root.is_dir() else []
+    if not ndk_versions:
+        raise SystemExit(f"No Android NDK found under {ndk_root}")
+    host_tag = "darwin-x86_64" if platform.system() == "Darwin" else "linux-x86_64"
+    ndk_bin = ndk_versions[0] / "toolchains/llvm/prebuilt" / host_tag / "bin"
+    clang = str(ndk_bin / "aarch64-linux-android24-clang")
+    clangxx = str(ndk_bin / "aarch64-linux-android24-clang++")
+    ar = str(ndk_bin / "llvm-ar")
+    return {
+        "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER": clang,
+        "CC_aarch64_linux_android": clang,
+        "CXX_aarch64_linux_android": clangxx,
+        "AR_aarch64_linux_android": ar,
+        "CARGO_PROFILE_RELEASE_STRIP": "none",
+        "RUSTFLAGS": "-C link-arg=-Wl,-z,max-page-size=16384 -C opt-level=s -C panic=abort",
+    }
+
+
+def build_benchmark_apk(
+    project_dir: Path,
+    task: str,
+    sudachi_dir: str | None,
+    suppress_errors: str | None,
+    minify: bool,
+) -> None:
     gradle_cmd = [
         str(ROOT / "packages/kmp/gradlew"),
         "-p",
-        str(ROOT / "packages/kmp-consumer-test"),
-        ":benchmark:assembleReleaseAndroidTest",
+        str(project_dir),
+        task,
+        f"-PbenchMinify={'true' if minify else 'false'}",
     ]
     if sudachi_dir:
         gradle_cmd.append(f"-PbenchmarkAssets={Path(sudachi_dir).resolve()}")
@@ -194,7 +225,17 @@ def run_rust_control(args: argparse.Namespace) -> int:
     return 0
 
 
-def run_android_jna(args: argparse.Namespace) -> int:
+def run_android_apk_variant(
+    *,
+    variant: str,
+    args: argparse.Namespace,
+    project_dir: Path,
+    assemble_task: str,
+    apk_path: Path,
+    bench_pkg: str,
+    class_pkg: str,
+    extra_manifest: dict[str, object],
+) -> int:
     dev = detect_android_device(args.serial)
     is_emu = dev["device_class"] != "physical_hardware"
     if args.measure and is_emu and not args.allow_emulator:
@@ -205,11 +246,11 @@ def run_android_jna(args: argparse.Namespace) -> int:
         )
 
     suppress = "EMULATOR,UNLOCKED,DEBUGGABLE" if (is_emu and args.allow_emulator) else None
-    build_benchmark_apk(args.sudachi_dir, suppress)
-    if not BENCH_APK.is_file():
-        raise SystemExit(f"Expected benchmark APK not found at {BENCH_APK}")
-    adb(dev["serial"], "install", "-r", "-t", str(BENCH_APK))
-    adb(dev["serial"], "shell", "cmd", "package", "compile", "-m", "speed", "-f", BENCH_PKG)
+    build_benchmark_apk(project_dir, assemble_task, args.sudachi_dir, suppress, args.minify)
+    if not apk_path.is_file():
+        raise SystemExit(f"Expected benchmark APK not found at {apk_path}")
+    adb(dev["serial"], "install", "-r", "-t", str(apk_path))
+    adb(dev["serial"], "shell", "cmd", "package", "compile", "-m", "speed", "-f", bench_pkg)
 
     def run_parity(tamper: bool) -> subprocess.CompletedProcess[str]:
         inst = [
@@ -219,13 +260,13 @@ def run_android_jna(args: argparse.Namespace) -> int:
             "-w",
             "-e",
             "class",
-            "io.github.ilyankin.consumer.benchmark.BridgeParityTest#verifyPackagedReaderParity",
+            f"{class_pkg}.BridgeParityTest#verifyPackagedReaderParity",
         ]
         if tamper:
             inst.extend(["-e", "tamperSpan", "true"])
         if args.sudachi_dir:
             inst.extend(["-e", "expectSudachi", "true"])
-        inst.append(f"{BENCH_PKG}/{BENCH_RUNNER}")
+        inst.append(f"{bench_pkg}/{BENCH_RUNNER}")
         return adb(dev["serial"], *inst, check=False)
 
     parity = run_parity(args.tamper_span)
@@ -235,13 +276,13 @@ def run_android_jna(args: argparse.Namespace) -> int:
     if not parity_ok:
         return 1
     if args.verify:
-        print(f"android-jna VERIFY OK on {dev['serial']} ({dev['model']}, API {dev['api']}, {dev['abi']})")
+        print(f"{variant} VERIFY OK on {dev['serial']} ({dev['model']}, API {dev['api']}, {dev['abi']}, minify={args.minify})")
         return 0
 
-    out_dir = make_run_dir("android-jna", args.run_id)
+    out_dir = make_run_dir(variant, args.run_id)
 
     # 1. Warm microbenchmarks via AndroidX Benchmark 1.5.0.
-    remote_dir = f"/storage/emulated/0/Android/media/{BENCH_PKG}"
+    remote_dir = f"/storage/emulated/0/Android/media/{bench_pkg}"
     adb(dev["serial"], "shell", "rm", "-rf", remote_dir, check=False)
     warm_inst = [
         "shell",
@@ -250,18 +291,21 @@ def run_android_jna(args: argparse.Namespace) -> int:
         "-w",
         "-e",
         "class",
-        "io.github.ilyankin.consumer.benchmark.BridgeBenchmark",
+        f"{class_pkg}.BridgeBenchmark",
         "-e",
         "androidx.benchmark.output.enable",
         "true",
+        "-e",
+        "dispatcherThreads",
+        str(args.dispatcher_threads),
     ]
     if suppress:
         warm_inst.extend(["-e", "androidx.benchmark.suppressErrors", suppress])
     if args.sudachi_dir:
         warm_inst.extend(["-e", "expectSudachi", "true"])
-    warm_inst.append(f"{BENCH_PKG}/{BENCH_RUNNER}")
+    warm_inst.append(f"{bench_pkg}/{BENCH_RUNNER}")
     warm = adb(dev["serial"], *warm_inst, check=False)
-    (out_dir / "android-jna-warm.log").write_text(warm.stdout + "\n" + warm.stderr)
+    (out_dir / f"{variant}-warm.log").write_text(warm.stdout + "\n" + warm.stderr)
     if warm.returncode != 0 or "FAILURES!!!" in warm.stdout:
         sys.stderr.write(warm.stdout)
         sys.stderr.write(warm.stderr)
@@ -272,7 +316,7 @@ def run_android_jna(args: argparse.Namespace) -> int:
     warm_json_files = [p.strip() for p in ls_json.stdout.splitlines() if p.strip().endswith(".json")]
     warm_artifact = None
     if warm_json_files:
-        target = out_dir / "android-jna-warm.json"
+        target = out_dir / f"{variant}-warm.json"
         adb(dev["serial"], "pull", warm_json_files[0], str(target))
         warm_artifact = target.name
 
@@ -284,11 +328,11 @@ def run_android_jna(args: argparse.Namespace) -> int:
         "-w",
         "-e",
         "class",
-        "io.github.ilyankin.consumer.benchmark.BridgeColdStartTest#prepareColdStartStore",
+        f"{class_pkg}.BridgeColdStartTest#prepareColdStartStore",
     ]
     if args.sudachi_dir:
         prep.extend(["-e", "expectSudachi", "true"])
-    prep.append(f"{BENCH_PKG}/{BENCH_RUNNER}")
+    prep.append(f"{bench_pkg}/{BENCH_RUNNER}")
     prep_res = adb(dev["serial"], *prep, check=False)
     if prep_res.returncode != 0 or "FAILURES!!!" in prep_res.stdout:
         sys.stderr.write(prep_res.stdout)
@@ -297,7 +341,7 @@ def run_android_jna(args: argparse.Namespace) -> int:
 
     cold_samples = []
     for sample_idx in range(args.cold_samples):
-        adb(dev["serial"], "shell", "am", "force-stop", BENCH_PKG, check=False)
+        adb(dev["serial"], "shell", "am", "force-stop", bench_pkg, check=False)
         cold_cmd = [
             "shell",
             "am",
@@ -306,11 +350,11 @@ def run_android_jna(args: argparse.Namespace) -> int:
             "-r",
             "-e",
             "class",
-            "io.github.ilyankin.consumer.benchmark.BridgeColdStartTest#coldStartSingleSample",
+            f"{class_pkg}.BridgeColdStartTest#coldStartSingleSample",
         ]
         if args.sudachi_dir:
             cold_cmd.extend(["-e", "expectSudachi", "true"])
-        cold_cmd.append(f"{BENCH_PKG}/{BENCH_RUNNER}")
+        cold_cmd.append(f"{bench_pkg}/{BENCH_RUNNER}")
         cold_res = adb(dev["serial"], *cold_cmd, check=False)
         match = re.search(r"INSTRUMENTATION_STATUS:\s*cold_start_sample=(\{.*\})", cold_res.stdout)
         if cold_res.returncode != 0 or not match:
@@ -319,9 +363,10 @@ def run_android_jna(args: argparse.Namespace) -> int:
             raise SystemExit(f"Cold-start sample {sample_idx + 1} failed")
         cold_samples.append(json.loads(match.group(1)))
 
-    cold_file = out_dir / "android-jna-cold.json"
+    cold_file = out_dir / f"{variant}-cold.json"
     cold_file.write_text(json.dumps({"samples": cold_samples}, indent=2) + "\n")
 
+    so_hashes, so_sizes = extract_so_metadata(apk_path)
     analyzer_status = (
         f"on:{sha256_file(Path(args.sudachi_dir) / 'system.dic')[:12]}"
         if args.sudachi_dir
@@ -329,23 +374,225 @@ def run_android_jna(args: argparse.Namespace) -> int:
     )
     manifest = {
         **git_metadata(),
-        "variant": "android-jna",
+        "variant": variant,
         "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "platform": "android",
         "device": dev,
         "cases_sha256": sha256_file(CASES_PATH),
-        "benchmark_apk_sha256": sha256_file(BENCH_APK),
-        "native_libraries_sha256": extract_so_hashes(BENCH_APK),
+        "benchmark_apk_sha256": sha256_file(apk_path),
+        "apk_size_bytes": apk_path.stat().st_size,
+        "native_libraries_sha256": so_hashes,
+        "native_libraries_size_bytes": so_sizes,
+        "build_settings": {
+            "rustflags": "-C link-arg=-Wl,-z,max-page-size=16384 -C opt-level=s -C panic=abort",
+            "lto": "thin",
+            "codegen_units": 1,
+            "r8_minify": args.minify,
+            "dispatcher_threads": args.dispatcher_threads,
+            "aot_compile_mode": "speed",
+        },
         "analyzer_status": analyzer_status,
         "suppress_errors": suppress,
+        **extra_manifest,
         "artifacts": {
             "warm_benchmark": warm_artifact,
-            "warm_log": "android-jna-warm.log",
+            "warm_log": f"{variant}-warm.log",
             "cold_start": cold_file.name,
         },
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    print(f"Saved android-jna baseline in {out_dir.relative_to(ROOT)} ({len(cold_samples)} cold samples)")
+    print(f"Saved {variant} results in {out_dir.relative_to(ROOT)} ({len(cold_samples)} cold samples)")
     return 0
+
+
+def run_android_jna(args: argparse.Namespace) -> int:
+    return run_android_apk_variant(
+        variant="android-jna",
+        args=args,
+        project_dir=ROOT / "packages/kmp-consumer-test",
+        assemble_task=":benchmark:assembleReleaseAndroidTest",
+        apk_path=BENCH_APK,
+        bench_pkg=BENCH_PKG,
+        class_pkg="io.github.ilyankin.consumer.benchmark",
+        extra_manifest={
+            "generator": "oxikt-1.5.0 (uniffi-bindgen-kotlin-multiplatform 1.3.2, uniffi 0.32.0)",
+            "runtime": "net.java.dev.jna:jna:5.19.1@aar + dev.oxikt:runtime-android:1.5.0",
+            "lockfile_sha256": sha256_file(ROOT / "Cargo.lock"),
+        },
+    )
+
+
+def ensure_mozilla_033_artifacts(variant: str) -> dict[str, object]:
+    m033 = EXP_DIR / "mozilla-033"
+    strip_ne = variant == "android-jni-033"
+    prep_cmd = [sys.executable, str(m033 / "prepare.py")]
+    if strip_ne:
+        prep_cmd.append("--strip-non-exhaustive")
+    prep_res = run_cmd(prep_cmd)
+    digest_match = re.search(r"digest=([0-9a-f]+)", prep_res.stdout)
+    engine_digest = digest_match.group(1) if digest_match else "unknown"
+
+    bindgen_bin = m033 / "target/release" / ("mozilla-bindgen-jni" if strip_ne else "mozilla-bindgen-jna")
+    if not bindgen_bin.is_file():
+        run_cmd([
+            "cargo", "build", "--release", "--offline",
+            "--manifest-path", str(m033 / "Cargo.toml"),
+            "-p", "mozilla-bindgen-033",
+        ])
+
+    ndk_env = android_ndk_env()
+    if variant == "android-jna-033":
+        so_src = m033 / "target/aarch64-linux-android/release/libtachibana_ffi.so"
+        so_dst = m033 / "build/jniLibs-jna/arm64-v8a/libtachibana_ffi.so"
+        gen_dir = m033 / "build/gen-jna"
+        run_cmd([
+            "cargo", "build", "--release", "--offline",
+            "--manifest-path", str(m033 / "Cargo.toml"),
+            "--target", "aarch64-linux-android",
+            "-p", "tachibana-ffi",
+        ], env=ndk_env)
+        so_dst.parent.mkdir(parents=True, exist_ok=True)
+        so_dst.write_bytes(so_src.read_bytes())
+        gen_dir.mkdir(parents=True, exist_ok=True)
+        run_cmd([
+            str(bindgen_bin), "generate", "--library", str(so_dst),
+            "--language", "kotlin", "--no-format", "--out-dir", str(gen_dir),
+        ], cwd=m033)
+        return {
+            "generator": "uniffi_bindgen 0.33.0 (Mozilla Kotlin/JNA)",
+            "runtime": "net.java.dev.jna:jna:5.19.1@aar",
+            "uniffi_033_patch_sha256": sha256_file(m033 / "uniffi-033.patch"),
+            "lockfile_sha256": sha256_file(m033 / "Cargo.lock"),
+            "engine_copy_digest": engine_digest,
+            "workarounds": [],
+        }
+
+    so_src = m033 / "target/aarch64-linux-android/release/libtachibana_jni_033.so"
+    so_dst = m033 / "build/jniLibs-jni/arm64-v8a/libtachibana_jni_033.so"
+    gen_dir = m033 / "build/gen-jni"
+    run_cmd([
+        "cargo", "build", "--release", "--offline",
+        "--manifest-path", str(m033 / "Cargo.toml"),
+        "--target", "aarch64-linux-android",
+        "-p", "tachibana-jni-033",
+    ], env=ndk_env)
+    so_dst.parent.mkdir(parents=True, exist_ok=True)
+    so_dst.write_bytes(so_src.read_bytes())
+    gen_dir.mkdir(parents=True, exist_ok=True)
+    run_cmd([
+        str(bindgen_bin), "bindings", "src:tachibana-jni-033", str(gen_dir),
+    ], cwd=m033)
+    return {
+        "generator": "uniffi-bindgen-kotlin-jni 0.33.0 (Mozilla experimental Kotlin/JNI)",
+        "runtime": "uniffi-bindgen-kotlin-jni-runtime 0.33.0 (direct JNI, no JNA)",
+        "uniffi_033_patch_sha256": sha256_file(m033 / "uniffi-033.patch"),
+        "lockfile_sha256": sha256_file(m033 / "Cargo.lock"),
+        "engine_copy_digest": engine_digest,
+        "workarounds": [
+            "strip_non_exhaustive_in_disposable_copy (upstream E0639 on external #[non_exhaustive] structs; reproducer in mozilla-033/repro-non-exhaustive/)",
+            "allow(unsafe_op_in_unsafe_fn) in jni-scaffolding crate (354 E0133 warnings under Rust 2024)",
+        ],
+    }
+
+
+def run_mozilla_033_variant(variant: str, args: argparse.Namespace) -> int:
+    extra = ensure_mozilla_033_artifacts(variant)
+    m033_android = EXP_DIR / "mozilla-033/android"
+    if variant == "android-jna-033":
+        subproj = "jna-033"
+        bench_pkg = "io.github.ilyankin.bench.jna033.test"
+    else:
+        subproj = "jni-033"
+        bench_pkg = "io.github.ilyankin.bench.jni033.test"
+    apk_path = m033_android / f"{subproj}/build/outputs/apk/androidTest/release/{subproj}-release-androidTest.apk"
+    return run_android_apk_variant(
+        variant=variant,
+        args=args,
+        project_dir=m033_android,
+        assemble_task=f":{subproj}:assembleReleaseAndroidTest",
+        apk_path=apk_path,
+        bench_pkg=bench_pkg,
+        class_pkg="io.github.ilyankin.bench",
+        extra_manifest=extra,
+    )
+
+
+def ensure_android_panama_artifacts() -> dict[str, object]:
+    panama_dir = EXP_DIR / "android-panama"
+    aar = ROOT / "packages/kmp/build/bridge-repo/io/github/ilyankin/tachibana-bindings-android/2.0.0/tachibana-bindings-android-2.0.0.aar"
+    if not aar.is_file():
+        raise SystemExit(f"Task 6 published AAR not found at {aar}. Publish bridge-repo first.")
+
+    jni_dir = panama_dir / "build/jniLibs"
+    extracted: dict[str, str] = {}
+    with zipfile.ZipFile(aar) as zf:
+        for info in zf.infolist():
+            if info.filename.startswith("jni/") and info.filename.endswith("/libtachibana_ffi.so"):
+                rel = info.filename.removeprefix("jni/")
+                dst = jni_dir / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                data = zf.read(info)
+                dst.write_bytes(data)
+                extracted[f"lib/{rel}"] = hashlib.sha256(data).hexdigest()
+    if "lib/arm64-v8a/libtachibana_ffi.so" not in extracted:
+        raise SystemExit(f"AAR {aar} did not contain jni/arm64-v8a/libtachibana_ffi.so")
+
+    bindgen = EXP_DIR / "bindgen-java/target/release/ffi_bench_bindgen_java"
+    if not bindgen.is_file():
+        run_cmd([
+            "cargo", "build", "--release", "--locked", "--offline",
+            "--manifest-path", str(EXP_DIR / "bindgen-java/Cargo.toml"),
+        ])
+
+    gen_dir = panama_dir / "build/generated-panama"
+    if gen_dir.exists():
+        import shutil
+        shutil.rmtree(gen_dir)
+    gen_dir.mkdir(parents=True, exist_ok=True)
+    so_arm64 = jni_dir / "arm64-v8a/libtachibana_ffi.so"
+    run_cmd([
+        str(bindgen), "generate", "--no-format",
+        "--config", str(panama_dir / "uniffi-android.toml"),
+        "--out-dir", str(gen_dir),
+        str(so_arm64),
+    ])
+    patched = patch_java_ffm_external_option_bug(gen_dir)
+
+    # Verify generated sources use com.v7878.foreign and no java.lang.foreign.
+    saw_port_ns = False
+    for java_file in gen_dir.rglob("*.java"):
+        txt = java_file.read_text()
+        if "java.lang.foreign." in txt:
+            raise SystemExit(f"Generated Android Panama file still references java.lang.foreign: {java_file}")
+        if "com.v7878.foreign." in txt:
+            saw_port_ns = True
+    if not saw_port_ns:
+        raise SystemExit("Generated Android Panama sources do not reference com.v7878.foreign")
+
+    return {
+        "generator": "uniffi-bindgen-java 0.5.2 (android=true, uniffi_bindgen 0.32.2; 0.5.0 failed to build against 0.32.0)",
+        "runtime": "io.github.vova7878.panama:Core:0.1.5 (com.v7878.foreign, minSdk 26, no JNA)",
+        "lockfile_sha256": sha256_file(ROOT / "Cargo.lock"),
+        "bindgen_lockfile_sha256": sha256_file(EXP_DIR / "bindgen-java/Cargo.lock"),
+        "post_generation_patches": patched,
+        "extracted_aar_so_sha256": extracted,
+    }
+
+
+def run_android_panama(args: argparse.Namespace) -> int:
+    extra = ensure_android_panama_artifacts()
+    panama_dir = EXP_DIR / "android-panama"
+    apk_path = panama_dir / "build/outputs/apk/androidTest/release/android-panama-release-androidTest.apk"
+    return run_android_apk_variant(
+        variant="android-panama",
+        args=args,
+        project_dir=panama_dir,
+        assemble_task=":assembleReleaseAndroidTest",
+        apk_path=apk_path,
+        bench_pkg="io.github.ilyankin.bench.panama.test",
+        class_pkg="io.github.ilyankin.bench.panama",
+        extra_manifest=extra,
+    )
 
 
 def patch_java_ffm_external_option_bug(gen_dir: Path) -> list[str]:
@@ -520,6 +767,8 @@ def main() -> int:
     parser.add_argument("--sudachi-dir", help="Private directory containing only system.dic for Android benchmarks.")
     parser.add_argument("--cold-samples", type=int, default=5, help="Number of fresh-process cold-start samples on Android.")
     parser.add_argument("--allow-emulator", action="store_true", help="Allow non-hardware emulator smoke measurements.")
+    parser.add_argument("--minify", action="store_true", help="Enable R8 minification for Android benchmark APK.")
+    parser.add_argument("--dispatcher-threads", type=int, default=1, help="Worker pool size for public suspend Android benchmarks.")
     parser.add_argument("--repeat", type=int, default=1, help="Repeat identical measurement runs to quantify run-to-run noise.")
     parser.add_argument("--jmh-forks", type=int, default=1, help="JMH fork count for JVM variants.")
     parser.add_argument("--jmh-warmup", type=int, default=3, help="JMH warmup iterations for JVM variants.")
@@ -533,9 +782,13 @@ def main() -> int:
         return run_rust_control(args)
     if args.variant == "android-jna":
         return run_android_jna(args)
+    if args.variant in ("android-jna-033", "android-jni-033"):
+        return run_mozilla_033_variant(args.variant, args)
+    if args.variant == "android-panama":
+        return run_android_panama(args)
     if args.variant in ("jvm-jna", "jvm-ffm"):
         return run_jvm_variant(args.variant, args)
-    raise SystemExit(f"Variant {args.variant!r} is scheduled for a later Task 7 step.")
+    raise SystemExit(f"Unhandled variant {args.variant!r}")
 
 
 if __name__ == "__main__":

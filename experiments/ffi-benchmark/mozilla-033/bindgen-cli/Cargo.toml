@@ -1,0 +1,20 @@
+[package]
+name = "mozilla-bindgen-033"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "mozilla-bindgen-jna"
+path = "src/bin/jna.rs"
+
+[[bin]]
+name = "mozilla-bindgen-jni"
+path = "src/bin/jni.rs"
+
+[dependencies]
+uniffi = { version = "=0.33.0", features = ["cli"] }
+uniffi-bindgen-kotlin-jni = "=0.33.0"
+
+[lints]
+workspace = true

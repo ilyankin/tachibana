@@ -3,6 +3,8 @@ plugins {
     id("androidx.benchmark")
 }
 
+val benchMinify = providers.gradleProperty("benchMinify").map(String::toBoolean).getOrElse(false)
+
 android {
     namespace = "io.github.ilyankin.consumer.benchmark"
     compileSdk = 37
@@ -26,7 +28,8 @@ android {
         }
         release {
             isDefault = true
-            isMinifyEnabled = false
+            isMinifyEnabled = benchMinify
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
 

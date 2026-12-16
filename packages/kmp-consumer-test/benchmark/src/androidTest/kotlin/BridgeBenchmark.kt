@@ -15,7 +15,9 @@ import io.github.ilyankin.tachibana.TachibanaSudachi
 import io.github.ilyankin.tachibana.benchmark.ParityTest
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.AfterClass
@@ -262,12 +264,16 @@ class BridgeBenchmark {
         private var publicSudachi: TachibanaSudachi? = null
         private lateinit var publicEngine: TachibanaEngine
         private lateinit var publicSession: TachibanaSession
-        private val worker = Executors.newSingleThreadExecutor()
-        private val dispatcher = worker.asCoroutineDispatcher()
+        private lateinit var worker: ExecutorService
+        private lateinit var dispatcher: ExecutorCoroutineDispatcher
 
         @JvmStatic
         @BeforeClass
         fun setUpClass() = runBlocking {
+            val args = InstrumentationRegistry.getArguments()
+            val threads = args.getString("dispatcherThreads")?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+            worker = Executors.newFixedThreadPool(threads)
+            dispatcher = worker.asCoroutineDispatcher()
             val target = InstrumentationRegistry.getInstrumentation().targetContext
             storeDir = File(target.cacheDir, "bench-store-${UUID.randomUUID()}")
             snapshotId = TachibanaCatalog.open(storeDir.path).use { catalog ->
