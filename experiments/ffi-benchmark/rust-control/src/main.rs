@@ -23,9 +23,10 @@ use sha2::{Digest, Sha256};
 use tachibana::{
     CancellationToken, ContextAnalyzer, Engine, TermKey, Utf8Offset,
     contract::{
-        AnalyzeTextRequest, CoordinateUnit, HostCatalog, HostEngine, HostEngineOptions,
-        HostSession, ImportJob, ImportRequest, JapaneseLookupAtRequest, LoadSelectedRequest,
-        ResolveRequest, ResourceRequest, TermMetaRequest,
+        AnalyzeTextRequest, ContractErrorCode, CoordinateUnit, HostCatalog, HostEngine,
+        HostEngineOptions, HostSession, ImportJob, ImportRequest, JapaneseLookupAtRequest,
+        LoadSelectedRequest, MetadataRequest, ResolveRequest, ResourceRequest, TagsRequest,
+        TermMetaRequest,
     },
     search::JapaneseLookupOptions,
 };
@@ -117,15 +118,70 @@ struct MetricSummary {
 }
 
 #[derive(Debug, Serialize)]
+struct ReferenceSpan {
+    utf8: [u32; 2],
+    utf16: [u32; 2],
+}
+
+#[derive(Debug, Serialize)]
+struct ReferenceArticle {
+    content_sha256: String,
+    tags: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct ReferenceWord {
+    term: String,
+    reading: String,
+    matched_span: ReferenceSpan,
+    article_count: usize,
+    articles: Vec<ReferenceArticle>,
+}
+
+#[derive(Debug, Serialize)]
+struct ReferenceTap {
+    outcome: String,
+    context_status: String,
+    limits_reached: Vec<String>,
+    resolved_position_utf8: u32,
+    resolved_position_utf16: u32,
+    highlight: Option<ReferenceSpan>,
+    words: Vec<ReferenceWord>,
+}
+
+#[derive(Debug, Serialize)]
+struct ReferenceTag {
+    name: String,
+    category: String,
+    order: i64,
+    notes: String,
+    score: i64,
+}
+
+#[derive(Debug, Serialize)]
+struct ReferenceTypedErrors {
+    stale_resolution_code: String,
+    stale_resolution_request_id: Option<u64>,
+    cancelled_code: String,
+    cancelled_request_id: Option<u64>,
+    missing_snapshot_code: String,
+    missing_snapshot_request_id: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
 struct ReferenceOutput {
+    schema_version: u32,
     cases_sha256: String,
     dictionary_zip_sha256: String,
     analyzer_enabled: bool,
-    taps: BTreeMap<String, serde_json::Value>,
+    taps: BTreeMap<String, ReferenceTap>,
+    tags: Vec<ReferenceTag>,
     resource_sha256: String,
-    term_meta: serde_json::Value,
-    analyze_text: serde_json::Value,
-    lookup_japanese_at: serde_json::Value,
+    resource_byte_len: usize,
+    term_meta_item_count: usize,
+    analyze_token_count: usize,
+    lookup_japanese_at_terms: Vec<String>,
+    typed_errors: ReferenceTypedErrors,
 }
 
 #[derive(Debug, Serialize)]
@@ -434,7 +490,67 @@ fn verify_reader(
                 .into());
             }
         }
-        tap_refs.insert(tap.id.clone(), serde_json::to_value(&eager)?);
+        let ref_words: Vec<ReferenceWord> = eager
+            .words
+            .iter()
+            .map(|w| {
+                let mut articles = Vec::new();
+                for sec in &w.sections {
+                    for art in &sec.articles {
+                        let glossary_repr: Vec<String> = art
+                            .glossary
+                            .iter()
+                            .map(|g| match g {
+                                tachibana::contract::GlossaryItem::Text { text } => {
+                                    format!("T:{text}")
+                                }
+                                tachibana::contract::GlossaryItem::StructuredContent {
+                                    raw_json,
+                                } => format!("S:{raw_json}"),
+                                tachibana::contract::GlossaryItem::Image { path, raw_json } => {
+                                    format!("I:{path}:{raw_json}")
+                                }
+                                tachibana::contract::GlossaryItem::FormOf { term, rules } => {
+                                    format!("F:{term}:{}", rules.join(","))
+                                }
+                                _ => "U".to_string(),
+                            })
+                            .collect();
+                        let mut tags = art.definition_tags.clone();
+                        tags.extend(art.term_tags.iter().cloned());
+                        articles.push(ReferenceArticle {
+                            content_sha256: sha256_hex(glossary_repr.join("\n").as_bytes()),
+                            tags,
+                        });
+                    }
+                }
+                ReferenceWord {
+                    term: w.term.clone(),
+                    reading: w.reading.clone(),
+                    matched_span: ReferenceSpan {
+                        utf8: [w.span.utf8.start, w.span.utf8.end],
+                        utf16: [w.span.utf16.start, w.span.utf16.end],
+                    },
+                    article_count: articles.len(),
+                    articles,
+                }
+            })
+            .collect();
+        tap_refs.insert(
+            tap.id.clone(),
+            ReferenceTap {
+                outcome: eager.decision.outcome.clone(),
+                context_status: eager.decision.context_status.clone(),
+                limits_reached: eager.decision.limits_reached.clone(),
+                resolved_position_utf8: eager.decision.resolved_position.utf8,
+                resolved_position_utf16: eager.decision.resolved_position.utf16,
+                highlight: eager.decision.highlight.as_ref().map(|h| ReferenceSpan {
+                    utf8: [h.utf8.start, h.utf8.end],
+                    utf16: [h.utf16.start, h.utf16.end],
+                }),
+                words: ref_words,
+            },
+        );
     }
 
     // 33rd resolution test: acquire + release 32 handles, then verify the 33rd succeeds.
@@ -445,12 +561,56 @@ fn verify_reader(
         tap0.position_utf16,
         CoordinateUnit::Utf16CodeUnits,
     );
+    let mut last_released_id = None;
     for seq in 0..33u64 {
         let mut r = req0.clone();
         r.request_id = 900 + seq;
         let res = session.resolve(&r, &cancel)?;
         session.release_resolution(&res.resolution_id)?;
+        last_released_id = Some(res.resolution_id);
     }
+
+    // Typed error parity checks: StaleResolution, Cancelled, NotFound.
+    let stale_err = session
+        .load_selected(
+            &LoadSelectedRequest::new(950, last_released_id.unwrap(), vec![]),
+            &cancel,
+        )
+        .expect_err("released handle must return StaleResolution");
+    if stale_err.code != ContractErrorCode::StaleResolution || stale_err.request_id != Some(950) {
+        return Err(format!("unexpected stale error: {stale_err:?}").into());
+    }
+
+    let cancelled_token = CancellationToken::default();
+    cancelled_token.cancel();
+    let mut cancelled_req = req0.clone();
+    cancelled_req.request_id = 951;
+    let cancelled_err = session
+        .resolve(&cancelled_req, &cancelled_token)
+        .expect_err("cancelled token must return Cancelled");
+    if cancelled_err.code != ContractErrorCode::Cancelled || cancelled_err.request_id != Some(951) {
+        return Err(format!("unexpected cancelled error: {cancelled_err:?}").into());
+    }
+
+    let missing_err = session
+        .metadata(&MetadataRequest::new(952, "nonexistent-snapshot"))
+        .expect_err("missing snapshot must fail");
+    if missing_err.request_id != Some(952) {
+        return Err(format!("unexpected missing snapshot error: {missing_err:?}").into());
+    }
+
+    let tags_resp = session.tags(&TagsRequest::new(499, snapshot_id.to_string()))?;
+    let ref_tags: Vec<ReferenceTag> = tags_resp
+        .tags
+        .iter()
+        .map(|t| ReferenceTag {
+            name: t.name.clone(),
+            category: t.category.clone(),
+            order: t.order,
+            notes: t.notes.clone(),
+            score: t.score,
+        })
+        .collect();
 
     let resource = session.load_resource(&ResourceRequest::new(
         500,
@@ -494,14 +654,25 @@ fn verify_reader(
     }
 
     Ok(ReferenceOutput {
+        schema_version: 1,
         cases_sha256: cases_sha256.to_string(),
         dictionary_zip_sha256: zip_sha256.to_string(),
         analyzer_enabled: session.has_context_analyzer(),
         taps: tap_refs,
+        tags: ref_tags,
         resource_sha256,
-        term_meta: serde_json::to_value(&term_meta)?,
-        analyze_text: serde_json::to_value(&analyze)?,
-        lookup_japanese_at: serde_json::to_value(&jp_at)?,
+        resource_byte_len: resource_bytes.len(),
+        term_meta_item_count: term_meta.items.len(),
+        analyze_token_count: analyze.tokens.len(),
+        lookup_japanese_at_terms: jp_at.hits.iter().map(|h| h.hit.term.clone()).collect(),
+        typed_errors: ReferenceTypedErrors {
+            stale_resolution_code: stale_err.code.as_str().to_string(),
+            stale_resolution_request_id: stale_err.request_id,
+            cancelled_code: cancelled_err.code.as_str().to_string(),
+            cancelled_request_id: cancelled_err.request_id,
+            missing_snapshot_code: missing_err.code.as_str().to_string(),
+            missing_snapshot_request_id: missing_err.request_id,
+        },
     })
 }
 

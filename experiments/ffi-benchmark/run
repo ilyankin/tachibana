@@ -148,15 +148,33 @@ def run_rust_control(args: argparse.Namespace) -> int:
         return res.returncode
 
     out_dir = make_run_dir("rust-control", args.run_id)
-    out_file = out_dir / "rust-control.json"
-    cmd.extend(["--measure", "--output", str(out_file)])
-    if args.sudachi:
-        cmd.extend(["--sudachi", args.sudachi])
-    res = run_cmd(cmd, check=False)
-    sys.stdout.write(res.stdout)
-    sys.stderr.write(res.stderr)
-    if res.returncode != 0:
-        return res.returncode
+    run_files: list[Path] = []
+    for rep in range(1, args.repeat + 1):
+        out_file = out_dir / (f"rust-control-run{rep}.json" if args.repeat > 1 else "rust-control.json")
+        rep_cmd = [*cmd, "--measure", "--output", str(out_file)]
+        if args.sudachi:
+            rep_cmd.extend(["--sudachi", args.sudachi])
+        res = run_cmd(rep_cmd, check=False)
+        sys.stdout.write(res.stdout)
+        sys.stderr.write(res.stderr)
+        if res.returncode != 0:
+            return res.returncode
+        run_files.append(out_file)
+
+    noise_summary: dict[str, dict[str, float]] | None = None
+    if len(run_files) >= 2:
+        runs = [json.loads(p.read_text()) for p in run_files]
+        noise_summary = {}
+        for section in ("synthetic_rust", "rust_native_session", "rust_host_session"):
+            sec_noise: dict[str, float] = {}
+            for key in runs[0][section]:
+                p50s = [r[section][key]["p50_ns"] for r in runs]
+                mean_p50 = sum(p50s) / len(p50s)
+                spread_pct = ((max(p50s) - min(p50s)) / mean_p50 * 100.0) if mean_p50 > 0 else 0.0
+                sec_noise[key] = round(spread_pct, 2)
+            noise_summary[section] = sec_noise
+        (out_dir / "noise.json").write_text(json.dumps(noise_summary, indent=2) + "\n")
+
     meta = {
         **git_metadata(),
         "variant": "rust-control",
@@ -165,10 +183,14 @@ def run_rust_control(args: argparse.Namespace) -> int:
         "arch": platform.machine(),
         "cases_sha256": sha256_file(CASES_PATH),
         "analyzer_status": f"on:{sha256_file(Path(args.sudachi))[:12]}" if args.sudachi else "unavailable (no licensed system.dic provided)",
-        "artifacts": {"rust_control": out_file.name},
+        "repeat": args.repeat,
+        "artifacts": {
+            "runs": [p.name for p in run_files],
+            **({"noise": "noise.json"} if noise_summary is not None else {}),
+        },
     }
     (out_dir / "manifest.json").write_text(json.dumps(meta, indent=2) + "\n")
-    print(f"Saved rust-control baseline in {out_dir.relative_to(ROOT)}")
+    print(f"Saved rust-control baseline in {out_dir.relative_to(ROOT)} ({args.repeat} run(s))")
     return 0
 
 
@@ -341,6 +363,7 @@ def main() -> int:
     parser.add_argument("--sudachi-dir", help="Private directory containing only system.dic for Android benchmarks.")
     parser.add_argument("--cold-samples", type=int, default=5, help="Number of fresh-process cold-start samples on Android.")
     parser.add_argument("--allow-emulator", action="store_true", help="Allow non-hardware emulator smoke measurements.")
+    parser.add_argument("--repeat", type=int, default=1, help="Repeat identical measurement runs to quantify run-to-run noise.")
     parser.add_argument("--run-id", help="Override output directory name under data/evaluation/ffi-benchmark/.")
     args = parser.parse_args()
 

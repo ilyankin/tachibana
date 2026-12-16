@@ -1,0 +1,330 @@
+{
+  "schema_version": 1,
+  "cases_sha256": "bb83449620696e4a4f3e1558bee90d3b6f8e27c89f5368442a343edb435e3c82",
+  "dictionary_zip_sha256": "542f4fe6451e8c40c4a1a55cdd7f33792fccee1eb0127342231882f35223ec1e",
+  "analyzer_enabled": false,
+  "taps": {
+    "emoji_verb": {
+      "outcome": "Found",
+      "context_status": "Unavailable",
+      "limits_reached": [],
+      "resolved_position_utf8": 4,
+      "resolved_position_utf16": 2,
+      "highlight": {
+        "utf8": [
+          4,
+          19
+        ],
+        "utf16": [
+          2,
+          7
+        ]
+      },
+      "words": [
+        {
+          "term": "食べる",
+          "reading": "たべる",
+          "matched_span": {
+            "utf8": [
+              4,
+              19
+            ],
+            "utf16": [
+              2,
+              7
+            ]
+          },
+          "article_count": 1,
+          "articles": [
+            {
+              "content_sha256": "64a40f89ae79791edcdeab08af254521fcc89ba44e06d13aa843d2a017456b81",
+              "tags": [
+                "v1"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "empty_emoji": {
+      "outcome": "NoMatch",
+      "context_status": "Unavailable",
+      "limits_reached": [],
+      "resolved_position_utf8": 0,
+      "resolved_position_utf16": 0,
+      "highlight": null,
+      "words": []
+    },
+    "large_articles": {
+      "outcome": "Found",
+      "context_status": "Unavailable",
+      "limits_reached": [],
+      "resolved_position_utf8": 0,
+      "resolved_position_utf16": 0,
+      "highlight": {
+        "utf8": [
+          0,
+          3
+        ],
+        "utf16": [
+          0,
+          1
+        ]
+      },
+      "words": [
+        {
+          "term": "猫",
+          "reading": "ねこ",
+          "matched_span": {
+            "utf8": [
+              0,
+              3
+            ],
+            "utf16": [
+              0,
+              1
+            ]
+          },
+          "article_count": 16,
+          "articles": [
+            {
+              "content_sha256": "f29febf00abfa4eb73c8b03166f1edf74c449719edbc7b6fa68794b4f11890a7",
+              "tags": [
+                "n"
+              ]
+            },
+            {
+              "content_sha256": "5cfa6ea4ad4d1b322764c9bae3aad6b4d77e4d957929caa367fd0f06153c595d",
+              "tags": [
+                "n"
+              ]
+            },
+            {
+              "content_sha256": "1ab4c74f30695a93a001af7499f58ccf470a9ed5eed63921e572f5a1d13cc7ac",
+              "tags": [
+                "n"
+              ]
+            },
+            {
+              "content_sha256": "2c4f311c52b7003bceb4c64115b9ce3732da0c64dcbff2eb588e2238c8458214",
+              "tags": [
+                "n"
+              ]
+            },
+            {
+              "content_sha256": "9afd96c53d065104b90cf638179778791ab91cbd00e489f18b62646612074357",
+              "tags": [
+                "n"
+              ]
+            },
+            {
+              "content_sha256": "5f1557dc89c989f3999358ee3cb41034c6237a3b5463634f5804d55aaa75e02e",
+              "tags": [
+                "n"
+              ]
+            },
+            {
+              "content_sha256": "3ffb26d82005e44ca7e46e021fbccb92f0fce2bf5d0e2267d34c5280ba4e5dd5",
+              "tags": [
+                "n"
+              ]
+            },
+            {
+              "content_sha256": "eb939323d121f93e64ed7ad9244348953e8369b837ad2dcca18dbf64ba2d95d5",
+              "tags": [
+                "n"
+              ]
+            },
+            {
+              "content_sha256": "bd58b83314ac1c09ce084a15d58065d20dd6bab6920be3f96e0fb9d0d2816070",
+              "tags": [
+                "n"
+              ]
+            },
+            {
+              "content_sha256": "ca68c9a7a79b8bcf586953220180c26e48f0a8f604f87f4d8685c92cc9e8f1be",
+              "tags": [
+                "n"
+              ]
+            },
+            {
+              "content_sha256": "e2272b204ac6c3e42ace402898b6add398e9ab493ec44dd5a714146672953e2d",
+              "tags": [
+                "n"
+              ]
+            },
+            {
+              "content_sha256": "cfb52f42e43a09fa7578a09020b7895d57176ee820244317d146e1057dc5df48",
+              "tags": [
+                "n"
+              ]
+            },
+            {
+              "content_sha256": "9ab308b0f452305d3f7e2bc07f968fa44033af4d33b97012b952884f966b1a0a",
+              "tags": [
+                "n"
+              ]
+            },
+            {
+              "content_sha256": "50c1b4d83f8ae8170b71bee5076929e3a8a954880d0ec39be6d227c82a96152b",
+              "tags": [
+                "n"
+              ]
+            },
+            {
+              "content_sha256": "5951726fd68ac859559879bfb4a1febae1a0080f5fc349c985e75bfb9432ede6",
+              "tags": [
+                "n"
+              ]
+            },
+            {
+              "content_sha256": "3478ff8fc0fb8aa026b3f05579a653956203d87a63945f474da2d68e87bb26e0",
+              "tags": [
+                "n"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "multi_reading": {
+      "outcome": "Found",
+      "context_status": "Unavailable",
+      "limits_reached": [],
+      "resolved_position_utf8": 4,
+      "resolved_position_utf16": 2,
+      "highlight": {
+        "utf8": [
+          4,
+          7
+        ],
+        "utf16": [
+          2,
+          3
+        ]
+      },
+      "words": [
+        {
+          "term": "生",
+          "reading": "なま",
+          "matched_span": {
+            "utf8": [
+              4,
+              7
+            ],
+            "utf16": [
+              2,
+              3
+            ]
+          },
+          "article_count": 1,
+          "articles": [
+            {
+              "content_sha256": "25e103c0b3ea8d76e36a5d0d7ada7748ba71d796d75fe16d0b85774b9ce38759",
+              "tags": [
+                "n"
+              ]
+            }
+          ]
+        },
+        {
+          "term": "生",
+          "reading": "せい",
+          "matched_span": {
+            "utf8": [
+              4,
+              7
+            ],
+            "utf16": [
+              2,
+              3
+            ]
+          },
+          "article_count": 1,
+          "articles": [
+            {
+              "content_sha256": "3e12fe3dd7a218c8eb8e8387361ea49751269a7e0a778a7fc363628187e1373b",
+              "tags": [
+                "n"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "sentence_verb": {
+      "outcome": "Found",
+      "context_status": "Unavailable",
+      "limits_reached": [],
+      "resolved_position_utf8": 9,
+      "resolved_position_utf16": 3,
+      "highlight": {
+        "utf8": [
+          9,
+          24
+        ],
+        "utf16": [
+          3,
+          8
+        ]
+      },
+      "words": [
+        {
+          "term": "食べる",
+          "reading": "たべる",
+          "matched_span": {
+            "utf8": [
+              9,
+              24
+            ],
+            "utf16": [
+              3,
+              8
+            ]
+          },
+          "article_count": 1,
+          "articles": [
+            {
+              "content_sha256": "64a40f89ae79791edcdeab08af254521fcc89ba44e06d13aa843d2a017456b81",
+              "tags": [
+                "v1"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "tags": [
+    {
+      "name": "v1",
+      "category": "partOfSpeech",
+      "order": 1,
+      "notes": "Ichidan verb",
+      "score": 0
+    },
+    {
+      "name": "n",
+      "category": "partOfSpeech",
+      "order": 2,
+      "notes": "Noun",
+      "score": 0
+    }
+  ],
+  "resource_sha256": "7aada6540f170eb93e9429bd57b535bacb277415e990e62a5cddac2574721ecd",
+  "resource_byte_len": 41,
+  "term_meta_item_count": 2,
+  "analyze_token_count": 0,
+  "lookup_japanese_at_terms": [
+    "食べる",
+    "食べる"
+  ],
+  "typed_errors": {
+    "stale_resolution_code": "StaleResolution",
+    "stale_resolution_request_id": 950,
+    "cancelled_code": "Cancelled",
+    "cancelled_request_id": 951,
+    "missing_snapshot_code": "InvalidId",
+    "missing_snapshot_request_id": 952
+  }
+}
