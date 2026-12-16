@@ -47,13 +47,38 @@ textarea { width: 100%; margin-top: 18px; border: 1px solid var(--line); padding
 #source::before { content: ''; display: inline-block; background: #418568; width: 8px; height: 8px; margin-right: 9px; border-radius: 50% }
 #import { flex-shrink: 0; margin-right: -8px }
 #error:not(:empty) { margin-top: 12px; color: var(--orange); overflow-wrap: anywhere }
-.results { display: grid; grid-template-columns: 1.22fr 1fr; gap: 18px; margin: 18px 0 }
+.results { display: grid; grid-template-columns: 1.45fr 1fr; gap: 18px; margin: 18px 0 }
 .results section { min-width: 0; overflow-wrap: anywhere }
+@media (min-width: 761px) { .info { position: sticky; top: 16px; align-self: start } }
 h2 { text-transform: uppercase; letter-spacing: .13em; color: var(--muted); font: 650 12px system-ui; margin-bottom: 18px }
-article + article { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px }
+
 h3 { font: 600 36px/1.45 "Hiragino Mincho ProN", "Yu Mincho", serif; margin-bottom: 5px }
-small { font: 500 18px system-ui; color: var(--orange); margin-left: 16px }
-article p { font-size: 18px; max-height: 220px; overflow: auto }
+h3 small { font: 500 18px system-ui; color: var(--orange); margin-left: 16px }
+#candidates:not(:empty) { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px }
+#candidates button { font-size: 18px; border: 1px solid #bdcfc4; overflow-wrap: anywhere; min-width: 0; flex-wrap: wrap }
+#candidates small { font: 14px system-ui }
+#candidates [aria-pressed=true] { color: white; background: var(--ink); border-color: var(--ink) }
+h4 { color: var(--muted); font-size: 14px; margin: 18px 0 6px }
+.definition { font-size: 17px; overflow-x: auto; white-space: pre-line }
+.definition + .definition, #path:not(:empty) { margin-top: 18px; border-top: 1px solid var(--line) }
+.tag { display: inline-block; margin: 4px 6px 0 0; padding: 2px 9px; border-radius: 6px; font: 500 13px/1.6 system-ui; background: #e6f0e9 }
+.definition ol, .definition ul { margin: 4px 0; padding-left: 1.55em }
+.definition ol > li::marker { color: var(--orange); font-weight: 600 }
+.definition li + li { margin-top: 5px }
+.definition img { display: block; max-width: 100%; max-height: 300px }
+.definition table { border-collapse: collapse }
+.definition td, .definition th { border: 1px solid var(--line); padding: 4px }
+.definition [data-kind=sense-groups], .definition [data-kind=glossary] { list-style: none; padding: 0 }
+[data-kind=example-sentence] { background: #f6f6ee; border-radius: 8px; margin: 14px 0; padding: 12px 16px }
+[data-kind=example-sentence] h4 { margin: 0 0 4px }
+[data-kind=example-sentence-a] { line-height: 1.9 }
+[data-kind=example-sentence-b] { font-size: 15px; color: #425f58 }
+[data-kind=example-keyword] { color: var(--orange) }
+[data-kind=attribution], .attribution { font-size: 13px; color: var(--muted); margin-top: 10px }
+#path div { font: 550 18px/1.6 system-ui }
+#path span { display: block; font-size: 14px; color: var(--muted); margin: 4px 0 }
+#path span::before { content: "↓"; color: var(--orange); margin-right: 10px; font-size: 18px }
+#path div:last-child { color: var(--orange) }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 10px; font-size: 15px }
 dt { color: var(--muted) }
 dd { text-align: right; font-weight: 550 }

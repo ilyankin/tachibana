@@ -1,3 +1,4 @@
+import { element, renderWord } from "./article.js";
 import { Tachibana } from "./engine/dist/index.js";
 
 const $ = selector => document.querySelector(selector);
@@ -7,6 +8,9 @@ const examples = [
   ["Cat at the window", "猫が窓の外を見ました。", "見"],
   ["Summer weather", "今日はとても暑かったです。", "暑"],
   ["Which はし?", "はしを渡る。", "はし"],
+  ["Skipping vegetables", "野菜を食べたくなかった。", "食"],
+  ["Difficult kanji", "難しい漢字が読めなかった。", "読"],
+  ["A letter", "先生に手紙を書きました。", "書"],
 ];
 const picker = $("#examples");
 const sentence = $("#sentence");
@@ -16,12 +20,6 @@ const file = $("input");
 const source = $("#source");
 const error = $("#error");
 let db, text, position, generation = 0;
-
-function element(tag, content) {
-  const node = document.createElement(tag);
-  node.textContent = content;
-  return node;
-}
 
 function setSentence(value, offset) {
   text = value;
@@ -86,34 +84,55 @@ form.onsubmit = event => {
   setSentence(editor.value, 0);
 };
 
-// Render dictionary content as text, including nested Yomitan structured glosses.
-function plain(node) {
-  if (typeof node === "string") return node;
-  if (Array.isArray(node)) return node.map(plain).join(" ");
-  return node?.content ? plain(node.content) : "";
-}
+const candidates = $("#candidates");
 
-function gloss(item) {
-  if (item.type === "Text") return item.text;
-  if (item.type === "FormOf") return "Form of " + item.term;
-  if (item.type === "StructuredContent") return plain(JSON.parse(item.raw_json));
-  return "";
-}
-
-function renderWord(word) {
-  const entry = element("article", "");
-  const heading = element("h3", word.term);
-  heading.lang = "ja";
-  if (word.reading && word.reading !== word.term) heading.append(element("small", word.reading));
-  entry.append(heading);
-  for (const section of word.sections) {
-    const definitions = section.articles.flatMap(article => article.glossary.map(gloss)).filter(Boolean);
-    entry.append(element("p", definitions.join(" · ") || "No text definition available."));
+function showCandidate(word, selected) {
+  for (const button of candidates.children) {
+    button.setAttribute("aria-pressed", String(button === selected));
   }
-  return entry;
+  const span = word.span;
+  for (const ch of sentence.children) {
+    const index = Number(ch.dataset.offset);
+    ch.classList.toggle("match", index >= span.utf16.start && index < span.utf16.end);
+  }
+  $("#words").replaceChildren(renderWord(word, db));
+  const range = s => s.start + " .. " + s.end;
+  const fields = [
+    ["Highlighted text", text.slice(span.utf16.start, span.utf16.end)],
+    ["Dictionary form", word.term],
+    ["UTF-16 units", range(span.utf16)],
+    ["UTF-8 bytes", range(span.utf8)],
+  ];
+  $("#details").replaceChildren(...fields.flatMap(([key, value]) => [element("dt", key), element("dd", value)]));
+
+  const path = $("#path");
+  path.replaceChildren();
+  // Other hits may follow different paths to the same headword.
+  const steps = word.hits[0]?.transformations;
+  if (!steps?.length) return;
+  path.append(element("h4", "Transformation"), element("div", steps[0].from));
+  for (const step of steps) {
+    const label = step.inflection.replace(/([a-z])([A-Z])/g, "$1 $2");
+    path.append(element("span", label), element("div", step.to));
+  }
+}
+
+function showMatches(words) {
+  if (words.length > 1) {
+    for (const word of words) {
+      const button = element("button", word.term);
+      button.lang = "ja";
+      if (word.reading && word.reading !== word.term) button.append(element("small", word.reading));
+      button.onclick = () => showCandidate(word, button);
+      candidates.append(button);
+    }
+  }
+  showCandidate(words[0], candidates.firstChild);
 }
 
 function clearResults() {
+  candidates.replaceChildren();
+  $("#path").replaceChildren();
   $("#words").replaceChildren();
   $("#details").replaceChildren();
   $("details").hidden = true;
@@ -130,29 +149,15 @@ async function lookup(offset) {
   try {
     const result = await db.lookupWords({ text, position, maxWords: 5 });
     if (request !== generation) return;
-    const word = result.words[0];
-    const span = result.decision.highlight;
-    for (const ch of sentence.children) {
-      const index = Number(ch.dataset.offset);
-      if (index === position) ch.classList.add("selected");
-      if (word && index >= span.utf16.start && index < span.utf16.end) ch.classList.add("match");
-    }
+    sentence.querySelector('[data-offset="' + offset + '"]').classList.add("selected");
     $("details").hidden = false;
     $("pre").textContent = JSON.stringify(result, (_, v) => typeof v === "bigint" ? String(v) : v, 2);
-    if (!word) {
+    if (!result.words.length) {
       $("#words").append(element("p", "No entry here. Try another character or import a larger dictionary."));
       $("#details").append(element("dt", "UTF-16 position"), element("dd", position));
       return;
     }
-    $("#words").append(...result.words.map(renderWord));
-    const forms = word.hits[0]?.transformations.map(step => step.inflection.replace(/([a-z])([A-Z])/g, "$1 $2"));
-    const range = s => s.start + " .. " + s.end;
-    for (const [name, value] of [
-      ["Highlighted text", text.slice(span.utf16.start, span.utf16.end)],
-      ["Inflection", forms?.join(" → ") || "None"],
-      ["UTF-16 units", range(span.utf16)],
-      ["UTF-8 bytes", range(span.utf8)],
-    ]) $("#details").append(element("dt", name), element("dd", value));
+    showMatches(result.words);
   } catch (e) {
     if (request === generation) error.textContent = "Lookup failed. " + e.message;
   }
