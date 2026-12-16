@@ -97,10 +97,10 @@ public class ResolutionHandle internal constructor(
 @OptIn(ExperimentalAtomicApi::class)
 public class TachibanaSession internal constructor(
     internal val ffi: FfiSession,
+    private val nextRequestId: AtomicLong,
     private val dispatcher: CoroutineDispatcher,
 ) : AutoCloseable {
 
-    private val nextRequestId = AtomicLong(1L)
     private val schemaVersion: UInt = contractSchemaVersion()
 
     /** Pinned dictionary snapshots visible to this session in priority order. */

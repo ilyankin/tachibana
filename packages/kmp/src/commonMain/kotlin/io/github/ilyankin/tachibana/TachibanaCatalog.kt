@@ -1,6 +1,7 @@
 package io.github.ilyankin.tachibana
 
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -42,8 +43,8 @@ public class TachibanaCatalog internal constructor(
     /**
      * Installs a Yomitan ZIP archive from [archivePath] on disk.
      *
-     * Cancelling the calling coroutine cancels the Rust import at the next row without publishing
-     * partial snapshots. When [replaceDictionaryId] is null and the dictionary title is already
+     * Cancellation is cooperative. If publication wins the race, refresh the catalog with [list].
+     * When [replaceDictionaryId] is null and the dictionary title is already
      * installed, throws [TachibanaException] with `code == ContractErrorCode.ALREADY_INSTALLED` and
      * a populated [TachibanaException.conflict].
      */
@@ -131,7 +132,7 @@ public class TachibanaCatalog internal constructor(
         ffi.close()
     }
 
-    private suspend fun runImport(
+    internal suspend fun runImport(
         onProgress: (suspend (ImportProgress) -> Unit)?,
         progressPollIntervalMs: Long,
         run: (FfiImportJob) -> InstalledDictionary,
@@ -157,7 +158,7 @@ public class TachibanaCatalog internal constructor(
                     run(job)
                 }
             } finally {
-                poller?.cancelAndJoin()
+                if (poller != null) withContext(NonCancellable) { poller.cancelAndJoin() }
             }
             if (onProgress != null) {
                 val finalProgress = job.progress()

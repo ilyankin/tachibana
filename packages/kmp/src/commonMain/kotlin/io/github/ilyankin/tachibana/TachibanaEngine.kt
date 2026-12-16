@@ -1,5 +1,7 @@
 package io.github.ilyankin.tachibana
 
+import kotlin.concurrent.atomics.AtomicLong
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import uniffi.tachibana.HostEngineOptions
@@ -11,15 +13,20 @@ import uniffi.tachibana_ffi.contractSchemaVersion
  * Opened dictionary installation handle. Create one or more [TachibanaSession] instances to perform
  * lookups over pinned snapshots.
  */
+@OptIn(ExperimentalAtomicApi::class)
 public class TachibanaEngine internal constructor(
     internal val ffi: FfiEngine,
     private val dispatcher: CoroutineDispatcher,
 ) : AutoCloseable {
 
+    // Legacy calls share one Rust cancellation registry across every session of this engine.
+    private val nextRequestId = AtomicLong(1L)
+
     /** Opens a thread-safe lookup session pinned to the currently active snapshots. */
     public suspend fun session(): TachibanaSession = withContext(dispatcher) {
         TachibanaSession(
             ffi = mapFfiErrors { ffi.session() },
+            nextRequestId = nextRequestId,
             dispatcher = dispatcher,
         )
     }

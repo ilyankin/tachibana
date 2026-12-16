@@ -1,10 +1,5 @@
 package io.github.ilyankin.tachibana
 
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 import uniffi.tachibana.ContractErrorCode
 import uniffi.tachibana.InstallConflict
 import uniffi.tachibana_ffi.FfiException
@@ -43,26 +38,4 @@ internal inline fun <T> mapFfiErrors(block: () -> T): T = try {
     )
 } catch (err: FfiException.SudachiUnavailable) {
     throw SudachiUnavailableException(detail = err.detail, cause = err)
-}
-
-internal suspend fun <T> runCancellable(
-    dispatcher: CoroutineDispatcher,
-    onCancel: () -> Unit,
-    block: () -> T,
-): T = withContext(dispatcher) {
-    val handle = coroutineContext[Job]?.invokeOnCompletion { cause ->
-        if (cause is CancellationException) {
-            onCancel()
-        }
-    }
-    try {
-        mapFfiErrors(block)
-    } catch (err: TachibanaException) {
-        if (err.code == ContractErrorCode.CANCELLED) {
-            coroutineContext.ensureActive()
-        }
-        throw err
-    } finally {
-        handle?.dispose()
-    }
 }
