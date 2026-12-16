@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Tachibana Playground · Japanese word lookup</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="icon" href="./orange.svg">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="./"><img src="./orange.svg" width="34" alt="">Tachibana</a>
+    <nav><a href="https://docs.rs/tachibana/">API docs ↗</a>
+      <a href="https://github.com/ilyankin/tachibana">GitHub ↗</a></nav>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <h1>Japanese word lookup</h1>
+    <p>Tap a character to see the whole word, its reading and its dictionary form.</p>
+  </div>
+  <section class="reader">
+    <div class="bar">
+      <select id="examples" aria-label="Example sentence" disabled></select>
+      <button id="edit" disabled><svg viewBox="0 0 24 24"><path d="M4 16 17 3l4 4L8 20l-5 1zM14 6l4 4"/></svg>Edit text</button>
+    </div>
+    <div id="sentence" lang="ja" tabindex="0" role="group" aria-label="Japanese text. Use the left and right arrow keys to look up characters."></div>
+    <form hidden>
+      <textarea lang="ja" maxlength="1000" rows="3" required aria-label="Japanese text"></textarea>
+      <div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Use text</button></div>
+    </form>
+    <div class="bar bottom">
+      <span id="source" role="status">Loading the dictionary…</span>
+      <button id="import" disabled><svg viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5"/></svg>Import ZIP</button>
+      <input hidden type="file" accept=".zip" aria-label="Yomitan v3 term dictionary">
+    </div>
+  </section>
+  <p id="error" role="alert"></p>
+  <div class="results" aria-live="polite">
+    <section class="entry">
+      <h2>Dictionary entry</h2>
+      <div id="words"></div>
+    </section>
+    <section class="info">
+      <h2>Lookup details</h2>
+      <dl id="details"></dl>
+    </section>
+  </div>
+  <details hidden><summary>View engine response</summary><pre tabindex="0"></pre></details>
+  <p class="hint">The sample dictionary covers the examples. For other words, import a Yomitan v3 term ZIP.
+    Text and dictionaries stay in this tab. Reload to reset.</p>
+</main>
+<footer class="wrap"><span>Tachibana Playground · WebAssembly</span><a href="./engine/THIRD_PARTY_NOTICES.md">Licenses</a></footer>
+</body>
+</html>

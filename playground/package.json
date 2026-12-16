@@ -1,0 +1,11 @@
+{
+  "name": "tachibana-playground",
+  "private": true,
+  "scripts": {
+    "build": "python3 build.py",
+    "start": "python3 -m http.server 4174 --bind 127.0.0.1 --directory dist",
+    "test": "npm run build -- --test && playwright test"
+  },
+  "dependencies": { "@ilyankin/tachibana": "0.3.0" },
+  "devDependencies": { "@playwright/test": "1.65.2" }
+}
