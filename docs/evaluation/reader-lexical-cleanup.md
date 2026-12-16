@@ -55,7 +55,10 @@ does not measure that threshold.
   The separate eval lookup comparison lost 100 first places across variants on
   the same three motion cases. Those counts overlap the reader evaluation.
 
-The private directory data/evaluation/release-cleanup contains the candidate
+For a new comparison with your own dictionaries, follow the [evaluation guide](README.md#compare-reader-words).
+The commands below replay the original run only if you have its private inputs and scripts.
+
+The private directory `data/evaluation/release-cleanup` contains the candidate
 binary guarded, the original input list full and the comparison scripts.
 The base and default/base links point to the previous candidate reports
 in release-fixes. From the repository root, build the locked release CLI

@@ -25,6 +25,7 @@ sqlite-wasm-vfs = { version = "0.3", features = ["sahpool"] }
 Browser SQLite comes from `sqlite-wasm-rs` through rusqlite. Its `wasm-bindgen`
 feature supplies clocks, sleep, and randomness. Without it, the host supplies them.
 
+Install the target with `rustup target add wasm32-unknown-unknown`.
 Build with a `clang` that targets wasm32 and `llvm-ar` from `rustup component add llvm-tools`.
 The macOS system `ar` can leave an empty archive and cause unresolved `sqlite3_*`
 symbols. [`scripts/cargo-wasm.sh`](../scripts/cargo-wasm.sh) selects both tools.

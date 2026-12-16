@@ -32,8 +32,10 @@ tachibana verify data/dictionaries
 | `import`, `list`, `verify` | Install dictionaries, list dictionary and snapshot IDs, and check integrity. Pass `--replace` with a dictionary ID to update it. |
 | `lookup`, `at` | Match an entire query or find exact spans at a position. |
 | `search`, `search-at` | Search with normalization, deinflection, and FormOf. |
-| `resolve` | Follow FormOf links from an existing entry. |
-| `eval` | [Evaluate a corpus](evaluation/README.md). |
+| `resolve` | Follow FormOf links after an exact lookup. The SDK's `resolve` selects words at a position. |
+| `reader` | Load words and definitions at a position. |
+| `analyze` | Inspect Sudachi tokens using a system dictionary. |
+| `eval`, `eval-words` | [Evaluate lookup hits or loaded words](evaluation/README.md). |
 
 In the `search-at` example, UTF-16 offset 2 points to 食 after the emoji. The same
 position is UTF-8 byte offset 4. Spans are half-open. An offset inside a character
@@ -43,8 +45,9 @@ or surrogate pair is invalid.
 
 `tachibana reader <store> <offset> <text>` calls `HostSession::lookup_words` (host contract v2).
 Use `--context-mode automatic|disabled|required` to control morphological analysis, `--max-words <N>`
-to cap displayed words after grouping and recovery, `--ruby START..END=READING` to pass book ruby,
-and `--explain` to attach native stage-by-stage diagnostics (`tachibana::diagnostics::Explanation`).
+to cap displayed words after grouping and recovery, and `--ruby START..END=READING` for book ruby.
+The position and ruby range both use UTF-8 bytes by default or UTF-16 code units with `--utf16`.
+`--explain` runs another native lookup and includes selected fields from the explanation.
 Supply `--context <system.dic>` for analyzer-backed ranking and `decision.token`.
 JSON output puts the `LookupWordsResponse` in `result.response` beside `result.text`, `result.budgets`
 (`word_cap`, `word_cap_reached`, `retrieval_limits_reached`), and optional `result.diagnostics`.
@@ -57,7 +60,7 @@ display word caps. `eval-words` emits `reader-words-v1` and accepts `reader-word
 Use `--frequency <zip>` to load frequency data. In `search`, `search-at`, `reader`,
 and `eval`, `--frequency-mode rank|occurrence` overrides the ZIP's `frequencyMode`.
 If neither specifies a mode, the CLI reports that it skipped frequency ranking on
-stderr. If the ZIP is already installed, the CLI uses its SQLite index.
+stderr. For `eval-words --frequency`, a missing mode stops the run. If the ZIP is already installed, the CLI uses its SQLite index.
 
 Prebuilt release binaries include Sudachi support. When building from source, pass
 `--features sudachi` (`cargo build --release -p tachibana-cli --features sudachi`).
@@ -96,7 +99,8 @@ tachibana --format json --quiet lookup data/dictionaries 猫
   `command`, and `error: { code, message, request_id }`. An invalid offset argument
   gives `InvalidArguments`. An offset inside a surrogate pair gives `InvalidPosition`.
 - `--quiet` hides timing and preserves errors. A closed output pipe exits successfully.
-  `eval --output` writes the report without the CLI envelope.
+  `eval --output` and `eval-words --output` write reports without the CLI envelope.
+  Keep `eval-words --parity-output` local because it can include dictionary articles.
 
 Text output projects each glossary item separately. It uses marked translations
 when it recognizes the markup and falls back to a general text extract.

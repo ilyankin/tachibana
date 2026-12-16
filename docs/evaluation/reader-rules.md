@@ -13,8 +13,8 @@ search and client rendering.
 The history column records the earliest inspected baseline with the mechanism.
 **V1** means tag v1.1.0, **pre** means the additional reader changes at 13a4e0f
 before the v2 migration, **V2** indicates the native resolution pipeline, and
-**local** marks subsequent uncommitted fixes. A mechanism may have evolved since
-its first baseline. In v1 look under src/contract/analysis.rs, runtime.rs and
+**local** marks changes first inspected in the working tree during the 2.0 audit.
+A mechanism may have evolved since its first baseline. In v1 look under src/contract/analysis.rs, runtime.rs and
 reader.rs for logic now in resolution, result and loaded.
 
 P, E and G refer to probe, extra and gsd5 IDs in the [ledger](reader-layers-cases.tsv).
@@ -116,5 +116,6 @@ See [grouping](../../src/resolution/grouping.rs), [eligibility](../../src/resolu
 | R12 | V2 | Merge direct and recovered rows, preserve primary path, fall back to token highlight, supplement missing tag categories only on covered known tokens | Keep as host behavior. G125 and P078 show why a token highlight cannot count as a loaded word. |
 | R13 | local | [Select an existing shorter path](../../src/resolution/display.rs) for negative potential motion before a noun | Require the same article, a contiguous predicate and a dictionary phrase spanning an explicit object, を and the predicate. Preserve alternative paths and directional controls. |
 
-The [removal trials](reader-boundary-trials.tsv) retain C14, R5 and R6 pending stronger evidence.
+The earlier [removal trials](reader-boundary-trials.tsv) retained C14, R5 and R6.
+The [final cleanup](reader-lexical-cleanup.md) removed C14.
 A zero delta alone does not establish that a rule is redundant.

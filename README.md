@@ -13,13 +13,19 @@ at a position in Japanese text.
 Tap **食** in 食べました:
 
 ```text
-0..15: 食べました → 食べる [たべる]
+highlight: 0..15 «食べました»
+
+#1 食べる [たべる] 0..15 «食べました»
     食べました → 食べる (PolitePast, v1)
 ```
 
 [Use from Rust](#use-from-rust) · [Use from the browser (npm)](#use-from-the-browser-npm) ·
-[CLI quickstart](#cli-quickstart) · [Kotlin and Swift](docs/api.md#host-contract) ·
+[CLI quickstart](#cli-quickstart) · [Kotlin and Swift](docs/migration-v2.md#kotlin-and-swift-adapter-example) ·
 [Migrating to 2.0](docs/migration-v2.md)
+
+Upgrading from 1.x? Keep your existing dictionary directory. Tachibana 2.0 changes the
+reader API and host contract while keeping the SQLite schema. See the
+[release notes](CHANGELOG.md#200) for breaking changes and known highlighting limits.
 
 ## Use from Rust
 
@@ -65,11 +71,13 @@ npm install @ilyankin/tachibana
 ```ts
 import { Tachibana } from "@ilyankin/tachibana";
 
+// zipFile is a Yomitan v3 term dictionary selected in a file input.
 const db = await Tachibana.open();
-await db.install(zipFile);
+await db.install(zipFile); // Skip this step on later visits to the same OPFS store.
 
 const result = await db.lookupWords({ text: "食べました", position: 0 });
 console.log(result.words[0]?.term); // "食べる"
+await db.close();
 ```
 
 See the [`@ilyankin/tachibana` README](packages/tachibana/README.md)
@@ -79,8 +87,9 @@ installed frequency ranking, and chunked Sudachi OPFS caching.
 ## CLI quickstart
 
 Download the prebuilt `tachibana` archive for your platform from
-[GitHub Releases](https://github.com/ilyankin/tachibana/releases) (includes
-Sudachi context ranking; no Rust toolchain required). Or install from source with
+[Tachibana 2.0.0](https://github.com/ilyankin/tachibana/releases/tag/v2.0.0).
+The CLI includes Sudachi support. Supply your own `system.dic` to enable it.
+Alternatively, install from source with
 [Rust 1.100.0](rust-toolchain.toml):
 
 ```sh
@@ -104,9 +113,11 @@ loads dictionary words at UTF-8 byte offset `0` using that installation. See the
 
 | Topic | Guide |
 |---|---|
-| Lookup, Cargo features, bindings | [API](docs/api.md), [Migration to 2.0](docs/migration-v2.md) |
+| Rust API and Cargo features | [Rustdoc](https://docs.rs/tachibana/2.0.0/tachibana/), [API guide](docs/api.md) |
+| Upgrading clients and host bindings | [Migration to 2.0](docs/migration-v2.md), [Host contract](docs/api.md#host-contract) |
 | Installations and snapshots | [Storage](docs/storage.md) |
 | WebAssembly and browser npm package | [`@ilyankin/tachibana`](packages/tachibana/README.md), [Platforms](docs/platforms.md) |
+| Reader behavior and known limitations | [Rule inventory](docs/evaluation/reader-rules.md), [Highlight regressions](docs/evaluation/reader-lexical-cleanup.md) |
 | Tests and lookup quality | [Tests and CI](tests/README.md), [Evaluation](docs/evaluation/README.md) |
 | Contributing | [AGENTS.md](AGENTS.md), [Engine rules](docs/engine-principles.md), [Architecture decisions](docs/decisions/README.md) |
 | Sudachi | [Adapter crate](crates/tachibana-sudachi), [Vendored source and patches](third_party/sudachi-rs/README.md) |

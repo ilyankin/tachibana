@@ -74,7 +74,7 @@ bodies and retries independently of response equality.
 
 ## Markdown cases
 
-The parser uses the existing Russian headings and column names. Keep them when
+The parser uses the existing English headings and column names. Keep them when
 adding rows. Each table follows a level-two heading and starts with a header row
 and separator. Use a blank cell or `—` for no value. A literal pipe inside a cell
 is unsupported. Test names include the file, line, and first cell. To fill
@@ -106,7 +106,7 @@ the article score.
 
 A normalization case must need normalization to find its expected match. For a
 match that also works without normalization, use `Fallback` to check that
-the alternate kana form is present and the expected card stays first.
+the alternate kana form is present and the expected word stays first.
 `No matches` expects zero hits. The `Why` column identifies invisible
 voicing marks such as U+3099 and U+FF9E.
 
@@ -148,8 +148,15 @@ archive, SQLite import, or compressed snapshot size.
    Expect three passing tests.
 
 For retrieval-quality comparisons, use the [evaluation guide](../docs/evaluation/README.md).
-The frozen replay `replays_frozen_context_boundaries_v2_pools` reports which
-stored candidate pools changed.
+The separate [frozen replay](../crates/tachibana-sudachi/tests/context_ranking.rs) reports
+which stored candidate pools changed. It requires installations in `data/kolobok` and
+`data/nyars`. Point `TACHIBANA_SUDACHI_DICTIONARY` at SudachiDict small 20261015 and
+`TACHIBANA_DATASETS_DIR` at the directory containing `context-retrieval-v3`,
+`context-boundaries-v2` and `jiten-frequency/jiten-global-2026-10-21.zip`.
+
+```sh
+cargo test --locked -p tachibana-sudachi --test it replays_frozen_context_boundaries_v2_pools -- --ignored
+```
 
 ## Compare tap output before and after a change
 
@@ -170,10 +177,10 @@ for build in base new; do
 done
 ```
 
-For a latency-only change, the lookup and card digests must each match across
+For a latency-only change, the resolution and loaded-word digests must each match across
 builds. Use `dump` to locate a differing tap. Use `time 10` to measure latency
 and alternate builds across runs. Compare p50 and p95. Use `--profile extended`
-to measure the path without an analyzer.
+to measure resolution without an analyzer. The harness still needs `system.dic` to generate taps.
 
 ## Feature builds
 

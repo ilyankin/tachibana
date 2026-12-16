@@ -27,8 +27,9 @@ expose an explicit v2 host contract over that single decision.
    scoped `SelectedWordId` values (up to 1,024 per request, 16 MiB uncompressed JSON response cap) before touching
    SQLite and never accepts client-supplied spans or tags. `release_resolution` is idempotent for the owner; released
    handles return `StaleResolution`, foreign session or worker handles return `ForeignResolution`.
-4. **Explicit cancellation tokens.** `request_id` correlates responses only. Each v2 host call takes an explicit
-   `CancellationToken`, preventing late cancellations from spilling across sessions that reuse a correlation ID.
+4. **Explicit cancellation tokens.** `resolve`, `lookup_words` and `load_selected` use `request_id` for correlation
+   and a `CancellationToken` for cancellation. Reusing an ID across sessions cannot cancel another reader call.
+   `release_resolution` takes only the handle.
 5. **Narrowed Rust surface.** Keep core reader types at the crate root, move low-level retrieval options and hits into
    `tachibana::search`, keep transport DTOs in `tachibana::contract`, keep traces in `tachibana::diagnostics`, and gate
    experimental evaluation knobs behind `eval`.

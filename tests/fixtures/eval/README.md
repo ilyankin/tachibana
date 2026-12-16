@@ -23,7 +23,7 @@ kana and kanji articles when they express the same meaning.
    `reader_labels.preferred_spellings` for a separate headword preference.
 5. Use `domain=negative` with empty answer and forbidden lists to require no words.
    A forbidden lemma or span instead rules out that match anywhere in the popup.
-   If both lists are supplied, both constraints must match the same card.
+   If both lists are supplied, both constraints must match the same word.
 6. Run the [word evaluation](../../../docs/evaluation/README.md#compare-reader-words).
    Check the affected IDs and denominators. Correct label errors against the archive and source
    sentence. Keep disagreements with the reader visible for review.

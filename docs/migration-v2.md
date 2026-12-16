@@ -10,7 +10,8 @@ SQLite storage `SCHEMA_VERSION` is unchanged: existing 1.x installations open wi
 |---|---|---|
 | Existing 1.x dictionary directory opens normally | `SCHEMA_VERSION` did not change | Reuse the directory directly; no reimport required. |
 | `UnsupportedContractVersion` (host or browser tab) | Client sent schema/RPC v1 to a v2 host or vice versa | Upgrade the client, worker bundle, and native binary together. Keep the dictionary directory. |
-| `SchemaVersion` or `InvalidStore` | Incompatible or damaged SQLite storage layout | Reimport source Yomitan ZIPs into a fresh directory. See [storage recovery](storage.md#open-or-verify-an-installation). |
+| `SchemaVersion` | Incompatible SQLite schema | Reimport source Yomitan ZIPs into a fresh directory. |
+| Rust `InvalidStore` or host `CorruptData` | Wrong installation path, missing catalog or damaged data | Check the directory and restore a matching backup. See [storage recovery](storage.md#open-or-verify-an-installation). |
 | `StaleResolution` or `ForeignResolution` | Handle used after release, session close, or worker restart | Call `resolve` again on the current session; never reuse handles across sessions or worker generations. |
 
 ## Rust API changes
@@ -18,15 +19,15 @@ SQLite storage `SCHEMA_VERSION` is unchanged: existing 1.x installations open wi
 Core lookup types (`Engine`, `Catalog`, `LookupSession`, `PositionQuery`, `TextQuery`, `PreparedText`, `Resolution`,
 `OwnedResolution`, `Word`, `OwnedWord`, `LoadedResolution`, `LoadedWord`, `DictionarySection`, `DictionaryMetadata`,
 typed offsets/spans, `ContextAnalyzer`, errors, `CancellationToken`) remain at the crate root. Low-level retrieval
-options, hits, normalization rules, deinflection steps, context ranking metadata, and `FormOf` types move to
-`tachibana::search`. Experimental policy knobs (`ContextPolicies::normalized_spelling`, `ContextPolicies::split_pairs`,
+options, hits, normalization rules, deinflection steps, context ranking metadata, and FormOf traversal types move to
+`tachibana::search`. The glossary type `tachibana::FormOf` stays at the root. Experimental policy knobs (`ContextPolicies::normalized_spelling`, `ContextPolicies::split_pairs`,
 `NormalizationOptions::hiragana_to_katakana_min_chars`) are gated behind `feature = "eval"`.
 
 | 1.x Rust call | 2.0 replacement |
 |---|---|
 | `use tachibana::{JapaneseLookupOptions, NormalizationOptions, FormOfOptions, ...}` | `use tachibana::search::{JapaneseLookupOptions, NormalizationOptions, FormOfOptions, ...}` |
 | `Importer`, `contract::HostInstaller`, `Metadata`, `contract::Metadata` | `Catalog`, `contract::HostCatalog`, `DictionaryMetadata`, `contract::DictionaryMetadata` |
-| `search::*::truncated()` | `is_truncated()` |
+| `truncated()` on `LookupAtResults`, `JapaneseLookupResults` and `FormOfResolution` | `is_truncated()` |
 | `HostSession::articles(&req)` | `HostSession::load_articles(&req)` |
 | `HostSession::lookup_reader(&req)` | `session.at_utf16(text, unit).resolve()?` (native) or `host.resolve(&req, &cancel)?` (host v2) |
 | `HostSession::lookup_reader_cards(&req)` | `session.at_utf16(text, unit).load()?` (native) or `host.lookup_words(&req, &cancel)?` (host v2) |
@@ -39,8 +40,14 @@ See compiling examples under [`examples/`](../examples/): `quickstart`, `reader`
 
 ## Host contract v1 to v2
 
-`CONTRACT_SCHEMA_VERSION` is now `2`. Every v2 request requires `schema_version: 2`, rejects unknown JSON fields, and
-takes an explicit `CancellationToken` instead of cancelling by `request_id`.
+`CONTRACT_SCHEMA_VERSION` is now `2`. For `resolve`, `lookup_words` and `load_selected`, pass a
+`CancellationToken` and set `schema_version: 2`. These requests reject unknown JSON fields.
+The Rust constructors [`ResolveRequest::new` and `LoadSelectedRequest::new`](../src/contract/v2/model.rs)
+set the version automatically. `release_resolution` takes only the resolution ID.
+
+Read the first term at `response.words[0].term` after `lookup_words`. After `load_selected`,
+each item pairs its selected word ID with the article details at `response.words[0].details`.
+Check for an empty list before indexing either response.
 
 ### Calls and payloads
 
@@ -70,7 +77,7 @@ takes an explicit `CancellationToken` instead of cancelling by `request_id`.
 | `InvalidWordId` | Word ID missing or belongs to another resolution | Pass only `SelectedWord.id` from the same `ResolveResponse`. |
 | `ForeignResolution` | Handle belongs to another `HostSession` or worker generation | Resolve again on the active session. |
 | `StaleResolution` | Handle was already released | Resolve again if still needed. |
-| `ResolutionCapacity` | Session holds 32 resolutions or 4 MiB of selections | Release unused handles before calling `resolve`. Existing handles stay valid. |
+| `ResolutionCapacity` | The next selection would exceed 32 handles or 4 MiB in total | Release unused handles. If the selection alone is too large, reduce `max_words`. Existing handles stay valid. |
 | `ResponseTooLarge` | Serialized response exceeds 16 MiB | Load a smaller subset via `load_selected`. |
 | `ContextAnalysis` | `ContextMode::Required` with missing or failed analyzer, or failed `analyze_text` | Check analyzer availability or fall back to `Automatic` / `Disabled`. |
 
@@ -93,12 +100,12 @@ takes an explicit `CancellationToken` instead of cancelling by `request_id`.
   `UnsupportedContractVersion`, binds `ResolutionId` handles to `workerGeneration`, and never replays `loadSelected`
   or `releaseResolution` across worker restarts or leader failover.
 
-## Kotlin and Swift adapter usage (Hotaru)
+## Kotlin and Swift adapter example
 
 Pin `uniffi = "=0.32.0"` in the host binding crate to match `tachibana`. The snippets below mirror the tested UniFFI
 smoke wrapper in [`tests/bindings/`](../tests/bindings/) (verified on macOS via `bash tests/bindings/check.sh`).
-Full downstream Android and iOS Hotaru app builds live in their own repository and are **not** built or verified in
-this repository; CI cross-compiles the Rust library targets only.
+`Reader` and `Operation` belong to the [test wrapper](../tests/bindings/src/lib.rs).
+Expose equivalent operations in your own binding crate before using these snippets.
 
 ### Kotlin (JVM / Android adapter)
 
