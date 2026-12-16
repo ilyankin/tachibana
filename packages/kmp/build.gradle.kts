@@ -1,3 +1,4 @@
+import dev.oxikt.gradle.plugin.tasks.BuildBindingsTask
 import dev.oxikt.gradle.plugin.tasks.CargoBuildTask
 import dev.oxikt.gradle.plugin.tasks.GenerateDefFileTask
 import org.gradle.api.DefaultTask
@@ -69,9 +70,22 @@ uniffi {
     }
 }
 
+// The external contract crate owns the settings for its generated records.
+tasks.withType<BuildBindingsTask>().configureEach {
+    inputs.file(layout.projectDirectory.file("../../uniffi.toml"))
+        .withPropertyName("contractBindingsConfig")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
+val rustChannel = providers.fileContents(layout.projectDirectory.file("../../rust-toolchain.toml")).asText.map {
+    it.lineSequence().first { line -> line.trimStart().startsWith("channel =") }
+        .substringAfter('=').trim().removeSurrounding("\"")
+}
+
 // Configure Cargo build flags for Android 16 KB page alignment and iOS deployment target / LTO.
 // Pass `-PreleaseBuild=true` (OxiKT's native flag) to build release artifacts for all Android ABIs and iOS.
 tasks.withType<CargoBuildTask>().configureEach {
+    additionalEnvironment.put("RUSTUP_TOOLCHAIN", rustChannel)
     val taskName = name
     val isAndroid = taskName.contains("Android", ignoreCase = true)
     val isIos = taskName.contains("Ios", ignoreCase = true)

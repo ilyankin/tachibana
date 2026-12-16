@@ -2,7 +2,7 @@
 
 Kotlin Multiplatform bridge for [Tachibana](../../README.md) targeting Android, iOS (`iosArm64`, `iosSimulatorArm64`),
 and JVM. Powered by [`crates/tachibana-ffi`](../../crates/tachibana-ffi) (UniFFI `0.32.0`) and
-[OxiKT](https://github.com/UbiqueInnovation/oxikt) `1.4.0`.
+[OxiKT](https://github.com/UbiqueInnovation/oxikt) `1.5.0`.
 
 ## Requirements
 
@@ -10,7 +10,7 @@ and JVM. Powered by [`crates/tachibana-ffi`](../../crates/tachibana-ffi) (UniFFI
 |---|---|
 | Kotlin Multiplatform | `2.4.21` (compatible with `2.4.x` and `2.5.x` consumers) |
 | Android Gradle Plugin | `9.3.1` (`com.android.kotlin.multiplatform.library`) |
-| Android `compileSdk` / `minSdk` | `37` (required by `dev.oxikt:runtime-android:1.4.0`) / `24` |
+| Android `compileSdk` / `minSdk` | `37` (required by `dev.oxikt:runtime-android:1.5.0`) / `24` |
 | Gradle | `9.7.1` (included via `./gradlew`) |
 | iOS deployment target | `15.0` |
 | Rust toolchain | `1.100.0` (from root `rust-toolchain.toml`) |
