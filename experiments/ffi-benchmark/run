@@ -730,7 +730,8 @@ def run_jvm_variant(variant: str, args: argparse.Namespace) -> int:
         sys.stderr.write(jmh_res.stderr)
         return jmh_res.returncode
 
-    java_ver = run_cmd(["java", "-version"], check=False).stderr.strip().splitlines()[0] if True else "unknown"
+    java_bin = str(Path(os.environ["JAVA_HOME"]) / "bin/java") if os.environ.get("JAVA_HOME") else "java"
+    java_ver = run_cmd([java_bin, "-version"], check=False).stderr.strip().splitlines()[0]
     manifest = {
         **git_metadata(),
         "variant": variant,

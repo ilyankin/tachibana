@@ -233,5 +233,6 @@ and 40 targeted examples, including first-article accuracy and interior taps.
 ## Archive
 
 The [Horizon 3 plan](../horizon-3-roadmap.md), [release notes](../horizon-3-remaining.md),
-and [reports and datasets](horizon-3/) record past experiments. Their versions, commands,
-and paths refer to those runs.
+[reports and datasets](horizon-3/), and the
+[KMP FFI transport benchmark report](../../experiments/ffi-benchmark/results.md) record past experiments.
+Their versions, commands, and paths refer to those runs.

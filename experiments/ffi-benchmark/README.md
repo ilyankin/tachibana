@@ -58,14 +58,27 @@ Notes on Java FFM generator compatibility:
   arguments (all 14 fields of `JapaneseLookupOptions` and all 8 fields of `ResolveRequest` must be
   passed explicitly), and emits unannotated nullable references by default.
 
-### Android OxiKT/JNA baseline (`android-jna`)
+### Android OxiKT/JNA baseline (`android-jna`), Mozilla UniFFI 0.33 (`android-jna-033`, `android-jni-033`), and PanamaPort (`android-panama`)
 
 ```sh
 experiments/ffi-benchmark/run android-jna --verify --tamper-span    # must fail
 experiments/ffi-benchmark/run android-jna --verify
 experiments/ffi-benchmark/run android-jna --measure
+experiments/ffi-benchmark/run android-jna-033 --verify --minify
+experiments/ffi-benchmark/run android-jni-033 --verify --minify
+experiments/ffi-benchmark/run android-panama --verify --minify
 # Optional licensed Sudachi run (directory must contain only system.dic):
 experiments/ffi-benchmark/run android-jna --measure --sudachi-dir /private/sudachi-dir
+```
+
+### Paired reporting and decision
+
+See [results.md](results.md) for the recorded Pixel 9 + JDK 25 paired measurements, sensitivity checks,
+upstream generator bugs, and per-platform transport decision.
+
+```sh
+python3 -m unittest discover -s experiments/ffi-benchmark -p "test_report.py" -v
+python3 experiments/ffi-benchmark/report.py --pair RUN_A1 RUN_B1 --pair RUN_A2 RUN_B2 ...
 ```
 
 ## Fixture scope
