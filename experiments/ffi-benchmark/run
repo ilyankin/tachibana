@@ -1,0 +1,355 @@
+#!/usr/bin/env python3
+"""Benchmark and parity runner for Task 7 FFI transport experiments.
+
+Run from the repository root:
+  experiments/ffi-benchmark/run rust-control --verify
+  experiments/ffi-benchmark/run rust-control --measure
+  experiments/ffi-benchmark/run android-jna --verify [--tamper-span]
+  experiments/ffi-benchmark/run android-jna --measure [--allow-emulator]
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import platform
+import re
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+EXP_DIR = ROOT / "experiments/ffi-benchmark"
+CASES_PATH = EXP_DIR / "fixtures/cases.json"
+EVAL_ROOT = ROOT / "data/evaluation/ffi-benchmark"
+BENCH_PKG = "io.github.ilyankin.consumer.benchmark.test"
+BENCH_RUNNER = "androidx.benchmark.junit4.AndroidBenchmarkRunner"
+BENCH_APK = ROOT / "packages/kmp-consumer-test/benchmark/build/outputs/apk/androidTest/release/benchmark-release-androidTest.apk"
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def run_cmd(cmd: list[str], *, cwd: Path = ROOT, env: dict[str, str] | None = None, check: bool = True) -> subprocess.CompletedProcess[str]:
+    merged_env = os.environ.copy()
+    merged_env.pop("RUSTUP_TOOLCHAIN", None)
+    if env:
+        merged_env.update(env)
+    return subprocess.run(cmd, cwd=cwd, env=merged_env, text=True, capture_output=True, check=check)
+
+
+def git_metadata() -> dict[str, object]:
+    env = {"GIT_CONFIG_GLOBAL": "/dev/null"}
+    commit = run_cmd(["git", "rev-parse", "HEAD"], env=env, check=False).stdout.strip() or "unknown"
+    dirty = bool(run_cmd(["git", "status", "--porcelain"], env=env, check=False).stdout.strip())
+    return {"git_commit": commit, "git_dirty": dirty}
+
+
+def make_run_dir(variant: str, run_id: str | None) -> Path:
+    stamp = run_id or f"{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%SZ')}-{variant}"
+    out = EVAL_ROOT / stamp
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def adb(serial: str | None, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    cmd = ["adb"]
+    if serial:
+        cmd.extend(["-s", serial])
+    cmd.extend(args)
+    return run_cmd(cmd, check=check)
+
+
+def detect_android_device(serial: str | None) -> dict[str, str]:
+    res = run_cmd(["adb", "devices", "-l"])
+    devices = []
+    for line in res.stdout.splitlines()[1:]:
+        line = line.strip()
+        if not line or "\t" not in line and " " not in line:
+            continue
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] == "device":
+            devices.append(parts[0])
+    if serial:
+        if serial not in devices:
+            raise SystemExit(f"Requested ADB device {serial!r} is not connected (found: {devices})")
+        chosen = serial
+    else:
+        if not devices:
+            raise SystemExit("No Android device connected via ADB. Connect a physical arm64 device or start an emulator.")
+        chosen = devices[0]
+
+    def prop(name: str) -> str:
+        return adb(chosen, "shell", "getprop", name).stdout.strip()
+
+    qemu = prop("ro.kernel.qemu")
+    hardware = prop("ro.hardware")
+    model = prop("ro.product.model")
+    abi = prop("ro.product.cpu.abi")
+    sdk = prop("ro.build.version.sdk")
+    is_emulator = qemu == "1" or chosen.startswith("emulator-") or "ranchu" in hardware or "goldfish" in hardware
+    return {
+        "serial": chosen,
+        "model": model,
+        "hardware": hardware,
+        "abi": abi,
+        "api": sdk,
+        "device_class": "emulator_non_hardware" if is_emulator else "physical_hardware",
+    }
+
+
+def extract_so_hashes(apk: Path) -> dict[str, str]:
+    hashes: dict[str, str] = {}
+    with zipfile.ZipFile(apk) as zf:
+        for info in zf.infolist():
+            if info.filename.startswith("lib/") and info.filename.endswith(".so"):
+                hashes[info.filename] = hashlib.sha256(zf.read(info)).hexdigest()
+    return dict(sorted(hashes.items()))
+
+
+def build_benchmark_apk(sudachi_dir: str | None, suppress_errors: str | None) -> None:
+    gradle_cmd = [
+        str(ROOT / "packages/kmp/gradlew"),
+        "-p",
+        str(ROOT / "packages/kmp-consumer-test"),
+        ":benchmark:assembleReleaseAndroidTest",
+    ]
+    if sudachi_dir:
+        gradle_cmd.append(f"-PbenchmarkAssets={Path(sudachi_dir).resolve()}")
+    if suppress_errors:
+        gradle_cmd.append(f"-PbenchmarkSuppressErrors={suppress_errors}")
+    res = run_cmd(gradle_cmd, check=False)
+    if res.returncode != 0:
+        sys.stderr.write(res.stdout)
+        sys.stderr.write(res.stderr)
+        raise SystemExit(f"Gradle build failed with exit code {res.returncode}")
+
+
+def run_rust_control(args: argparse.Namespace) -> int:
+    manifest = EXP_DIR / "rust-control/Cargo.toml"
+    cmd = ["cargo", "run", "--release", "--offline", "--manifest-path", str(manifest), "--"]
+    if args.verify:
+        cmd.append("--verify")
+        if args.tamper_span:
+            cmd.append("--tamper-span")
+        if args.sudachi:
+            cmd.extend(["--sudachi", args.sudachi])
+        res = run_cmd(cmd, check=False)
+        sys.stdout.write(res.stdout)
+        sys.stderr.write(res.stderr)
+        return res.returncode
+
+    out_dir = make_run_dir("rust-control", args.run_id)
+    out_file = out_dir / "rust-control.json"
+    cmd.extend(["--measure", "--output", str(out_file)])
+    if args.sudachi:
+        cmd.extend(["--sudachi", args.sudachi])
+    res = run_cmd(cmd, check=False)
+    sys.stdout.write(res.stdout)
+    sys.stderr.write(res.stderr)
+    if res.returncode != 0:
+        return res.returncode
+    meta = {
+        **git_metadata(),
+        "variant": "rust-control",
+        "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "platform": platform.system().lower(),
+        "arch": platform.machine(),
+        "cases_sha256": sha256_file(CASES_PATH),
+        "analyzer_status": f"on:{sha256_file(Path(args.sudachi))[:12]}" if args.sudachi else "unavailable (no licensed system.dic provided)",
+        "artifacts": {"rust_control": out_file.name},
+    }
+    (out_dir / "manifest.json").write_text(json.dumps(meta, indent=2) + "\n")
+    print(f"Saved rust-control baseline in {out_dir.relative_to(ROOT)}")
+    return 0
+
+
+def run_android_jna(args: argparse.Namespace) -> int:
+    dev = detect_android_device(args.serial)
+    is_emu = dev["device_class"] != "physical_hardware"
+    if args.measure and is_emu and not args.allow_emulator:
+        raise SystemExit(
+            f"Connected device {dev['serial']} ({dev['model']}) is an emulator. "
+            "Task 7 Android measurements require physical arm64 hardware. "
+            "Pass --allow-emulator only for non-hardware harness smoke checks."
+        )
+
+    suppress = "EMULATOR,UNLOCKED,DEBUGGABLE" if (is_emu and args.allow_emulator) else None
+    build_benchmark_apk(args.sudachi_dir, suppress)
+    if not BENCH_APK.is_file():
+        raise SystemExit(f"Expected benchmark APK not found at {BENCH_APK}")
+    adb(dev["serial"], "install", "-r", "-t", str(BENCH_APK))
+    adb(dev["serial"], "shell", "cmd", "package", "compile", "-m", "speed", "-f", BENCH_PKG)
+
+    def run_parity(tamper: bool) -> subprocess.CompletedProcess[str]:
+        inst = [
+            "shell",
+            "am",
+            "instrument",
+            "-w",
+            "-e",
+            "class",
+            "io.github.ilyankin.consumer.benchmark.BridgeParityTest#verifyPackagedReaderParity",
+        ]
+        if tamper:
+            inst.extend(["-e", "tamperSpan", "true"])
+        if args.sudachi_dir:
+            inst.extend(["-e", "expectSudachi", "true"])
+        inst.append(f"{BENCH_PKG}/{BENCH_RUNNER}")
+        return adb(dev["serial"], *inst, check=False)
+
+    parity = run_parity(args.tamper_span)
+    sys.stdout.write(parity.stdout)
+    sys.stderr.write(parity.stderr)
+    parity_ok = parity.returncode == 0 and "OK (1 test)" in parity.stdout and "FAILURES!!!" not in parity.stdout
+    if not parity_ok:
+        return 1
+    if args.verify:
+        print(f"android-jna VERIFY OK on {dev['serial']} ({dev['model']}, API {dev['api']}, {dev['abi']})")
+        return 0
+
+    out_dir = make_run_dir("android-jna", args.run_id)
+
+    # 1. Warm microbenchmarks via AndroidX Benchmark 1.5.0.
+    remote_dir = f"/storage/emulated/0/Android/media/{BENCH_PKG}"
+    adb(dev["serial"], "shell", "rm", "-rf", remote_dir, check=False)
+    warm_inst = [
+        "shell",
+        "am",
+        "instrument",
+        "-w",
+        "-e",
+        "class",
+        "io.github.ilyankin.consumer.benchmark.BridgeBenchmark",
+        "-e",
+        "androidx.benchmark.output.enable",
+        "true",
+    ]
+    if suppress:
+        warm_inst.extend(["-e", "androidx.benchmark.suppressErrors", suppress])
+    if args.sudachi_dir:
+        warm_inst.extend(["-e", "expectSudachi", "true"])
+    warm_inst.append(f"{BENCH_PKG}/{BENCH_RUNNER}")
+    warm = adb(dev["serial"], *warm_inst, check=False)
+    (out_dir / "android-jna-warm.log").write_text(warm.stdout + "\n" + warm.stderr)
+    if warm.returncode != 0 or "FAILURES!!!" in warm.stdout:
+        sys.stderr.write(warm.stdout)
+        sys.stderr.write(warm.stderr)
+        return 1
+
+    # Pull benchmark JSON emitted by AndroidX Benchmark.
+    ls_json = adb(dev["serial"], "shell", "ls", f"{remote_dir}/*benchmarkData.json", check=False)
+    warm_json_files = [p.strip() for p in ls_json.stdout.splitlines() if p.strip().endswith(".json")]
+    warm_artifact = None
+    if warm_json_files:
+        target = out_dir / "android-jna-warm.json"
+        adb(dev["serial"], "pull", warm_json_files[0], str(target))
+        warm_artifact = target.name
+
+    # 2. Cold-start samples: prepare store once, then run fresh-process samples.
+    prep = [
+        "shell",
+        "am",
+        "instrument",
+        "-w",
+        "-e",
+        "class",
+        "io.github.ilyankin.consumer.benchmark.BridgeColdStartTest#prepareColdStartStore",
+    ]
+    if args.sudachi_dir:
+        prep.extend(["-e", "expectSudachi", "true"])
+    prep.append(f"{BENCH_PKG}/{BENCH_RUNNER}")
+    prep_res = adb(dev["serial"], *prep, check=False)
+    if prep_res.returncode != 0 or "FAILURES!!!" in prep_res.stdout:
+        sys.stderr.write(prep_res.stdout)
+        sys.stderr.write(prep_res.stderr)
+        return 1
+
+    cold_samples = []
+    for sample_idx in range(args.cold_samples):
+        adb(dev["serial"], "shell", "am", "force-stop", BENCH_PKG, check=False)
+        cold_cmd = [
+            "shell",
+            "am",
+            "instrument",
+            "-w",
+            "-r",
+            "-e",
+            "class",
+            "io.github.ilyankin.consumer.benchmark.BridgeColdStartTest#coldStartSingleSample",
+        ]
+        if args.sudachi_dir:
+            cold_cmd.extend(["-e", "expectSudachi", "true"])
+        cold_cmd.append(f"{BENCH_PKG}/{BENCH_RUNNER}")
+        cold_res = adb(dev["serial"], *cold_cmd, check=False)
+        match = re.search(r"INSTRUMENTATION_STATUS:\s*cold_start_sample=(\{.*\})", cold_res.stdout)
+        if cold_res.returncode != 0 or not match:
+            sys.stderr.write(cold_res.stdout)
+            sys.stderr.write(cold_res.stderr)
+            raise SystemExit(f"Cold-start sample {sample_idx + 1} failed")
+        cold_samples.append(json.loads(match.group(1)))
+
+    cold_file = out_dir / "android-jna-cold.json"
+    cold_file.write_text(json.dumps({"samples": cold_samples}, indent=2) + "\n")
+
+    analyzer_status = (
+        f"on:{sha256_file(Path(args.sudachi_dir) / 'system.dic')[:12]}"
+        if args.sudachi_dir
+        else "unavailable (no licensed system.dic directory provided via --sudachi-dir)"
+    )
+    manifest = {
+        **git_metadata(),
+        "variant": "android-jna",
+        "timestamp_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "device": dev,
+        "cases_sha256": sha256_file(CASES_PATH),
+        "benchmark_apk_sha256": sha256_file(BENCH_APK),
+        "native_libraries_sha256": extract_so_hashes(BENCH_APK),
+        "analyzer_status": analyzer_status,
+        "suppress_errors": suppress,
+        "artifacts": {
+            "warm_benchmark": warm_artifact,
+            "warm_log": "android-jna-warm.log",
+            "cold_start": cold_file.name,
+        },
+    }
+    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    print(f"Saved android-jna baseline in {out_dir.relative_to(ROOT)} ({len(cold_samples)} cold samples)")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run Task 7 FFI transport verification and benchmarks.")
+    parser.add_argument(
+        "variant",
+        choices=["rust-control", "android-jna", "jvm-jna", "jvm-ffm", "android-jna-033", "android-jni-033", "android-panama"],
+    )
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--verify", action="store_true", help="Run parity verification.")
+    mode.add_argument("--measure", action="store_true", help="Verify, then collect benchmark measurements.")
+    parser.add_argument("--tamper-span", action="store_true", help="Deliberately alter one span to confirm verification rejects it.")
+    parser.add_argument("--serial", help="ADB device serial.")
+    parser.add_argument("--sudachi", help="Path to licensed Sudachi system.dic for rust-control.")
+    parser.add_argument("--sudachi-dir", help="Private directory containing only system.dic for Android benchmarks.")
+    parser.add_argument("--cold-samples", type=int, default=5, help="Number of fresh-process cold-start samples on Android.")
+    parser.add_argument("--allow-emulator", action="store_true", help="Allow non-hardware emulator smoke measurements.")
+    parser.add_argument("--run-id", help="Override output directory name under data/evaluation/ffi-benchmark/.")
+    args = parser.parse_args()
+
+    if args.variant == "rust-control":
+        return run_rust_control(args)
+    if args.variant == "android-jna":
+        return run_android_jna(args)
+    raise SystemExit(f"Variant {args.variant!r} is scheduled for a later Task 7 step.")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

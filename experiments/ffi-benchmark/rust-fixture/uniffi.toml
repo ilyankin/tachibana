@@ -1,0 +1,2 @@
+package_name = "uniffi.ffi_bench_fixture"
+generate_immutable_records = true

@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "description": "Shared synthetic FFI and Tachibana reader parity/benchmark cases.",
+  "synthetic": {
+    "add_i64": {
+      "a": 41234567890123,
+      "b": -987654321098,
+      "expected": 40246913569025
+    },
+    "string_seed_unit": "🍣食べる日本語テストa",
+    "string_code_points": [16, 256, 4096],
+    "byte_lengths": [1024, 65536, 1048576],
+    "record_counts": [1, 1000, 10000],
+    "handle_seed": 123456789
+  },
+  "reader": {
+    "dictionary": {
+      "title": "BenchDict",
+      "revision": "1",
+      "resource_path": "styles.css",
+      "resource_text": ".entry { color: #111; line-height: 1.5; }",
+      "large_article_count": 16,
+      "large_article_repeat": 256
+    },
+    "taps": [
+      {
+        "id": "emoji_verb",
+        "text": "🍣食べました",
+        "position_utf16": 2,
+        "expected_resolved_utf8": 4,
+        "expected_resolved_utf16": 2,
+        "expected_highlight_utf8": [4, 19],
+        "expected_highlight_utf16": [2, 7],
+        "expected_top_term": "食べる",
+        "expected_top_reading": "たべる",
+        "expected_min_words": 1,
+        "expect_empty": false
+      },
+      {
+        "id": "sentence_verb",
+        "text": "昨日、食べました。",
+        "position_utf16": 3,
+        "expected_resolved_utf8": 9,
+        "expected_resolved_utf16": 3,
+        "expected_highlight_utf8": [9, 24],
+        "expected_highlight_utf16": [3, 8],
+        "expected_top_term": "食べる",
+        "expected_top_reading": "たべる",
+        "expected_min_words": 1,
+        "expect_empty": false
+      },
+      {
+        "id": "multi_reading",
+        "text": "🍡生",
+        "position_utf16": 2,
+        "expected_resolved_utf8": 4,
+        "expected_resolved_utf16": 2,
+        "expected_highlight_utf8": [4, 7],
+        "expected_highlight_utf16": [2, 3],
+        "expected_top_term": "生",
+        "expected_min_words": 2,
+        "expect_empty": false
+      },
+      {
+        "id": "large_articles",
+        "text": "猫",
+        "position_utf16": 0,
+        "expected_resolved_utf8": 0,
+        "expected_resolved_utf16": 0,
+        "expected_highlight_utf8": [0, 3],
+        "expected_highlight_utf16": [0, 1],
+        "expected_top_term": "猫",
+        "expected_top_reading": "ねこ",
+        "expected_min_words": 1,
+        "expected_article_count": 16,
+        "expect_empty": false
+      },
+      {
+        "id": "empty_emoji",
+        "text": "🛸",
+        "position_utf16": 0,
+        "expected_resolved_utf8": 0,
+        "expected_resolved_utf16": 0,
+        "expected_min_words": 0,
+        "expect_empty": true
+      }
+    ],
+    "term_meta_keys": [
+      { "term": "食べる", "reading": "たべる" },
+      { "term": "猫", "reading": "ねこ" }
+    ],
+    "analyze_text": "🍣食べました",
+    "lookup_japanese_at": {
+      "text": "🍣食べました",
+      "position_utf16": 2,
+      "expected_top_term": "食べる"
+    }
+  }
+}
