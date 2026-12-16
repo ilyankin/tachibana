@@ -558,6 +558,18 @@ def ensure_android_panama_artifacts() -> dict[str, object]:
     ])
     patched = patch_java_ffm_external_option_bug(gen_dir)
 
+    # Documented workaround for uniffi-bindgen-java 0.5.2 android=true naive string replacement:
+    # `.replace("java.lang.invoke.VarHandle", "com.v7878.invoke.VarHandle")` breaks
+    # UniffiBackpressureCleaner.ACTION, which receives a standard java.lang.invoke.VarHandle
+    # from MethodHandles.lookup().findVarHandle(...) (also unavailable on Android API < 33).
+    cleaner = gen_dir / "uniffi/tachibana_ffi/UniffiBackpressureCleaner.java"
+    if cleaner.is_file():
+        ctext = cleaner.read_text()
+        needle = "private static final com.v7878.invoke.VarHandle ACTION;"
+        if needle in ctext:
+            cleaner.write_text(ctext.replace(needle, "private static final java.lang.invoke.VarHandle ACTION;", 1))
+            patched.append("uniffi/tachibana_ffi/UniffiBackpressureCleaner.java")
+
     # Verify generated sources use com.v7878.foreign and no java.lang.foreign.
     saw_port_ns = False
     for java_file in gen_dir.rglob("*.java"):
@@ -571,7 +583,7 @@ def ensure_android_panama_artifacts() -> dict[str, object]:
 
     return {
         "generator": "uniffi-bindgen-java 0.5.2 (android=true, uniffi_bindgen 0.32.2; 0.5.0 failed to build against 0.32.0)",
-        "runtime": "io.github.vova7878.panama:Core:0.1.5 (com.v7878.foreign, minSdk 26, no JNA)",
+        "runtime": "io.github.vova7878.panama:Core:v0.1.5 (com.v7878.foreign, minSdk 26, no JNA)",
         "lockfile_sha256": sha256_file(ROOT / "Cargo.lock"),
         "bindgen_lockfile_sha256": sha256_file(EXP_DIR / "bindgen-java/Cargo.lock"),
         "post_generation_patches": patched,
@@ -582,7 +594,7 @@ def ensure_android_panama_artifacts() -> dict[str, object]:
 def run_android_panama(args: argparse.Namespace) -> int:
     extra = ensure_android_panama_artifacts()
     panama_dir = EXP_DIR / "android-panama"
-    apk_path = panama_dir / "build/outputs/apk/androidTest/release/android-panama-release-androidTest.apk"
+    apk_path = panama_dir / "build/outputs/apk/androidTest/release/tachibana-android-panama-bench-release-androidTest.apk"
     return run_android_apk_variant(
         variant="android-panama",
         args=args,
