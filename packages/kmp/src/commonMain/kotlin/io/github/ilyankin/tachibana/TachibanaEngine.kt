@@ -1,0 +1,62 @@
+package io.github.ilyankin.tachibana
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
+import uniffi.tachibana.HostEngineOptions
+import uniffi.tachibana.HostFrequency
+import uniffi.tachibana_ffi.FfiEngine
+import uniffi.tachibana_ffi.contractSchemaVersion
+
+/**
+ * Opened dictionary installation handle. Create one or more [TachibanaSession] instances to perform
+ * lookups over pinned snapshots.
+ */
+public class TachibanaEngine internal constructor(
+    internal val ffi: FfiEngine,
+    private val dispatcher: CoroutineDispatcher,
+) : AutoCloseable {
+
+    /** Opens a thread-safe lookup session pinned to the currently active snapshots. */
+    public suspend fun session(): TachibanaSession = withContext(dispatcher) {
+        TachibanaSession(
+            ffi = mapFfiErrors { ffi.session() },
+            dispatcher = dispatcher,
+        )
+    }
+
+    /** Verifies SQLite integrity of the catalog and all active snapshots; returns the verified count. */
+    public suspend fun verifyIntegrity(): ULong = withContext(dispatcher) {
+        mapFfiErrors { ffi.verifyIntegrity() }
+    }
+
+    override fun close() {
+        ffi.close()
+    }
+
+    public companion object {
+        /** Supported host contract schema version (`2`). */
+        public val contractSchemaVersion: UInt
+            get() = contractSchemaVersion()
+
+        /**
+         * Opens an installation at [rootDirectory] with optional installed [frequency] ranking and
+         * an optional shared [sudachi] morphological analyzer.
+         */
+        public suspend fun open(
+            rootDirectory: String,
+            frequency: HostFrequency = HostFrequency.Off,
+            sudachi: TachibanaSudachi? = null,
+            dispatcher: CoroutineDispatcher = TachibanaIoDispatcher,
+        ): TachibanaEngine = withContext(dispatcher) {
+            val options = HostEngineOptions(frequency = frequency)
+            val ffi = mapFfiErrors {
+                if (sudachi != null) {
+                    FfiEngine.openWithSudachi(rootDirectory, options, sudachi.ffi)
+                } else {
+                    FfiEngine.open(rootDirectory, options)
+                }
+            }
+            TachibanaEngine(ffi = ffi, dispatcher = dispatcher)
+        }
+    }
+}
