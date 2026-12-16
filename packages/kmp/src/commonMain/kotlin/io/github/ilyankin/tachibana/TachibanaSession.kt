@@ -104,15 +104,13 @@ public class TachibanaSession internal constructor(
     private val schemaVersion: UInt = contractSchemaVersion()
 
     /** Pinned dictionary snapshots visible to this session in priority order. */
-    public val dictionaries: List<DictionaryInfo> by lazy { ffi.dictionaries() }
+    public val dictionaries: List<DictionaryInfo> = ffi.dictionaries()
 
     /** Whether an enabled installed frequency dictionary is active in this session. */
-    public val hasFrequencyDictionary: Boolean
-        get() = ffi.hasFrequencyDictionary()
+    public val hasFrequencyDictionary: Boolean = ffi.hasFrequencyDictionary()
 
     /** Whether a context analyzer (such as Sudachi) is attached to this session. */
-    public val hasContextAnalyzer: Boolean
-        get() = ffi.hasContextAnalyzer()
+    public val hasContextAnalyzer: Boolean = ffi.hasContextAnalyzer()
 
     private fun allocateRequestId(): ULong = nextRequestId.fetchAndAdd(1L).toULong()
 
@@ -145,14 +143,13 @@ public class TachibanaSession internal constructor(
             ruby = ruby,
         )
         val token = FfiCancellation()
-        val response = try {
-            runCancellable(dispatcher = dispatcher, onCancel = { token.cancel() }) {
-                ffi.resolve(request, token)
+        return try {
+            acquireNative(dispatcher, onCancel = { token.cancel() }) {
+                ResolutionHandle(ffi.resolve(request, token), this)
             }
         } finally {
             token.close()
         }
-        return ResolutionHandle(response = response, session = this)
     }
 
     /** Loads definitions for [wordIds] belonging to [resolutionId] in display order. */

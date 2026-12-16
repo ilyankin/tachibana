@@ -36,3 +36,27 @@ internal suspend fun <T> runCancellable(
         if (!armed.exchange(false)) withContext(NonCancellable) { signalled.await() }
     }
 }
+
+/**
+ * Ownership passes to the caller only after the dispatch back succeeds. A cancellation handler on
+ * the worker continuation alone would miss cancellation during the return from withContext.
+ */
+internal suspend fun <T : AutoCloseable> acquireNative(
+    dispatcher: CoroutineDispatcher,
+    onCancel: () -> Unit = {},
+    acquire: () -> T,
+): T {
+    var pending: T? = null
+    try {
+        return runCancellable(dispatcher, onCancel) {
+            acquire().also { pending = it }
+        }
+    } catch (failure: Throwable) {
+        try {
+            pending?.close()
+        } catch (cleanup: Throwable) {
+            failure.addSuppressed(cleanup)
+        }
+        throw failure
+    }
+}

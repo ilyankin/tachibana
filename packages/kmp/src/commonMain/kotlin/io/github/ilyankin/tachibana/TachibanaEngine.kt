@@ -23,12 +23,14 @@ public class TachibanaEngine internal constructor(
     private val nextRequestId = AtomicLong(1L)
 
     /** Opens a thread-safe lookup session pinned to the currently active snapshots. */
-    public suspend fun session(): TachibanaSession = withContext(dispatcher) {
-        TachibanaSession(
-            ffi = mapFfiErrors { ffi.session() },
-            nextRequestId = nextRequestId,
-            dispatcher = dispatcher,
-        )
+    public suspend fun session(): TachibanaSession = acquireNative(dispatcher) {
+        val native = ffi.session()
+        try {
+            TachibanaSession(native, nextRequestId, dispatcher)
+        } catch (failure: Throwable) {
+            native.close()
+            throw failure
+        }
     }
 
     /** Verifies SQLite integrity of the catalog and all active snapshots; returns the verified count. */
@@ -54,14 +56,12 @@ public class TachibanaEngine internal constructor(
             frequency: HostFrequency = HostFrequency.Off,
             sudachi: TachibanaSudachi? = null,
             dispatcher: CoroutineDispatcher = TachibanaIoDispatcher,
-        ): TachibanaEngine = withContext(dispatcher) {
+        ): TachibanaEngine = acquireNative(dispatcher) {
             val options = HostEngineOptions(frequency = frequency)
-            val ffi = mapFfiErrors {
-                if (sudachi != null) {
-                    FfiEngine.openWithSudachi(rootDirectory, options, sudachi.ffi)
-                } else {
-                    FfiEngine.open(rootDirectory, options)
-                }
+            val ffi = if (sudachi != null) {
+                FfiEngine.openWithSudachi(rootDirectory, options, sudachi.ffi)
+            } else {
+                FfiEngine.open(rootDirectory, options)
             }
             TachibanaEngine(ffi = ffi, dispatcher = dispatcher)
         }

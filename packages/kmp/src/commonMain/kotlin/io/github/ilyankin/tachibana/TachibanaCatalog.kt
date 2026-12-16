@@ -179,9 +179,9 @@ public class TachibanaCatalog internal constructor(
         public suspend fun open(
             rootDirectory: String,
             dispatcher: CoroutineDispatcher = TachibanaIoDispatcher,
-        ): TachibanaCatalog = withContext(dispatcher) {
+        ): TachibanaCatalog = acquireNative(dispatcher) {
             TachibanaCatalog(
-                ffi = mapFfiErrors { FfiCatalog.open(rootDirectory) },
+                ffi = FfiCatalog.open(rootDirectory),
                 dispatcher = dispatcher,
             )
         }

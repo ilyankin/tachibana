@@ -1,7 +1,6 @@
 package io.github.ilyankin.tachibana
 
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.withContext
 import uniffi.tachibana_ffi.FfiSudachi
 import uniffi.tachibana_ffi.sudachiCompiledIn
 
@@ -29,8 +28,8 @@ public class TachibanaSudachi internal constructor(
         public suspend fun open(
             systemDicPath: String,
             dispatcher: CoroutineDispatcher = TachibanaIoDispatcher,
-        ): TachibanaSudachi = withContext(dispatcher) {
-            TachibanaSudachi(mapFfiErrors { FfiSudachi.open(systemDicPath) })
+        ): TachibanaSudachi = acquireNative(dispatcher) {
+            TachibanaSudachi(FfiSudachi.open(systemDicPath))
         }
     }
 }
