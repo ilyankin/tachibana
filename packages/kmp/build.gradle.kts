@@ -1,4 +1,5 @@
 plugins {
+    id("org.jetbrains.dokka") version "2.3.0"
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.kmp.library)
     alias(libs.plugins.oxikt) apply false
@@ -9,10 +10,33 @@ allprojects {
     group = providers.gradleProperty("GROUP").get()
     version = providers.gradleProperty("VERSION_NAME").get()
 
+    tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinNativeCompile>().configureEach {
+        compilerOptions.freeCompilerArgs.add("-Xklib-relative-path-base=${rootDir.absolutePath}")
+    }
+
     pluginManager.withPlugin("maven-publish") {
+        val apiGuide = tasks.register<Jar>("apiGuide") {
+            archiveClassifier.set("javadoc")
+            from(rootProject.file("README.md"))
+            from(rootProject.tasks.named("dokkaGeneratePublicationHtml"))
+            from("api")
+        }
         publishing {
             publications.withType<MavenPublication>().configureEach {
+                artifact(apiGuide)
                 pom {
+                    developers {
+                        developer {
+                            id.set("ilyankin")
+                            name.set("ilyankin")
+                            url.set("https://github.com/ilyankin")
+                        }
+                    }
+                    scm {
+                        url.set("https://github.com/ilyankin/tachibana")
+                        connection.set("scm:git:https://github.com/ilyankin/tachibana.git")
+                        developerConnection.set("scm:git:ssh://git@github.com/ilyankin/tachibana.git")
+                    }
                     name.set("Tachibana KMP")
                     description.set("Kotlin Multiplatform bridge for Tachibana offline Japanese dictionary engine")
                     url.set("https://github.com/ilyankin/tachibana")
@@ -102,5 +126,12 @@ if (!mobileOnly) {
         tasks.named<Test>("testAndroidHostTest") {
             classpath += files(hostLibraries)
         }
+    }
+}
+
+dokka {
+    dokkaPublications.html {
+        moduleName.set("Tachibana KMP")
+        offlineMode.set(true)
     }
 }

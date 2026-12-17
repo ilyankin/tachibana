@@ -1,3 +1,4 @@
+import dev.oxikt.gradle.plugin.tasks.MergeLibrariesTask
 import dev.oxikt.gradle.plugin.tasks.BuildBindingsTask
 import dev.oxikt.gradle.plugin.tasks.CargoBuildTask
 import dev.oxikt.gradle.plugin.tasks.GenerateDefFileTask
@@ -82,14 +83,16 @@ tasks.withType<CargoBuildTask>().configureEach {
     val isAndroid = taskName.contains("Android", ignoreCase = true)
     val isIos = taskName.contains("Ios", ignoreCase = true)
 
+    val remap = "--remap-path-prefix=${System.getProperty("user.home")}=/build " +
+        "--remap-path-prefix=${rootDir.parentFile.parentFile}=/src"
     if (isAndroid) {
-        // Keep symbols in the private Cargo output for crash reports. AGP strips packaged libraries.
+        // Keep private symbols in Cargo. Strip only the copies merged by OxiKT.
         if (isReleaseBuild.get()) additionalEnvironment.put("CARGO_PROFILE_RELEASE_STRIP", "none")
         additionalEnvironment.put(
             "RUSTFLAGS",
             isReleaseBuild.map { rel ->
                 if (rel) {
-                    "-C link-arg=-Wl,-z,max-page-size=16384 -C opt-level=s -C panic=abort"
+                    "$remap -C link-arg=-Wl,-z,max-page-size=16384 -C opt-level=s -C panic=abort"
                 } else {
                     "-C link-arg=-Wl,-z,max-page-size=16384"
                 }
@@ -105,7 +108,7 @@ tasks.withType<CargoBuildTask>().configureEach {
             // Disable Cargo thin-LTO on iOS staticlib so rustc emits pure Mach-O object files without
             // LLVM 23 bitcode (which Xcode's older LLVM linker cannot parse).
             additionalEnvironment.put("CARGO_PROFILE_RELEASE_LTO", "false")
-            additionalEnvironment.put("RUSTFLAGS", "-C opt-level=s -C panic=abort")
+            additionalEnvironment.put("RUSTFLAGS", "$remap -C opt-level=s -C panic=abort")
         }
     }
 }
@@ -231,4 +234,37 @@ afterEvaluate {
             staticLibrary.set(isolateTask.flatMap { it.outputStaticLib })
         }
     }
+}
+
+// A library AAR includes OxiKT's original JNI files even when the final APK strips them.
+if (isReleaseBuild.get()) {
+    val ndk = providers.environmentVariable("ANDROID_NDK_HOME").orElse(
+        providers.environmentVariable("ANDROID_HOME").map { "$it/ndk/29.0.14206865" },
+    )
+    val stripTool = ndk.map { path ->
+        File(path, "toolchains/llvm/prebuilt").listFiles().orEmpty()
+            .map { it.resolve("bin/llvm-strip") }.single { it.isFile }
+    }
+    val exec = objects.newInstance(StripTools::class.java)
+    tasks.withType<MergeLibrariesTask>().matching { it.name == "mergeUniffiAndroidJniLibs" }.configureEach {
+        inputs.file(stripTool)
+        doLast {
+            outputDirectory.get().asFile.walkTopDown().filter { it.extension == "so" }.forEach { library ->
+                exec.operations.exec { commandLine(stripTool.get(), "--strip-unneeded", library) }
+            }
+        }
+    }
+
+    // CInterop copies build-only .def settings into the manifest. The archive already embeds the static library.
+    tasks.withType<Zip>().matching { it.name.endsWith("Cinterop-uniffi-cinteropKlib") }.configureEach {
+        filesMatching("default/manifest") {
+            filter { line: String ->
+                line.takeUnless { it.substringBefore('=') in setOf("headers", "compilerOpts", "libraryPaths") }
+            }
+        }
+    }
+}
+
+abstract class StripTools {
+    @get:Inject abstract val operations: ExecOperations
 }
