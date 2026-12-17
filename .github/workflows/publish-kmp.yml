@@ -1,4 +1,4 @@
-name: Prepare Maven Central bundle
+name: Publish KMP to Maven Central
 on:
   workflow_dispatch:
     inputs:
@@ -6,6 +6,14 @@ on:
         description: Stable version from packages/kmp/gradle.properties
         required: true
         type: string
+      publishing_type:
+        description: Central Portal publishing mode (USER_MANAGED waits for manual Publish click)
+        required: true
+        default: USER_MANAGED
+        type: choice
+        options:
+          - USER_MANAGED
+          - AUTOMATIC
 
 permissions:
   contents: read
@@ -14,7 +22,7 @@ jobs:
   version:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - name: Require the matching main release
@@ -29,15 +37,15 @@ jobs:
     needs: version
     uses: ./.github/workflows/kmp.yml
 
-  sign:
+  publish:
     needs: checks
     environment: maven-central
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mobile-repository
           path: packages/kmp/build/bridge-repo
@@ -53,9 +61,18 @@ jobs:
           printf '%s' "$SIGNING_KEY" | gpg --batch --import
           unset SIGNING_KEY
           python3 packages/kmp-consumer-test/verify-repo.py --bundle
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - name: Upload bundle to Central Portal and wait for validation
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+          PUBLISHING_TYPE: ${{ inputs.publishing_type }}
+        run: |
+          python3 packages/kmp-consumer-test/verify-repo.py --upload --publishing-type "$PUBLISHING_TYPE"
+      - name: Save signed bundle on upload failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: central-${{ inputs.version }}
           path: packages/kmp/build/central-${{ inputs.version }}.zip
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 3

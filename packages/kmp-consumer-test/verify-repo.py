@@ -1,5 +1,6 @@
-"""Validate the mobile Maven repository and optionally sign a Central Portal ZIP."""
+"""Validate the mobile Maven repository, sign a Central Portal ZIP, and optionally upload it."""
 import argparse
+import base64
 import hashlib
 import io
 import json
@@ -7,8 +8,16 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile, ZIP_DEFLATED
+
+CENTRAL_API = "https://central.sonatype.com/api/v1/publisher"
+PUBLISHING_TYPES = ("USER_MANAGED", "AUTOMATIC")
 
 sdk = Path(__file__).resolve().parent.parent / "kmp"
 properties = dict(line.split("=", 1) for line in (sdk / "gradle.properties").read_text().splitlines() if "=" in line)
@@ -138,15 +147,117 @@ def bundle(files, output):
     print(f"Verified {len(files)} signatures in {output}")
 
 
+def upload_bundle(bundle_path, deployment_name, publishing_type="USER_MANAGED",
+                  api_base=CENTRAL_API, timeout_seconds=900, poll_interval=15):
+    if publishing_type not in PUBLISHING_TYPES:
+        raise ValueError(f"Unsupported publishing type: {publishing_type}")
+    username = os.environ.get("CENTRAL_USERNAME", "").strip()
+    password = os.environ.get("CENTRAL_PASSWORD", "").strip()
+    if not username or not password:
+        raise ValueError("CENTRAL_USERNAME and CENTRAL_PASSWORD must be set")
+    token = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")
+    auth_header = f"Bearer {token}"
+
+    boundary = uuid.uuid4().hex
+    body = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="bundle"; filename="{bundle_path.name}"\r\n'
+        "Content-Type: application/octet-stream\r\n\r\n"
+    ).encode("utf-8") + bundle_path.read_bytes() + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+    query = urllib.parse.urlencode({"name": deployment_name, "publishingType": publishing_type})
+    upload_req = urllib.request.Request(
+        f"{api_base}/upload?{query}",
+        data=body,
+        headers={
+            "Authorization": auth_header,
+            "Content-Type": f"multipart/form-data; boundary={boundary}",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(upload_req, timeout=300) as resp:
+            if resp.status not in (200, 201):
+                raise RuntimeError(f"Unexpected upload status: HTTP {resp.status}")
+            deployment_id = resp.read().decode("utf-8").strip().strip('"')
+    except urllib.error.HTTPError as err:
+        detail = err.read().decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"Central Portal upload failed (HTTP {err.code}): {detail}") from None
+
+    if not deployment_id:
+        raise RuntimeError("Central Portal upload returned an empty deployment ID")
+    print(f"Uploaded {bundle_path.name} as deployment {deployment_id} ({publishing_type})", flush=True)
+
+    target_states = {"VALIDATED", "PUBLISHING", "PUBLISHED"} if publishing_type == "USER_MANAGED" else {"PUBLISHED"}
+    status_url = f"{api_base}/status?{urllib.parse.urlencode({'id': deployment_id})}"
+    deadline = time.monotonic() + timeout_seconds
+    last_state = None
+    transient_errors = 0
+
+    while True:
+        status_req = urllib.request.Request(
+            status_url,
+            data=b"",
+            headers={"Authorization": auth_header, "Accept": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(status_req, timeout=30) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+            transient_errors = 0
+        except urllib.error.HTTPError as err:
+            detail = err.read().decode("utf-8", errors="replace").strip()
+            if 500 <= err.code < 600 and transient_errors < 5:
+                transient_errors += 1
+                print(f"Transient HTTP {err.code} checking status (attempt {transient_errors}/5)", flush=True)
+            else:
+                raise RuntimeError(f"Central Portal status check failed (HTTP {err.code}): {detail}") from None
+        except urllib.error.URLError as err:
+            if transient_errors < 5:
+                transient_errors += 1
+                print(f"Transient network error checking status (attempt {transient_errors}/5): {err.reason}", flush=True)
+            else:
+                raise RuntimeError(f"Central Portal status check failed: {err.reason}") from None
+        else:
+            state = payload.get("deploymentState") or payload.get("deploymentStatus")
+            if state != last_state:
+                print(f"Deployment {deployment_id}: {state}", flush=True)
+                last_state = state
+            if state in target_states:
+                for purl in payload.get("purls") or ():
+                    print(f"  {purl}", flush=True)
+                print("Review in Central Portal: https://central.sonatype.com/publishing/deployments", flush=True)
+                return deployment_id
+            if state == "FAILED":
+                errors = json.dumps(payload.get("errors") or payload, indent=2, ensure_ascii=False)
+                raise RuntimeError(f"Central Portal validation failed for deployment {deployment_id}:\n{errors}")
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(
+                f"Timed out waiting for deployment {deployment_id} (last state: {last_state}). "
+                "Check https://central.sonatype.com/publishing/deployments"
+            )
+        time.sleep(min(poll_interval, remaining))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", action="store_true")
+    parser.add_argument("--upload", action="store_true")
+    parser.add_argument("--publishing-type", choices=PUBLISHING_TYPES, default="USER_MANAGED")
     args = parser.parse_args()
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError("Expected a stable VERSION_NAME")
-    artifacts = set()
-    for module in ("tachibana-kmp", "tachibana-bindings"):
-        for suffix in ("", "-android", "-iosarm64", "-iossimulatorarm64"):
-            artifacts.update(verify(module + suffix, suffix))
-    if args.bundle:
-        bundle(artifacts, sdk / f"build/central-{version}.zip")
+    bundle_path = sdk / f"build/central-{version}.zip"
+    if args.bundle or not args.upload:
+        artifacts = set()
+        for module in ("tachibana-kmp", "tachibana-bindings"):
+            for suffix in ("", "-android", "-iosarm64", "-iossimulatorarm64"):
+                artifacts.update(verify(module + suffix, suffix))
+        if args.bundle:
+            bundle(artifacts, bundle_path)
+    if args.upload:
+        if not bundle_path.is_file():
+            raise FileNotFoundError(bundle_path)
+        upload_bundle(bundle_path, f"{group}:tachibana-kmp:{version}", args.publishing_type)

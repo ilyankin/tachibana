@@ -35,24 +35,22 @@ Set `ANDROID_HOME` to the SDK directory. Run `adb devices` and check that the te
 To publish to GitHub Packages, set `GITHUB_ACTOR` and `GITHUB_TOKEN` (or Gradle properties `gpr.user` and `gpr.key`)
 and run the matching `publish*PublicationToGitHubPackagesRepository` tasks.
 
-## Prepare a Maven Central release
+## Publish to Maven Central
 
-The maintainer runs the workflow on `main` and publishes through the Central Portal.
-Local verification on 2026-12-17 covered the mobile repository and consumers. Portal validation is separate.
+The maintainer runs **Publish KMP to Maven Central** on `main` to sign the tested mobile repository and upload it through the Central Portal Publisher API.
 
-Before starting, verify ownership of `io.github.ilyankin` in the [Central Portal](https://central.sonatype.com/).
-Configure the GitHub environment `maven-central` with a required reviewer, the secrets `SIGNING_KEY`
-(ASCII-armored private key) and `SIGNING_PASSWORD` (passphrase), and the Actions variable
-`SIGNING_FINGERPRINT` (full public fingerprint). Publish the [public key](https://central.sonatype.org/publish/requirements/gpg/) first.
+Before starting, verify ownership of `io.github.ilyankin` in the [Central Portal](https://central.sonatype.com/) and publish the [GPG public key](https://central.sonatype.org/publish/requirements/gpg/).
+Configure the GitHub environment `maven-central` with a required reviewer, the Actions variable `SIGNING_FINGERPRINT` (full public fingerprint), and these secrets:
+- `SIGNING_KEY` (ASCII-armored private key) and `SIGNING_PASSWORD` (passphrase)
+- `CENTRAL_USERNAME` and `CENTRAL_PASSWORD` (generated under Central Portal **Account → Generate User Token**)
 
 1. Set `VERSION_NAME` in [gradle.properties](gradle.properties). Run the
    [consumer checks](../kmp-consumer-test/README.md) on macOS. Both frameworks must link and the Android smoke test
    must pass. Keep the original Cargo binaries private for crash reports.
-2. Run **Prepare Maven Central bundle** on `main` with that version. A mismatched version fails before signing.
-   Approve the signing job after checking the commit and the consumer results. The job verifies every signature.
-3. Extract the workflow artifact and [upload the inner ZIP](https://central.sonatype.org/publish/publish-portal-upload/).
-   Wait for `VALIDATED` and review both modules and their mobile variants before clicking **Publish**.
-   Drop a failed deployment, fix the reported file and rerun the workflow. Published versions are immutable.
+2. Run **Publish KMP to Maven Central** on `main` with that version and `publishing_type` (`USER_MANAGED` by default, or `AUTOMATIC`). A mismatched version fails before signing.
+   Approve the `publish` job after checking the commit and the consumer results. The job verifies every signature, uploads the bundle to Central Portal, and waits for validation.
+3. With `USER_MANAGED`, open [Central Portal Deployments](https://central.sonatype.com/publishing/deployments), review both modules and their mobile variants once `VALIDATED`, and click **Publish**.
+   Drop a failed deployment, fix the reported file, and rerun the workflow. Published versions are immutable. If upload fails after signing, the signed ZIP is saved as a fallback workflow artifact (`central-<version>`) for 3 days.
 
 To check the bundle locally, select a signing key by exporting `SIGNING_FINGERPRINT` and unlock it with your GPG agent.
 Run `python3 ../kmp-consumer-test/verify-repo.py --bundle` after the consumer checks. Look for
