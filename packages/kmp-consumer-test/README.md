@@ -2,7 +2,8 @@
 
 Run these commands from the repository root on macOS with both Apple targets and the
 Android NDK installed. The first build writes the two KMP modules to a local test repository.
-The second build resolves them by Maven coordinates and requires only the Android toolchain.
+The consumer builds resolve them by Maven coordinates. The iOS check links both release frameworks and calls
+the packaged native library on the simulator. The Android build runs separately and needs only the Android toolchain.
 
 ```sh
 packages/kmp/gradlew -p packages/kmp -PmobileOnly=true -PreleaseBuild=true \
@@ -10,6 +11,9 @@ packages/kmp/gradlew -p packages/kmp -PmobileOnly=true -PreleaseBuild=true \
   publishAndroidPublicationToBridgeTestRepository \
   publishIosArm64PublicationToBridgeTestRepository \
   publishIosSimulatorArm64PublicationToBridgeTestRepository
+python3 packages/kmp-consumer-test/verify-repo.py
+packages/kmp/gradlew -p packages/kmp-consumer-test -PiosConsumer \
+  :ios:iosSimulatorArm64Test :ios:linkReleaseFrameworkIosArm64 :ios:linkReleaseFrameworkIosSimulatorArm64
 packages/kmp/gradlew -p packages/kmp-consumer-test :app:assembleDebug :app:assembleRelease :app:connectedReleaseAndroidTest
 packages/kmp-consumer-test/verify-apk.sh packages/kmp-consumer-test/app/build/outputs/apk/release/app-release.apk
 ```

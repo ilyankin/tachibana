@@ -24,12 +24,13 @@ on:
   pull_request:
     paths: *bridge
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: kmp-checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -63,6 +64,11 @@ jobs:
             publishAndroidPublicationToBridgeTestRepository \
             publishIosArm64PublicationToBridgeTestRepository \
             publishIosSimulatorArm64PublicationToBridgeTestRepository
+      - name: Check Maven contents and link independent iOS frameworks
+        run: |
+          python3 packages/kmp-consumer-test/verify-repo.py
+          packages/kmp/gradlew -p packages/kmp-consumer-test -PiosConsumer \
+            :ios:iosSimulatorArm64Test :ios:linkReleaseFrameworkIosArm64 :ios:linkReleaseFrameworkIosSimulatorArm64
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mobile-repository

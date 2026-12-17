@@ -41,7 +41,7 @@ android {
 }
 
 dependencies {
-    implementation("io.github.ilyankin:tachibana-kmp:2.0.0")
+    implementation(sdk.tachibana)
     androidTestImplementation("androidx.benchmark:benchmark-junit4:1.5.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
