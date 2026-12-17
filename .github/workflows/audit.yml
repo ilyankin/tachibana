@@ -8,6 +8,7 @@ on:
       - '*.md'
       - '**/README.md'
       - 'docs/**/*.md'
+      - 'docs/images/**'
       - 'tests/fixtures/**/*.md'
   pull_request:
     paths-ignore: *documentation
