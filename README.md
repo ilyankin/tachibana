@@ -11,10 +11,10 @@ Give it a sentence and the position of a tap. It returns matching words and the 
 
 [![Try it live](docs/images/try-it-live.svg)](https://ilyankin.github.io/tachibana/)
 
-The playground opens with **食べました** highlighted and the entry for **食べる** (たべる) on screen.
-Tap **友** or **寿** to look up another word in the same sentence.
+For **はし**, the demo switches from 橋 (bridge) to 箸 (chopsticks).
+Then it traces **食べたくなかった** (didn’t want to eat) back to **食べる** (to eat).
 
-[![Tapping 友, 寿 and 食 highlights 友達, 寿司 and 食べました and shows each dictionary entry.](docs/images/playground.gif)](https://ilyankin.github.io/tachibana/)
+[![Switching from 橋 to 箸 changes the definition and example. Transformation shows 食べたくなかった → 食べたくない → 食べたい → 食べる.](docs/images/playground.gif)](https://ilyankin.github.io/tachibana/)
 
 | Where you want to use Tachibana | Start here |
 |---|---|
