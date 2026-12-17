@@ -2,6 +2,7 @@
 
 [![crates.io](https://img.shields.io/crates/v/tachibana.svg)](https://crates.io/crates/tachibana)
 [![npm](https://img.shields.io/npm/v/%40ilyankin%2Ftachibana.svg)](https://www.npmjs.com/package/@ilyankin/tachibana)
+[![Maven Central](https://img.shields.io/maven-central/v/io.github.ilyankin/tachibana-kmp.svg)](https://central.sonatype.com/artifact/io.github.ilyankin/tachibana-kmp)
 [![docs.rs](https://docs.rs/tachibana/badge.svg)](https://docs.rs/tachibana)
 [![CI](https://github.com/ilyankin/tachibana/actions/workflows/ci.yml/badge.svg)](https://github.com/ilyankin/tachibana/actions/workflows/ci.yml)
 [![License](https://img.shields.io/crates/l/tachibana.svg)](#license)
@@ -21,7 +22,8 @@ Then it traces **食べたくなかった** (didn’t want to eat) back to **食
 | Terminal | [Try the prebuilt CLI](#cli-quickstart) |
 | Rust app | [Add the crate](#use-from-rust) |
 | Browser | [Install the WebAssembly package](#use-from-the-browser-npm) |
-| Kotlin or Swift app | [Build a UniFFI adapter](docs/migration-v2.md#kotlin-and-swift-adapter-example) |
+| Android or iOS (Kotlin Multiplatform) | [Add the Maven Central dependency](#use-from-kotlin-multiplatform-maven-central) |
+| Swift or custom native host | [Build a UniFFI adapter](docs/migration-v2.md#kotlin-and-swift-adapter-example) |
 
 Already using 1.x? Keep your installed dictionaries. The SQLite format is unchanged.
 See the [migration guide](docs/migration-v2.md) and [2.0 release notes](CHANGELOG.md#200).
@@ -32,7 +34,7 @@ Download [Jitendex for Yomitan](https://jitendex.org/pages/downloads.html) and s
 Leave it zipped. You can also use another Yomitan v3 term dictionary that contains 食べる.
 
 Each example imports the dictionary into a local SQLite database. Once it’s installed, you can look up words offline.
-In all three examples, 食 starts at UTF-16 offset 9.
+In all four examples, 食 starts at UTF-16 offset 9.
 
 ### CLI quickstart
 
@@ -104,6 +106,34 @@ try {
 The [browser guide](packages/tachibana/README.md) covers Vite, sharing dictionaries across tabs
 and [loading definitions on demand](packages/tachibana/README.md#lazy-article-loading).
 
+### Use from Kotlin Multiplatform (Maven Central)
+
+Add the dependency to `commonMain` in your Gradle build (Android `arm64-v8a` / `armeabi-v7a` / `x86_64`, `iosArm64`, and `iosSimulatorArm64`):
+
+```kotlin
+commonMain.dependencies {
+    implementation("io.github.ilyankin:tachibana-kmp:2.0.0")
+}
+```
+
+Open one client per installation directory and reuse it across taps. On Android, `Tachibana.open(context)` and `importUri(context, uri)` handle storage paths and Storage Access Framework URIs.
+
+```kotlin
+import io.github.ilyankin.tachibana.Tachibana
+
+val client = Tachibana.open(storeDir)
+try {
+    client.dictionaries.importFile(zipPath) // Skip this on later launches for the same store.
+    val text = "昨日、友達と寿司を食べました。"
+    val first = client.withResolution(text, text.indexOf('食')) { it.loadFirst() }
+    println(first?.term) // 食べる
+} finally {
+    client.close()
+}
+```
+
+The [Kotlin Multiplatform guide](packages/kmp/README.md) covers Android `abiFilters`, `withReader` snapshots, `TachibanaSudachi`, and Gradle requirements.
+
 ## How lookup works
 
 Tachibana tries word boundaries around the selected position and looks for matching entries
@@ -136,6 +166,7 @@ The [evaluation guide](docs/evaluation/README.md) shows how to check word rankin
 | Upgrading clients and host bindings | [Migration to 2.0](docs/migration-v2.md), [Host contract](docs/api.md#host-contract) |
 | Installations and snapshots | [Storage](docs/storage.md) |
 | WebAssembly and browser npm package | [`@ilyankin/tachibana`](packages/tachibana/README.md), [Platforms](docs/platforms.md) |
+| Kotlin Multiplatform (Android & iOS) | [`io.github.ilyankin:tachibana-kmp`](packages/kmp/README.md) |
 | Reader behavior and known limitations | [Rule inventory](docs/evaluation/reader-rules.md), [Highlight regressions](docs/evaluation/reader-lexical-cleanup.md) |
 | Tests and lookup quality | [Tests and CI](tests/README.md), [Evaluation](docs/evaluation/README.md) |
 | Contributing | [AGENTS.md](AGENTS.md), [Engine rules](docs/engine-principles.md), [Architecture decisions](docs/decisions/README.md) |
