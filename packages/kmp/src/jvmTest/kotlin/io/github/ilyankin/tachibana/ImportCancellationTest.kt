@@ -5,6 +5,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 import uniffi.tachibana.ImportRequest
 import kotlin.test.*
+import kotlin.time.Duration.Companion.milliseconds
 
 class ImportCancellationTest {
     @Test
@@ -19,7 +20,7 @@ class ImportCancellationTest {
                 val failure = IllegalStateException("progress failed")
                 supervisorScope {
                     val task = async {
-                        catalog.runImport({ ready.await(); failing.complete(Unit); throw failure }, 1) { job ->
+                        catalog.runImport({ ready.await(); failing.complete(Unit); throw failure }, 1.milliseconds) { job ->
                             ready.complete(Unit)
                             check(release.await(5, TimeUnit.SECONDS))
                             catalog.ffi.importBytes(

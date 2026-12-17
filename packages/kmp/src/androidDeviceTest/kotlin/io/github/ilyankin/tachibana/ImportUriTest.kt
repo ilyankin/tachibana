@@ -2,8 +2,13 @@ package io.github.ilyankin.tachibana
 
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.ContextWrapper
+import java.io.File
+import android.content.res.AssetFileDescriptor
 import android.database.Cursor
 import android.net.Uri
+import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.IOException
@@ -21,6 +26,23 @@ class ArchiveProvider : ContentProvider() {
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
+
+    override fun openTypedAssetFile(
+        uri: Uri,
+        mimeTypeFilter: String,
+        opts: Bundle?,
+        signal: CancellationSignal?,
+    ): AssetFileDescriptor? {
+        if (uri.lastPathSegment == "opening") {
+            val cancelled = CompletableDeferred<Unit>()
+            requireNotNull(signal).setOnCancelListener { cancelled.complete(Unit) }
+            started.complete(Unit)
+            runBlocking { withTimeout(5000) { cancelled.await() } }
+            observedCancel.complete(Unit)
+            signal.throwIfCanceled()
+        }
+        return super.openTypedAssetFile(uri, mimeTypeFilter, opts, signal)
+    }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         val action = uri.lastPathSegment!!
@@ -50,6 +72,7 @@ class ArchiveProvider : ContentProvider() {
 
     companion object {
         var started = CompletableDeferred<Unit>()
+        var observedCancel = CompletableDeferred<Unit>()
         var resume = CompletableDeferred<Unit>()
     }
 }
@@ -58,6 +81,53 @@ class ImportUriTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private fun uri(name: String) = Uri.parse("content://io.github.ilyankin.tachibana.test.archive/$name")
     private fun staged() = context.cacheDir.listFiles()!!.filter { it.name.startsWith("tachibana-import-") }
+
+    @Test
+    fun managedUriImportSurvivesReopen() = runBlocking {
+        val root = File(createTempDirectory("managed-uri"))
+        val app = object : ContextWrapper(context) {
+            override fun getNoBackupFilesDir(): File = root
+        }
+        try {
+            Tachibana.open(app).use { client ->
+                assertTrue(client.lookupWords("猫", 0).words.isEmpty())
+                client.dictionaries.importUri(app, uri("managed"))
+                assertEquals("猫", client.lookupWords("猫", 0).words.first().term)
+            }
+            Tachibana.open(root.resolve("tachibana").path).use {
+                assertEquals("SAF", it.dictionaries.list().single().title)
+            }
+        } finally {
+            deleteDirectoryRecursively(root.path)
+        }
+    }
+
+    @Test
+    fun closedClientRejectsUriBeforeOpeningProvider() = runBlocking {
+        inStore { dir ->
+            val client = Tachibana.open(dir)
+            client.close()
+            assertFailsWith<IllegalStateException> { client.dictionaries.importUri(context, uri("denied")) }
+        }
+    }
+
+    @Test
+    fun cancelWhileOpeningProvider() = runBlocking {
+        ArchiveProvider.started = CompletableDeferred()
+        ArchiveProvider.observedCancel = CompletableDeferred()
+        val dir = createTempDirectory("opening")
+        try {
+            TachibanaCatalog.open(dir).use { catalog ->
+                val task = launch { catalog.importUri(context, uri("opening")) }
+                withTimeout(5000) { ArchiveProvider.started.await() }
+                task.cancelAndJoin()
+                withTimeout(5000) { ArchiveProvider.observedCancel.await() }
+                assertTrue(staged().isEmpty())
+            }
+        } finally {
+            deleteDirectoryRecursively(dir)
+        }
+    }
 
     @Test
     fun cancelDuringCopy() = runBlocking {

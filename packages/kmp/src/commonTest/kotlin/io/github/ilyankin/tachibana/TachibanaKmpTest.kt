@@ -3,6 +3,7 @@ package io.github.ilyankin.tachibana
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import uniffi.tachibana.ContractErrorCode
+import uniffi.tachibana.CoordinateUnit
 import uniffi.tachibana.ImportPhase
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -85,38 +86,51 @@ class TachibanaKmpTest {
             TachibanaEngine.open(dir).use { engine ->
                 assertTrue(engine.verifyIntegrity() >= 1uL)
 
-                engine.session().use { session ->
+                engine.withSession { session ->
                     assertEquals(1, session.dictionaries.size)
                     assertFalse(session.hasContextAnalyzer)
                     assertFalse(session.hasFrequencyDictionary)
 
                     val text = "昨日、食べました。"
-                    val tapPosition = 3u // UTF-16 offset of 食
+                    val tapPosition = text.indexOf('食')
+                    val options = ResolveOptions(maxWords = 1)
+                    assertFailsWith<IllegalArgumentException> { ResolveOptions(maxWords = 0) }
+                    assertFailsWith<IllegalArgumentException> { session.resolve(text, -1) }
+                    assertFailsWith<IllegalArgumentException> { session.lookupWords(text, -1) }
+                    assertFailsWith<IllegalArgumentException> { session.lookupExact("猫", -1) }
+                    assertFailsWith<TachibanaException> { session.lookupWords("🍣食べました", 1) }
+                    val utf8 = session.lookupWords("🍣食べました", 4, options, CoordinateUnit.UTF8_BYTES)
+                    session.withResolution("🍣食べました", 2, options) {
+                        assertEquals(utf8.words.single(), it.loadFirst())
+                    }
+                    session.withResolution("🛸", 0) { assertEquals(null, it.loadFirst()) }
 
                     val eager = session.lookupWords(text = text, position = tapPosition)
                     assertTrue(eager.words.isNotEmpty())
                     assertEquals("食べる", eager.words[0].term)
 
-                    val releasedId = session.resolve(text = text, position = tapPosition).use { handle ->
+                    val released = session.withResolution(text, tapPosition) { handle ->
                         assertEquals(eager.decision, handle.decision)
                         assertEquals("食べる", handle.words[0].term)
 
                         val loaded = handle.loadWords(handle.words.take(1))
-                        assertEquals(1, loaded.words.size)
-                        assertEquals(eager.words[0], loaded.words[0].details)
-                        handle.resolutionId
+                        assertEquals(1, loaded.size)
+                        assertEquals(eager.words[0], loaded[0].details)
+                        assertEquals(eager.words.first(), handle.load(handle.words.first()))
+                        assertEquals(eager.words, handle.loadAll().map { it.details })
+                        handle
                     }
 
                     // Closing ResolutionHandle released the handle on the owning session.
                     val stale = assertFailsWith<TachibanaException> {
-                        session.loadSelected(releasedId, emptyList())
+                        released.loadAll()
                     }
                     assertEquals(ContractErrorCode.STALE_RESOLUTION, stale.code)
 
                     // 40 sequential resolves exceed the 32-handle cap if handles leak.
                     repeat(40) {
-                        session.resolve(text = text, position = tapPosition).use { handle ->
-                            assertTrue(handle.words.isNotEmpty())
+                        assertFailsWith<IllegalStateException> {
+                            session.withResolution(text, tapPosition) { error("reader failed") }
                         }
                     }
 
@@ -138,7 +152,7 @@ class TachibanaKmpTest {
                     assertEquals(1, exact.hits.size)
                     assertEquals("猫", exact.hits[0].term)
 
-                    val at = session.lookupAt("猫と犬", 0u)
+                    val at = session.lookupAt("猫と犬", 0)
                     assertEquals(1, at.hits.size)
                     assertEquals("猫", at.hits[0].hit.term)
                 }

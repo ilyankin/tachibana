@@ -1,8 +1,36 @@
 public final class io/github/ilyankin/tachibana/AndroidCatalogExtensionsKt {
-	public static final fun importUri (Lio/github/ilyankin/tachibana/TachibanaCatalog;Landroid/content/Context;Landroid/net/Uri;Ljava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun importUri$default (Lio/github/ilyankin/tachibana/TachibanaCatalog;Landroid/content/Context;Landroid/net/Uri;Ljava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun importUriFlow (Lio/github/ilyankin/tachibana/TachibanaCatalog;Landroid/content/Context;Landroid/net/Uri;Ljava/lang/String;J)Lkotlinx/coroutines/flow/Flow;
-	public static synthetic fun importUriFlow$default (Lio/github/ilyankin/tachibana/TachibanaCatalog;Landroid/content/Context;Landroid/net/Uri;Ljava/lang/String;JILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public static final fun importUri-x2RqbK4 (Lio/github/ilyankin/tachibana/DictionaryOperations;Landroid/content/Context;Landroid/net/Uri;Ljava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun importUri-x2RqbK4$default (Lio/github/ilyankin/tachibana/DictionaryOperations;Landroid/content/Context;Landroid/net/Uri;Ljava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun importUriFlow-9VgGkz4 (Lio/github/ilyankin/tachibana/DictionaryOperations;Landroid/content/Context;Landroid/net/Uri;Ljava/lang/String;J)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun importUriFlow-9VgGkz4$default (Lio/github/ilyankin/tachibana/DictionaryOperations;Landroid/content/Context;Landroid/net/Uri;Ljava/lang/String;JILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public static final fun open (Lio/github/ilyankin/tachibana/Tachibana$Companion;Landroid/content/Context;Lio/github/ilyankin/tachibana/TachibanaOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Lio/github/ilyankin/tachibana/Tachibana$Companion;Landroid/content/Context;Lio/github/ilyankin/tachibana/TachibanaOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract interface class io/github/ilyankin/tachibana/DictionaryOperations {
+	public abstract fun collectGarbage (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun importBytes-zkXUZaI ([BLjava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun importBytes-zkXUZaI$default (Lio/github/ilyankin/tachibana/DictionaryOperations;[BLjava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun importBytesFlow-SxA4cEA ([BLjava/lang/String;J)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun importBytesFlow-SxA4cEA$default (Lio/github/ilyankin/tachibana/DictionaryOperations;[BLjava/lang/String;JILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun importFile-zkXUZaI (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun importFile-zkXUZaI$default (Lio/github/ilyankin/tachibana/DictionaryOperations;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun importFileFlow-SxA4cEA (Ljava/lang/String;Ljava/lang/String;J)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun importFileFlow-SxA4cEA$default (Lio/github/ilyankin/tachibana/DictionaryOperations;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun list (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun rename (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun setEnabled (Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun setOrder (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/ilyankin/tachibana/DictionaryOperations$DefaultImpls {
+	public static synthetic fun importBytes-zkXUZaI$default (Lio/github/ilyankin/tachibana/DictionaryOperations;[BLjava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun importBytesFlow-SxA4cEA (Lio/github/ilyankin/tachibana/DictionaryOperations;[BLjava/lang/String;J)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun importBytesFlow-SxA4cEA$default (Lio/github/ilyankin/tachibana/DictionaryOperations;[BLjava/lang/String;JILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun importFile-zkXUZaI$default (Lio/github/ilyankin/tachibana/DictionaryOperations;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun importFileFlow-SxA4cEA (Lio/github/ilyankin/tachibana/DictionaryOperations;Ljava/lang/String;Ljava/lang/String;J)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun importFileFlow-SxA4cEA$default (Lio/github/ilyankin/tachibana/DictionaryOperations;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 }
 
 public abstract interface class io/github/ilyankin/tachibana/ImportEvent {
@@ -33,11 +61,21 @@ public final class io/github/ilyankin/tachibana/ImportEvent$Progress : io/github
 public final class io/github/ilyankin/tachibana/ResolutionHandle : java/lang/AutoCloseable {
 	public fun close ()V
 	public final fun getDecision ()Luniffi/tachibana/LookupDecision;
-	public final fun getResolutionId ()Luniffi/tachibana/ResolutionId;
-	public final fun getResponse ()Luniffi/tachibana/ResolveResponse;
+	public final fun getRequestId-s-VKNKU ()J
 	public final fun getWords ()Ljava/util/List;
-	public final fun loadSelected (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun load (Luniffi/tachibana/SelectedWord;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun loadAll (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun loadFirst (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun loadWords (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/github/ilyankin/tachibana/ResolveOptions {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/Integer;Luniffi/tachibana/ContextMode;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/Integer;Luniffi/tachibana/ContextMode;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getContext ()Luniffi/tachibana/ContextMode;
+	public final fun getMaxWords ()Ljava/lang/Integer;
+	public final fun getRuby ()Ljava/util/List;
 }
 
 public final class io/github/ilyankin/tachibana/SudachiUnavailableException : java/lang/Exception {
@@ -46,29 +84,57 @@ public final class io/github/ilyankin/tachibana/SudachiUnavailableException : ja
 	public final fun getDetail ()Ljava/lang/String;
 }
 
-public final class io/github/ilyankin/tachibana/TachibanaCatalog : java/lang/AutoCloseable {
-	public static final field Companion Lio/github/ilyankin/tachibana/TachibanaCatalog$Companion;
-	public static final field DEFAULT_PROGRESS_POLL_MS J
+public final class io/github/ilyankin/tachibana/Tachibana : java/lang/AutoCloseable {
+	public static final field Companion Lio/github/ilyankin/tachibana/Tachibana$Companion;
+	public final fun analyzeText (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun close ()V
-	public final fun collectGarbage (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun importBytes ([BLjava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun importBytes$default (Lio/github/ilyankin/tachibana/TachibanaCatalog;[BLjava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun importBytesFlow ([BLjava/lang/String;J)Lkotlinx/coroutines/flow/Flow;
-	public static synthetic fun importBytesFlow$default (Lio/github/ilyankin/tachibana/TachibanaCatalog;[BLjava/lang/String;JILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
-	public final fun importFile (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun importFile$default (Lio/github/ilyankin/tachibana/TachibanaCatalog;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun importFileFlow (Ljava/lang/String;Ljava/lang/String;J)Lkotlinx/coroutines/flow/Flow;
-	public static synthetic fun importFileFlow$default (Lio/github/ilyankin/tachibana/TachibanaCatalog;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
-	public final fun list (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun rename (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun setEnabled (Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun setOrder (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getDictionaries ()Lio/github/ilyankin/tachibana/TachibanaDictionaries;
+	public final fun lookupWords (Ljava/lang/String;ILio/github/ilyankin/tachibana/ResolveOptions;Luniffi/tachibana/CoordinateUnit;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun lookupWords$default (Lio/github/ilyankin/tachibana/Tachibana;Ljava/lang/String;ILio/github/ilyankin/tachibana/ResolveOptions;Luniffi/tachibana/CoordinateUnit;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun refresh (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun withReader (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun withResolution (Ljava/lang/String;ILio/github/ilyankin/tachibana/ResolveOptions;Luniffi/tachibana/CoordinateUnit;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun withResolution$default (Lio/github/ilyankin/tachibana/Tachibana;Ljava/lang/String;ILio/github/ilyankin/tachibana/ResolveOptions;Luniffi/tachibana/CoordinateUnit;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class io/github/ilyankin/tachibana/Tachibana$Companion {
+	public final fun open (Ljava/lang/String;Lio/github/ilyankin/tachibana/TachibanaOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun open$default (Lio/github/ilyankin/tachibana/Tachibana$Companion;Ljava/lang/String;Lio/github/ilyankin/tachibana/TachibanaOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class io/github/ilyankin/tachibana/TachibanaCatalog : io/github/ilyankin/tachibana/DictionaryOperations, java/lang/AutoCloseable {
+	public static final field Companion Lio/github/ilyankin/tachibana/TachibanaCatalog$Companion;
+	public fun close ()V
+	public fun collectGarbage (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun importBytes-zkXUZaI ([BLjava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun importBytesFlow-SxA4cEA ([BLjava/lang/String;J)Lkotlinx/coroutines/flow/Flow;
+	public fun importFile-zkXUZaI (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun importFileFlow-SxA4cEA (Ljava/lang/String;Ljava/lang/String;J)Lkotlinx/coroutines/flow/Flow;
+	public fun list (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun rename (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun setEnabled (Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun setOrder (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/github/ilyankin/tachibana/TachibanaCatalog$Companion {
+	public final fun getDEFAULT_PROGRESS_INTERVAL-UwyO8pc ()J
 	public final fun open (Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun open$default (Lio/github/ilyankin/tachibana/TachibanaCatalog$Companion;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class io/github/ilyankin/tachibana/TachibanaDictionaries : io/github/ilyankin/tachibana/DictionaryOperations {
+	public fun collectGarbage (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun delete (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun importBytes-zkXUZaI ([BLjava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun importBytesFlow-SxA4cEA ([BLjava/lang/String;J)Lkotlinx/coroutines/flow/Flow;
+	public fun importFile-zkXUZaI (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function2;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun importFileFlow-SxA4cEA (Ljava/lang/String;Ljava/lang/String;J)Lkotlinx/coroutines/flow/Flow;
+	public fun list (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun observe ()Lkotlinx/coroutines/flow/Flow;
+	public fun rename (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun setEnabled (Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun setOrder (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/github/ilyankin/tachibana/TachibanaEngine : java/lang/AutoCloseable {
@@ -76,6 +142,7 @@ public final class io/github/ilyankin/tachibana/TachibanaEngine : java/lang/Auto
 	public fun close ()V
 	public final fun session (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun verifyIntegrity-I7RO_PI (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun withSession (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class io/github/ilyankin/tachibana/TachibanaEngine$Companion {
@@ -93,6 +160,30 @@ public final class io/github/ilyankin/tachibana/TachibanaException : java/lang/E
 	public final fun getRequestId-6VbMDqA ()Lkotlin/ULong;
 }
 
+public final class io/github/ilyankin/tachibana/TachibanaOptions {
+	public fun <init> ()V
+	public fun <init> (Luniffi/tachibana/HostFrequency;Lio/github/ilyankin/tachibana/TachibanaSudachi;Lkotlinx/coroutines/CoroutineDispatcher;)V
+	public synthetic fun <init> (Luniffi/tachibana/HostFrequency;Lio/github/ilyankin/tachibana/TachibanaSudachi;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getDispatcher ()Lkotlinx/coroutines/CoroutineDispatcher;
+	public final fun getFrequency ()Luniffi/tachibana/HostFrequency;
+	public final fun getSudachi ()Lio/github/ilyankin/tachibana/TachibanaSudachi;
+}
+
+public final class io/github/ilyankin/tachibana/TachibanaReader {
+	public final fun analyzeText (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getDictionaries ()Ljava/util/List;
+	public final fun getHasContextAnalyzer ()Z
+	public final fun getHasFrequencyDictionary ()Z
+	public final fun loadResource (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun lookupWords (Ljava/lang/String;ILio/github/ilyankin/tachibana/ResolveOptions;Luniffi/tachibana/CoordinateUnit;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun lookupWords$default (Lio/github/ilyankin/tachibana/TachibanaReader;Ljava/lang/String;ILio/github/ilyankin/tachibana/ResolveOptions;Luniffi/tachibana/CoordinateUnit;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun metadata (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun tags (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun termMeta (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun withResolution (Ljava/lang/String;ILio/github/ilyankin/tachibana/ResolveOptions;Luniffi/tachibana/CoordinateUnit;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun withResolution$default (Lio/github/ilyankin/tachibana/TachibanaReader;Ljava/lang/String;ILio/github/ilyankin/tachibana/ResolveOptions;Luniffi/tachibana/CoordinateUnit;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public final class io/github/ilyankin/tachibana/TachibanaSession : java/lang/AutoCloseable {
 	public final fun analyzeText (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun close ()V
@@ -102,23 +193,23 @@ public final class io/github/ilyankin/tachibana/TachibanaSession : java/lang/Aut
 	public final fun loadArticle (Luniffi/tachibana/EntryRef;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun loadArticles (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun loadResource (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun loadSelected (Luniffi/tachibana/ResolutionId;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun lookupAt-roUYKiI (Ljava/lang/String;ILuniffi/tachibana/CoordinateUnit;Luniffi/tachibana/LookupAtOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun lookupAt-roUYKiI$default (Lio/github/ilyankin/tachibana/TachibanaSession;Ljava/lang/String;ILuniffi/tachibana/CoordinateUnit;Luniffi/tachibana/LookupAtOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun lookupExact-OsBMiQA (Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun lookupExact-OsBMiQA$default (Lio/github/ilyankin/tachibana/TachibanaSession;Ljava/lang/String;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun lookupAt (Ljava/lang/String;ILuniffi/tachibana/CoordinateUnit;Luniffi/tachibana/LookupAtOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun lookupAt$default (Lio/github/ilyankin/tachibana/TachibanaSession;Ljava/lang/String;ILuniffi/tachibana/CoordinateUnit;Luniffi/tachibana/LookupAtOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun lookupExact (Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun lookupExact$default (Lio/github/ilyankin/tachibana/TachibanaSession;Ljava/lang/String;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun lookupJapanese (Ljava/lang/String;Luniffi/tachibana/JapaneseLookupOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun lookupJapaneseAt-roUYKiI (Ljava/lang/String;ILuniffi/tachibana/CoordinateUnit;Luniffi/tachibana/JapaneseLookupOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun lookupJapaneseAt-roUYKiI$default (Lio/github/ilyankin/tachibana/TachibanaSession;Ljava/lang/String;ILuniffi/tachibana/CoordinateUnit;Luniffi/tachibana/JapaneseLookupOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public final fun lookupWords-IblXHM8 (Ljava/lang/String;ILuniffi/tachibana/CoordinateUnit;Luniffi/tachibana/ContextMode;Lkotlin/UInt;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun lookupWords-IblXHM8$default (Lio/github/ilyankin/tachibana/TachibanaSession;Ljava/lang/String;ILuniffi/tachibana/CoordinateUnit;Luniffi/tachibana/ContextMode;Lkotlin/UInt;Ljava/util/List;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun lookupJapaneseAt (Ljava/lang/String;ILuniffi/tachibana/CoordinateUnit;Luniffi/tachibana/JapaneseLookupOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun lookupJapaneseAt$default (Lio/github/ilyankin/tachibana/TachibanaSession;Ljava/lang/String;ILuniffi/tachibana/CoordinateUnit;Luniffi/tachibana/JapaneseLookupOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun lookupWords (Ljava/lang/String;ILio/github/ilyankin/tachibana/ResolveOptions;Luniffi/tachibana/CoordinateUnit;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun lookupWords$default (Lio/github/ilyankin/tachibana/TachibanaSession;Ljava/lang/String;ILio/github/ilyankin/tachibana/ResolveOptions;Luniffi/tachibana/CoordinateUnit;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun metadata (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun releaseResolution (Luniffi/tachibana/ResolutionId;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun resolve-IblXHM8 (Ljava/lang/String;ILuniffi/tachibana/CoordinateUnit;Luniffi/tachibana/ContextMode;Lkotlin/UInt;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun resolve-IblXHM8$default (Lio/github/ilyankin/tachibana/TachibanaSession;Ljava/lang/String;ILuniffi/tachibana/CoordinateUnit;Luniffi/tachibana/ContextMode;Lkotlin/UInt;Ljava/util/List;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun resolve (Ljava/lang/String;ILio/github/ilyankin/tachibana/ResolveOptions;Luniffi/tachibana/CoordinateUnit;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun resolve$default (Lio/github/ilyankin/tachibana/TachibanaSession;Ljava/lang/String;ILio/github/ilyankin/tachibana/ResolveOptions;Luniffi/tachibana/CoordinateUnit;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun resolveFormOf (Luniffi/tachibana/EntryRef;Luniffi/tachibana/FormOfOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun tags (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun termMeta (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun withResolution (Ljava/lang/String;ILio/github/ilyankin/tachibana/ResolveOptions;Luniffi/tachibana/CoordinateUnit;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun withResolution$default (Lio/github/ilyankin/tachibana/TachibanaSession;Ljava/lang/String;ILio/github/ilyankin/tachibana/ResolveOptions;Luniffi/tachibana/CoordinateUnit;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class io/github/ilyankin/tachibana/TachibanaSudachi : java/lang/AutoCloseable {

@@ -503,8 +503,8 @@ object ParityTest {
                             check(session.hasContextAnalyzer == (analyzer != null))
                             val canonicalTaps = linkedMapOf<String, CanonicalTap>()
                             for ((idx, tap) in taps.withIndex()) {
-                                val eager = session.lookupWords(tap.text, tap.positionUtf16)
-                                session.resolve(tap.text, tap.positionUtf16).use { handle ->
+                                val eager = session.lookupWords(tap.text, tap.positionUtf16.toInt())
+                                session.resolve(tap.text, tap.positionUtf16.toInt()).use { handle ->
                                     val highlight = if (tamperSpan && idx == 0) {
                                         handle.decision.highlight?.let { hl ->
                                             hl.copy(utf16 = hl.utf16.copy(end = hl.utf16.end + 1u))
@@ -528,7 +528,7 @@ object ParityTest {
                                         throw AssertionError("${tap.id}: lazy decision != eager decision")
                                     }
                                     val loaded = handle.loadWords(handle.words)
-                                    val loadedDetails = loaded.words.map { it.details }
+                                    val loadedDetails = loaded.map { it.details }
                                     if (loadedDetails != eager.words) {
                                         throw AssertionError("${tap.id}: lazy loaded words != eager words")
                                     }
@@ -562,7 +562,7 @@ object ParityTest {
                                 val gate = CountDownLatch(1)
                                 worker.execute { gate.await(10, TimeUnit.SECONDS) }
                                 val call = launch(start = CoroutineStart.UNDISPATCHED) {
-                                    session.resolve(firstTap.text, firstTap.positionUtf16).use {
+                                    session.resolve(firstTap.text, firstTap.positionUtf16.toInt()).use {
                                         error("cancelled result delivered")
                                     }
                                 }
@@ -570,7 +570,7 @@ object ParityTest {
                                 worker.submit {}.get(10, TimeUnit.SECONDS)
                                 call.cancelAndJoin()
                             }
-                            session.resolve(firstTap.text, firstTap.positionUtf16).use { handle ->
+                            session.resolve(firstTap.text, firstTap.positionUtf16.toInt()).use { handle ->
                                 check(handle.words.first().term == firstTap.expectedTopTerm)
                             }
 
@@ -591,7 +591,7 @@ object ParityTest {
                             val analyzed = session.analyzeText(firstTap.text)
                             val jpAt = session.lookupJapaneseAt(
                                 text = firstTap.text,
-                                position = firstTap.positionUtf16,
+                                position = firstTap.positionUtf16.toInt(),
                                 unit = CoordinateUnit.UTF16_CODE_UNITS,
                                 options = JapaneseLookupOptions(
                                     ranking = JapaneseRanking.LEXICAL,

@@ -4,7 +4,6 @@ import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.withContext
 import uniffi.tachibana.AnalyzeTextRequest
 import uniffi.tachibana.AnalyzeTextResponse
 import uniffi.tachibana.ArticleRequest
@@ -26,7 +25,7 @@ import uniffi.tachibana.JapaneseLookupOptions
 import uniffi.tachibana.JapaneseLookupRequest
 import uniffi.tachibana.JapaneseLookupResponse
 import uniffi.tachibana.LoadSelectedRequest
-import uniffi.tachibana.LoadSelectedResponse
+import uniffi.tachibana.LoadedWord
 import uniffi.tachibana.LookupAtOptions
 import uniffi.tachibana.LookupAtRequest
 import uniffi.tachibana.LookupAtResponse
@@ -47,9 +46,28 @@ import uniffi.tachibana.TagsResponse
 import uniffi.tachibana.TermKey
 import uniffi.tachibana.TermMetaRequest
 import uniffi.tachibana.TermMetaResponse
+import uniffi.tachibana.WordDetails
 import uniffi.tachibana_ffi.FfiCancellation
 import uniffi.tachibana_ffi.FfiSession
 import uniffi.tachibana_ffi.contractSchemaVersion
+
+/** Shared settings for lazy and eager reader lookups. A null [maxWords] uses the engine default. */
+public class ResolveOptions(
+    public val maxWords: Int? = null,
+    public val context: ContextMode? = null,
+    public val ruby: List<Ruby> = emptyList(),
+) {
+    init {
+        require(maxWords == null || maxWords > 0) { "maxWords must be positive" }
+    }
+}
+
+internal val defaultOptions = ResolveOptions()
+
+private fun Int.toPosition(): UInt {
+    require(this >= 0) { "position must be non-negative" }
+    return toUInt()
+}
 
 /**
  * Scoped handle to a lazy [TachibanaSession.resolve] decision.
@@ -59,23 +77,30 @@ import uniffi.tachibana_ffi.contractSchemaVersion
  */
 @OptIn(ExperimentalAtomicApi::class)
 public class ResolutionHandle internal constructor(
-    public val response: ResolveResponse,
+    private val response: ResolveResponse,
     private val session: TachibanaSession,
 ) : AutoCloseable {
 
     private val released = AtomicBoolean(false)
 
-    public val resolutionId: ResolutionId get() = response.resolutionId
+    private val resolutionId: ResolutionId get() = response.resolutionId
+    public val requestId: ULong get() = response.requestId
     public val decision: LookupDecision get() = response.decision
     public val words: List<SelectedWord> get() = response.words
 
-    /** Loads definitions for the requested [wordIds] in original display order. */
-    public suspend fun loadSelected(wordIds: List<SelectedWordId>): LoadSelectedResponse =
-        session.loadSelected(resolutionId = resolutionId, wordIds = wordIds)
+    /** Loads the first selected word, or returns null for an empty selection. */
+    public suspend fun loadFirst(): WordDetails? = words.firstOrNull()?.let { load(it) }
 
-    /** Convenience overload accepting [SelectedWord] items from [words]. */
-    public suspend fun loadWords(words: List<SelectedWord>): LoadSelectedResponse =
-        loadSelected(words.map { it.id })
+    /** Loads one [word] from this selection. */
+    public suspend fun load(word: SelectedWord): WordDetails =
+        loadWords(listOf(word)).single().details
+
+    /** Loads every selected word in display order. */
+    public suspend fun loadAll(): List<LoadedWord> = loadWords(words)
+
+    /** Loads a subset of [words] in original display order. */
+    public suspend fun loadWords(words: List<SelectedWord>): List<LoadedWord> =
+        session.loadSelected(resolutionId, words.map { it.id })
 
     /**
      * Releases the server-side resolution handle. Idempotent and safe inside `finally` blocks
@@ -118,30 +143,42 @@ public class TachibanaSession internal constructor(
     // Contract v2 reader API
     // -------------------------------------------------------------------------
 
+    private fun readerRequest(
+        text: String,
+        position: Int,
+        options: ResolveOptions,
+        unit: CoordinateUnit,
+    ): ResolveRequest = ResolveRequest(
+        schemaVersion = schemaVersion,
+        requestId = allocateRequestId(),
+        text = text,
+        position = position.toPosition(),
+        unit = unit,
+        context = options.context,
+        maxWords = options.maxWords?.toUInt(),
+        ruby = options.ruby,
+    )
+
+    /** Runs [block] in the caller context and releases the selection even on cancellation. */
+    public suspend fun <T> withResolution(
+        text: String,
+        position: Int,
+        options: ResolveOptions = defaultOptions,
+        unit: CoordinateUnit = CoordinateUnit.UTF16_CODE_UNITS,
+        block: suspend (ResolutionHandle) -> T,
+    ): T = resolve(text, position, options, unit).use { block(it) }
+
     /**
-     * Resolves a tap position without loading article bodies.
-     *
-     * Close the returned [ResolutionHandle] with [use] even when [ResolutionHandle.words] is empty.
-     * [position] defaults to UTF-16 code units matching `kotlin.String` indices.
+     * Resolves a tap without loading article bodies. [position] defaults to a Kotlin string index.
+     * Prefer [withResolution] or close the returned handle with [use], even for empty selections.
      */
     public suspend fun resolve(
         text: String,
-        position: UInt,
+        position: Int,
+        options: ResolveOptions = defaultOptions,
         unit: CoordinateUnit = CoordinateUnit.UTF16_CODE_UNITS,
-        context: ContextMode? = null,
-        maxWords: UInt? = null,
-        ruby: List<Ruby> = emptyList(),
     ): ResolutionHandle {
-        val request = ResolveRequest(
-            schemaVersion = schemaVersion,
-            requestId = allocateRequestId(),
-            text = text,
-            position = position,
-            unit = unit,
-            context = context,
-            maxWords = maxWords,
-            ruby = ruby,
-        )
+        val request = readerRequest(text, position, options, unit)
         val token = FfiCancellation()
         return try {
             acquireNative(dispatcher, onCancel = { token.cancel() }) {
@@ -153,10 +190,10 @@ public class TachibanaSession internal constructor(
     }
 
     /** Loads definitions for [wordIds] belonging to [resolutionId] in display order. */
-    public suspend fun loadSelected(
+    internal suspend fun loadSelected(
         resolutionId: ResolutionId,
         wordIds: List<SelectedWordId>,
-    ): LoadSelectedResponse {
+    ): List<LoadedWord> {
         val request = LoadSelectedRequest(
             schemaVersion = schemaVersion,
             requestId = allocateRequestId(),
@@ -166,16 +203,11 @@ public class TachibanaSession internal constructor(
         val token = FfiCancellation()
         return try {
             runCancellable(dispatcher = dispatcher, onCancel = { token.cancel() }) {
-                ffi.loadSelected(request, token)
+                ffi.loadSelected(request, token).words
             }
         } finally {
             token.close()
         }
-    }
-
-    /** Releases [resolutionId] on this session (idempotent for the owning session). */
-    public suspend fun releaseResolution(resolutionId: ResolutionId): Unit = withContext(dispatcher) {
-        mapFfiErrors { ffi.releaseResolution(resolutionId) }
     }
 
     internal fun releaseResolutionQuietly(resolutionId: ResolutionId) {
@@ -193,22 +225,11 @@ public class TachibanaSession internal constructor(
      */
     public suspend fun lookupWords(
         text: String,
-        position: UInt,
+        position: Int,
+        options: ResolveOptions = defaultOptions,
         unit: CoordinateUnit = CoordinateUnit.UTF16_CODE_UNITS,
-        context: ContextMode? = null,
-        maxWords: UInt? = null,
-        ruby: List<Ruby> = emptyList(),
     ): LookupWordsResponse {
-        val request = ResolveRequest(
-            schemaVersion = schemaVersion,
-            requestId = allocateRequestId(),
-            text = text,
-            position = position,
-            unit = unit,
-            context = context,
-            maxWords = maxWords,
-            ruby = ruby,
-        )
+        val request = readerRequest(text, position, options, unit)
         val token = FfiCancellation()
         return try {
             runCancellable(dispatcher = dispatcher, onCancel = { token.cancel() }) {
@@ -268,17 +289,18 @@ public class TachibanaSession internal constructor(
     // -------------------------------------------------------------------------
 
     /** Exact term or reading lookup. */
-    public suspend fun lookupExact(query: String, limit: UInt = 20u): ExactLookupResponse {
+    public suspend fun lookupExact(query: String, limit: Int = 20): ExactLookupResponse {
+        require(limit > 0) { "limit must be positive" }
         val requestId = allocateRequestId()
         return runCancellable(dispatcher = dispatcher, onCancel = { ffi.cancel(requestId) }) {
-            ffi.lookupExact(ExactLookupRequest(requestId = requestId, query = query, limit = limit))
+            ffi.lookupExact(ExactLookupRequest(requestId = requestId, query = query, limit = limit.toUInt()))
         }
     }
 
     /** Exact span lookup at [position] in [text]. */
     public suspend fun lookupAt(
         text: String,
-        position: UInt,
+        position: Int,
         unit: CoordinateUnit = CoordinateUnit.UTF16_CODE_UNITS,
         options: LookupAtOptions = LookupAtOptions(),
     ): LookupAtResponse {
@@ -288,7 +310,7 @@ public class TachibanaSession internal constructor(
                 LookupAtRequest(
                     requestId = requestId,
                     text = text,
-                    position = position,
+                    position = position.toPosition(),
                     unit = unit,
                     options = options,
                 ),
@@ -312,7 +334,7 @@ public class TachibanaSession internal constructor(
     /** Japanese normalization and deinflection lookup at [position] in [text]. */
     public suspend fun lookupJapaneseAt(
         text: String,
-        position: UInt,
+        position: Int,
         unit: CoordinateUnit = CoordinateUnit.UTF16_CODE_UNITS,
         options: JapaneseLookupOptions,
     ): JapaneseLookupAtResponse {
@@ -322,7 +344,7 @@ public class TachibanaSession internal constructor(
                 JapaneseLookupAtRequest(
                     requestId = requestId,
                     text = text,
-                    position = position,
+                    position = position.toPosition(),
                     unit = unit,
                     options = options,
                 ),

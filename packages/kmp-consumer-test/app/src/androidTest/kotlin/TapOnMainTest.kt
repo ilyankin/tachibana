@@ -105,7 +105,7 @@ class TapOnMainTest {
         store.deleteRecursively()
     }
 
-    private suspend fun tapA(): Boolean = session.resolve(TEXT, POS).use { it.loadWords(it.words).words.isNotEmpty() }
+    private suspend fun tapA(): Boolean = session.resolve(TEXT, POS).use { it.loadAll().isNotEmpty() }
 
     private suspend fun tapB(): Boolean = withContext(Dispatchers.IO) { tapA() }
 
@@ -214,7 +214,7 @@ $rows]}"""
 
     private companion object {
         const val TEXT = "🍣食べました"
-        const val POS = 2u
+        const val POS = 2
         const val SAMPLES = 100
     }
 }

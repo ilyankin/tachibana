@@ -1,8 +1,8 @@
 # Tachibana KMP (`io.github.ilyankin:tachibana-kmp`)
 
-Kotlin Multiplatform bridge for [Tachibana](../../README.md) targeting Android, iOS (`iosArm64`, `iosSimulatorArm64`),
-and JVM. Powered by [`crates/tachibana-ffi`](../../crates/tachibana-ffi) (UniFFI `0.32.0`) and
-[OxiKT](https://github.com/UbiqueInnovation/oxikt) `1.5.0`.
+Use [Tachibana](../../README.md) in Android and iOS apps (`iosArm64`, `iosSimulatorArm64`).
+The mobile Maven release excludes the desktop JVM target. JVM tests run locally on the host.
+The bridge uses [UniFFI](../../crates/tachibana-ffi) `0.32.0` and [OxiKT](https://github.com/UbiqueInnovation/oxikt) `1.5.0`.
 
 ## Requirements
 
@@ -15,9 +15,10 @@ and JVM. Powered by [`crates/tachibana-ffi`](../../crates/tachibana-ffi) (UniFFI
 | iOS deployment target | `15.0` |
 | Rust toolchain | `1.100.0` (from root `rust-toolchain.toml`) |
 
-## Build, test, and publish
+## Build and test locally
 
-Run commands from `packages/kmp/`:
+Run these commands in `packages/kmp/` on macOS with Xcode, Android SDK 37 and NDK 29.0.14206865.
+Set `ANDROID_HOME` to the SDK directory. Run `adb devices` and check that the test device is online.
 
 ```sh
 # Run on macOS with an iOS Simulator and a connected Android device.
@@ -44,16 +45,10 @@ with the same version. The bindings artifact carries the native libraries and An
 Run `./gradlew checkKotlinAbi` for both modules. After an intentional API change, run
 `./gradlew updateKotlinAbi` on macOS and review the Android, JVM and Apple dumps before committing.
 
-## Cancellation and ownership
-
-Close each resolution with `use`, including empty selections. If cancellation prevents delivery,
-the bridge releases the result. Cancellation signals a running reader call or import and waits for
-native cleanup. A blocked Android provider read can delay cancellation until the read returns.
-If an import reaches publication before cancellation, call `catalog.list()` to refresh the UI.
-
 ## Usage
 
-Add the dependency from `mavenLocal()` or GitHub Packages:
+Use `google()` and `mavenCentral()` after publication. For local builds add `mavenLocal()` first.
+The same dependency also works with the authenticated GitHub Packages repository.
 
 ```kotlin
 commonMain.dependencies {
@@ -61,46 +56,99 @@ commonMain.dependencies {
 }
 ```
 
-### Import a dictionary and look up words
+In the Android app module, limit native packaging to the ABIs shared by Tachibana, OxiKT and JNA.
+JNA also supplies libraries for architectures without a Tachibana binary.
 
 ```kotlin
-import io.github.ilyankin.tachibana.ImportEvent
-import io.github.ilyankin.tachibana.TachibanaCatalog
-import io.github.ilyankin.tachibana.TachibanaEngine
-import io.github.ilyankin.tachibana.TachibanaSudachi
-
-// 1. Import a Yomitan ZIP archive (streams progress and supports coroutine cancellation).
-TachibanaCatalog.open(storeDir).use { catalog ->
-    catalog.importFileFlow(zipPath).collect { event ->
-        when (event) {
-            is ImportEvent.Progress -> println("${event.progress.phase}: ${event.progress.entries}")
-            is ImportEvent.Completed -> println("Installed ${event.dictionary.title}")
-        }
+android {
+    defaultConfig {
+        ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
     }
 }
-
-// 2. Optional: attach an on-disk Sudachi system.dic (opened via read-only mmap, not copied to heap).
-val sudachi = TachibanaSudachi.open(systemDicPath)
-
-// 3. Open engine and pinned lookup session.
-TachibanaEngine.open(storeDir, sudachi = sudachi).use { engine ->
-    engine.session().use { session ->
-        val text = "昨日、食べました。"
-        val position = 3u // UTF-16 code units (default)
-
-        // Lazy path: always close ResolutionHandle with `use` (even when words is empty).
-        session.resolve(text, position).use { handle ->
-            val loaded = handle.loadWords(handle.words.take(1))
-            println(loaded.words.first().details.term) // 食べる
-        }
-
-        // Eager one-call path (retains no handle).
-        val eager = session.lookupWords(text, position)
-        println(eager.words.first().term)
-    }
-}
-sudachi.close()
 ```
+
+### Open once and reuse the client
+
+On Android, open one client per installation from a suspend function. Keep it in the application or
+profile scope. Call `client.close()` when its owner shuts down.
+
+```kotlin
+import io.github.ilyankin.tachibana.Tachibana
+import io.github.ilyankin.tachibana.importUri
+import io.github.ilyankin.tachibana.open
+
+val client = Tachibana.open(context)
+
+// Run once when the user selects a dictionary.
+client.dictionaries.importUri(context, pickedUri)
+
+// Reuse the same client for subsequent taps.
+val text = "昨日、食べました。"
+val position = text.indexOf('食')
+val first = client.withResolution(text, position) { it.loadFirst() }
+println(first?.term) // 食べる
+```
+
+Android stores the catalog and dictionaries under `context.noBackupFilesDir/tachibana`.
+They persist across launches and are excluded from [Auto Backup](https://developer.android.com/identity/data/autobackup).
+To use an existing installation or a custom backup policy, pass its directory explicitly.
+In common code, use `Tachibana.open(directory = storeDir)` and `client.dictionaries.importFile(zipPath)`.
+Reopen the same directory on the next launch and skip the import.
+
+### Read a consistent dictionary version
+
+`client.lookupWords(text, position, ResolveOptions(maxWords = 5))` loads the selected articles in one
+native call. Use `withResolution` for lazy loading. To read resources from the same snapshots as a lookup,
+keep both operations inside `withReader`.
+
+```kotlin
+client.withReader { reader ->
+    val result = reader.lookupWords(text, position)
+    val styles = reader.dictionaries.map { reader.loadResource(it.snapshotId, "styles.css").bytes }
+    // Render the result using styles from these snapshots.
+}
+```
+
+Keep the returned data. Readers and resolutions are valid only within their blocks. The first read opens
+a session. Changes through `client.dictionaries` take effect on the next read. Existing blocks finish on
+their original snapshots. Call `client.refresh()` after changes made through another client or catalog.
+Closing the client rejects new operations with `IllegalStateException` and lets active reads finish.
+
+### Observe installed dictionaries
+
+Collect `client.dictionaries.observe()` to get the current list and subsequent distinct states.
+Updates can coalesce. Observation finishes when the client closes. Each collection of an import flow
+starts a new import. Set `progressInterval = 100.milliseconds` to change the polling interval
+(default 50 ms, positive finite Kotlin `Duration`).
+
+Cancellation signals the active native operation and waits for cleanup. If an import committed before
+cancellation, the next read picks up the change. Check `client.dictionaries.list()` before retrying.
+Android signals providers during open. A blocked stream read can delay cancellation until it returns.
+
+### Control session lifetime explicitly
+
+For a long-lived pinned session, use `TachibanaEngine` directly. A standalone `TachibanaCatalog`
+manages imports. Open a new session to see changes. Close every manually acquired handle with `use`,
+even if its selection is empty. The caller owns any supplied Sudachi analyzer.
+
+```kotlin
+TachibanaSudachi.open(systemDicPath).use { sudachi ->
+    TachibanaEngine.open(storeDir, sudachi = sudachi).use { engine ->
+        engine.withSession { session ->
+            val first = session.withResolution(text, position) { it.loadFirst() }
+            println(first?.term)
+        }
+    }
+}
+```
+
+Pass a non-negative Kotlin string index (`Int`) for UTF-16, or specify `unit = CoordinateUnit.UTF8_BYTES`
+for byte offsets. Check for `-1` after `indexOf`. Negative positions and nonpositive limits throw
+`IllegalArgumentException`. Rust validates character boundaries and reports invalid offsets via `TachibanaException`.
+
+Inside `withResolution`, inspect `decision` and `words` before loading articles. Call `load(word)` for one
+`WordDetails`, or `loadWords(subset)` and `loadAll()` for a list of `LoadedWord` in display order.
+Use words from the same resolution. Its handle manages release.
 
 ### Run a tap in one dispatch
 
@@ -110,7 +158,7 @@ without switching threads; cancellation works the same way.
 
 ```kotlin
 val loaded = withContext(Dispatchers.IO) {
-    session.resolve(text, position).use { handle -> handle.loadWords(handle.words) }
+    session.withResolution(text, position) { it.loadAll() }
 }
 ```
 
@@ -119,11 +167,12 @@ On a Pixel 9 this saved about 1 ms per tap with an idle UI and about 3 ms while 
 
 ### Android Storage Access Framework (`Uri`) import
 
-On Android, `androidMain` provides `importUri` and `importUriFlow` extensions on `TachibanaCatalog` that stage the
-`content://` stream into `context.cacheDir` for seekable ZIP reading and remove the temporary file in `finally`:
+On Android, `androidMain` provides `importUri` and `importUriFlow` extensions on `DictionaryOperations` that stage the
+`content://` stream into `context.cacheDir` for seekable ZIP reading and remove the temporary file in `finally`.
+Subsequent imports retry cleanup of unlocked staging files older than a day.
 
 ```kotlin
-catalog.importUriFlow(context, pickedUri).collect { event -> /* ... */ }
+client.dictionaries.importUriFlow(context, pickedUri).collect { event -> /* ... */ }
 ```
 
 ## Platform notes

@@ -39,17 +39,17 @@ class ResolutionDeliveryTest {
                             val gate = CountDownLatch(1)
                             worker.execute { gate.await(5, TimeUnit.SECONDS) }
                             val task = launch(start = CoroutineStart.UNDISPATCHED) {
-                                session.resolve("食べました", 0u).use { fail("caller should be cancelled") }
+                                session.resolve("食べました", 0).use { fail("caller should be cancelled") }
                             }
                             gate.countDown()
                             worker.submit {}.get(5, TimeUnit.SECONDS)
                             task.cancelAndJoin()
                         }
-                        session.resolve("食べました", 0u).use { handle ->
+                        session.resolve("食べました", 0).use { handle ->
                             assertEquals("食べる", handle.words.first().term)
                             handle.close()
                         }
-                        session.resolve("🛸", 0u).use { assertTrue(it.words.isEmpty()) }
+                        session.resolve("🛸", 0).use { assertTrue(it.words.isEmpty()) }
                         session.close()
                         // Capabilities belong to the pinned snapshot and need no live native call.
                         assertFalse(session.hasContextAnalyzer)

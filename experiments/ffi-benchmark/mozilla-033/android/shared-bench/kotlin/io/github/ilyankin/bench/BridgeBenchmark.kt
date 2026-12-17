@@ -233,9 +233,9 @@ class BridgeBenchmark {
     fun publicTapEndToEnd() {
         benchmarkRule.measureRepeated {
             runBlocking {
-                publicSession.resolve(TAP_TEXT, TAP_POS).use { handle ->
+                publicSession.resolve(TAP_TEXT, TAP_POS.toInt()).use { handle ->
                     val loaded = handle.loadWords(handle.words)
-                    check(loaded.words.isNotEmpty())
+                    check(loaded.isNotEmpty())
                 }
             }
         }
@@ -245,7 +245,7 @@ class BridgeBenchmark {
     fun publicEmptyTapCleanup() {
         benchmarkRule.measureRepeated {
             runBlocking {
-                publicSession.resolve("🛸", 0u).use { handle ->
+                publicSession.resolve("🛸", 0).use { handle ->
                     check(handle.words.isEmpty())
                 }
             }

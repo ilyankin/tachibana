@@ -33,6 +33,10 @@ public class TachibanaEngine internal constructor(
         }
     }
 
+    /** Pins a session for [block] and closes it on return, failure or cancellation. */
+    public suspend fun <T> withSession(block: suspend (TachibanaSession) -> T): T =
+        session().use { block(it) }
+
     /** Verifies SQLite integrity of the catalog and all active snapshots; returns the verified count. */
     public suspend fun verifyIntegrity(): ULong = withContext(dispatcher) {
         mapFfiErrors { ffi.verifyIntegrity() }

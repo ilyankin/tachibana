@@ -238,9 +238,9 @@ class BridgeBenchmark {
     fun publicTapEndToEnd() {
         benchmarkRule.measureRepeated {
             runBlocking {
-                publicSession.resolve(TAP_TEXT, TAP_POS).use { handle ->
+                publicSession.resolve(TAP_TEXT, TAP_POS.toInt()).use { handle ->
                     val loaded = handle.loadWords(handle.words)
-                    check(loaded.words.isNotEmpty())
+                    check(loaded.isNotEmpty())
                 }
             }
         }
@@ -252,9 +252,9 @@ class BridgeBenchmark {
         benchmarkRule.measureRepeated {
             runBlocking {
                 withContext(dispatcher) {
-                    publicSession.resolve(TAP_TEXT, TAP_POS).use { handle ->
+                    publicSession.resolve(TAP_TEXT, TAP_POS.toInt()).use { handle ->
                         val loaded = handle.loadWords(handle.words)
-                        check(loaded.words.isNotEmpty())
+                        check(loaded.isNotEmpty())
                     }
                 }
             }
@@ -273,18 +273,18 @@ class BridgeBenchmark {
             val session = engine.session()
             try {
                 // Warm up so lazy initialization cannot add dispatches to the counted taps.
-                session.resolve(TAP_TEXT, TAP_POS).use { it.loadWords(it.words) }
+                session.resolve(TAP_TEXT, TAP_POS.toInt()).use { it.loadWords(it.words) }
 
                 counting.count.set(0)
-                session.resolve(TAP_TEXT, TAP_POS).use { handle ->
-                    check(handle.loadWords(handle.words).words.isNotEmpty())
+                session.resolve(TAP_TEXT, TAP_POS.toInt()).use { handle ->
+                    check(handle.loadAll().isNotEmpty())
                 }
                 val endToEnd = counting.count.get()
 
                 counting.count.set(0)
                 withContext(counting) {
-                    session.resolve(TAP_TEXT, TAP_POS).use { handle ->
-                        check(handle.loadWords(handle.words).words.isNotEmpty())
+                    session.resolve(TAP_TEXT, TAP_POS.toInt()).use { handle ->
+                        check(handle.loadAll().isNotEmpty())
                     }
                 }
                 val singleHop = counting.count.get()
@@ -306,13 +306,13 @@ class BridgeBenchmark {
      */
     @Test
     fun traceTapEndToEnd50() = runBlocking {
-        repeat(500) { publicSession.resolve(TAP_TEXT, TAP_POS).use { it.loadWords(it.words) } }
+        repeat(500) { publicSession.resolve(TAP_TEXT, TAP_POS.toInt()).use { it.loadWords(it.words) } }
         Thread.sleep(300)
         Trace.beginSection("tap50")
         repeat(50) {
             Trace.beginSection("tap")
-            publicSession.resolve(TAP_TEXT, TAP_POS).use { handle ->
-                check(handle.loadWords(handle.words).words.isNotEmpty())
+            publicSession.resolve(TAP_TEXT, TAP_POS.toInt()).use { handle ->
+                check(handle.loadAll().isNotEmpty())
             }
             Trace.endSection()
         }
@@ -324,7 +324,7 @@ class BridgeBenchmark {
     fun publicEmptyTapCleanup() {
         benchmarkRule.measureRepeated {
             runBlocking {
-                publicSession.resolve("🛸", 0u).use { handle ->
+                publicSession.resolve("🛸", 0).use { handle ->
                     check(handle.words.isEmpty())
                 }
             }

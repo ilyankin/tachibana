@@ -169,8 +169,8 @@ class TransportOps(sudachiPath: String?) : Closeable {
     fun genLoadResource(): Int = ffiSession.loadResource(resourceReq).bytes?.size ?: 0
 
     fun kotlinTapEndToEnd(): Int = runBlocking {
-        kotlinSession.resolve(TAP_TEXT, TAP_POS).use { handle ->
-            handle.loadWords(handle.words).words.size
+        kotlinSession.resolve(TAP_TEXT, TAP_POS.toInt()).use { handle ->
+            handle.loadAll().size
         }
     }
 
