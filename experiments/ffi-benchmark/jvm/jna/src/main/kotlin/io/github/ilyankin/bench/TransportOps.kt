@@ -14,6 +14,8 @@ import dev.oxikt.ffi_bench_fixture.noop as ffiNoop
 import dev.oxikt.ffi_bench_fixture.prebuiltBytes as ffiPrebuiltBytes
 import dev.oxikt.ffi_bench_fixture.prebuiltRecords as ffiPrebuiltRecords
 import dev.oxikt.ffi_bench_fixture.prebuiltString as ffiPrebuiltString
+import io.github.ilyankin.tachibana.Tachibana
+import io.github.ilyankin.tachibana.TachibanaOptions
 import io.github.ilyankin.tachibana.TachibanaCatalog
 import io.github.ilyankin.tachibana.TachibanaEngine
 import io.github.ilyankin.tachibana.TachibanaSession
@@ -168,6 +170,16 @@ class TransportOps(sudachiPath: String?) : Closeable {
     fun genTermMeta(): Int = ffiSession.termMeta(termMetaReq).items.size
     fun genLoadResource(): Int = ffiSession.loadResource(resourceReq).bytes?.size ?: 0
 
+    private val managed = lazy {
+        runBlocking {
+            Tachibana.open(storeDir.path, TachibanaOptions(sudachi = kotlinSudachi, dispatcher = dispatcher))
+        }
+    }
+
+    fun managedTap(): Int = runBlocking {
+        managed.value.withResolution(TAP_TEXT, TAP_POS.toInt()) { it.loadAll().size }
+    }
+
     fun kotlinTapEndToEnd(): Int = runBlocking {
         kotlinSession.resolve(TAP_TEXT, TAP_POS.toInt()).use { handle ->
             handle.loadAll().size
@@ -177,6 +189,7 @@ class TransportOps(sudachiPath: String?) : Closeable {
     override fun close() {
         ffiSession.releaseResolution(preparedResId)
         cancel.close()
+        if (managed.isInitialized()) managed.value.close()
         kotlinSession.close()
         kotlinEngine.close()
         kotlinSudachi?.close()
