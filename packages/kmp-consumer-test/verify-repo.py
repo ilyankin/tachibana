@@ -22,12 +22,22 @@ abis = {"arm64-v8a", "armeabi-v7a", "x86_64"}
 
 def check_archive(path, data):
     with ZipFile(io.BytesIO(data)) as archive:
-        for name in archive.namelist():
+        infos = archive.infolist()
+        by_offset = sorted(infos, key=lambda info: info.header_offset)
+        for current, following in zip(by_offset, by_offset[1:]):
+            if current.header_offset + 30 + current.compress_size > following.header_offset:
+                raise ValueError(f"Overlapping entry in {path}: {current.filename}")
+        seen = set()
+        for info in infos:
+            name = info.filename
+            if name in seen:
+                raise ValueError(f"Duplicate entry in {path}: {name}")
+            seen.add(name)
             parts = Path(name.lower()).parts
             if any(part.endswith((".dic", ".zip", ".db", ".sqlite", ".sqlite3", ".dsym", ".p12", ".key"))
                    or part.endswith(("-wal", "-shm", "-journal")) for part in parts):
                 raise ValueError(f"Unexpected payload in {path}: {name}")
-            content = archive.read(name)
+            content = archive.read(info)
             if name.endswith(".jar"):
                 check_archive(Path(name), content)
             if b"/Users/" in content or b"/home/" in content:

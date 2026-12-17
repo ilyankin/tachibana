@@ -236,6 +236,16 @@ afterEvaluate {
     }
 }
 
+// OxiKT calls nativeMain.kotlin.srcDir(bindingsDir) once per native target, registering the
+// generated directory twice. KGP's sourcesJar tasks copy both entries with DuplicatesStrategy.WARN,
+// which produces overlapping ZIP central directory offsets under reproducible file ordering.
+afterEvaluate {
+    val generatedNativeMain = tasks.named<BuildBindingsTask>("buildBindings").flatMap { it.nativeMainDir }
+    kotlin.sourceSets.named("nativeMain") {
+        kotlin.setSrcDirs(listOf("src/nativeMain/kotlin", generatedNativeMain))
+    }
+}
+
 // A library AAR includes OxiKT's original JNI files even when the final APK strips them.
 if (isReleaseBuild.get()) {
     val ndk = providers.environmentVariable("ANDROID_NDK_HOME").orElse(
