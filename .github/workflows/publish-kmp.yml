@@ -1,0 +1,61 @@
+name: Prepare Maven Central bundle
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version from packages/kmp/gradle.properties
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Require the matching main release
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          grep -Fx "VERSION_NAME=$VERSION" packages/kmp/gradle.properties
+
+  checks:
+    needs: version
+    uses: ./.github/workflows/kmp.yml
+
+  sign:
+    needs: checks
+    environment: maven-central
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: mobile-repository
+          path: packages/kmp/build/bridge-repo
+      - name: Sign the tested files and verify every signature
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+          SIGNING_FINGERPRINT: ${{ vars.SIGNING_FINGERPRINT }}
+        run: |
+          GNUPGHOME=$(mktemp -d)
+          export GNUPGHOME
+          trap 'gpgconf --kill gpg-agent; rm -rf "$GNUPGHOME"' EXIT
+          printf '%s' "$SIGNING_KEY" | gpg --batch --import
+          unset SIGNING_KEY
+          python3 packages/kmp-consumer-test/verify-repo.py --bundle
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: central-${{ inputs.version }}
+          path: packages/kmp/build/central-${{ inputs.version }}.zip
+          if-no-files-found: error
+          retention-days: 3

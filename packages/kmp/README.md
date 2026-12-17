@@ -35,8 +35,28 @@ Set `ANDROID_HOME` to the SDK directory. Run `adb devices` and check that the te
 To publish to GitHub Packages, set `GITHUB_ACTOR` and `GITHUB_TOKEN` (or Gradle properties `gpr.user` and `gpr.key`)
 and run the matching `publish*PublicationToGitHubPackagesRepository` tasks.
 
-> Multi-OS desktop JVM release publishing (`publishJvmPublicationTo*` with `-PreleaseBuild=true`) compiles Linux and
-> Windows native libraries in addition to macOS; run it in CI with prebuilt libraries via `cargo.prebuiltLibraries`.
+## Prepare a Maven Central release
+
+The maintainer runs the workflow on `main` and publishes through the Central Portal.
+Local verification on 2026-12-17 covered the mobile repository and consumers. Portal validation is separate.
+
+Before starting, verify ownership of `io.github.ilyankin` in the [Central Portal](https://central.sonatype.com/).
+Configure the GitHub environment `maven-central` with a required reviewer, the secrets `SIGNING_KEY`
+(ASCII-armored private key) and `SIGNING_PASSWORD` (passphrase), and the Actions variable
+`SIGNING_FINGERPRINT` (full public fingerprint). Publish the [public key](https://central.sonatype.org/publish/requirements/gpg/) first.
+
+1. Set `VERSION_NAME` in [gradle.properties](gradle.properties). Run the
+   [consumer checks](../kmp-consumer-test/README.md) on macOS. Both frameworks must link and the Android smoke test
+   must pass. Keep the original Cargo binaries private for crash reports.
+2. Run **Prepare Maven Central bundle** on `main` with that version. A mismatched version fails before signing.
+   Approve the signing job after checking the commit and the consumer results. The job verifies every signature.
+3. Extract the workflow artifact and [upload the inner ZIP](https://central.sonatype.org/publish/publish-portal-upload/).
+   Wait for `VALIDATED` and review both modules and their mobile variants before clicking **Publish**.
+   Drop a failed deployment, fix the reported file and rerun the workflow. Published versions are immutable.
+
+To check the bundle locally, select a signing key by exporting `SIGNING_FINGERPRINT` and unlock it with your GPG agent.
+Run `python3 ../kmp-consumer-test/verify-repo.py --bundle` after the consumer checks. Look for
+`Verified` and the ZIP path in `build/`. A checksum mismatch means the repository must be rebuilt before signing.
 
 ## Check the API
 
