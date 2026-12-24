@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures.mjs";
 
 const HARNESS = "/tests/e2e/harness.html";
 
@@ -466,7 +466,10 @@ async function definePageHelpers(page) {
   });
 }
 
-test("large archives import with extra workers, and without them when they fail", async ({ page }) => {
+test("large archives import with extra workers, and without them when they fail", async ({
+  page,
+  browserName,
+}) => {
   await openHarness(page);
   await definePageHelpers(page);
   let started = 0;
@@ -506,7 +509,8 @@ test("large archives import with extra workers, and without them when they fail"
   const result = await install(null);
   // The dedicated worker and, where the machine has the cores, import workers for both archives.
   const cores = await page.evaluate(() => navigator.hardwareConcurrency);
-  expect(started).toBe(1 + 2 * Math.min(2, cores - 1));
+  // Playwright does not report nested workers of WebKit.
+  expect(started).toBe(browserName === "webkit" ? 1 : 1 + 2 * Math.min(2, cores - 1));
   expect(result.entries).toBe(4002);
   expect(result.terms).toEqual(["語2x0", "語5x999"]);
   expect(result.phases).toContain("Done");

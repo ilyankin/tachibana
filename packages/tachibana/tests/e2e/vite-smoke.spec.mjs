@@ -1,7 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures.mjs";
 
 const pkgRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const viteBin = path.join(pkgRoot, "node_modules/.bin/vite");
@@ -21,7 +21,7 @@ async function waitForUrl(url, timeoutMs = 15_000) {
   throw new Error(`Timed out waiting for ${url}`);
 }
 
-test("Vite production bundle loads Worker and WASM cleanly in Chromium", async ({ page }) => {
+test("Vite production bundle loads Worker and WASM cleanly", async ({ page, browserName }) => {
   execFileSync(viteBin, ["build", "--config", viteConfig], {
     cwd: pkgRoot,
     stdio: "pipe",
@@ -52,7 +52,8 @@ test("Vite production bundle loads Worker and WASM cleanly in Chromium", async (
     expect(text).toBe("OK:食べる");
     // The bundled worker starts import workers from its own URL.
     const cores = await page.evaluate(() => navigator.hardwareConcurrency);
-    expect(workers).toBe(1 + Math.min(2, cores - 1));
+    // Playwright does not report nested workers of WebKit.
+    expect(workers).toBe(browserName === "webkit" ? 1 : 1 + Math.min(2, cores - 1));
   } finally {
     preview.kill("SIGTERM");
   }
