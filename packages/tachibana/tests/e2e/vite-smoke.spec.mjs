@@ -37,6 +37,8 @@ test("Vite production bundle loads Worker and WASM cleanly in Chromium", async (
   try {
     const url = `http://127.0.0.1:${previewPort}/`;
     await waitForUrl(url);
+    let workers = 0;
+    page.on("worker", () => workers++);
     await page.goto(url);
     await page.waitForFunction(
       () => {
@@ -48,6 +50,9 @@ test("Vite production bundle loads Worker and WASM cleanly in Chromium", async (
     );
     const text = await page.locator("#out").textContent();
     expect(text).toBe("OK:食べる");
+    // The bundled worker starts import workers from its own URL.
+    const cores = await page.evaluate(() => navigator.hardwareConcurrency);
+    expect(workers).toBe(1 + Math.min(2, cores - 1));
   } finally {
     preview.kill("SIGTERM");
   }

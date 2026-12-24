@@ -1,9 +1,11 @@
 //! Term banks of an archive: parsed and prepared on several threads, delivered in archive order.
 //!
 //! The importing thread inflates the banks and takes the finished rows; everything between the two needs only the bytes
-//! of one bank. The order of the rows, the errors and the limits do not depend on the number of threads.
+//! of one bank. The order of the rows, the errors and the limits do not depend on the number of threads. A host without
+//! threads, such as a browser, may hand the banks to [`BankWorkers`] instead.
 
 use super::rows::BankRows;
+use super::workers::BankWorkers;
 use super::yomitan::read_file;
 use crate::{
     Error, ImportOptions,
@@ -32,7 +34,7 @@ const MIN_PARALLEL_BYTES: u64 = 1024 * 1024;
 
 /// What happens to a parsed row before the importing thread takes it.
 pub(crate) trait TermStage: Sync {
-    type Row: Send;
+    type Row<'a>: Send;
     /// Buffers of one thread.
     type State;
 
@@ -42,14 +44,16 @@ pub(crate) trait TermStage: Sync {
         state: &mut Self::State,
         location: SourceLocation,
         record: TermEntry,
-    ) -> Result<Self::Row, Error>;
+    ) -> Result<Self::Row<'static>, Error>;
+    /// Takes the next row off a reply of [`BankWorkers`]; `None` if the reply is broken.
+    fn unpack<'a>(&self, bank: u64, reply: &mut &'a [u8]) -> Option<TermRow<Self::Row<'a>>>;
 }
 
-/// Delivers the records as they are.
+/// Delivers the records as they are. No workers prepare them.
 pub(super) struct Records;
 
 impl TermStage for Records {
-    type Row = (SourceLocation, TermEntry);
+    type Row<'a> = (SourceLocation, TermEntry);
     type State = ();
 
     fn state(&self) -> Result<(), Error> {
@@ -61,8 +65,12 @@ impl TermStage for Records {
         (): &mut (),
         location: SourceLocation,
         record: TermEntry,
-    ) -> Result<Self::Row, Error> {
+    ) -> Result<Self::Row<'static>, Error> {
         Ok((location, record))
+    }
+
+    fn unpack<'a>(&self, _: u64, _: &mut &'a [u8]) -> Option<TermRow<Self::Row<'a>>> {
+        None
     }
 }
 
@@ -74,7 +82,7 @@ pub(super) struct Bank {
     pub size: u64,
 }
 
-pub(super) struct TermRow<T> {
+pub(crate) struct TermRow<T> {
     pub row: T,
     /// FormOf links of the row.
     pub form_of: u64,
@@ -82,9 +90,13 @@ pub(super) struct TermRow<T> {
     pub position: u64,
 }
 
+/// Whether the banks are worth starting threads or workers.
+pub(super) fn worth_sharing(banks: &[Bank]) -> bool {
+    banks.len() > 1 && banks.iter().map(|bank| bank.size).sum::<u64>() >= MIN_PARALLEL_BYTES
+}
+
 pub(super) fn thread_count(banks: &[Bank]) -> usize {
-    let bytes = banks.iter().map(|bank| bank.size).sum::<u64>();
-    if bytes < MIN_PARALLEL_BYTES {
+    if !worth_sharing(banks) {
         return 1;
     }
     thread::available_parallelism()
@@ -101,10 +113,10 @@ pub(super) fn visit<R: Read + Seek, S: TermStage>(
     threads: usize,
     stage: &S,
     total: &mut u64,
-    mut accept: impl FnMut(&Bank, Option<TermRow<S::Row>>) -> Result<(), Error>,
+    mut accept: impl FnMut(&Bank, Option<TermRow<S::Row<'_>>>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let stopped = AtomicBool::new(false);
-    let (jobs, queue) = mpsc::channel::<Job<S::Row>>();
+    let (jobs, queue) = mpsc::channel::<Job<S::Row<'static>>>();
     let queue = Mutex::new(queue);
     thread::scope(|scope| {
         // Dropping the sender lets the workers finish.
@@ -124,16 +136,24 @@ pub(super) fn visit<R: Read + Seek, S: TermStage>(
             // Row by row, so that a browser holds one bank and no finished rows.
             visit_inline(archive, options, banks, stage, total, &mut accept)
         } else {
-            Feed {
+            let feed = Feed::new(
                 archive,
                 options,
-                banks: banks.iter(),
-                jobs,
-                pending: VecDeque::new(),
-                bytes_ahead: 0,
-                max_pending: workers * 2,
-            }
-            .run(total, &mut accept)
+                banks,
+                total,
+                workers * 2,
+                |bank, bytes| {
+                    let (done, prepared) = mpsc::channel();
+                    // Workers leave only after the sender is dropped, or by a panic that the scope passes on.
+                    let _ = jobs.send(Job {
+                        bank: bank.clone(),
+                        bytes,
+                        done,
+                    });
+                    prepared
+                },
+            );
+            deliver(feed, &mut accept)
         };
         if outcome.is_err() {
             stopped.store(true, Ordering::Relaxed);
@@ -148,7 +168,7 @@ fn visit_inline<R: Read + Seek, S: TermStage>(
     banks: &[Bank],
     stage: &S,
     total: &mut u64,
-    accept: &mut impl FnMut(&Bank, Option<TermRow<S::Row>>) -> Result<(), Error>,
+    accept: &mut impl FnMut(&Bank, Option<TermRow<S::Row<'_>>>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let mut state = stage.state()?;
     for bank in banks {
@@ -167,6 +187,58 @@ fn visit_inline<R: Read + Seek, S: TermStage>(
     Ok(())
 }
 
+/// [`visit`] with the banks prepared by `workers`, `capacity` of them at a time. A bank the workers do not finish, for
+/// whatever reason, is prepared here: that gives its rows, or the error with the rows before it.
+#[expect(clippy::too_many_arguments, reason = "the state of one visit")]
+pub(super) async fn visit_workers<R: Read + Seek, S: TermStage, W: BankWorkers>(
+    archive: &mut ZipArchive<R>,
+    options: &ImportOptions,
+    banks: &[Bank],
+    workers: &W,
+    capacity: usize,
+    stage: &S,
+    total: &mut u64,
+    mut accept: impl FnMut(&Bank, Option<TermRow<S::Row<'_>>>) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let max_row_bytes = options.limits.max_row_bytes;
+    let mut feed = Feed::new(archive, options, banks, total, capacity, |bank, bytes| {
+        workers.prepare(bank.number, max_row_bytes, bytes)
+    });
+    let mut state = None;
+    while let Some((bank, reply)) = feed.next() {
+        let reply = reply?.await;
+        options.cancellation.check()?;
+        if let Some(reply) = reply {
+            let mut rest = reply.as_slice();
+            while !rest.is_empty() {
+                let mut row = stage.unpack(bank.number, &mut rest).ok_or_else(|| {
+                    Error::InvalidStore("broken reply of an import worker".into())
+                })?;
+                row.position = row.position.min(bank.size);
+                accept(bank, Some(row))?;
+            }
+        } else {
+            // Counted against the limit of the archive when it was read for the worker.
+            let bytes = read_file(feed.archive, &bank.name, options, &mut 0)?;
+            let state = match &mut state {
+                Some(state) => state,
+                None => state.insert(stage.state()?),
+            };
+            parse_bank(
+                bank,
+                &bytes,
+                options,
+                stage,
+                state,
+                &AtomicBool::new(false),
+                |row| accept(bank, Some(row)),
+            )?;
+        }
+        accept(bank, None)?;
+    }
+    Ok(())
+}
+
 struct Job<T> {
     bank: Bank,
     bytes: Vec<u8>,
@@ -180,7 +252,7 @@ struct Prepared<T> {
 }
 
 fn work<S: TermStage>(
-    queue: &Mutex<mpsc::Receiver<Job<S::Row>>>,
+    queue: &Mutex<mpsc::Receiver<Job<S::Row<'static>>>>,
     options: &ImportOptions,
     stage: &S,
     stopped: &AtomicBool,
@@ -215,49 +287,76 @@ fn work<S: TermStage>(
     }
 }
 
-struct Pending<'a, T> {
+/// Hands out the finished banks in order.
+fn deliver<R: Read + Seek, T, F: FnMut(&Bank, Vec<u8>) -> mpsc::Receiver<Prepared<T>>>(
+    mut feed: Feed<'_, R, mpsc::Receiver<Prepared<T>>, F>,
+    accept: &mut impl FnMut(&Bank, Option<TermRow<T>>) -> Result<(), Error>,
+) -> Result<(), Error> {
+    while let Some((bank, prepared)) = feed.next() {
+        let prepared = prepared?
+            .recv()
+            .expect("an import worker answers every bank unless it panics");
+        for row in prepared.rows {
+            accept(bank, Some(row))?;
+        }
+        prepared.outcome?;
+        accept(bank, None)?;
+    }
+    Ok(())
+}
+
+struct Pending<'a, P> {
     bank: &'a Bank,
     bytes: u64,
     /// A bank that could not be read fails in its turn, after the rows before it.
-    prepared: Result<mpsc::Receiver<Prepared<T>>, Error>,
+    prepared: Result<P, Error>,
 }
 
-/// The importing thread's side: reads banks ahead and delivers the finished ones in order.
-struct Feed<'a, R, T> {
+/// The importing thread's side: reads banks ahead, submits them, and returns what `submit` gave for them in order.
+struct Feed<'a, R, P, F> {
     archive: &'a mut ZipArchive<R>,
     options: &'a ImportOptions,
     banks: std::slice::Iter<'a, Bank>,
-    jobs: mpsc::Sender<Job<T>>,
-    pending: VecDeque<Pending<'a, T>>,
-    bytes_ahead: u64,
+    total: &'a mut u64,
     max_pending: usize,
+    submit: F,
+    pending: VecDeque<Pending<'a, P>>,
+    bytes_ahead: u64,
+    /// Bytes of the bank returned last. They count until the next call.
+    delivering: u64,
 }
 
-impl<R: Read + Seek, T> Feed<'_, R, T> {
-    fn run(
-        mut self,
-        total: &mut u64,
-        accept: &mut impl FnMut(&Bank, Option<TermRow<T>>) -> Result<(), Error>,
-    ) -> Result<(), Error> {
-        loop {
-            self.read_ahead(total);
-            let Some(next) = self.pending.pop_front() else {
-                return Ok(());
-            };
-            let prepared = next
-                .prepared?
-                .recv()
-                .expect("an import worker answers every bank unless it panics");
-            for row in prepared.rows {
-                accept(next.bank, Some(row))?;
-            }
-            prepared.outcome?;
-            accept(next.bank, None)?;
-            self.bytes_ahead -= next.bytes;
+impl<'a, R: Read + Seek, P, F: FnMut(&Bank, Vec<u8>) -> P> Feed<'a, R, P, F> {
+    fn new(
+        archive: &'a mut ZipArchive<R>,
+        options: &'a ImportOptions,
+        banks: &'a [Bank],
+        total: &'a mut u64,
+        max_pending: usize,
+        submit: F,
+    ) -> Self {
+        Self {
+            archive,
+            options,
+            banks: banks.iter(),
+            total,
+            max_pending,
+            submit,
+            pending: VecDeque::new(),
+            bytes_ahead: 0,
+            delivering: 0,
         }
     }
 
-    fn read_ahead(&mut self, total: &mut u64) {
+    fn next(&mut self) -> Option<(&'a Bank, Result<P, Error>)> {
+        self.bytes_ahead -= std::mem::take(&mut self.delivering);
+        self.read_ahead();
+        let next = self.pending.pop_front()?;
+        self.delivering = next.bytes;
+        Some((next.bank, next.prepared))
+    }
+
+    fn read_ahead(&mut self) {
         while self.pending.len() < self.max_pending
             && self.pending.back().is_none_or(|last| last.prepared.is_ok())
         {
@@ -269,17 +368,11 @@ impl<R: Read + Seek, T> Feed<'_, R, T> {
             }
             self.banks.next();
             let mut bytes_read = 0;
-            let prepared = read_file(self.archive, &bank.name, self.options, total).map(|bytes| {
-                bytes_read = bytes.len() as u64;
-                let (done, prepared) = mpsc::channel();
-                // Workers leave only after the sender is dropped, or by a panic that the scope passes on.
-                let _ = self.jobs.send(Job {
-                    bank: bank.clone(),
-                    bytes,
-                    done,
+            let prepared =
+                read_file(self.archive, &bank.name, self.options, self.total).map(|bytes| {
+                    bytes_read = bytes.len() as u64;
+                    (self.submit)(bank, bytes)
                 });
-                prepared
-            });
             self.bytes_ahead += bytes_read;
             self.pending.push_back(Pending {
                 bank,
@@ -290,14 +383,14 @@ impl<R: Read + Seek, T> Feed<'_, R, T> {
     }
 }
 
-fn parse_bank<S: TermStage>(
+pub(super) fn parse_bank<S: TermStage>(
     bank: &Bank,
     bytes: &[u8],
     options: &ImportOptions,
     stage: &S,
     state: &mut S::State,
     stopped: &AtomicBool,
-    mut emit: impl FnMut(TermRow<S::Row>) -> Result<(), Error>,
+    mut emit: impl FnMut(TermRow<S::Row<'static>>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     let mut rows = BankRows::new(bytes);
     let mut number = 0;

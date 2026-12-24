@@ -10,6 +10,7 @@
 compile_error!("tachibana-wasm requires a single-threaded wasm32 build without atomics");
 
 mod error;
+pub mod import_workers;
 mod storage;
 
 use std::{io::Cursor, sync::Arc};
@@ -20,9 +21,10 @@ use tachibana::{
     contract::{
         AnalyzeTextRequest, ArticleRequest, ArticlesRequest, CONTRACT_SCHEMA_VERSION,
         ExactLookupRequest, FormOfRequest, HostCatalog, HostEngine, HostEngineOptions, HostSession,
-        ImportJob, ImportPhase, ImportRequest, JapaneseLookupAtRequest, JapaneseLookupRequest,
-        LoadSelectedRequest, LookupAtRequest, MetadataRequest, ResolutionId, ResolveRequest,
-        ResourceRequest, TagsRequest, TermMetaRequest,
+        ImportJob, ImportPhase, ImportProgress, ImportRequest, InstalledDictionary,
+        JapaneseLookupAtRequest, JapaneseLookupRequest, LoadSelectedRequest, LookupAtRequest,
+        MetadataRequest, ResolutionId, ResolveRequest, ResourceRequest, TagsRequest,
+        TermMetaRequest,
     },
 };
 use tachibana_sudachi::SudachiAnalyzer;
@@ -31,6 +33,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::{
     error::{context_error, into_js_error, invalid_argument},
+    import_workers::{ImportWorkers, JsWorkers},
     storage::{DEFAULT_INITIAL_CAPACITY, StorageBackend, open_memory, open_opfs},
 };
 
@@ -128,6 +131,35 @@ where
         .map_err(|e| invalid_argument(format!("failed to encode response: {e}")))
 }
 
+fn import_request(request: JsValue) -> Result<ImportRequest, JsValue> {
+    if request.is_undefined() || request.is_null() {
+        Ok(ImportRequest::new())
+    } else {
+        from_js_dto::<ImportRequest>(request, "ImportRequest")
+    }
+}
+
+/// Passes progress on to `on_progress`: every phase, and within a phase an update per [`PROGRESS_THROTTLE_MS`].
+fn progress_observer(on_progress: Option<js_sys::Function>) -> impl FnMut(ImportProgress) {
+    let mut last_emit = 0.0_f64;
+    let mut last_phase: Option<ImportPhase> = None;
+    move |progress| {
+        if let Some(cb) = &on_progress {
+            let now = js_sys::Date::now();
+            let phase_changed = last_phase != Some(progress.phase);
+            let is_done = progress.phase == ImportPhase::Done;
+            if phase_changed || is_done || now - last_emit >= PROGRESS_THROTTLE_MS {
+                last_emit = now;
+                last_phase = Some(progress.phase);
+                if let Ok(js_progress) = progress.into_js() {
+                    let js_val: JsValue = js_progress.into();
+                    let _ = cb.call1(&JsValue::NULL, &js_val);
+                }
+            }
+        }
+    }
+}
+
 #[wasm_bindgen]
 impl WasmEngine {
     /// Opens an OPFS-backed installation in `directory` inside a dedicated Web Worker.
@@ -206,32 +238,44 @@ impl WasmEngine {
         request: JsValue,
         on_progress: Option<js_sys::Function>,
     ) -> Result<JsValue, JsValue> {
-        let import_request = if request.is_undefined() || request.is_null() {
-            ImportRequest::new()
-        } else {
-            from_js_dto::<ImportRequest>(request, "ImportRequest")?
-        };
-        let job = ImportJob::new();
-        let mut last_emit = 0.0_f64;
-        let mut last_phase: Option<ImportPhase> = None;
+        let import_request = import_request(request)?;
         let installed = self
             .catalog
-            .import(Cursor::new(zip), &import_request, &job, |progress| {
-                if let Some(cb) = &on_progress {
-                    let now = js_sys::Date::now();
-                    let phase_changed = last_phase != Some(progress.phase);
-                    let is_done = progress.phase == ImportPhase::Done;
-                    if phase_changed || is_done || now - last_emit >= PROGRESS_THROTTLE_MS {
-                        last_emit = now;
-                        last_phase = Some(progress.phase);
-                        if let Ok(js_progress) = progress.into_js() {
-                            let js_val: JsValue = js_progress.into();
-                            let _ = cb.call1(&JsValue::NULL, &js_val);
-                        }
-                    }
-                }
-            })
+            .import(
+                Cursor::new(zip),
+                &import_request,
+                &ImportJob::new(),
+                progress_observer(on_progress),
+            )
             .map_err(into_js_error)?;
+        self.installed(installed)
+    }
+
+    /// [`Self::install`] with the term banks of a large archive prepared by `workers`. The engine takes no other call
+    /// until the promise settles.
+    pub async fn install_with_workers(
+        &mut self,
+        zip: Vec<u8>,
+        request: JsValue,
+        on_progress: Option<js_sys::Function>,
+        workers: ImportWorkers,
+    ) -> Result<JsValue, JsValue> {
+        let import_request = import_request(request)?;
+        let installed = self
+            .catalog
+            .import_with(
+                Cursor::new(zip),
+                &import_request,
+                &ImportJob::new(),
+                progress_observer(on_progress),
+                Some(&JsWorkers(workers)),
+            )
+            .await
+            .map_err(into_js_error)?;
+        self.installed(installed)
+    }
+
+    fn installed(&mut self, installed: InstalledDictionary) -> Result<JsValue, JsValue> {
         // Drop the old session so replaced snapshot files can be reclaimed immediately.
         self.invalidate_session();
         let _ = self.catalog.collect_garbage();

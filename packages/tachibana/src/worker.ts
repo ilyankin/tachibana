@@ -8,6 +8,7 @@
 
 import initWasm, { SudachiUpload, WasmEngine } from "../wasm/tachibana_wasm.js";
 import { TachibanaError } from "./error.js";
+import { ImportWorkerPool, serveImport, type ImportWorkerInit } from "./import-workers.js";
 import type {
   RpcMethod,
   StorageMode,
@@ -116,10 +117,20 @@ async function handleRpc(
       const [source, request] = args;
       const bytes = await toBytes(source);
       await eng.ensure_import_capacity();
-      const installed = eng.install(bytes, request, (progress: unknown) => {
-        post({ kind: "progress", id, progress });
-      });
-      return { value: installed };
+      const workers = new ImportWorkerPool();
+      try {
+        const installed = await eng.install_with_workers(
+          bytes,
+          request,
+          (progress: unknown) => {
+            post({ kind: "progress", id, progress });
+          },
+          workers,
+        );
+        return { value: installed };
+      } finally {
+        workers.close();
+      }
     }
     case "list":
       return { value: eng.list() };
@@ -251,7 +262,11 @@ async function processMessage(msg: WorkerInboundMessage): Promise<void> {
 }
 
 // Register synchronously before any async work so early messages are never dropped.
-self.onmessage = (event: MessageEvent<WorkerInboundMessage>) => {
+self.onmessage = (event: MessageEvent<WorkerInboundMessage | ImportWorkerInit>) => {
   const msg = event.data;
+  if (msg.kind === "importWorker") {
+    serveImport(msg);
+    return;
+  }
   queue = queue.then(() => processMessage(msg));
 };

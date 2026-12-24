@@ -1,9 +1,11 @@
+#[cfg(feature = "import")]
+use super::prepared::PreparedEntry;
 use super::{Location, SNAPSHOT_APP, json_error, open_existing, snapshot_name, validate};
 #[cfg(feature = "import")]
 use super::{initialize, integer};
 use crate::InflectionClass;
 #[cfg(feature = "import")]
-use crate::import::{terms::TermStage, yomitan::ArchiveSummary};
+use crate::import::yomitan::ArchiveSummary;
 use crate::{
     DictionaryId, DictionaryInfo, DictionaryKind, DictionaryMetadata, EntryId, EntryRef, Error,
     FormOfLink, FrequencyDictionary, FrequencyMode, LookupHit, MatchKind, SnapshotId,
@@ -61,7 +63,7 @@ pub(crate) const SAMPLE_ROWS: usize = 4_000;
 /// Compression level during import. Levels 1 and 2 of `structured-zstd` 0.4.4 (browser builds) index the dictionary
 /// again for every body, which took over half of a Kolobok import in Chromium; level 3 indexes it once.
 #[cfg(feature = "import")]
-const COMPRESSION_LEVEL: i32 = 3;
+pub(super) const COMPRESSION_LEVEL: i32 = 3;
 /// Largest article body a reader accepts after decompression.
 const MAX_BODY_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -138,7 +140,7 @@ const RANKED_SQL: &str = "SELECT id, bank, row, term, reading, rules_mask, score
 const RANKED_ROWS: usize = 64;
 
 #[cfg(feature = "import")]
-fn compute_rules_mask(rules: &str, has_form_of: bool) -> i64 {
+pub(super) fn compute_rules_mask(rules: &str, has_form_of: bool) -> i64 {
     let mut mask = if has_form_of { HAS_FORM_OF_BIT } else { 0 };
     for tag in rules.split(|c: char| matches!(c, ' ' | '\t'..='\r')) {
         mask |= InflectionClass::from_dictionary_rule(tag).map_or(0, InflectionClass::rule_bit);
@@ -155,77 +157,6 @@ pub(crate) struct Writer {
     filter: super::filter::TermFilterBuilder,
     meta_filter: super::filter::TermFilterBuilder,
     freq_builder: crate::frequency::FrequencyBuilder,
-}
-
-/// The part of [`Writer::entry`] that needs no database, so that import workers can do it.
-#[cfg(feature = "import")]
-pub(crate) struct EntryStage<'a> {
-    /// The shared zstd dictionary of the bodies.
-    pub dictionary: &'a [u8],
-}
-
-#[cfg(feature = "import")]
-pub(crate) struct PreparedEntry {
-    location: SourceLocation,
-    term: String,
-    reading: String,
-    rules_mask: i64,
-    rules: String,
-    definition_tags: Option<String>,
-    score_int: i64,
-    score_frac: Option<String>,
-    sequence: i64,
-    term_tags: String,
-    body: Vec<u8>,
-    /// Terms and JSON lists of rules.
-    form_of: Vec<(String, String)>,
-}
-
-#[cfg(feature = "import")]
-impl TermStage for EntryStage<'_> {
-    type Row = PreparedEntry;
-    type State = (super::codec::Compressor, Vec<u8>);
-
-    fn state(&self) -> Result<Self::State, Error> {
-        let compressor = super::codec::Compressor::new(COMPRESSION_LEVEL, self.dictionary)?;
-        Ok((compressor, Vec::with_capacity(1024)))
-    }
-
-    fn prepare(
-        &self,
-        (compressor, plain): &mut Self::State,
-        location: SourceLocation,
-        record: TermEntry,
-    ) -> Result<PreparedEntry, Error> {
-        plain.clear();
-        super::body::encode(&record, plain);
-        let body = compressor.compress(plain)?.to_vec();
-        let form_of = record
-            .form_of()
-            .map(|form| {
-                let rules = serde_json::to_string(&form.rules).map_err(json_error)?;
-                Ok((form.term.clone(), rules))
-            })
-            .collect::<Result<Vec<_>, Error>>()?;
-        let (score_int, score_frac) = match record.score.get().parse::<i64>() {
-            Ok(n) if n > i64::MIN && n < i64::MAX => (n, None),
-            _ => crate::ranking::encode_storage_score(record.score.get())?,
-        };
-        Ok(PreparedEntry {
-            location,
-            rules_mask: compute_rules_mask(&record.rules, !form_of.is_empty()),
-            score_int,
-            score_frac: score_frac.map(str::to_owned),
-            term: record.term,
-            reading: record.reading,
-            rules: record.rules,
-            definition_tags: record.definition_tags,
-            sequence: record.sequence,
-            term_tags: record.term_tags,
-            body,
-            form_of,
-        })
-    }
 }
 
 #[cfg(feature = "import")]
@@ -263,7 +194,7 @@ impl Writer {
         })
     }
 
-    pub(crate) fn entry(&mut self, record: &PreparedEntry) -> Result<(), Error> {
+    pub(crate) fn entry(&mut self, record: &PreparedEntry<'_>) -> Result<(), Error> {
         self.entries = self.entries.checked_add(1).ok_or(Error::InvalidLimit)?;
         self.filter.insert(&record.term);
         if !record.reading.is_empty() && record.reading != record.term {

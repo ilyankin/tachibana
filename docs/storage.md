@@ -105,11 +105,12 @@ Wrap it with `HostStore::new`. Share clones of that store between
 Pass a `Read + Seek` ZIP source to `Catalog::import_reader` or
 `HostCatalog::import(source, &request, &job, observe)`. The progress observer
 runs on the import thread. Native imports parse and compress term banks on up to three
-more threads and read up to 16 MiB of JSON ahead. WebAssembly imports use one thread.
-Set `ImportRequest::replace` to the installed dictionary ID to publish a new version. The host adapter writes directly to the UUID path,
-uses a catalog without WAL, and exposes the snapshot after commit. Cleanup defers
-file removal until the last session releases its snapshot. In-progress imports pin
-their snapshots.
+more threads and read up to 16 MiB of JSON ahead. WebAssembly imports use one thread;
+the npm package adds [import workers](../packages/tachibana/README.md#import-workers).
+Set `ImportRequest::replace` to the installed dictionary ID to publish a new version.
+The host adapter writes directly to the UUID path, uses a catalog without WAL, and
+exposes the snapshot after commit. Cleanup defers file removal until the last session
+releases its snapshot. In-progress imports pin their snapshots.
 
 Run the [browser adapter](platforms.md) in a dedicated worker. On single-threaded
 `wasm32-unknown-unknown`, `FileStore` can hold JavaScript objects. Native and

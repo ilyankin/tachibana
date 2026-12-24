@@ -442,3 +442,106 @@ test("optional Sudachi OPFS cache, chunked streaming, and contextual analysis", 
   expect(second.hasAfterUnload).toBe(false);
   expect(second.cachedAfterDelete).toBe(false);
 });
+
+/** Runs in the page: term banks 2 to 5 of an archive large enough for import workers. */
+async function definePageHelpers(page) {
+  await page.evaluate(() => {
+    window.largeBanks = () => {
+      const banks = {};
+      for (let bank = 2; bank <= 5; bank++) {
+        const rows = [];
+        for (let row = 0; row < 1000; row++) {
+          rows.push([`語${bank}x${row}`, "ご", null, "", row, ["meaning ".repeat(50) + row], row, ""]);
+        }
+        banks[`term_bank_${bank}.json`] = JSON.stringify(rows);
+      }
+      return banks;
+    };
+    // The dedicated worker with another idea of what `Worker` is.
+    window.workerWith = (code) => {
+      const script = new URL("/dist/worker.js", location.href).href;
+      const source = `import ${JSON.stringify(script)};\n${code}`;
+      return URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+    };
+  });
+}
+
+test("large archives import with extra workers, and without them when they fail", async ({ page }) => {
+  await openHarness(page);
+  await definePageHelpers(page);
+  let started = 0;
+  page.on("worker", () => started++);
+
+  const install = (code) =>
+    page.evaluate(async (code) => {
+      const db = await window.Tachibana.open({
+        storage: "memory",
+        workerUrl: code === null ? undefined : window.workerWith(code),
+      });
+      const phases = new Set();
+      const installed = await db.install(window.makeYomitanZip("Large", null, window.largeBanks()), {
+        onProgress: (p) => phases.add(p.phase),
+      });
+      const first = await db.lookupExact({ query: "語2x0" });
+      const last = await db.lookupExact({ query: "語5x999" });
+      let error = null;
+      const broken = window.largeBanks();
+      broken["term_bank_4.json"] = '[["語","",null,"",0,["ok"],0,""],5]';
+      try {
+        await db.install(window.makeYomitanZip("Broken", null, broken));
+      } catch (err) {
+        error = [err.code, err.message];
+      }
+      const count = (await db.list()).length;
+      await db.close();
+      return {
+        entries: Number(installed.entry_count),
+        terms: [first.hits[0]?.term, last.hits[0]?.term],
+        phases: [...phases],
+        error,
+        count,
+      };
+    }, code);
+
+  const result = await install(null);
+  // The dedicated worker and, where the machine has the cores, import workers for both archives.
+  const cores = await page.evaluate(() => navigator.hardwareConcurrency);
+  expect(started).toBe(1 + 2 * Math.min(2, cores - 1));
+  expect(result.entries).toBe(4002);
+  expect(result.terms).toEqual(["語2x0", "語5x999"]);
+  expect(result.phases).toContain("Done");
+  expect(result.error[1]).toContain("4");
+  expect(result.count).toBe(1);
+
+  for (const code of [
+    "self.Worker = undefined;",
+    "const W = Worker; self.Worker = function () { return new W('/missing.js', { type: 'module' }); };",
+  ]) {
+    expect(await install(code)).toEqual(result);
+  }
+});
+
+test("cancelImport stops an import that waits for extra workers", async ({ page }) => {
+  await openHarness(page);
+  await definePageHelpers(page);
+  const res = await page.evaluate(async (directory) => {
+    const db = await window.Tachibana.open({ directory });
+    const zip = window.makeYomitanZip("Large", null, window.largeBanks());
+    let cancelled = null;
+    let error = null;
+    try {
+      await db.install(zip, { onProgress: () => (cancelled ??= db.cancelImport()) });
+    } catch (err) {
+      error = err.code;
+    }
+    await cancelled;
+    const after = (await db.list()).length;
+    await db.install(zip);
+    const count = (await db.list()).length;
+    await db.close();
+    return { error, after, count };
+  }, `e2e-cancel-${Date.now()}`);
+  expect(res.error).not.toBeNull();
+  expect(res.after).toBe(0);
+  expect(res.count).toBe(1);
+});

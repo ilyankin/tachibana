@@ -1,5 +1,6 @@
 use super::rows::BankRows;
 use super::terms::{self, Bank, TermStage};
+use super::workers::{self, BankWorkers, NoWorkers};
 use crate::storage::validate_path;
 
 use crate::{
@@ -83,29 +84,42 @@ pub(crate) fn read_archive(
     mut accept: impl FnMut(SourceLocation, TermEntry) -> Result<(), Error>,
 ) -> Result<DictionaryMetadata, Error> {
     let mut archive = ZipArchive::new(reader).map_err(Error::zip)?;
-    Ok(visit_archive(
+    Ok(workers::run(visit_archive(
         &mut archive,
         &ImportOptions::default(),
         &terms::Records,
-        Some(1),
+        Preparation::<NoWorkers>::Inline,
         |item| {
             if let ArchiveItem::Entry((location, record)) = item {
                 accept(location, record)?;
             }
             Ok(())
         },
-    )?
+    ))?
     .metadata)
 }
 
-/// Reads each file once, checks actual decoded bytes, and emits bounded records/files. Term rows go through `stage` on
-/// `threads` threads, or on as many as suit the archive and the machine; `accept` runs on the calling one.
-pub(crate) fn visit_archive<R: Read + Seek, S: TermStage>(
+/// Who takes the term rows through their stage.
+pub(crate) enum Preparation<'a, W> {
+    /// The calling thread.
+    Inline,
+    /// As many threads as suit the archive and the machine.
+    Threads,
+    /// `workers`, given the compression dictionary, unless the archive is too small for them.
+    Workers {
+        workers: &'a W,
+        dictionary: &'a [u8],
+    },
+}
+
+/// Reads each file once, checks actual decoded bytes, and emits bounded records/files. Term rows go through `stage` as
+/// `preparation` says; `accept` runs on the calling thread. Only workers make the future wait.
+pub(crate) async fn visit_archive<R: Read + Seek, S: TermStage, W: BankWorkers>(
     archive: &mut ZipArchive<R>,
     options: &ImportOptions,
     stage: &S,
-    threads: Option<usize>,
-    mut accept: impl FnMut(ArchiveItem<'_, S::Row>) -> Result<(), Error>,
+    preparation: Preparation<'_, W>,
+    mut accept: impl FnMut(ArchiveItem<'_, S::Row<'_>>) -> Result<(), Error>,
 ) -> Result<ArchiveSummary, Error> {
     options.cancellation.check()?;
     if archive.len() > options.limits.max_files {
@@ -194,39 +208,63 @@ pub(crate) fn visit_archive<R: Read + Seek, S: TermStage>(
             name,
         })
         .collect();
-    let threads = threads.unwrap_or_else(|| terms::thread_count(&banks));
-    terms::visit(
-        archive,
-        options,
-        &banks,
-        threads,
-        stage,
-        &mut total,
-        |bank, row| {
-            let Some(row) = row else {
-                processed_bytes = processed_bytes.saturating_add(bank.size);
-                return accept(ArchiveItem::Bytes {
-                    processed: processed_bytes,
-                    total: total_bytes,
-                    checkpoint: true,
-                });
-            };
-            if entries >= options.limits.max_entries {
-                return Err(Error::LimitExceeded {
-                    what: "entries",
-                    limit: options.limits.max_entries,
-                });
-            }
-            entries += 1;
-            form_of += row.form_of;
-            accept(ArchiveItem::Bytes {
-                processed: processed_bytes.saturating_add(row.position),
+    let accept_term = |bank: &Bank, row: Option<terms::TermRow<S::Row<'_>>>| {
+        let Some(row) = row else {
+            processed_bytes = processed_bytes.saturating_add(bank.size);
+            return accept(ArchiveItem::Bytes {
+                processed: processed_bytes,
                 total: total_bytes,
-                checkpoint: false,
-            })?;
-            accept(ArchiveItem::Entry(row.row))
-        },
-    )?;
+                checkpoint: true,
+            });
+        };
+        if entries >= options.limits.max_entries {
+            return Err(Error::LimitExceeded {
+                what: "entries",
+                limit: options.limits.max_entries,
+            });
+        }
+        entries += 1;
+        form_of += row.form_of;
+        accept(ArchiveItem::Bytes {
+            processed: processed_bytes.saturating_add(row.position),
+            total: total_bytes,
+            checkpoint: false,
+        })?;
+        accept(ArchiveItem::Entry(row.row))
+    };
+    let (threads, workers) = match preparation {
+        Preparation::Inline => (1, None),
+        Preparation::Threads => (terms::thread_count(&banks), None),
+        Preparation::Workers {
+            workers,
+            dictionary,
+        } if terms::worth_sharing(&banks) => (1, Some((workers, workers.start(dictionary)))),
+        Preparation::Workers { .. } => (1, None),
+    };
+    match workers {
+        Some((workers, capacity)) if capacity > 0 => {
+            terms::visit_workers(
+                archive,
+                options,
+                &banks,
+                workers,
+                capacity,
+                stage,
+                &mut total,
+                accept_term,
+            )
+            .await?;
+        }
+        _ => terms::visit(
+            archive,
+            options,
+            &banks,
+            threads,
+            stage,
+            &mut total,
+            accept_term,
+        )?,
+    }
     let mut counts = [0u64; 3];
     let mut meta_rows: u64 = 0;
     for (_, name) in meta_banks {

@@ -11,10 +11,13 @@ function crc32(bytes) {
   for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
-function makeZip(title) {
+/** `filler` rows in a second bank make the archive large enough for import workers. */
+function makeZip(title, filler) {
+  const rows = Array.from({ length: filler }, (_, i) => [`語${i}`, "", null, "", 0, ["x".repeat(600)], i, ""]);
   const entries = {
     "index.json": JSON.stringify({ title, revision: "1", format: 3 }),
     "term_bank_1.json": JSON.stringify([["食べる", "たべる", null, "v1", 0, ["to eat"], 1, ""]]),
+    "term_bank_2.json": JSON.stringify(rows),
   };
   const enc = new TextEncoder();
   const locals = [];
@@ -69,7 +72,7 @@ function makeZip(title) {
 const out = document.getElementById("out");
 try {
   const db = await Tachibana.open({ directory: `vite-smoke-${Date.now()}` });
-  await db.install(makeZip("ViteDict"));
+  await db.install(makeZip("ViteDict", 2000));
   const result = await db.lookupWords({ text: "食べました", position: 0 });
   const term = result.words[0]?.term ?? "NONE";
   await db.close();
