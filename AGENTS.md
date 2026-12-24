@@ -24,3 +24,5 @@
 - Write active project docs in English. Lead with the command, result, or rule the reader needs.
   Use headings for tasks and tables for comparisons. Cut generic claims, rhetorical contrasts, and repeated summaries.
 - Follow Conventional Commits. In a PR, explain behavior changes, required data or features, and checks run.
+- Name release branches `release/<version>` and limit them to versions, the changelog, and docs. CI skips the Rust and
+  KMP checks in their PRs. Push release tags only after the `main` run for the merge commit passes.

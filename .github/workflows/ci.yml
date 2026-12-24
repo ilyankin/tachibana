@@ -20,8 +20,10 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Release PRs change versions and docs only. Their checks run once, on main after the merge.
 jobs:
   native:
+    if: ${{ !startsWith(github.head_ref, 'release/') }}
     name: ${{ matrix.profile }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -55,6 +57,7 @@ jobs:
           python3 scripts/check-api-baseline.py check --rust --wire --uniffi
 
   minimal-features:
+    if: ${{ !startsWith(github.head_ref, 'release/') }}
     name: minimal features (ubuntu-24.04)
     runs-on: ubuntu-24.04
     steps:
@@ -72,6 +75,7 @@ jobs:
           cargo test --locked -p tachibana --no-default-features --features import
 
   reader-bindings:
+    if: ${{ !startsWith(github.head_ref, 'release/') }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -94,6 +98,7 @@ jobs:
           bash tests/bindings/check.sh
 
   wasm:
+    if: ${{ !startsWith(github.head_ref, 'release/') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -126,6 +131,7 @@ jobs:
       - run: scripts/cargo-wasm.sh test -p tachibana-wasm --lib --locked
 
   npm:
+    if: ${{ !startsWith(github.head_ref, 'release/') }}
     name: npm package (@ilyankin/tachibana)
     runs-on: ubuntu-24.04
     steps:
@@ -182,6 +188,7 @@ jobs:
         run: python3 scripts/check-api-baseline.py check --ts
 
   mobile:
+    if: ${{ !startsWith(github.head_ref, 'release/') }}
     name: ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -217,6 +224,7 @@ jobs:
           done
 
   features:
+    if: ${{ !startsWith(github.head_ref, 'release/') }}
     name: feature powerset
     runs-on: ubuntu-24.04
     steps:
@@ -234,6 +242,7 @@ jobs:
       - run: cargo hack check -p tachibana --lib --feature-powerset --exclude-features eval --no-dev-deps
 
   semver:
+    if: ${{ !startsWith(github.head_ref, 'release/') }}
     name: semver checks
     runs-on: ubuntu-24.04
     steps:
@@ -250,6 +259,7 @@ jobs:
           features: import,zstd-c,typescript,uniffi
 
   package:
+    if: ${{ !startsWith(github.head_ref, 'release/') }}
     name: crates.io package
     runs-on: ubuntu-24.04
     steps:
