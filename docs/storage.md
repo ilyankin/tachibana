@@ -25,7 +25,7 @@ The `bodies_codec` row of `metadata` names the format inside the frames:
 
 | `bodies_codec` | Written by | Contents |
 |---|---|---|
-| `zstd-split-1` | Imports after 2.0.0 | Field lengths, then the fields and the original JSON of each glossary item. Each frame has a checksum. See the [layout](../src/storage/body.rs). |
+| `zstd-split-1` | Imports since 2.1.0 | Field lengths, then the fields and the original JSON of each glossary item. Each frame has a checksum. See the [layout](../src/storage/body.rs). |
 | `zstd-dict-1` | Imports up to 2.0.0 | The term-bank row as JSON. |
 
 The reader supports both, so an existing installation needs no reimport. Reimport a dictionary to load its articles
