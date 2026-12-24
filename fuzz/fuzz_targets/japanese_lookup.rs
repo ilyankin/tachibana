@@ -8,8 +8,8 @@ use std::{
     sync::OnceLock,
 };
 use tachibana::{
-    CancellationToken, Catalog, Engine, ImportOptions, JapaneseLookupOptions, LookupAtOptions,
-    LookupSession, NormalizationOptions, Utf8Offset, Utf16Offset,
+    CancellationToken, Catalog, Engine, ImportOptions, LookupSession, Utf8Offset, Utf16Offset,
+    search::{JapaneseLookupOptions, LookupAtOptions, NormalizationOptions},
 };
 use tempfile::TempDir;
 use zip::{ZipWriter, write::SimpleFileOptions};
