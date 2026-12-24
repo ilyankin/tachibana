@@ -84,7 +84,7 @@ export function isSerializedError(
     typeof value === "object" &&
     value !== null &&
     "code" in value &&
-    typeof (value as { code: unknown }).code === "string" &&
+    typeof value.code === "string" &&
     "message" in value &&
     typeof (value as { message: unknown }).message === "string"
   );

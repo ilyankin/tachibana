@@ -122,7 +122,7 @@ async function handleRpc(
       await eng.ensure_import_capacity();
       const workers = new ImportWorkerPool();
       try {
-        const installed = await eng.install_from_source(
+        const installed: unknown = await eng.install_from_source(
           archive,
           request,
           (progress: unknown) => {

@@ -85,7 +85,7 @@ function isResolutionHandle(value: unknown): value is ResolutionHandleLike {
     typeof value === "object" &&
     value !== null &&
     "generation" in value &&
-    typeof (value as { generation: unknown }).generation === "string" &&
+    typeof value.generation === "string" &&
     "sequence" in value &&
     typeof (value as { sequence: unknown }).sequence === "bigint"
   );
@@ -101,7 +101,7 @@ function extractRequestId(args: unknown[]): bigint | undefined {
     typeof first === "object" &&
     first !== null &&
     "request_id" in first &&
-    typeof (first as { request_id: unknown }).request_id === "bigint"
+    typeof first.request_id === "bigint"
   ) {
     return (first as { request_id: bigint }).request_id;
   }
@@ -112,7 +112,7 @@ function extractResolutionHandle(method: RpcMethod, args: unknown[]): Resolution
   if (method === "loadSelected") {
     const first = args[0];
     if (typeof first === "object" && first !== null && "resolution_id" in first) {
-      const id = (first as { resolution_id: unknown }).resolution_id;
+      const id = first.resolution_id;
       return isResolutionHandle(id) ? id : null;
     }
     return null;
@@ -247,7 +247,7 @@ export class Coordinator {
     if (!workerGeneration || typeof value !== "object" || value === null || !("resolution_id" in value)) {
       return;
     }
-    const id = (value as { resolution_id: unknown }).resolution_id;
+    const id = value.resolution_id;
     if (!isResolutionHandle(id)) {
       return;
     }
@@ -387,7 +387,7 @@ export class Coordinator {
         this.resolveLeaderWaiters();
         this.handleFailoverPendingCalls();
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         const wrapped = TachibanaError.fromUnknown(err);
         this.rejectLeaderWaiters(wrapped);
         this.rejectAllFollowerPending(wrapped);
