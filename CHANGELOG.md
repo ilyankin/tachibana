@@ -4,7 +4,8 @@
 
 - **Faster lookups and article loading.** Existing installations need no reimport, but only newly imported
   dictionaries use the faster article format. Tachibana 2.0.0 cannot open dictionaries imported by this version.
-- **Faster imports in the browser.** Importing a term dictionary takes about half the time.
+- **Faster imports.** Importing a term dictionary takes about 30% less time in native builds and less than half the time
+  in the browser.
 - `Glossary::raw_json` is deprecated. Use `raw_json_str` for the JSON text or `try_raw_json` for a `RawValue`.
 
 ## 2.0.0

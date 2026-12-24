@@ -1,3 +1,4 @@
+use super::rows::BankRows;
 use crate::storage::validate_path;
 
 use crate::{
@@ -182,13 +183,13 @@ pub(crate) fn visit_archive<R: Read + Seek>(
     for (bank, name) in banks {
         let size = size_of(&name);
         let bytes = read_file(archive, &name, options, &mut total)?;
-        let rows: Vec<&RawValue> =
-            serde_json::from_slice(&bytes).map_err(|source| Error::Json {
-                file: name.clone(),
-                source,
-            })?;
-        let row_count = rows.len() as u128;
-        for (index, raw) in rows.into_iter().enumerate() {
+        let mut rows = BankRows::new(&bytes);
+        let mut row_number = 0;
+        while let Some(row) = rows.next().map_err(|source| Error::Json {
+            file: name.clone(),
+            source,
+        })? {
+            row_number += 1;
             if entries <= 64 || entries.is_multiple_of(256) {
                 options.cancellation.check()?;
             }
@@ -198,7 +199,7 @@ pub(crate) fn visit_archive<R: Read + Seek>(
                     limit: options.limits.max_entries,
                 });
             }
-            if raw.get().len() > options.limits.max_row_bytes {
+            if row.byte_len() > options.limits.max_row_bytes {
                 return Err(Error::LimitExceeded {
                     what: "row bytes",
                     limit: options.limits.max_row_bytes as u64,
@@ -206,22 +207,20 @@ pub(crate) fn visit_archive<R: Read + Seek>(
             }
             let location = SourceLocation {
                 bank,
-                row: index as u64 + 1,
+                row: row_number,
             };
-            let record: TermEntry = serde_json::from_str(raw.get())
+            let record = row
+                .into_record()
                 .map_err(|source| Error::InvalidEntry { location, source })?;
             if record.term.is_empty() && record.reading.is_empty() {
                 return Err(Error::InvalidArchive(format!(
-                    "{name}, row {}: term and reading are both empty",
-                    index + 1
+                    "{name}, row {row_number}: term and reading are both empty"
                 )));
             }
             entries += 1;
             form_of += record.form_of().count() as u64;
-            // The bank is parsed as a whole, so its bytes are spread over its rows.
             accept(ArchiveItem::Bytes {
-                processed: processed_bytes
-                    .saturating_add((u128::from(size) * (index as u128 + 1) / row_count) as u64),
+                processed: processed_bytes.saturating_add((rows.position() as u64).min(size)),
                 total: total_bytes,
                 checkpoint: false,
             })?;
@@ -346,17 +345,20 @@ pub(crate) fn sample_bodies<R: Read + Seek>(
             break;
         }
         let bytes = read_file(archive, &name, options, &mut total)?;
-        let rows: Vec<&RawValue> =
-            serde_json::from_slice(&bytes).map_err(|source| Error::Json {
+        let mut rows = BankRows::new(&bytes);
+        for _ in 0..limit - samples.len() {
+            let Some(row) = rows.next().map_err(|source| Error::Json {
                 file: name.clone(),
                 source,
-            })?;
-        for raw in rows.into_iter().take(limit - samples.len()) {
-            if raw.get().len() > options.limits.max_row_bytes {
+            })?
+            else {
+                break;
+            };
+            if row.byte_len() > options.limits.max_row_bytes {
                 continue;
             }
             // The import itself reports a row that does not parse.
-            if let Ok(record) = serde_json::from_str(raw.get()) {
+            if let Ok(record) = row.into_record() {
                 let mut body = Vec::new();
                 crate::storage::body::encode(&record, &mut body);
                 samples.push(body);
