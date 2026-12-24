@@ -311,7 +311,9 @@ impl Writer {
                 if raw.is_empty() {
                     Vec::new()
                 } else {
-                    super::codec::Compressor::new(1, &[])?.compress(&raw)?
+                    super::codec::Compressor::new(1, &[])?
+                        .compress(&raw)?
+                        .to_vec()
                 }
             }
             Some("occurrence-based") => {
@@ -319,7 +321,9 @@ impl Writer {
                 if raw.is_empty() {
                     Vec::new()
                 } else {
-                    super::codec::Compressor::new(1, &[])?.compress(&raw)?
+                    super::codec::Compressor::new(1, &[])?
+                        .compress(&raw)?
+                        .to_vec()
                 }
             }
             _ => Vec::new(),
@@ -512,16 +516,22 @@ pub(crate) fn read_frequency_index(
     let _pin = location.pin(snapshot.as_str());
     let connection = open_existing(location, &snapshot_name(snapshot), false)?;
     validate(&connection, SNAPSHOT_APP, "snapshot")?;
-    let compressed: Vec<u8> = connection
-        .query_row("SELECT freq_index FROM codec", [], |r| r.get(0))
-        .map_err(Error::storage)?;
-    if compressed.is_empty() {
-        return Ok(Vec::new());
-    }
-    let raw = super::codec::Decompressor::new(&[])?
-        .decompress(&compressed, MAX_BODY_BYTES)
-        .map_err(Error::InvalidStore)?;
-    Ok(raw)
+    // Decompressed straight from the column: the index is megabytes, and a copy of it would cost the first query.
+    connection
+        .query_row("SELECT freq_index FROM codec", [], |row| {
+            let compressed = row.get_ref(0)?.as_blob()?;
+            if compressed.is_empty() {
+                return Ok(Ok(Vec::new()));
+            }
+            Ok(
+                super::codec::Decompressor::new(&[]).and_then(|mut decompressor| {
+                    decompressor
+                        .decompress(compressed, MAX_BODY_BYTES)
+                        .map_err(Error::InvalidStore)
+                }),
+            )
+        })
+        .map_err(Error::storage)?
 }
 
 /// Streams only frequency metadata; article bodies and the original ZIP are not read.
@@ -556,6 +566,14 @@ pub(crate) fn visit_frequency_rows(
 /// Upper bound of the memory map of one snapshot; SQLite reads the rest of a larger file as before.
 #[cfg(all(not(target_family = "wasm"), target_pointer_width = "64"))]
 const MMAP_BYTES: i64 = 256 * 1024 * 1024;
+
+/// An article body from its stored JSON. Checking the encoding once lets `serde_json` borrow every raw value without
+/// validating it again.
+fn parse_body(json: &[u8]) -> Result<TermEntry, Error> {
+    let json = std::str::from_utf8(json)
+        .map_err(|_| Error::InvalidStore("article body is not UTF-8".into()))?;
+    serde_json::from_str(json).map_err(json_error)
+}
 
 impl Reader {
     pub(crate) fn open(
@@ -950,8 +968,7 @@ impl Reader {
             .map_err(Error::storage)?
             .unwrap_or_else(|| Err(Error::InvalidStore("entry without a body".into())));
         let source = SourceLocation { bank, row };
-        let record: TermEntry = serde_json::from_slice(&json?).map_err(json_error)?;
-        Ok(Entry::new(source, record))
+        Ok(Entry::new(source, parse_body(&json?)?))
     }
 
     #[cfg(all(test, feature = "import", not(target_family = "wasm")))]

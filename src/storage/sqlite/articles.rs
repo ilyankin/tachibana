@@ -1,4 +1,4 @@
-use super::{BATCH_LIMIT, Reader, json_error};
+use super::{BATCH_LIMIT, Reader, parse_body};
 use crate::{CancellationToken, Entry, EntryId, Error, SourceLocation};
 use rusqlite::params_from_iter;
 use std::sync::Arc;
@@ -38,7 +38,7 @@ impl Reader {
                     row: row.get(2).map_err(Error::storage)?,
                 };
                 let json = self.body_json(row.get_ref(3).map_err(Error::storage)?)?;
-                let record = serde_json::from_slice(&json).map_err(json_error)?;
+                let record = parse_body(&json)?;
                 entries.push((id, Arc::new(Entry::new(source, record))));
             }
         }

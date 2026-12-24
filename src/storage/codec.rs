@@ -42,6 +42,8 @@ pub(crate) struct Compressor {
     inner: zstd::bulk::Compressor<'static>,
     #[cfg(not(feature = "zstd-c"))]
     inner: structured_zstd::encoding::FrameCompressor<&'static [u8], Vec<u8>>,
+    /// The last frame; import compresses one body at a time.
+    frame: Vec<u8>,
 }
 
 #[cfg(feature = "import")]
@@ -63,14 +65,25 @@ impl Compressor {
                 inner
             }}
         };
-        Ok(Self { inner })
+        Ok(Self {
+            inner,
+            frame: Vec::new(),
+        })
     }
 
-    pub(crate) fn compress(&mut self, body: &[u8]) -> Result<Vec<u8>, Error> {
+    /// The frame of `body`, valid until the next call.
+    pub(crate) fn compress(&mut self, body: &[u8]) -> Result<&[u8], Error> {
         cfg_select! {
-            feature = "zstd-c" => self.inner.compress(body).map_err(Error::Io),
-            _ => Ok(self.inner.compress_independent_frame(body)),
+            feature = "zstd-c" => {
+                self.frame.clear();
+                self.frame.reserve(zstd::zstd_safe::compress_bound(body.len()));
+                self.inner
+                    .compress_to_buffer(body, &mut self.frame)
+                    .map_err(Error::Io)?;
+            }
+            _ => self.frame = self.inner.compress_independent_frame(body),
         }
+        Ok(&self.frame)
     }
 }
 
@@ -165,7 +178,7 @@ mod tests {
             let mut decompressor = Decompressor::new(&dictionary).unwrap();
             for body in &bodies {
                 let frames = [
-                    ours.compress(body).unwrap(),
+                    ours.compress(body).unwrap().to_vec(),
                     rust.compress_independent_frame(body),
                 ];
                 for frame in frames.into_iter().chain(c_frame(&dictionary, body)) {
@@ -179,7 +192,7 @@ mod tests {
     fn a_frame_without_a_size_above_the_limit_or_broken_is_refused() {
         let body = b"article body".repeat(20);
         let mut compressor = Compressor::new(3, &[]).unwrap();
-        let frame = compressor.compress(&body).unwrap();
+        let frame = compressor.compress(&body).unwrap().to_vec();
         let mut decompressor = Decompressor::new(&[]).unwrap();
         assert!(
             decompressor
