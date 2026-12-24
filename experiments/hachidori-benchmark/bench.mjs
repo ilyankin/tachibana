@@ -128,10 +128,13 @@ function runImports(out) {
     // tachibana ranks by a frequency dictionary of the installation, so that scenario reads a second store that holds
     // both. Without one, its words would carry frequency rows that hoshidicts does not read.
     if (archive !== frequency) {
-      const store = join(out, "installs", "tachibana-frequency", key);
-      mkdirSync(store, { recursive: true });
-      for (const zip of [archive, frequency]) measured(TACHIBANA, ["import", store, zip]);
-      installs[key].tachibanaWithFrequency = store;
+      installs[key].withFrequency = {};
+      for (const engine of Object.keys(samples).filter((name) => name !== "hoshidicts")) {
+        const store = join(out, "installs", `${engine} with frequency`, key);
+        mkdirSync(store, { recursive: true });
+        for (const zip of [archive, frequency]) measured(binaries[engine], ["import", store, zip]);
+        installs[key].withFrequency[engine] = store;
+      }
     }
     for (const [engine, values] of Object.entries(samples)) {
       rows.push({ dictionary: key, engine, ms: median(values), min: Math.min(...values), max: Math.max(...values),
@@ -160,20 +163,17 @@ function runNative(out, corpora) {
           const hoshidicts = (limit) => () => measured(HOSHIDICTS, ["run", installs[key].hoshidicts,
             useFrequency ? jiten.hoshidicts : "-", useFrequency ? jiten.title : "-", windowFile, scheduleFile,
             operation === "load" ? "text" : "no-text", String(limit), "16"]);
+          // Each build reads the installation it imported: an earlier one may not know the current snapshot format.
+          const tachibana = (engine, binary) => () => measured(binary, ["run",
+            useFrequency ? installs[key].withFrequency[engine] : installs[key][engine],
+            useFrequency ? "installed" : "-", tapFile, scheduleFile, operation]);
           const engines = {
             // The limit Hachidori ships, and the one tachibana's reader profile ships.
             "hoshidicts (limit 32)": hoshidicts(32),
             "hoshidicts (limit 16)": hoshidicts(16),
-            "tachibana (reader, limit 16)": () => measured(TACHIBANA, ["run",
-              useFrequency ? installs[key].tachibanaWithFrequency : installs[key].tachibana,
-              useFrequency ? "installed" : "-", tapFile, scheduleFile, operation]),
+            "tachibana (reader, limit 16)": tachibana("tachibana", TACHIBANA),
           };
-          // The snapshot format did not change, so the earlier build reads the same installation.
-          if (BASELINE !== null) {
-            engines["tachibana before"] = () => measured(TACHIBANA_BEFORE, ["run",
-              useFrequency ? installs[key].tachibanaWithFrequency : installs[key].tachibana,
-              useFrequency ? "installed" : "-", tapFile, scheduleFile, operation]);
-          }
+          if (BASELINE !== null) engines["tachibana before"] = tachibana("tachibana before", TACHIBANA_BEFORE);
           const runs = Object.fromEntries(Object.keys(engines).map((name) => [name, []]));
           for (let round = 0; round < rounds; round += 1) {
             for (const name of ordered(Object.keys(engines), round)) runs[name].push(engines[name]());
