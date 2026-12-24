@@ -9,11 +9,15 @@
 #[cfg(target_feature = "atomics")]
 compile_error!("tachibana-wasm requires a single-threaded wasm32 build without atomics");
 
+pub mod archive;
 mod error;
 pub mod import_workers;
 mod storage;
 
-use std::{io::Cursor, sync::Arc};
+use std::{
+    io::{Cursor, Read, Seek},
+    sync::Arc,
+};
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tachibana::{
@@ -32,6 +36,7 @@ use tsify::Tsify;
 use wasm_bindgen::prelude::*;
 
 use crate::{
+    archive::{ArchiveReader, ArchiveSource},
     error::{context_error, into_js_error, invalid_argument},
     import_workers::{ImportWorkers, JsWorkers},
     storage::{DEFAULT_INITIAL_CAPACITY, StorageBackend, open_memory, open_opfs},
@@ -160,6 +165,10 @@ fn progress_observer(on_progress: Option<js_sys::Function>) -> impl FnMut(Import
     }
 }
 
+/// One type for every archive: the import code is large, and each reader type would add another copy of it.
+trait ReadSeek: Read + Seek {}
+impl<T: Read + Seek> ReadSeek for T {}
+
 #[wasm_bindgen]
 impl WasmEngine {
     /// Opens an OPFS-backed installation in `directory` inside a dedicated Web Worker.
@@ -260,11 +269,40 @@ impl WasmEngine {
         on_progress: Option<js_sys::Function>,
         workers: ImportWorkers,
     ) -> Result<JsValue, JsValue> {
+        self.install_reader(&mut Cursor::new(zip), request, on_progress, workers)
+            .await
+    }
+
+    /// [`Self::install_with_workers`] for an archive that stays in JavaScript and is read in parts. Memory use then does
+    /// not depend on the size of the archive.
+    pub async fn install_from_source(
+        &mut self,
+        source: ArchiveSource,
+        request: JsValue,
+        on_progress: Option<js_sys::Function>,
+        workers: ImportWorkers,
+    ) -> Result<JsValue, JsValue> {
+        self.install_reader(
+            &mut ArchiveReader::new(source),
+            request,
+            on_progress,
+            workers,
+        )
+        .await
+    }
+
+    async fn install_reader(
+        &mut self,
+        archive: &mut dyn ReadSeek,
+        request: JsValue,
+        on_progress: Option<js_sys::Function>,
+        workers: ImportWorkers,
+    ) -> Result<JsValue, JsValue> {
         let import_request = import_request(request)?;
         let installed = self
             .catalog
             .import_with(
-                Cursor::new(zip),
+                archive,
                 &import_request,
                 &ImportJob::new(),
                 progress_observer(on_progress),

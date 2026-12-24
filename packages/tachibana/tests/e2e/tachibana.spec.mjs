@@ -570,3 +570,47 @@ test("a WebAssembly trap restarts the worker and keeps the installed dictionarie
   }, `e2e-trap-${Date.now()}`);
   expect(res).toEqual({ codes: ["WorkerClosed", "WorkerClosed"], titles: ["Kept"], term: "食べる" });
 });
+
+test("an archive in a Blob is read in parts, and a failed read leaves the client usable", async ({ page }) => {
+  await openHarness(page);
+  await definePageHelpers(page);
+  const res = await page.evaluate(async () => {
+    const code = `
+      Blob.prototype.arrayBuffer = () => Promise.reject(new Error("the archive was read whole"));
+      const read = FileReaderSync.prototype.readAsArrayBuffer;
+      FileReaderSync.prototype.readAsArrayBuffer = function (blob) {
+        if (blob.type === "broken") throw new DOMException("the file changed", "NotReadableError");
+        return read.call(this, blob);
+      };
+      const slice = Blob.prototype.slice;
+      Blob.prototype.slice = function (start, end) { return slice.call(this, start, end, this.type); };`;
+    const db = await window.Tachibana.open({ storage: "memory", workerUrl: window.workerWith(code) });
+    const zip = window.makeYomitanZip("Large", null, window.largeBanks());
+    const broken = await db.install(new Blob([zip], { type: "broken" })).then(
+      () => null,
+      (err) => [err.code, err.message.includes("the file changed")],
+    );
+    const installed = await db.install(new Blob([zip]));
+    const last = await db.lookupExact({ query: "語5x999" });
+    const count = (await db.list()).length;
+    await db.close();
+
+    const direct = await window.Tachibana.open({ storage: "memory" });
+    const same = await direct.install(zip);
+    await direct.close();
+    return {
+      broken,
+      entries: Number(installed.entry_count),
+      term: last.hits[0]?.term,
+      count,
+      sameHash: installed.source_sha256 === same.source_sha256,
+    };
+  });
+  expect(res).toEqual({
+    broken: ["InvalidArchive", true],
+    entries: 4002,
+    term: "語5x999",
+    count: 1,
+    sameHash: true,
+  });
+});

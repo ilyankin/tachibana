@@ -6,7 +6,7 @@
  * `new Worker(...)` are queued rather than dropped while WebAssembly initializes.
  */
 
-import initWasm, { SudachiUpload, WasmEngine } from "../wasm/tachibana_wasm.js";
+import initWasm, { type ArchiveSource, SudachiUpload, WasmEngine } from "../wasm/tachibana_wasm.js";
 import { TachibanaError } from "./error.js";
 import { ImportWorkerPool, serveImport, type ImportWorkerInit } from "./import-workers.js";
 import type {
@@ -89,15 +89,18 @@ function requireEngine(): WasmEngine {
   return engine;
 }
 
-async function toBytes(source: unknown): Promise<Uint8Array> {
-  if (source instanceof Uint8Array) {
-    return source;
-  }
-  if (source instanceof ArrayBuffer) {
-    return new Uint8Array(source);
-  }
+function archiveSource(source: unknown): ArchiveSource {
   if (source instanceof Blob) {
-    return new Uint8Array(await source.arrayBuffer());
+    // Synchronous, because the ZIP reader inside WebAssembly cannot wait for a promise.
+    const reader = new FileReaderSync();
+    return {
+      size: source.size,
+      read: (start, end) => new Uint8Array(reader.readAsArrayBuffer(source.slice(start, end))),
+    };
+  }
+  if (source instanceof Uint8Array || source instanceof ArrayBuffer) {
+    const bytes = source instanceof Uint8Array ? source : new Uint8Array(source);
+    return { size: bytes.byteLength, read: (start, end) => bytes.subarray(start, end) };
   }
   throw new TachibanaError(
     "InvalidArgument",
@@ -115,12 +118,12 @@ async function handleRpc(
   switch (method) {
     case "install": {
       const [source, request] = args;
-      const bytes = await toBytes(source);
+      const archive = archiveSource(source);
       await eng.ensure_import_capacity();
       const workers = new ImportWorkerPool();
       try {
-        const installed = await eng.install_with_workers(
-          bytes,
+        const installed = await eng.install_from_source(
+          archive,
           request,
           (progress: unknown) => {
             post({ kind: "progress", id, progress });
