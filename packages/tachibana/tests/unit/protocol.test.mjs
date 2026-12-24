@@ -625,3 +625,131 @@ test("leader failover replays lookupWords but never replays handle-dependent ope
 
   await follower.close();
 });
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+const isError = (code) => (err) => err instanceof TachibanaError && err.code === code;
+
+/** Leader and follower over one directory, with the mock worker's `onRpc` hook. */
+async function openPair(directory, onRpc) {
+  const bus = new MockBroadcastBus();
+  const locks = new MockLockManager();
+  const { createWorker, workers } = createMockWorkerFactory({ onRpc });
+  const channels = [];
+  const transport = {
+    locks,
+    createChannel: (name) => {
+      const channel = bus.createChannel(name);
+      channels.push(channel);
+      return channel;
+    },
+    createWorker,
+  };
+  const leader = await Coordinator.open({ storage: "opfs", directory, transport });
+  const follower = await Coordinator.open({ storage: "opfs", directory, transport });
+  return { leader, follower, workers, leaderChannel: channels[0] };
+}
+
+test("a crashed worker is replaced on the next call from any tab", async () => {
+  let crash = true;
+  const { leader, follower, workers } = await openPair("crash-dir", ({ msg }) => crash && msg.method === "install");
+
+  const install = follower.call("install", [new Uint8Array([1])]);
+  await settle();
+  workers[0].onerror({ message: "unreachable" });
+  await assert.rejects(install, isError("WorkerClosed"));
+  crash = false;
+
+  await Promise.all([follower.call("list"), leader.call("list")]);
+  assert.equal(workers.length, 2, "concurrent calls must share one replacement worker");
+  assert.equal(leader.workerGeneration, "worker-gen-2");
+  assert.equal(follower.workerGeneration, "worker-gen-2");
+
+  // A late error of the replaced worker must not touch the new one.
+  workers[0].onerror?.({ message: "late" });
+  await leader.call("list");
+  assert.equal(workers.length, 2);
+
+  await follower.close();
+  await leader.close();
+});
+
+test("a replacement worker that fails to start is retried by the next call", async () => {
+  const { createWorker, workers } = createMockWorkerFactory();
+  let failures = 0;
+  const transport = {
+    locks: new MockLockManager(),
+    createChannel: (name) => new MockBroadcastBus().createChannel(name),
+    createWorker: () => {
+      const worker = createWorker();
+      if (failures > 0) {
+        failures -= 1;
+        worker.postMessage = () => queueMicrotask(() => worker.onerror({ message: "crashed on start" }));
+      }
+      return worker;
+    },
+  };
+  const coord = await Coordinator.open({ storage: "opfs", directory: "retry-dir", transport });
+  failures = 1;
+  workers[0].onerror({ message: "unreachable" });
+  await assert.rejects(coord.call("list"), isError("WorkerClosed"));
+  await coord.call("list");
+  assert.equal(workers.length, 3);
+  await coord.close();
+});
+
+test("a crash in memory mode is reported instead of continuing with an empty installation", async () => {
+  const { createWorker, workers } = createMockWorkerFactory();
+  const coord = await Coordinator.open({ storage: "memory", directory: "mem", transport: { createWorker } });
+  workers[0].onerror({ message: "unreachable" });
+  await assert.rejects(coord.call("list"), isError("WorkerClosed"));
+  assert.equal(workers.length, 1);
+  await coord.restartWorker();
+  await coord.call("list");
+  assert.equal(workers.length, 2);
+  await coord.close();
+});
+
+test("a call to a leader tab that stops answering is rejected", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const { leader, follower, leaderChannel } = await openPair("frozen-dir");
+  const onmessage = leaderChannel.onmessage;
+  leaderChannel.onmessage = null;
+
+  let outcome = null;
+  const call = follower.call("list").catch((err) => (outcome = err));
+  // One late timer, as after the device slept, is not enough.
+  t.mock.timers.tick(3_000);
+  await settle();
+  assert.equal(outcome, null);
+  for (let i = 0; i < 10; i++) {
+    t.mock.timers.tick(3_000);
+    await settle();
+  }
+  assert.ok(isError("LeaderDisconnected")(outcome), String(outcome));
+  await call;
+
+  // The leader is back: calls work again.
+  leaderChannel.onmessage = onmessage;
+  await follower.call("list");
+  await follower.close();
+  await leader.close();
+});
+
+test("a busy leader tab that still answers pings keeps its calls", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  let finish = null;
+  const { leader, follower } = await openPair("busy-dir", ({ msg, reply }) => {
+    if (msg.method !== "install") return false;
+    finish = () => reply({ kind: "res", id: msg.id, ok: true, value: "installed" });
+    return true;
+  });
+  const install = follower.call("install", [new Uint8Array([1])]);
+  for (let i = 0; i < 100; i++) {
+    t.mock.timers.tick(3_000);
+    await settle();
+  }
+  finish();
+  assert.equal(await install, "installed");
+  await follower.close();
+  await leader.close();
+});

@@ -26,7 +26,8 @@ Run from the repository root with the toolchain in [`rust-toolchain.toml`](../ru
 | Script tests | `python3 -m unittest discover -s scripts/tests` |
 | WASM under Node | `scripts/cargo-wasm.sh test --test wasm --features typescript --locked` |
 | WASM bindings crate | `scripts/cargo-wasm.sh test -p tachibana-wasm --lib --locked` |
-| Browser npm unit + E2E | `npm --prefix packages/tachibana run test` |
+| Browser npm unit + E2E | `npm --prefix packages/tachibana run test`; add `-- --project=chromium` to `test:e2e` for one browser |
+| Browser npm lint, module and package checks | `npm --prefix packages/tachibana run lint`, `check:wasm` and `check:package` after a build |
 
 For WASM, install the [build tools](../docs/platforms.md), the
 `wasm32-unknown-unknown` target, and the `wasm-bindgen-test-runner` version from
@@ -34,8 +35,8 @@ For WASM, install the [build tools](../docs/platforms.md), the
 and dictionary training with the pure-Rust codec.
 
 [CI](../.github/workflows/ci.yml) checks native feature profiles on Linux, macOS, and
-Windows, plus WebAssembly, the `@ilyankin/tachibana` npm build and Playwright Chromium E2E
-suite (OPFS, multi-tab failover, Vite bundle), cross-builds for Android and iOS, and the Cargo
+Windows, plus WebAssembly, the `@ilyankin/tachibana` npm build and Playwright E2E
+suite in Chromium, Firefox and WebKit (OPFS, multi-tab failover, Vite bundle), cross-builds for Android and iOS, and the Cargo
 package.
 
 ## Test layout
@@ -207,3 +208,5 @@ cargo +nightly fuzz run yomitan_archive -- -max_total_time=60
 cargo +nightly fuzz run text_coordinates -- -max_total_time=60
 cargo +nightly fuzz run japanese_lookup -- -max_total_time=60
 ```
+
+[A weekly workflow](../.github/workflows/fuzz.yml) runs each target for ten minutes and prints a failing input as base64.

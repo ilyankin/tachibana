@@ -23,6 +23,11 @@
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+// A panic aborts the whole WebAssembly module, so the library reports errors instead.
+#![cfg_attr(
+    not(test),
+    warn(clippy::panic, clippy::unreachable, clippy::unwrap_used)
+)]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 // Records and enums of the contract derive their UniFFI types; host crates reference them as external types.

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures.mjs";
 
 const HARNESS = "/tests/e2e/harness.html";
 
@@ -466,7 +466,10 @@ async function definePageHelpers(page) {
   });
 }
 
-test("large archives import with extra workers, and without them when they fail", async ({ page }) => {
+test("large archives import with extra workers, and without them when they fail", async ({
+  page,
+  browserName,
+}) => {
   await openHarness(page);
   await definePageHelpers(page);
   let started = 0;
@@ -506,7 +509,8 @@ test("large archives import with extra workers, and without them when they fail"
   const result = await install(null);
   // The dedicated worker and, where the machine has the cores, import workers for both archives.
   const cores = await page.evaluate(() => navigator.hardwareConcurrency);
-  expect(started).toBe(1 + 2 * Math.min(2, cores - 1));
+  // Playwright does not report nested workers of WebKit.
+  expect(started).toBe(browserName === "webkit" ? 1 : 1 + 2 * Math.min(2, cores - 1));
   expect(result.entries).toBe(4002);
   expect(result.terms).toEqual(["語2x0", "語5x999"]);
   expect(result.phases).toContain("Done");
@@ -544,4 +548,73 @@ test("cancelImport stops an import that waits for extra workers", async ({ page 
   expect(res.error).not.toBeNull();
   expect(res.after).toBe(0);
   expect(res.count).toBe(1);
+});
+
+test("a WebAssembly trap restarts the worker and keeps the installed dictionaries", async ({ page }) => {
+  await openHarness(page);
+  await definePageHelpers(page);
+  const res = await page.evaluate(async (directory) => {
+    // The announced size does not fit into the memory of the module, which traps while reserving it.
+    const code = `self.fetch = (url, init) => String(url).endsWith("/huge.dic")
+      ? Promise.resolve(new Response("x", { headers: { "content-length": "4000000000" } }))
+      : nativeFetch(url, init);`;
+    const db = await window.Tachibana.open({
+      directory,
+      workerUrl: window.workerWith(`const nativeFetch = self.fetch.bind(self);\n${code}`),
+    });
+    await db.install(window.makeYomitanZip("Kept"));
+    const trap = db.installSudachi("https://example.invalid/huge.dic", { persist: false });
+    const queued = db.list();
+    const codes = [];
+    for (const call of [trap, queued]) codes.push(await call.then(() => null, (err) => err.code));
+    const titles = (await db.list()).map((dictionary) => dictionary.title);
+    const loaded = await db.lookupWords({ text: "食べました", position: 0 });
+    await db.close();
+    return { codes, titles, term: loaded.words[0]?.term };
+  }, `e2e-trap-${Date.now()}`);
+  expect(res).toEqual({ codes: ["WorkerClosed", "WorkerClosed"], titles: ["Kept"], term: "食べる" });
+});
+
+test("an archive in a Blob is read in parts, and a failed read leaves the client usable", async ({ page }) => {
+  await openHarness(page);
+  await definePageHelpers(page);
+  const res = await page.evaluate(async () => {
+    const code = `
+      Blob.prototype.arrayBuffer = () => Promise.reject(new Error("the archive was read whole"));
+      const read = FileReaderSync.prototype.readAsArrayBuffer;
+      FileReaderSync.prototype.readAsArrayBuffer = function (blob) {
+        if (blob.type === "broken") throw new DOMException("the file changed", "NotReadableError");
+        return read.call(this, blob);
+      };
+      const slice = Blob.prototype.slice;
+      Blob.prototype.slice = function (start, end) { return slice.call(this, start, end, this.type); };`;
+    const db = await window.Tachibana.open({ storage: "memory", workerUrl: window.workerWith(code) });
+    const zip = window.makeYomitanZip("Large", null, window.largeBanks());
+    const broken = await db.install(new Blob([zip], { type: "broken" })).then(
+      () => null,
+      (err) => [err.code, err.message.includes("the file changed")],
+    );
+    const installed = await db.install(new Blob([zip]));
+    const last = await db.lookupExact({ query: "語5x999" });
+    const count = (await db.list()).length;
+    await db.close();
+
+    const direct = await window.Tachibana.open({ storage: "memory" });
+    const same = await direct.install(zip);
+    await direct.close();
+    return {
+      broken,
+      entries: Number(installed.entry_count),
+      term: last.hits[0]?.term,
+      count,
+      sameHash: installed.source_sha256 === same.source_sha256,
+    };
+  });
+  expect(res).toEqual({
+    broken: ["InvalidArchive", true],
+    entries: 4002,
+    term: "語5x999",
+    count: 1,
+    sameHash: true,
+  });
 });

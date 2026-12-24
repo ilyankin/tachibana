@@ -18,6 +18,10 @@ import {
 const LEADER_WAIT_TIMEOUT_MS = 15_000;
 const PING_INTERVAL_MS = 100;
 const PAUSE_TIMEOUT_MS = 1_000;
+/** How often a follower with calls in flight checks that the leader tab still answers. */
+const LEADER_CHECK_INTERVAL_MS = 3_000;
+/** Unanswered checks in a row before the calls fail. Counting checks, not time, survives a sleeping device. */
+const LEADER_CHECK_MISSES = 5;
 const MAX_TRACKED_RESOLUTIONS = 512;
 
 interface PendingCall {
@@ -81,7 +85,7 @@ function isResolutionHandle(value: unknown): value is ResolutionHandleLike {
     typeof value === "object" &&
     value !== null &&
     "generation" in value &&
-    typeof (value as { generation: unknown }).generation === "string" &&
+    typeof value.generation === "string" &&
     "sequence" in value &&
     typeof (value as { sequence: unknown }).sequence === "bigint"
   );
@@ -97,7 +101,7 @@ function extractRequestId(args: unknown[]): bigint | undefined {
     typeof first === "object" &&
     first !== null &&
     "request_id" in first &&
-    typeof (first as { request_id: unknown }).request_id === "bigint"
+    typeof first.request_id === "bigint"
   ) {
     return (first as { request_id: bigint }).request_id;
   }
@@ -108,7 +112,7 @@ function extractResolutionHandle(method: RpcMethod, args: unknown[]): Resolution
   if (method === "loadSelected") {
     const first = args[0];
     if (typeof first === "object" && first !== null && "resolution_id" in first) {
-      const id = (first as { resolution_id: unknown }).resolution_id;
+      const id = first.resolution_id;
       return isResolutionHandle(id) ? id : null;
     }
     return null;
@@ -170,6 +174,10 @@ export class Coordinator {
   private activeLeaderId: string | null = null;
   private activeWorkerGeneration: string | null = null;
   private leaderIncompatibleError: TachibanaError | null = null;
+  /** Why the leader has no usable worker; the next call starts another one. */
+  private workerFailure: TachibanaError | null = null;
+  private leaderCheck: ReturnType<typeof setInterval> | null = null;
+  private missedLeaderChecks = 0;
 
   private constructor(opts: CoordinatorOptions) {
     this.opts = opts;
@@ -239,7 +247,7 @@ export class Coordinator {
     if (!workerGeneration || typeof value !== "object" || value === null || !("resolution_id" in value)) {
       return;
     }
-    const id = (value as { resolution_id: unknown }).resolution_id;
+    const id = value.resolution_id;
     if (!isResolutionHandle(id)) {
       return;
     }
@@ -364,8 +372,14 @@ export class Coordinator {
       return;
     }
     this.role = "leader";
+    this.stopLeaderCheck();
     this.activeLeaderId = this.tabId;
     this.leaderIncompatibleError = null;
+    this.startLeaderWorker();
+  }
+
+  /** Starts the worker of a leader tab and hands it the calls that waited for one. */
+  private startLeaderWorker(): void {
     this.workerReady = this.spawnAndInitWorker()
       .then(() => {
         if (this.role !== "leader" || !this.activeWorkerGeneration) return;
@@ -373,15 +387,32 @@ export class Coordinator {
         this.resolveLeaderWaiters();
         this.handleFailoverPendingCalls();
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
         const wrapped = TachibanaError.fromUnknown(err);
         this.rejectLeaderWaiters(wrapped);
-        for (const pending of this.followerPending.values()) {
-          pending.reject(wrapped);
-        }
-        this.followerPending.clear();
+        this.rejectAllFollowerPending(wrapped);
         throw wrapped;
       });
+  }
+
+  /** Waits for the worker, after starting another one when the last one crashed or did not start. */
+  private async ensureWorker(): Promise<void> {
+    if (this.workerFailure) {
+      if (this.opts.storage === "memory") {
+        // Another worker would answer from an empty installation.
+        throw new TachibanaError(
+          "WorkerClosed",
+          `In-memory dictionaries were lost when the worker stopped: ${this.workerFailure.message}`,
+        );
+      }
+      this.workerFailure = null;
+      if (this.role === "leader") {
+        this.startLeaderWorker();
+      } else {
+        this.workerReady = this.spawnAndInitWorker();
+      }
+    }
+    await this.workerReady;
   }
 
   private announceLeaderReady(): void {
@@ -421,15 +452,7 @@ export class Coordinator {
         },
       };
       this.leaderReadyWaiters.push(waiter);
-      const sendPing = () => {
-        this.postBroadcast({
-          kind: "ping",
-          from: this.tabId,
-          rpcVersion: RPC_PROTOCOL_VERSION,
-          contractSchemaVersion: HOST_CONTRACT_SCHEMA_VERSION,
-        });
-      };
-      sendPing();
+      this.sendPing();
       const pingTimer = setInterval(() => {
         if (this.role === "closed") {
           waiter.reject(new TachibanaError("WorkerClosed", "Client was closed while waiting for leader"));
@@ -446,7 +469,7 @@ export class Coordinator {
           waiter.resolve();
           return;
         }
-        sendPing();
+        this.sendPing();
       }, PING_INTERVAL_MS);
       const timeoutTimer = setTimeout(() => {
         this.leaderReadyWaiters = this.leaderReadyWaiters.filter((entry) => entry !== waiter);
@@ -490,8 +513,27 @@ export class Coordinator {
   private async spawnAndInitWorker(): Promise<void> {
     const worker = this.spawnWorker();
     this.worker = worker;
+    this.workerFailure = null;
     this.activeWorkerGeneration = null;
+    try {
+      await this.initWorker(worker);
+    } catch (err) {
+      this.dropWorker(worker, TachibanaError.fromUnknown(err));
+      throw err;
+    }
+  }
 
+  /** Stops a worker that cannot be used any more, unless another one has already replaced it. */
+  private dropWorker(worker: WorkerLike, reason: TachibanaError): void {
+    if (this.worker !== worker) return;
+    worker.terminate();
+    this.worker = null;
+    this.activeWorkerGeneration = null;
+    this.workerFailure = reason;
+    this.rejectAllLocalPending(reason);
+  }
+
+  private async initWorker(worker: WorkerLike): Promise<void> {
     worker.onmessage = (event: MessageEvent<WorkerOutboundMessage>) => {
       this.handleWorkerMessage(event.data);
     };
@@ -500,8 +542,7 @@ export class Coordinator {
         "WorkerClosed",
         event.message || "Dedicated Worker crashed unexpectedly",
       );
-      this.activeWorkerGeneration = null;
-      this.rejectAllLocalPending(err);
+      this.dropWorker(worker, err);
     };
 
     const config: WorkerInitConfig = {
@@ -523,10 +564,6 @@ export class Coordinator {
       initResult.workerGeneration.length === 0 ||
       initResult.contractSchemaVersion !== HOST_CONTRACT_SCHEMA_VERSION
     ) {
-      worker.terminate();
-      if (this.worker === worker) {
-        this.worker = null;
-      }
       throw new TachibanaError(
         "UnsupportedContractVersion",
         `Worker reported unsupported host contract version (expected ${HOST_CONTRACT_SCHEMA_VERSION}, got ${initResult?.contractSchemaVersion ?? "unknown"})`,
@@ -588,6 +625,58 @@ export class Coordinator {
     this.localPending.clear();
   }
 
+  private rejectAllFollowerPending(err: TachibanaError): void {
+    const entries = [...this.followerPending.values()];
+    this.followerPending.clear();
+    for (const pending of entries) {
+      pending.reject(err);
+    }
+  }
+
+  /**
+   * Watches the leader tab while this tab waits for its answers. A tab that the system suspended keeps its lock, so no
+   * other tab is elected and the calls would wait forever.
+   */
+  private startLeaderCheck(): void {
+    if (this.leaderCheck !== null) return;
+    this.missedLeaderChecks = 0;
+    this.sendPing();
+    this.leaderCheck = setInterval(() => {
+      if (this.followerPending.size === 0) {
+        this.stopLeaderCheck();
+        return;
+      }
+      this.missedLeaderChecks += 1;
+      if (this.missedLeaderChecks < LEADER_CHECK_MISSES) {
+        this.sendPing();
+        return;
+      }
+      this.stopLeaderCheck();
+      this.rejectAllFollowerPending(
+        new TachibanaError(
+          "LeaderDisconnected",
+          "The tab that owns the dictionaries does not respond; it may be suspended in the background. " +
+            "A write sent to it can still complete when it resumes",
+        ),
+      );
+    }, LEADER_CHECK_INTERVAL_MS);
+  }
+
+  private stopLeaderCheck(): void {
+    if (this.leaderCheck === null) return;
+    clearInterval(this.leaderCheck);
+    this.leaderCheck = null;
+  }
+
+  private sendPing(): void {
+    this.postBroadcast({
+      kind: "ping",
+      from: this.tabId,
+      rpcVersion: RPC_PROTOCOL_VERSION,
+      contractSchemaVersion: HOST_CONTRACT_SCHEMA_VERSION,
+    });
+  }
+
   private postBroadcast(msg: BroadcastMessage): void {
     try {
       this.channel?.postMessage(msg);
@@ -598,18 +687,29 @@ export class Coordinator {
 
   private handleBroadcast(msg: BroadcastMessage): void {
     if (this.role === "closed") return;
+    if (msg.kind !== "ping" && msg.kind !== "rpc-req" && msg.kind !== "changed") {
+      this.missedLeaderChecks = 0;
+    }
 
     switch (msg.kind) {
       case "ping": {
-        if (this.role === "leader" && this.workerReady) {
-          void this.workerReady.then(() => {
-            if (this.role === "leader") {
-              this.announceLeaderReady();
-            }
-          });
+        if (this.role === "leader") {
+          // At once, also while the worker starts: opening a large installation takes longer than a check.
+          this.postBroadcast({ kind: "leader-alive", leaderId: this.tabId });
+          this.ensureWorker().then(
+            () => {
+              if (this.role === "leader") {
+                this.announceLeaderReady();
+              }
+            },
+            // The calls that need the worker report the failure.
+            () => {},
+          );
         }
         break;
       }
+      case "leader-alive":
+        break;
       case "leader-ready": {
         const versionErr = checkPeerVersions(
           msg.rpcVersion,
@@ -629,10 +729,7 @@ export class Coordinator {
           this.activeWorkerGeneration = null;
           this.leaderIncompatibleError = err;
           this.rejectLeaderWaiters(err);
-          for (const pending of this.followerPending.values()) {
-            pending.reject(err);
-          }
-          this.followerPending.clear();
+          this.rejectAllFollowerPending(err);
           break;
         }
         const previousLeader = this.activeLeaderId;
@@ -718,9 +815,7 @@ export class Coordinator {
     expectedWorkerGeneration?: string,
   ): Promise<void> {
     try {
-      if (this.workerReady) {
-        await this.workerReady;
-      }
+      await this.ensureWorker();
       const generationAtDispatch = this.activeWorkerGeneration;
       if (
         HANDLE_DEPENDENT_METHODS.has(method) &&
@@ -823,9 +918,7 @@ export class Coordinator {
     }
 
     if (this.role === "leader" || this.role === "isolated") {
-      if (this.workerReady) {
-        await this.workerReady;
-      }
+      await this.ensureWorker();
       this.validateHandleForDispatch(method, args);
       const generationAtDispatch = this.activeWorkerGeneration;
       const value = await this.sendToWorker(
@@ -871,6 +964,7 @@ export class Coordinator {
         method,
         args: preparedArgs,
       });
+      this.startLeaderCheck();
     });
   }
 
@@ -919,6 +1013,7 @@ export class Coordinator {
     const prevRole = this.role;
     this.role = "closed";
 
+    this.stopLeaderCheck();
     this.standbyAbort?.abort();
     this.standbyAbort = null;
 
@@ -939,10 +1034,7 @@ export class Coordinator {
     const closedErr = new TachibanaError("WorkerClosed", "Tachibana client closed");
     this.rejectLeaderWaiters(closedErr);
     this.rejectAllLocalPending(closedErr);
-    for (const pending of this.followerPending.values()) {
-      pending.reject(closedErr);
-    }
-    this.followerPending.clear();
+    this.rejectAllFollowerPending(closedErr);
 
     this.channel?.close();
     this.channel = null;

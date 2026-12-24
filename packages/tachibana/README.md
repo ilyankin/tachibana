@@ -99,6 +99,9 @@ the import ends. They parse and compress term banks; the first worker alone read
 | Custom `workerUrl` | The extra workers load the same script. Its URL must stay valid during the import, so revoke a `blob:` URL later. |
 | `navigator.hardwareConcurrency` is 1, CSP forbids the workers, or they fail | The first worker imports the dictionary alone. |
 
+The worker reads a `Blob` or `File` in parts, so prefer them to `Uint8Array` for large archives. An unreadable file, for
+example one that changed on disk after the user picked it, fails with `InvalidArchive`.
+
 A Kolobok import took 3.8 s instead of 7.5 s in Chromium on an Apple Silicon Mac, and the peak memory of the page's
 process grew from about 450 MB to 500 MB.
 
@@ -118,6 +121,19 @@ open with `{ storage: "memory" }`.
 | A tab connects | The peers check `RPC_PROTOCOL_VERSION = 2` and `HOST_CONTRACT_SCHEMA_VERSION = 2`. A mismatch raises `UnsupportedContractVersion` before the worker receives the request. |
 | A tab changes the catalog or configuration | All tabs receive `onChange` for `install`, `delete`, `rename`, `setEnabled`, `setOrder`, `configure` and Sudachi changes. |
 | The owner closes or crashes | A standby tab takes the lock and opens the same directory. The client retries reads such as `lookupWords`, `resolve` and `analyzeText`. For `loadSelected` or `releaseResolution`, [resolve again](#lazy-article-loading). |
+| The worker crashes, for example out of memory | Calls in flight reject with `WorkerClosed`. In OPFS mode the next call starts another worker with the same dictionaries; repeat `configure` and load Sudachi again. In memory mode the dictionaries are lost: calls keep rejecting until you open another client or call `cancelImport()`. |
+| The owner tab stops answering for about 15 s, for example because the system suspended it | Calls in flight in other tabs reject with `LeaderDisconnected`. A write can still complete when the owner resumes, so check `list()` before repeating it. |
+
+## Storage eviction
+
+A browser may delete the dictionaries of a site when it runs out of space, and Safari also after a period without
+visits. Ask it to keep them from the page, not from a worker:
+
+```ts
+const kept = await navigator.storage.persist();
+```
+
+Firefox shows the user a permission prompt. Call it after the first `install`, when the request makes sense to them.
 
 ## Optional Sudachi analyzer
 
