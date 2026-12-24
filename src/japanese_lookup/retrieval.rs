@@ -9,7 +9,7 @@ use super::{
 };
 use crate::diagnostics::Observer;
 use crate::diagnostics::{Reason, Stage, Trace, TraceEvent};
-use crate::language::{cost, deinflect, japanese};
+use crate::language::{deinflect, japanese};
 use crate::ranking::RankedHit;
 use crate::storage::filter::{FxHashMap, FxHashSet};
 use crate::{
@@ -115,7 +115,7 @@ pub(super) fn collect(
     if generated.depth_limited {
         result.limits_reached.push(JapaneseLookupLimit::Depth);
     }
-    let mut candidates = generated.items;
+    let mut candidates = generated.items();
     result.stats.candidates_generated = u32::try_from(candidates.len()).unwrap_or(u32::MAX);
     if options.context.filter_katakana_names {
         cancellation.check()?;
@@ -147,11 +147,8 @@ pub(super) fn collect(
         candidates.sort_by_key(|candidate| {
             (
                 Reverse(candidate.source_chars),
-                candidate
-                    .normalizations
-                    .iter()
-                    .any(|s| s.rule == crate::NormalizationRule::HiraganaToKatakana),
-                cost::path(&candidate.normalizations, &candidate.steps),
+                candidate.reverse_kana,
+                candidate.cost,
                 candidate.span.start(),
             )
         });
@@ -159,12 +156,9 @@ pub(super) fn collect(
         candidates.sort_by_key(|candidate| {
             (
                 Reverse(candidate.source_chars),
-                candidate
-                    .normalizations
-                    .iter()
-                    .any(|s| s.rule == crate::NormalizationRule::HiraganaToKatakana),
-                !candidate.steps.is_empty(),
-                candidate.steps.len(),
+                candidate.reverse_kana,
+                candidate.depth != 0,
+                candidate.depth,
                 !candidate.normalizations.is_empty(),
                 candidate.normalizations.len(),
                 candidate.span.start(),
@@ -232,7 +226,7 @@ pub(super) fn collect(
                                 hit,
                                 span: candidate.span,
                                 normalizations: candidate.normalizations.clone(),
-                                transformations: candidate.steps.clone(),
+                                transformations: candidate.steps(),
                                 form_of: Vec::new(),
                             }),
                     );
@@ -243,7 +237,7 @@ pub(super) fn collect(
                                 hit: hit.clone(),
                                 span: candidate.span,
                                 normalizations: candidate.normalizations.clone(),
-                                transformations: candidate.steps.clone(),
+                                transformations: candidate.steps(),
                                 form_of: Vec::new(),
                             };
                             trace.omitted(
@@ -354,7 +348,7 @@ fn lookup_ranked(
                         hit: found.hit.clone(),
                         span: candidate.span,
                         normalizations: candidate.normalizations.clone(),
-                        transformations: candidate.steps.clone(),
+                        transformations: candidate.steps(),
                         form_of: Vec::new(),
                     },
                     found.score.clone(),
