@@ -1,6 +1,6 @@
 //! Exact ordering of source JSON scores without converting them to floating point.
 
-use crate::{Error, LookupHit};
+use crate::{Error, LookupHit, MatchKind};
 use std::cmp::Ordering;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -298,18 +298,6 @@ pub(crate) fn is_json_number(raw: &str) -> bool {
     i == bytes.len()
 }
 
-pub(crate) fn compare_scores(left: &str, right: &str) -> Ordering {
-    if let (Some(a), Some(b)) = (parse_json_i64(left.trim()), parse_json_i64(right.trim())) {
-        return a.cmp(&b);
-    }
-    match (Score::parse(left), Score::parse(right)) {
-        (Ok(a), Ok(b)) => a.cmp(&b),
-        (Ok(_), Err(_)) => Ordering::Greater,
-        (Err(_), Ok(_)) => Ordering::Less,
-        (Err(_), Err(_)) => left.cmp(right),
-    }
-}
-
 #[derive(Debug, Clone)]
 pub(crate) struct RankedHit {
     pub hit: LookupHit,
@@ -318,10 +306,30 @@ pub(crate) struct RankedHit {
     pub frequency: Option<i64>,
 }
 
+impl RankedHit {
+    /// Order of the entries of one dictionary found by one key: a matching headword before a matching reading, then the
+    /// higher score, the more frequent word, words without a frequency last, and archive order.
+    pub(crate) fn cmp_in_key(&self, other: &Self) -> Ordering {
+        let by_reading = |ranked: &Self| ranked.hit.matched_as == MatchKind::Reading;
+        by_reading(self)
+            .cmp(&by_reading(other))
+            .then_with(|| other.score.cmp(&self.score))
+            .then_with(|| self.frequency.is_none().cmp(&other.frequency.is_none()))
+            .then_with(|| self.frequency.cmp(&other.frequency))
+            .then_with(|| self.hit.entry.entry.0.cmp(&other.hit.entry.entry.0))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::assert_matches;
+
+    fn compare_scores(left: &str, right: &str) -> Ordering {
+        Score::parse(left)
+            .unwrap()
+            .cmp(&Score::parse(right).unwrap())
+    }
 
     #[test]
     fn orders_json_scores_exactly_including_large_integers_and_exponents() {

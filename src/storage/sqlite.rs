@@ -10,9 +10,8 @@ use crate::{
     installation::SnapshotPin,
     meta::Tag,
     model::{Entry, FormOf, SourceLocation, TermEntry},
-    ranking::{RankedHit, Score, compare_scores},
+    ranking::{RankedHit, Score},
 };
-use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 #[cfg(feature = "import")]
@@ -108,22 +107,20 @@ const LOOKUP_SQL: &str = "SELECT id,bank,row,term,reading,rules_mask FROM entrie
       AND (rules_mask & ?3) = ?3
     ORDER BY id LIMIT +?2";
 const FORM_OF_TARGETS_SQL: &str =
-    "SELECT id, bank, row, term, reading, rules_mask, score_int, score_frac,
-        CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END
+    "SELECT id, bank, row, term, reading, rules_mask, score_int, score_frac
     FROM entries WHERE term = +?1 OR (reading != '' AND reading = +?1)
     ORDER BY id LIMIT +?2";
 const FORM_OF_LINKS_SQL: &str =
     "SELECT position,term,rules_json FROM form_of WHERE entry_id=+?1 ORDER BY position LIMIT +?2";
 const TERM_META_SQL: &str =
     "SELECT mode, reading, data FROM term_meta WHERE term = +?1 ORDER BY id";
-/// One key of a ranked batch. Rows are ranked before LIMIT: a later row may be the preferred spelling or score.
-const RANKED_SQL: &str = "SELECT id, bank, row, term, reading, rules_mask, score_int, score_frac,
-        CASE WHEN ?4 THEN jp_frequency(term, reading) ELSE NULL END AS frequency_key
+/// All rows of one key of a ranked batch, for [`Reader::ranked_key`] to order: most keys hold a single row, which
+/// SQLite's sorter would only slow down.
+const RANKED_SQL: &str = "SELECT id, bank, row, term, reading, rules_mask, score_int, score_frac
     FROM entries
-    WHERE (term = +?1 OR (reading != '' AND reading = +?1)) AND (rules_mask & ?3) = ?3
-    ORDER BY (term = ?1) DESC, score_int DESC, (score_frac IS NOT NULL) DESC,
-        score_frac COLLATE jp_score DESC, frequency_key NULLS LAST, id
-    LIMIT +?2";
+    WHERE (term = +?1 OR (reading != '' AND reading = +?1)) AND (rules_mask & ?2) = ?2";
+/// Rows of one key held before the first cut to the limit. Larger than any key of the dictionaries we measured.
+const RANKED_ROWS: usize = 64;
 
 #[cfg(feature = "import")]
 fn compute_rules_mask(rules: &str, has_form_of: bool) -> i64 {
@@ -443,6 +440,7 @@ pub(crate) struct Reader {
     article_reads: std::cell::Cell<usize>,
     filter: super::filter::TermFilter,
     meta_filter: super::filter::TermFilter,
+    frequency: Option<Arc<FrequencyDictionary>>,
     pub info: DictionaryInfo,
     pub metadata: DictionaryMetadata,
 }
@@ -618,24 +616,6 @@ impl Reader {
             .pragma_update(None, "mmap_size", MMAP_BYTES)
             .map_err(Error::storage)?;
         validate(&connection, SNAPSHOT_APP, "snapshot")?;
-        connection
-            .create_collation("jp_score", compare_scores)
-            .map_err(Error::storage)?;
-        connection
-            .create_scalar_function(
-                "jp_frequency",
-                2,
-                FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-                move |context| {
-                    let term = context.get_raw(0).as_str()?;
-                    let reading = context.get_raw(1).as_str()?;
-                    let effective = if reading.is_empty() { term } else { reading };
-                    Ok(frequency
-                        .as_ref()
-                        .and_then(|profile| profile.order_key(term, effective)))
-                },
-            )
-            .map_err(Error::storage)?;
         let (info, metadata) = load_summary(&connection, dictionary, snapshot)?;
         let (bodies, filter, meta_filter) = open_codec(&connection, &info)?;
         Ok(Self {
@@ -648,6 +628,7 @@ impl Reader {
             article_reads: std::cell::Cell::new(0),
             filter,
             meta_filter,
+            frequency,
             info,
             metadata,
         })
@@ -795,7 +776,6 @@ impl Reader {
         if queries.is_empty() {
             return Ok(results);
         }
-        let limit = i64::try_from(limit).map_err(|_| Error::InvalidLimit)?;
         // The limit bounds all returned headers together, not each query separately.
         let mut remaining = limit;
         let mut statement = self
@@ -803,7 +783,7 @@ impl Reader {
             .prepare_cached(RANKED_SQL)
             .map_err(Error::storage)?;
         for (result, &(query, class)) in results.iter_mut().zip(queries) {
-            if remaining <= 0 {
+            if remaining == 0 {
                 break;
             }
             if !self.filter.contains(query) {
@@ -811,38 +791,74 @@ impl Reader {
             }
             let mask = class.map_or(0, InflectionClass::rule_bit);
             let rows = statement
-                .query_map(params![query, remaining, mask, frequency], |row| {
-                    Ok((
-                        (
-                            row.get(0)?,
-                            row.get(1)?,
-                            row.get(2)?,
-                            row.get(3)?,
-                            row.get(4)?,
-                            (row.get::<_, i64>(5)? & HAS_FORM_OF_BIT) != 0,
-                        ),
-                        row.get(6)?,
-                        row.get::<_, Option<String>>(7)?,
-                        row.get(8)?,
-                    ))
-                })
+                .query(params![query, mask])
                 .map_err(Error::storage)?;
-            for row in rows {
-                let (header, score_int, score_text, frequency) = row.map_err(Error::storage)?;
-                let score = match score_text {
-                    None => Score::Int(score_int),
-                    Some(raw) => Score::parse(&raw)?,
-                };
-                result.push(RankedHit {
-                    hit: self.build_hit(query, header)?,
-                    score,
-                    dictionary_order: 0,
-                    frequency,
-                });
-                remaining -= 1;
-            }
+            *result = self.ranked_key(query, rows, remaining, frequency)?;
+            remaining -= result.len();
         }
         Ok(results)
+    }
+
+    /// The best `limit` rows of one key. Every row is ranked before the cut: a later row may be the preferred spelling
+    /// or score. A key with many homographs is cut as it is read, so its size does not set the memory use.
+    fn ranked_key(
+        &self,
+        query: &str,
+        mut rows: rusqlite::Rows<'_>,
+        limit: usize,
+        frequency: bool,
+    ) -> Result<Vec<RankedHit>, Error> {
+        let held = limit.saturating_mul(2).max(RANKED_ROWS);
+        let mut ranked = Vec::new();
+        while let Some(row) = rows.next().map_err(Error::storage)? {
+            if ranked.len() == held {
+                ranked.sort_unstable_by(RankedHit::cmp_in_key);
+                ranked.truncate(limit);
+            }
+            ranked.push(self.ranked_hit(query, row, frequency)?);
+        }
+        ranked.sort_unstable_by(RankedHit::cmp_in_key);
+        ranked.truncate(limit);
+        Ok(ranked)
+    }
+
+    /// A row of [`RANKED_SQL`] or [`FORM_OF_TARGETS_SQL`].
+    fn ranked_hit(
+        &self,
+        query: &str,
+        row: &rusqlite::Row<'_>,
+        frequency: bool,
+    ) -> Result<RankedHit, Error> {
+        let header = (
+            row.get(0).map_err(Error::storage)?,
+            row.get(1).map_err(Error::storage)?,
+            row.get(2).map_err(Error::storage)?,
+            row.get(3).map_err(Error::storage)?,
+            row.get(4).map_err(Error::storage)?,
+            (row.get::<_, i64>(5).map_err(Error::storage)? & HAS_FORM_OF_BIT) != 0,
+        );
+        let hit = self.build_hit(query, header)?;
+        let score = match row.get_ref(7).map_err(Error::storage)?.as_str_or_null() {
+            Ok(None) => Score::Int(row.get(6).map_err(Error::storage)?),
+            Ok(Some(raw)) => Score::parse(raw)?,
+            Err(error) => return Err(Error::storage(error.into())),
+        };
+        let effective = if hit.reading.is_empty() {
+            &hit.term
+        } else {
+            &hit.reading
+        };
+        let frequency = self
+            .frequency
+            .as_ref()
+            .filter(|_| frequency)
+            .and_then(|profile| profile.order_key(&hit.term, effective));
+        Ok(RankedHit {
+            hit,
+            score,
+            dictionary_order: 0,
+            frequency,
+        })
     }
 
     /// Keep the same source order as unranked FormOf resolution when a budget cuts off the targets.
@@ -860,37 +876,14 @@ impl Reader {
             .connection
             .prepare_cached(FORM_OF_TARGETS_SQL)
             .map_err(Error::storage)?;
-        let rows = statement
-            .query_map(params![query, limit, frequency], |row| {
-                Ok((
-                    (
-                        row.get(0)?,
-                        row.get(1)?,
-                        row.get(2)?,
-                        row.get(3)?,
-                        row.get(4)?,
-                        (row.get::<_, i64>(5)? & HAS_FORM_OF_BIT) != 0,
-                    ),
-                    row.get(6)?,
-                    row.get::<_, Option<String>>(7)?,
-                    row.get(8)?,
-                ))
-            })
+        let mut rows = statement
+            .query(params![query, limit])
             .map_err(Error::storage)?;
-        rows.map(|row| {
-            let (header, score_int, score_text, frequency) = row.map_err(Error::storage)?;
-            let score = match score_text {
-                None => Score::Int(score_int),
-                Some(raw) => Score::parse(&raw)?,
-            };
-            Ok(RankedHit {
-                hit: self.build_hit(query, header)?,
-                score,
-                dictionary_order: 0,
-                frequency,
-            })
-        })
-        .collect()
+        let mut targets = Vec::new();
+        while let Some(row) = rows.next().map_err(Error::storage)? {
+            targets.push(self.ranked_hit(query, row, frequency)?);
+        }
+        Ok(targets)
     }
 
     fn build_hit(

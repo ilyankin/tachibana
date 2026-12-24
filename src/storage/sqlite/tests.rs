@@ -1,6 +1,7 @@
 //! Cost invariants of the reader that results cannot show.
 use super::{
-    FORM_OF_LINKS_SQL, FORM_OF_TARGETS_SQL, LOOKUP_SQL, RANKED_SQL, Reader, TERM_META_SQL,
+    FORM_OF_LINKS_SQL, FORM_OF_TARGETS_SQL, LOOKUP_SQL, RANKED_ROWS, RANKED_SQL, Reader,
+    TERM_META_SQL,
 };
 use crate::{
     CancellationToken, Catalog, EntryId, EntryRef, engine::header_batch::install, storage::Location,
@@ -138,6 +139,50 @@ fn ranked_batch_shares_one_budget_across_keys_in_key_order() {
     assert_eq!(found(2), expect([&["はし", "橋"], &[], &[]]));
     assert_eq!(found(4), expect([&["はし", "橋", "箸"], &[], &["飲む"]]));
     assert_eq!(found(99), expect([&["はし", "橋", "箸"], &[], &["飲む"]]));
+}
+
+/// More homographs than a reader holds at once, with equal, fractional and huge scores: every limit returns a prefix of
+/// the full order.
+#[test]
+fn ranked_key_cuts_after_ranking_all_rows() {
+    let temp = tempfile::tempdir().unwrap();
+    let catalog = Catalog::open(temp.path()).unwrap();
+    let scores = ["0", "7", "-0.5", "7.25", "1e30", "7"];
+    let mut rows: Vec<serde_json::Value> = (0..4 * RANKED_ROWS)
+        .map(|i| {
+            let score: serde_json::Value = serde_json::from_str(scores[i % scores.len()]).unwrap();
+            json!([format!("語{i}"), "かな", "", "", score, ["x"], i, ""])
+        })
+        .collect();
+    rows.push(json!(["かな", "", "", "", -9, ["headword"], 0, ""]));
+    let count = rows.len();
+    let info = install(&catalog, "Homographs", json!(rows), json!([]), None);
+    let reader = Reader::open(
+        &Location::Directory(temp.path().into()),
+        &info.dictionary_id,
+        &info.snapshot_id,
+        None,
+    )
+    .unwrap();
+    let ids = |limit| -> Vec<i64> {
+        let found = reader
+            .lookup_ranked_batch(&[("かな", None)], limit, false)
+            .unwrap();
+        found[0].iter().map(|row| row.hit.entry.entry.0).collect()
+    };
+    // The headword wins over any score, then scores descend, and equal ones keep archive order.
+    let mut expected = vec![count as i64];
+    for group in [&[4][..], &[3], &[1, 5], &[0], &[2]] {
+        expected.extend(
+            (0..count - 1)
+                .filter(|i| group.contains(&(i % 6)))
+                .map(|i| i as i64 + 1),
+        );
+    }
+    assert_eq!(ids(count + 1), expected);
+    for limit in [1, 2, 31, 32, 33, RANKED_ROWS, RANKED_ROWS + 1, count] {
+        assert_eq!(ids(limit), expected[..limit], "limit {limit}");
+    }
 }
 
 #[test]
