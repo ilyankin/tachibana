@@ -164,6 +164,10 @@ await db.configure({
 | `@ilyankin/tachibana/worker` | Dedicated Web Worker script |
 | `@ilyankin/tachibana/wasm` | Raw `wasm-bindgen --target web` bindings and `.wasm` binary |
 
+## Upgrading from `0.3.x`
+
+`0.4.0` needs no code changes and opens dictionaries installed by `0.3.0`. Reinstall a dictionary to load its articles faster. `0.3.0` cannot open dictionaries installed by `0.4.0`, so reload older tabs after deploying the update.
+
 ## Migrating from `0.2.x`
 
 `0.3.0` adopts Tachibana host contract v2 (`schema_version: 2`). Replace `lookupReader` with `resolve` + `loadSelected` + `releaseResolution`, and replace `lookupReaderCards` with `lookupWords`. See [the v2 migration guide](https://github.com/ilyankin/tachibana/blob/main/docs/migration-v2.md).

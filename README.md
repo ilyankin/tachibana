@@ -38,7 +38,7 @@ In all four examples, 食 starts at UTF-16 offset 9.
 
 ### CLI quickstart
 
-Download the [CLI for your platform](https://github.com/ilyankin/tachibana/releases/tag/v2.0.0),
+Download the [CLI for your platform](https://github.com/ilyankin/tachibana/releases/tag/v2.1.0),
 extract the archive and put `tachibana` on your `PATH`. You can also [build it from source](docs/cli.md#install).
 Run these commands from the directory containing the dictionary ZIP.
 
@@ -56,7 +56,7 @@ and the same word spans `27..42`. See the [CLI reference](docs/cli.md) for JSON 
 Create a new Cargo project with Rust 1.100 or newer. In the project directory, add Tachibana.
 
 ```sh
-cargo add tachibana@2.0.0
+cargo add tachibana@2.1.0
 ```
 
 Place `dictionary.zip` next to `Cargo.toml`. Save this example as `src/main.rs` and run `cargo run`. It prints `食べる [たべる]`.
@@ -112,7 +112,7 @@ Add the dependency to `commonMain` in your Gradle build (Android `arm64-v8a` / `
 
 ```kotlin
 commonMain.dependencies {
-    implementation("io.github.ilyankin:tachibana-kmp:2.0.0")
+    implementation("io.github.ilyankin:tachibana-kmp:2.1.0")
 }
 ```
 
@@ -162,7 +162,7 @@ The [evaluation guide](docs/evaluation/README.md) shows how to check word rankin
 
 | Topic | Guide |
 |---|---|
-| Rust API and Cargo features | [Rustdoc](https://docs.rs/tachibana/2.0.0/tachibana/), [API guide](docs/api.md) |
+| Rust API and Cargo features | [Rustdoc](https://docs.rs/tachibana/2.1.0/tachibana/), [API guide](docs/api.md) |
 | Upgrading clients and host bindings | [Migration to 2.0](docs/migration-v2.md), [Host contract](docs/api.md#host-contract) |
 | Installations and snapshots | [Storage](docs/storage.md) |
 | WebAssembly and browser npm package | [`@ilyankin/tachibana`](packages/tachibana/README.md), [Platforms](docs/platforms.md) |

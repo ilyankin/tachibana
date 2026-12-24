@@ -70,7 +70,7 @@ The same dependency also works with the authenticated GitHub Packages repository
 
 ```kotlin
 commonMain.dependencies {
-    implementation("io.github.ilyankin:tachibana-kmp:2.0.0")
+    implementation("io.github.ilyankin:tachibana-kmp:2.1.0")
 }
 ```
 

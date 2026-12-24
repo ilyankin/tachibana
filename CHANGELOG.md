@@ -1,9 +1,13 @@
 # Changelog
 
-## Unreleased
+## 2.1.0
+
+Tachibana 2.1 makes lookups and dictionary imports faster. Existing code and installations keep working.
+The matching packages are `io.github.ilyankin:tachibana-kmp` 2.1.0 and `@ilyankin/tachibana` 0.4.0.
 
 - **Faster lookups and article loading.** Existing installations need no reimport, but only newly imported
-  dictionaries use the faster article format. Tachibana 2.0.0 cannot open dictionaries imported by this version.
+  dictionaries use the faster article format. Tachibana 2.0.0 and
+  `@ilyankin/tachibana` 0.3.0 cannot open dictionaries imported by this version.
 - **Faster imports.** Importing a large term dictionary takes about a third of the time in native builds and in the
   browser. Term banks are prepared on up to three extra threads, or two extra Web Workers for the duration of the import.
   The progress callback still runs on the calling thread, and the browser package still needs no COOP or COEP headers.
