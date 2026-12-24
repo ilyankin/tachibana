@@ -105,6 +105,30 @@ fn compute_rules_mask(rules: &str, has_form_of: bool) -> i64 {
     mask
 }
 
+// A parameter is written `+?N` where SQLite would otherwise estimate with its value: a bare `?N` in an indexed
+// comparison or in LIMIT recompiles the cached statement whenever the value changes.
+const LOOKUP_SQL: &str = "SELECT id,bank,row,term,reading,rules_mask FROM entries
+    WHERE (term = +?1 OR (reading != '' AND reading = +?1 AND ?4 = 0))
+      AND (rules_mask & ?3) = ?3
+    ORDER BY id LIMIT +?2";
+const FORM_OF_TARGETS_SQL: &str =
+    "SELECT id, bank, row, term, reading, rules_mask, score_int, score_frac,
+        CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END
+    FROM entries WHERE term = +?1 OR (reading != '' AND reading = +?1)
+    ORDER BY id LIMIT +?2";
+const FORM_OF_LINKS_SQL: &str =
+    "SELECT position,term,rules_json FROM form_of WHERE entry_id=+?1 ORDER BY position LIMIT +?2";
+const TERM_META_SQL: &str =
+    "SELECT mode, reading, data FROM term_meta WHERE term = +?1 ORDER BY id";
+/// One key of a ranked batch. Rows are ranked before LIMIT: a later row may be the preferred spelling or score.
+const RANKED_SQL: &str = "SELECT id, bank, row, term, reading, rules_mask, score_int, score_frac,
+        CASE WHEN ?4 THEN jp_frequency(term, reading) ELSE NULL END AS frequency_key
+    FROM entries
+    WHERE (term = +?1 OR (reading != '' AND reading = +?1)) AND (rules_mask & ?3) = ?3
+    ORDER BY (term = ?1) DESC, score_int DESC, (score_frac IS NOT NULL) DESC,
+        score_frac COLLATE jp_score DESC, frequency_key NULLS LAST, id
+    LIMIT +?2";
+
 #[cfg(feature = "import")]
 pub(crate) struct Writer {
     connection: Connection,
@@ -626,12 +650,7 @@ impl Reader {
         let mut hits = Vec::new();
         let mut statement = self
             .connection
-            .prepare_cached(
-                "SELECT id,bank,row,term,reading,rules_mask FROM entries
-             WHERE (term = ?1 OR (reading != '' AND reading = ?1 AND ?4 = 0))
-               AND (rules_mask & ?3) = ?3
-             ORDER BY id LIMIT +?2",
-            )
+            .prepare_cached(LOOKUP_SQL)
             .map_err(Error::storage)?;
         let rows = statement
             .query_map(
@@ -737,83 +756,51 @@ impl Reader {
             return Ok(results);
         }
         let limit = i64::try_from(limit).map_err(|_| Error::InvalidLimit)?;
-        let mut filtered_ords = Vec::with_capacity(queries.len());
-        let mut filtered_queries = Vec::with_capacity(queries.len());
-        for (ord, &(query, class)) in queries.iter().enumerate() {
-            if self.filter.contains(query) {
-                filtered_ords.push(ord);
-                filtered_queries.push((query, class.map_or(0, InflectionClass::rule_bit)));
-            }
-        }
-        if filtered_queries.is_empty() {
-            return Ok(results);
-        }
-        let payload = serde_json::to_string(&filtered_queries).map_err(json_error)?;
-        // Rank before LIMIT: a later row may be the preferred spelling or score.
-        // The outer limit bounds all returned headers, not each query separately.
-        // `LIMIT +?2`, here and in the other queries: a bare `LIMIT ?2` lets SQLite plan with the bound value, so a
-        // new limit (the engine passes what is left of its budget) recompiles the cached statement on every call; the
-        // unary plus keeps one plan for every value.
+        // The limit bounds all returned headers together, not each query separately.
+        let mut remaining = limit;
         let mut statement = self
             .connection
-            .prepare_cached(
-                "WITH queries(ord, q, mask) AS (
-                 SELECT key, value->>0, value->>1 FROM json_each(?1)
-             )
-             SELECT q.ord, e.id, e.bank, e.row, e.term, e.reading, e.rules_mask,
-                    e.score_int, e.score_frac,
-                    CASE WHEN ?3 THEN jp_frequency(e.term, e.reading) ELSE NULL END AS frequency_key
-             FROM queries q
-             JOIN entries e ON e.id IN (
-                 SELECT id FROM entries
-                 WHERE (term = q.q OR (reading != '' AND reading = q.q))
-                   AND (rules_mask & q.mask) = q.mask
-                 ORDER BY (term = q.q) DESC, score_int DESC, (score_frac IS NOT NULL) DESC,
-                     score_frac COLLATE jp_score DESC,
-                     CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END NULLS LAST, id
-                 LIMIT +?2
-             )
-             ORDER BY q.ord, (e.term = q.q) DESC, e.score_int DESC,
-                      (e.score_frac IS NOT NULL) DESC, e.score_frac COLLATE jp_score DESC,
-                      frequency_key NULLS LAST, e.id
-             LIMIT +?2",
-            )
+            .prepare_cached(RANKED_SQL)
             .map_err(Error::storage)?;
-        let rows = statement
-            .query_map(params![payload, limit, frequency], |row| {
-                Ok((
-                    row.get::<_, usize>(0)?,
-                    (
-                        row.get::<_, i64>(1)?,
-                        row.get::<_, u64>(2)?,
-                        row.get::<_, u64>(3)?,
-                        row.get::<_, String>(4)?,
-                        row.get::<_, String>(5)?,
-                        (row.get::<_, i64>(6)? & HAS_FORM_OF_BIT) != 0,
-                    ),
-                    row.get::<_, i64>(7)?,
-                    row.get::<_, Option<String>>(8)?,
-                    row.get::<_, Option<i64>>(9)?,
-                ))
-            })
-            .map_err(Error::storage)?;
-        for row in rows {
-            let (idx, header, score_int, score_text, frequency) = row.map_err(Error::storage)?;
-            let Some(&ord) = filtered_ords.get(idx) else {
-                return Err(Error::InvalidStore(
-                    "batch lookup index out of bounds".into(),
-                ));
-            };
-            let score = match score_text {
-                None => Score::Int(score_int),
-                Some(raw) => Score::parse(&raw)?,
-            };
-            results[ord].push(RankedHit {
-                hit: self.build_hit(queries[ord].0, header)?,
-                score,
-                dictionary_order: 0,
-                frequency,
-            });
+        for (result, &(query, class)) in results.iter_mut().zip(queries) {
+            if remaining <= 0 {
+                break;
+            }
+            if !self.filter.contains(query) {
+                continue;
+            }
+            let mask = class.map_or(0, InflectionClass::rule_bit);
+            let rows = statement
+                .query_map(params![query, remaining, mask, frequency], |row| {
+                    Ok((
+                        (
+                            row.get(0)?,
+                            row.get(1)?,
+                            row.get(2)?,
+                            row.get(3)?,
+                            row.get(4)?,
+                            (row.get::<_, i64>(5)? & HAS_FORM_OF_BIT) != 0,
+                        ),
+                        row.get(6)?,
+                        row.get::<_, Option<String>>(7)?,
+                        row.get(8)?,
+                    ))
+                })
+                .map_err(Error::storage)?;
+            for row in rows {
+                let (header, score_int, score_text, frequency) = row.map_err(Error::storage)?;
+                let score = match score_text {
+                    None => Score::Int(score_int),
+                    Some(raw) => Score::parse(&raw)?,
+                };
+                result.push(RankedHit {
+                    hit: self.build_hit(query, header)?,
+                    score,
+                    dictionary_order: 0,
+                    frequency,
+                });
+                remaining -= 1;
+            }
         }
         Ok(results)
     }
@@ -831,12 +818,7 @@ impl Reader {
         let limit = i64::try_from(limit).map_err(|_| Error::InvalidLimit)?;
         let mut statement = self
             .connection
-            .prepare_cached(
-                "SELECT id, bank, row, term, reading, rules_mask, score_int, score_frac,
-                    CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END
-                 FROM entries WHERE term = ?1 OR (reading != '' AND reading = ?1)
-                 ORDER BY id LIMIT +?2",
-            )
+            .prepare_cached(FORM_OF_TARGETS_SQL)
             .map_err(Error::storage)?;
         let rows = statement
             .query_map(params![query, limit, frequency], |row| {
@@ -915,9 +897,10 @@ impl Reader {
             return Ok(Vec::new());
         }
         let limit = i64::try_from(limit).map_err(|_| Error::InvalidLimit)?;
-        let mut statement = self.connection.prepare_cached(
-            "SELECT position,term,rules_json FROM form_of WHERE entry_id=?1 ORDER BY position LIMIT +?2"
-        ).map_err(Error::storage)?;
+        let mut statement = self
+            .connection
+            .prepare_cached(FORM_OF_LINKS_SQL)
+            .map_err(Error::storage)?;
         let rows = statement
             .query_map(params![source.entry.0, limit], |row| {
                 Ok((
@@ -1034,7 +1017,7 @@ impl Reader {
         }
         let mut statement = self
             .connection
-            .prepare_cached("SELECT mode, reading, data FROM term_meta WHERE term = ?1 ORDER BY id")
+            .prepare_cached(TERM_META_SQL)
             .map_err(Error::storage)?;
         let rows = statement
             .query_map([term], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
@@ -1084,6 +1067,9 @@ impl Reader {
             .map_err(Error::storage)
     }
 }
+
+#[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+mod tests;
 
 /// Synchronous test probes at the first row of a batch, isolated from parallel test threads.
 #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
