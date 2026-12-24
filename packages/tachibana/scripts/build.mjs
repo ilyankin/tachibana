@@ -3,6 +3,7 @@
 
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, rmSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -14,9 +15,16 @@ const requireWasmOpt = process.env.REQUIRE_WASM_OPT === "1";
 // Faster lookup and import for a larger bundle that needs a browser with WebAssembly SIMD. Not what the package ships.
 const speed = process.env.TACHIBANA_WASM_SPEED === "1";
 const profile = speed ? "wasm-speed" : "wasm-release";
-if (speed) {
-  process.env.RUSTFLAGS = `${process.env.RUSTFLAGS ?? ""} -C target-feature=+simd128`.trim();
-}
+// Without the paths of the build machine, the same sources give the same module in any directory.
+const cargoHome = process.env.CARGO_HOME ?? path.join(homedir(), ".cargo");
+process.env.RUSTFLAGS = [
+  process.env.RUSTFLAGS,
+  `--remap-path-prefix=${repoRoot}=/tachibana`,
+  `--remap-path-prefix=${cargoHome}=/cargo`,
+  speed && "-C target-feature=+simd128",
+]
+  .filter(Boolean)
+  .join(" ");
 
 function run(cmd, args, cwd = repoRoot) {
   execFileSync(cmd, args, { cwd, stdio: "inherit" });
