@@ -88,6 +88,7 @@ impl BankWorkers for NoWorkers {
 }
 
 /// Runs an import without workers, which are all it could wait for.
+#[expect(clippy::unreachable, reason = "only the reply of a worker is pending")]
 pub(crate) fn run<T>(import: impl Future<Output = T>) -> T {
     match pin!(import).poll(&mut Context::from_waker(Waker::noop())) {
         Poll::Ready(value) => value,

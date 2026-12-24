@@ -6,6 +6,11 @@
 
 #![cfg(all(target_family = "wasm", target_os = "unknown"))]
 #![deny(unsafe_code)]
+// A panic aborts the whole WebAssembly module, so the library reports errors instead.
+#![cfg_attr(
+    not(test),
+    warn(clippy::panic, clippy::unreachable, clippy::unwrap_used)
+)]
 #[cfg(target_feature = "atomics")]
 compile_error!("tachibana-wasm requires a single-threaded wasm32 build without atomics");
 

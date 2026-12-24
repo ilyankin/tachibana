@@ -6,6 +6,12 @@
 //! also builds for Android and `wasm32-unknown-unknown`. The system dictionary (`system_*.dic` of SudachiDict) is
 //! not bundled: the host opens it by path or from bytes.
 
+// A panic aborts the whole WebAssembly module, so the library reports errors instead.
+#![cfg_attr(
+    not(test),
+    warn(clippy::panic, clippy::unreachable, clippy::unwrap_used)
+)]
+
 use std::{
     fmt,
     path::Path,

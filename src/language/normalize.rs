@@ -1177,8 +1177,8 @@ fn convert_arabic_to_kanji_numeral(input: &str) -> Option<String> {
         if ch.is_ascii_digit() {
             let mut digits = String::new();
             digits.push(ch);
-            while chars.peek().is_some_and(char::is_ascii_digit) {
-                digits.push(chars.next().unwrap());
+            while let Some(digit) = chars.next_if(char::is_ascii_digit) {
+                digits.push(digit);
             }
             if !digits.starts_with('0')
                 && digits.len() <= 4
