@@ -438,6 +438,67 @@ pub(crate) fn expand(
     if max_variants == 0 {
         return Vec::new();
     }
+    if may_rewrite(source) {
+        return expand_full(source, options, weighted, max_variants);
+    }
+    // Only the reverse kana spelling is left, the case for most Japanese fragments.
+    if !options.hiragana_to_katakana
+        || source.chars().count() < options.hiragana_to_katakana_min_chars() as usize
+    {
+        return Vec::new();
+    }
+    convert_hiragana_to_katakana(source, options.kana_script_boundary)
+        .map(|word| NormalizedVariant {
+            steps: vec![NormalizationStep {
+                from: source.to_owned(),
+                to: word.clone(),
+                rule: NormalizationRule::HiraganaToKatakana,
+            }],
+            word,
+        })
+        .into_iter()
+        .collect()
+}
+
+/// Whether any rule other than hiragana → katakana can change `source`. Each arm repeats the precondition of one
+/// converter below; a converter with a new trigger must be listed here, which `shortcut_matches_the_full_pipeline`
+/// checks. Extra hits are safe, because they only take the full pipeline.
+fn may_rewrite(source: &str) -> bool {
+    let mut previous = None;
+    source.chars().any(|ch| {
+        let before = previous.replace(ch);
+        match ch {
+            // Stretch marks, small vowels, iteration marks, middle dots, prolonged sound, combining marks.
+            'ー' | '〜' | '～' | '~' | 'ぁ' | 'ぃ' | 'ぅ' | 'ぇ' | 'ぉ' | 'ゝ' | 'ゞ' | '々'
+            | '・' | '゠' => true,
+            '\u{3099}'..='\u{309c}' => true,
+            // A repeated っ or full vowel is an emphatic sequence.
+            'っ' | 'あ' | 'い' | 'う' | 'え' | 'お' => before == Some(ch),
+            // Counter spellings need a number before them; か alone is ordinary text.
+            'か' | '箇' => before.is_some_and(is_quantifier_head),
+            'ぁ'..='ゖ' => false,
+            // Katakana, ASCII and variation selectors each have a rule of their own.
+            '\u{30a1}'..='\u{30fe}' | '\u{ff01}'..='\u{ff9f}' => true,
+            _ => {
+                ch.is_ascii_alphanumeric()
+                    || is_variation_selector(ch)
+                    || KANJI_VARIANTS
+                        .binary_search_by_key(&ch, |&(variant, _)| variant)
+                        .is_ok()
+                    || !(is_nfkc_stable(ch)
+                        || unicode_normalization::is_nfkc_quick(std::iter::once(ch))
+                            == unicode_normalization::IsNormalized::Yes)
+            }
+        }
+    })
+}
+
+fn expand_full(
+    source: &str,
+    options: &NormalizationOptions,
+    weighted: bool,
+    max_variants: usize,
+) -> Vec<NormalizedVariant> {
     let mut variants: Vec<NormalizedVariant> = Vec::new();
 
     let mut seeds = vec![(source.to_owned(), Vec::<NormalizationStep>::new())];
@@ -1385,6 +1446,53 @@ fn hiragana_vowel(ch: char) -> Option<char> {
 
 #[cfg(test)]
 mod tests {
+    /// The shortcut in `expand` must not lose or reorder a single variant of the full pipeline.
+    #[test]
+    fn shortcut_matches_the_full_pipeline() {
+        use super::{NormalizationOptions, NormalizedVariant, expand, expand_full};
+        let options = NormalizationOptions::default();
+        let plain = |found: Vec<NormalizedVariant>| {
+            found
+                .into_iter()
+                .map(|v| (v.word, v.steps))
+                .collect::<Vec<_>>()
+        };
+        let check = |source: &str| {
+            for weighted in [false, true] {
+                assert_eq!(
+                    plain(expand(source, &options, weighted, 64)),
+                    plain(expand_full(source, &options, weighted, 64)),
+                    "{source:?}"
+                );
+            }
+        };
+        // Each scalar alone and beside the neighbours that context-dependent rules look at, over the BMP and the
+        // supplementary blocks with compatibility mappings or variation selectors.
+        let scalars = [
+            0..=0xFFFF,
+            0x1D400..=0x1F2FF,
+            0x2F800..=0x2FA1F,
+            0xE0100..=0xE01EF,
+        ];
+        for ch in scalars.into_iter().flatten().filter_map(char::from_u32) {
+            for before in ["", "あ", "一"] {
+                check(&format!("{before}{ch}"));
+                check(&format!("{before}{ch}{ch}月"));
+            }
+        }
+        // Every short combination of the characters that trigger or gate a rule, mixed with ordinary text.
+        let alphabet: Vec<char> = "あいうえおかきっつゝゞぁぇアイウカッァヶヵ箇ーー〜～~゛\u{3099}ﾞｶ・゠々一二数月年国國萬万日本aZ3\u{fe00}。"
+            .chars()
+            .collect();
+        for &a in &alphabet {
+            for &b in &alphabet {
+                for &c in &alphabet {
+                    check(&[a, b, c].iter().collect::<String>());
+                }
+            }
+        }
+    }
+
     use super::*;
 
     #[test]
