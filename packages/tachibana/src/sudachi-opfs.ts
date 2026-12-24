@@ -183,7 +183,12 @@ export async function loadCachedSudachiFromOpfs<T extends SudachiUploadSink>(
       const toRead = Math.min(buffer.byteLength, totalBytes - offset);
       const view = toRead === buffer.byteLength ? buffer : buffer.subarray(0, toRead);
       const bytesRead = sync.read(view, { at: offset });
-      if (bytesRead <= 0) break;
+      if (bytesRead <= 0) {
+        throw new TachibanaError(
+          "CorruptData",
+          `Cached Sudachi dictionary ends at byte ${offset} of ${totalBytes}`,
+        );
+      }
       upload.push_chunk(bytesRead === view.byteLength ? view : view.subarray(0, bytesRead));
       offset += bytesRead;
       emit({ phase: "loading", loadedBytes: offset, totalBytes });
@@ -308,7 +313,13 @@ export async function streamSudachiSource<T extends SudachiUploadSink>(
           const { done, value } = await reader.read();
           if (done) break;
           if (!value || value.byteLength === 0) continue;
-          sync.write(value, { at: written });
+          const accepted = sync.write(value, { at: written });
+          if (accepted !== value.byteLength) {
+            throw new TachibanaError(
+              "Storage",
+              `OPFS stored ${accepted} of ${value.byteLength} bytes of the Sudachi dictionary; the storage may be full`,
+            );
+          }
           written += value.byteLength;
           emit({ phase: "writing", loadedBytes: written, totalBytes });
         }
