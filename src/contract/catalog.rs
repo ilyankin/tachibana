@@ -9,6 +9,7 @@ use crate::{
     CancellationToken, Catalog, DictionaryId, DictionaryKind, Error, FrequencyMode, HostStore,
     ImportLimits, ImportOptions,
     contract::{ContractError, ContractErrorCode},
+    import::workers::{self, BankWorkers, NoWorkers},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -282,7 +283,20 @@ impl HostCatalog {
         source: impl Read + Seek,
         request: &ImportRequest,
         job: &ImportJob,
+        observe: impl FnMut(ImportProgress),
+    ) -> Result<InstalledDictionary, ContractError> {
+        workers::run(self.import_with(source, request, job, observe, None::<&NoWorkers>))
+    }
+
+    /// [`Self::import`] with the term banks prepared by `workers`, if there are any. Not covered by semver.
+    #[doc(hidden)]
+    pub async fn import_with(
+        &self,
+        source: impl Read + Seek,
+        request: &ImportRequest,
+        job: &ImportJob,
         mut observe: impl FnMut(ImportProgress),
+        workers: Option<&impl BankWorkers>,
     ) -> Result<InstalledDictionary, ContractError> {
         let replace = request
             .replace
@@ -298,10 +312,16 @@ impl HostCatalog {
         };
         let info = self
             .catalog
-            .import_reader(source, &options, |progress| {
-                job.update(progress);
-                observe(job.progress());
-            })
+            .import_with(
+                source,
+                &options,
+                |progress| {
+                    job.update(progress);
+                    observe(job.progress());
+                },
+                workers,
+            )
+            .await
             .map_err(ContractError::from)?;
         job.finish();
         observe(job.progress());

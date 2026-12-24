@@ -1,3 +1,5 @@
+#[cfg(feature = "import")]
+use super::prepared::PreparedEntry;
 use super::{Location, SNAPSHOT_APP, json_error, open_existing, snapshot_name, validate};
 #[cfg(feature = "import")]
 use super::{initialize, integer};
@@ -9,17 +11,21 @@ use crate::{
     FormOfLink, FrequencyDictionary, FrequencyMode, LookupHit, MatchKind, SnapshotId,
     installation::SnapshotPin,
     meta::Tag,
-    model::{Entry, FormOf, SourceLocation, TermEntry},
-    ranking::{RankedHit, Score, compare_scores},
+    model::{Entry, FormOf, Glossary, SourceLocation, TermEntry},
+    ranking::{RankedHit, Score},
 };
-use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 #[cfg(feature = "import")]
 use std::path::Path;
-use std::sync::Arc;
+use std::{
+    cell::{OnceCell, RefCell},
+    collections::HashMap,
+    sync::Arc,
+};
 
 mod articles;
+mod cache;
 mod headers;
 
 // Stay below SQLite's historical default of 999 bound variables.
@@ -30,19 +36,34 @@ const BATCH_LIMIT: usize = 2;
 
 pub(crate) const FILE: &str = "dictionary.sqlite3";
 
-/// `metadata.bodies_codec` of the zstd frames in `bodies.json`.
-const BODY_CODEC: &str = "zstd-dict-1";
+/// `metadata.bodies_codec`: what the zstd frames in `bodies.json` hold.
+#[derive(Clone, Copy)]
+enum BodyCodec {
+    /// The term-bank row as JSON. Imports up to 2.0 wrote it; snapshots are immutable, so readers keep reading it.
+    Json,
+    /// The layout of [`super::body`], with a checksum in each frame.
+    Split,
+}
+
+impl BodyCodec {
+    const ALL: [Self; 2] = [Self::Json, Self::Split];
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Json => "zstd-dict-1",
+            Self::Split => "zstd-split-1",
+        }
+    }
+}
 /// Starting values; the import measurements of wave 1 decide the final ones.
 #[cfg(feature = "import")]
 pub(crate) const DICTIONARY_BYTES: usize = 65_536;
 #[cfg(feature = "import")]
 pub(crate) const SAMPLE_ROWS: usize = 4_000;
-/// Compression level during import: 3 with C libzstd, and 1 with `structured-zstd` (browser builds), where level 3
-/// slowed Kolobok import by ~20% for only a 4% smaller snapshot.
-#[cfg(all(feature = "import", feature = "zstd-c"))]
-const COMPRESSION_LEVEL: i32 = 3;
-#[cfg(all(feature = "import", not(feature = "zstd-c")))]
-const COMPRESSION_LEVEL: i32 = 1;
+/// Compression level during import. Levels 1 and 2 of `structured-zstd` 0.4.4 (browser builds) index the dictionary
+/// again for every body, which took over half of a Kolobok import in Chromium; level 3 indexes it once.
+#[cfg(feature = "import")]
+pub(super) const COMPRESSION_LEVEL: i32 = 3;
 /// Largest article body a reader accepts after decompression.
 const MAX_BODY_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -96,8 +117,30 @@ impl Manifest {
 
 const HAS_FORM_OF_BIT: i64 = 1 << 5;
 
+// A parameter is written `+?N` where SQLite would otherwise estimate with its value: a bare `?N` in an indexed
+// comparison or in LIMIT recompiles the cached statement whenever the value changes.
+const LOOKUP_SQL: &str = "SELECT id,bank,row,term,reading,rules_mask FROM entries
+    WHERE (term = +?1 OR (reading != '' AND reading = +?1 AND ?4 = 0))
+      AND (rules_mask & ?3) = ?3
+    ORDER BY id LIMIT +?2";
+const FORM_OF_TARGETS_SQL: &str =
+    "SELECT id, bank, row, term, reading, rules_mask, score_int, score_frac
+    FROM entries WHERE term = +?1 OR (reading != '' AND reading = +?1)
+    ORDER BY id LIMIT +?2";
+const FORM_OF_LINKS_SQL: &str =
+    "SELECT position,term,rules_json FROM form_of WHERE entry_id=+?1 ORDER BY position LIMIT +?2";
+const TERM_META_SQL: &str =
+    "SELECT mode, reading, data FROM term_meta WHERE term = +?1 ORDER BY id";
+/// All rows of one key of a ranked batch, for [`Reader::ranked_key`] to order: most keys hold a single row, which
+/// SQLite's sorter would only slow down.
+const RANKED_SQL: &str = "SELECT id, bank, row, term, reading, rules_mask, score_int, score_frac
+    FROM entries
+    WHERE (term = +?1 OR (reading != '' AND reading = +?1)) AND (rules_mask & ?2) = ?2";
+/// Rows of one key held before the first cut to the limit. Larger than any key of the dictionaries we measured.
+const RANKED_ROWS: usize = 64;
+
 #[cfg(feature = "import")]
-fn compute_rules_mask(rules: &str, has_form_of: bool) -> i64 {
+pub(super) fn compute_rules_mask(rules: &str, has_form_of: bool) -> i64 {
     let mut mask = if has_form_of { HAS_FORM_OF_BIT } else { 0 };
     for tag in rules.split(|c: char| matches!(c, ' ' | '\t'..='\r')) {
         mask |= InflectionClass::from_dictionary_rule(tag).map_or(0, InflectionClass::rule_bit);
@@ -111,11 +154,9 @@ pub(crate) struct Writer {
     entries: i64,
     meta_rows: i64,
     dictionary: Vec<u8>,
-    compressor: super::codec::Compressor,
     filter: super::filter::TermFilterBuilder,
     meta_filter: super::filter::TermFilterBuilder,
     freq_builder: crate::frequency::FrequencyBuilder,
-    json_buf: Vec<u8>,
 }
 
 #[cfg(feature = "import")]
@@ -142,71 +183,55 @@ impl Writer {
             CREATE TABLE tags(name TEXT PRIMARY KEY, category TEXT NOT NULL, ord INTEGER NOT NULL,
                 notes TEXT NOT NULL, score INTEGER NOT NULL) STRICT;
         ").map_err(Error::storage)?;
-        let compressor = super::codec::Compressor::new(COMPRESSION_LEVEL, dictionary)?;
         Ok(Self {
             connection,
             entries: 0,
             meta_rows: 0,
             dictionary: dictionary.to_vec(),
-            compressor,
             filter: super::filter::TermFilterBuilder::default(),
             meta_filter: super::filter::TermFilterBuilder::default(),
             freq_builder: crate::frequency::FrequencyBuilder::default(),
-            json_buf: Vec::with_capacity(1024),
         })
     }
 
-    pub(crate) fn entry(
-        &mut self,
-        location: SourceLocation,
-        record: &TermEntry,
-    ) -> Result<(), Error> {
+    pub(crate) fn entry(&mut self, record: &PreparedEntry<'_>) -> Result<(), Error> {
         self.entries = self.entries.checked_add(1).ok_or(Error::InvalidLimit)?;
         self.filter.insert(&record.term);
         if !record.reading.is_empty() && record.reading != record.term {
             self.filter.insert(&record.reading);
         }
-        let has_form_of = record.form_of().next().is_some();
-        let rules_mask = compute_rules_mask(&record.rules, has_form_of);
-        let (score_int, score_frac) = match record.score.get().parse::<i64>() {
-            Ok(n) if n > i64::MIN && n < i64::MAX => (n, None),
-            _ => crate::ranking::encode_storage_score(record.score.get())?,
-        };
         self.connection
             .prepare_cached("INSERT INTO entries VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)")
             .map_err(Error::storage)?
             .execute(params![
                 self.entries,
-                integer(location.bank)?,
-                integer(location.row)?,
+                integer(record.location.bank)?,
+                integer(record.location.row)?,
                 record.term,
                 record.reading,
-                rules_mask,
+                record.rules_mask,
                 record.rules,
                 record.definition_tags,
-                score_int,
-                score_frac,
+                record.score_int,
+                record.score_frac,
                 record.sequence,
                 record.term_tags
             ])
             .map_err(Error::storage)?;
-        self.json_buf.clear();
-        serde_json::to_writer(&mut self.json_buf, record).map_err(json_error)?;
-        let packed = self.compressor.compress(&self.json_buf)?;
         self.connection
             .prepare_cached("INSERT INTO bodies VALUES (?1,?2)")
             .map_err(Error::storage)?
-            .execute(params![self.entries, packed])
+            .execute(params![self.entries, record.body])
             .map_err(Error::storage)?;
-        for (position, form) in record.form_of().enumerate() {
+        for (position, (term, rules)) in record.form_of.iter().enumerate() {
             self.connection
                 .prepare_cached("INSERT INTO form_of VALUES (?1,?2,?3,?4)")
                 .map_err(Error::storage)?
                 .execute(params![
                     self.entries,
                     integer(position as u64)?,
-                    form.term,
-                    serde_json::to_string(&form.rules).map_err(json_error)?
+                    term,
+                    rules
                 ])
                 .map_err(Error::storage)?;
         }
@@ -287,7 +312,9 @@ impl Writer {
                 if raw.is_empty() {
                     Vec::new()
                 } else {
-                    super::codec::Compressor::new(1, &[])?.compress(&raw)?
+                    super::codec::Compressor::new(1, &[])?
+                        .compress(&raw)?
+                        .to_vec()
                 }
             }
             Some("occurrence-based") => {
@@ -295,7 +322,9 @@ impl Writer {
                 if raw.is_empty() {
                     Vec::new()
                 } else {
-                    super::codec::Compressor::new(1, &[])?.compress(&raw)?
+                    super::codec::Compressor::new(1, &[])?
+                        .compress(&raw)?
+                        .to_vec()
                 }
             }
             _ => Vec::new(),
@@ -330,7 +359,7 @@ impl Writer {
                 serde_json::to_string(&manifest).map_err(json_error)?,
             ),
             ("index", summary.metadata.raw_json().get().to_owned()),
-            ("bodies_codec", BODY_CODEC.to_owned()),
+            ("bodies_codec", BodyCodec::Split.name().to_owned()),
         ] {
             self.connection
                 .execute("INSERT INTO metadata VALUES (?1,?2)", params![key, value])
@@ -386,15 +415,32 @@ impl Writer {
     }
 }
 
+/// The snapshot's tag rows in display order, indexed by name.
+pub(crate) struct TagBank {
+    rows: Vec<Tag>,
+    names: HashMap<String, usize>,
+}
+
+impl TagBank {
+    pub(crate) fn get(&self, name: &str) -> Option<&Tag> {
+        self.names.get(name).map(|&index| &self.rows[index])
+    }
+}
+
 pub(crate) struct Reader {
     connection: Connection,
+    /// Snapshots are immutable, so the first read stays valid.
+    tag_bank: OnceCell<TagBank>,
+    articles: RefCell<cache::ArticleCache>,
     /// Keeps the file in a store while the connection reads it.
     _pin: Option<SnapshotPin>,
     bodies: std::sync::Mutex<super::codec::Decompressor>,
+    body_codec: BodyCodec,
     #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
     article_reads: std::cell::Cell<usize>,
     filter: super::filter::TermFilter,
     meta_filter: super::filter::TermFilter,
+    frequency: Option<Arc<FrequencyDictionary>>,
     pub info: DictionaryInfo,
     pub metadata: DictionaryMetadata,
 }
@@ -434,6 +480,7 @@ fn load_summary(
 }
 
 type OpenedCodec = (
+    BodyCodec,
     std::sync::Mutex<super::codec::Decompressor>,
     super::filter::TermFilter,
     super::filter::TermFilter,
@@ -447,9 +494,10 @@ fn open_codec(connection: &Connection, info: &DictionaryInfo) -> Result<OpenedCo
             |r| r.get(0),
         )
         .map_err(Error::storage)?;
-    if codec != BODY_CODEC {
-        return Err(Error::InvalidStore(format!("unknown body codec: {codec}")));
-    }
+    let body_codec = BodyCodec::ALL
+        .into_iter()
+        .find(|known| known.name() == codec)
+        .ok_or_else(|| Error::InvalidStore(format!("unknown body codec: {codec}")))?;
     let (dictionary, filter_bytes, meta_filter_bytes): (Vec<u8>, Vec<u8>, Vec<u8>) = connection
         .query_row("SELECT dict, filter, meta_filter FROM codec", [], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
@@ -465,7 +513,12 @@ fn open_codec(connection: &Connection, info: &DictionaryInfo) -> Result<OpenedCo
     }
     let filter = super::filter::TermFilter::from_bytes(&filter_bytes)?;
     let meta_filter = super::filter::TermFilter::from_bytes(&meta_filter_bytes)?;
-    Ok((std::sync::Mutex::new(decompressor), filter, meta_filter))
+    Ok((
+        body_codec,
+        std::sync::Mutex::new(decompressor),
+        filter,
+        meta_filter,
+    ))
 }
 
 /// Cheap read of a snapshot's summary without the lookup functions a full `Reader` installs.
@@ -488,16 +541,22 @@ pub(crate) fn read_frequency_index(
     let _pin = location.pin(snapshot.as_str());
     let connection = open_existing(location, &snapshot_name(snapshot), false)?;
     validate(&connection, SNAPSHOT_APP, "snapshot")?;
-    let compressed: Vec<u8> = connection
-        .query_row("SELECT freq_index FROM codec", [], |r| r.get(0))
-        .map_err(Error::storage)?;
-    if compressed.is_empty() {
-        return Ok(Vec::new());
-    }
-    let raw = super::codec::Decompressor::new(&[])?
-        .decompress(&compressed, MAX_BODY_BYTES)
-        .map_err(Error::InvalidStore)?;
-    Ok(raw)
+    // Decompressed straight from the column: the index is megabytes, and a copy of it would cost the first query.
+    connection
+        .query_row("SELECT freq_index FROM codec", [], |row| {
+            let compressed = row.get_ref(0)?.as_blob()?;
+            if compressed.is_empty() {
+                return Ok(Ok(Vec::new()));
+            }
+            Ok(
+                super::codec::Decompressor::new(&[]).and_then(|mut decompressor| {
+                    decompressor
+                        .decompress(compressed, MAX_BODY_BYTES)
+                        .map_err(Error::InvalidStore)
+                }),
+            )
+        })
+        .map_err(Error::storage)?
 }
 
 /// Streams only frequency metadata; article bodies and the original ZIP are not read.
@@ -529,6 +588,10 @@ pub(crate) fn visit_frequency_rows(
     Ok(())
 }
 
+/// Upper bound of the memory map of one snapshot; SQLite reads the rest of a larger file as before.
+#[cfg(all(not(target_family = "wasm"), target_pointer_width = "64"))]
+const MMAP_BYTES: i64 = 256 * 1024 * 1024;
+
 impl Reader {
     pub(crate) fn open(
         location: &Location,
@@ -545,35 +608,27 @@ impl Reader {
         connection
             .pragma_update(None, "locking_mode", "EXCLUSIVE")
             .map_err(Error::storage)?;
+        // Lookups read pages scattered over the whole file, far more than the page cache holds; a map spares a read
+        // call and a copy for each. A 32-bit address space has no room for one map per dictionary.
+        #[cfg(all(not(target_family = "wasm"), target_pointer_width = "64"))]
+        connection
+            .pragma_update(None, "mmap_size", MMAP_BYTES)
+            .map_err(Error::storage)?;
         validate(&connection, SNAPSHOT_APP, "snapshot")?;
-        connection
-            .create_collation("jp_score", compare_scores)
-            .map_err(Error::storage)?;
-        connection
-            .create_scalar_function(
-                "jp_frequency",
-                2,
-                FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-                move |context| {
-                    let term = context.get_raw(0).as_str()?;
-                    let reading = context.get_raw(1).as_str()?;
-                    let effective = if reading.is_empty() { term } else { reading };
-                    Ok(frequency
-                        .as_ref()
-                        .and_then(|profile| profile.order_key(term, effective)))
-                },
-            )
-            .map_err(Error::storage)?;
         let (info, metadata) = load_summary(&connection, dictionary, snapshot)?;
-        let (bodies, filter, meta_filter) = open_codec(&connection, &info)?;
+        let (body_codec, bodies, filter, meta_filter) = open_codec(&connection, &info)?;
         Ok(Self {
             connection,
+            tag_bank: OnceCell::new(),
+            articles: RefCell::default(),
             _pin: pin,
             bodies,
+            body_codec,
             #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
             article_reads: std::cell::Cell::new(0),
             filter,
             meta_filter,
+            frequency,
             info,
             metadata,
         })
@@ -616,12 +671,7 @@ impl Reader {
         let mut hits = Vec::new();
         let mut statement = self
             .connection
-            .prepare_cached(
-                "SELECT id,bank,row,term,reading,rules_mask FROM entries
-             WHERE (term = ?1 OR (reading != '' AND reading = ?1 AND ?4 = 0))
-               AND (rules_mask & ?3) = ?3
-             ORDER BY id LIMIT +?2",
-            )
+            .prepare_cached(LOOKUP_SQL)
             .map_err(Error::storage)?;
         let rows = statement
             .query_map(
@@ -716,6 +766,11 @@ impl Reader {
         Ok(results)
     }
 
+    /// Answers from the Bloom filter in memory.
+    pub(crate) fn may_contain(&self, word: &str) -> bool {
+        self.filter.contains(word)
+    }
+
     pub(crate) fn lookup_ranked_batch(
         &self,
         queries: &[(&str, Option<InflectionClass>)],
@@ -726,86 +781,89 @@ impl Reader {
         if queries.is_empty() {
             return Ok(results);
         }
-        let limit = i64::try_from(limit).map_err(|_| Error::InvalidLimit)?;
-        let mut filtered_ords = Vec::with_capacity(queries.len());
-        let mut filtered_queries = Vec::with_capacity(queries.len());
-        for (ord, &(query, class)) in queries.iter().enumerate() {
-            if self.filter.contains(query) {
-                filtered_ords.push(ord);
-                filtered_queries.push((query, class.map_or(0, InflectionClass::rule_bit)));
-            }
-        }
-        if filtered_queries.is_empty() {
-            return Ok(results);
-        }
-        let payload = serde_json::to_string(&filtered_queries).map_err(json_error)?;
-        // Rank before LIMIT: a later row may be the preferred spelling or score.
-        // The outer limit bounds all returned headers, not each query separately.
-        // `LIMIT +?2`, here and in the other queries: a bare `LIMIT ?2` lets SQLite plan with the bound value, so a
-        // new limit (the engine passes what is left of its budget) recompiles the cached statement on every call; the
-        // unary plus keeps one plan for every value.
+        // The limit bounds all returned headers together, not each query separately.
+        let mut remaining = limit;
         let mut statement = self
             .connection
-            .prepare_cached(
-                "WITH queries(ord, q, mask) AS (
-                 SELECT key, value->>0, value->>1 FROM json_each(?1)
-             )
-             SELECT q.ord, e.id, e.bank, e.row, e.term, e.reading, e.rules_mask,
-                    e.score_int, e.score_frac,
-                    CASE WHEN ?3 THEN jp_frequency(e.term, e.reading) ELSE NULL END AS frequency_key
-             FROM queries q
-             JOIN entries e ON e.id IN (
-                 SELECT id FROM entries
-                 WHERE (term = q.q OR (reading != '' AND reading = q.q))
-                   AND (rules_mask & q.mask) = q.mask
-                 ORDER BY (term = q.q) DESC, score_int DESC, (score_frac IS NOT NULL) DESC,
-                     score_frac COLLATE jp_score DESC,
-                     CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END NULLS LAST, id
-                 LIMIT +?2
-             )
-             ORDER BY q.ord, (e.term = q.q) DESC, e.score_int DESC,
-                      (e.score_frac IS NOT NULL) DESC, e.score_frac COLLATE jp_score DESC,
-                      frequency_key NULLS LAST, e.id
-             LIMIT +?2",
-            )
+            .prepare_cached(RANKED_SQL)
             .map_err(Error::storage)?;
-        let rows = statement
-            .query_map(params![payload, limit, frequency], |row| {
-                Ok((
-                    row.get::<_, usize>(0)?,
-                    (
-                        row.get::<_, i64>(1)?,
-                        row.get::<_, u64>(2)?,
-                        row.get::<_, u64>(3)?,
-                        row.get::<_, String>(4)?,
-                        row.get::<_, String>(5)?,
-                        (row.get::<_, i64>(6)? & HAS_FORM_OF_BIT) != 0,
-                    ),
-                    row.get::<_, i64>(7)?,
-                    row.get::<_, Option<String>>(8)?,
-                    row.get::<_, Option<i64>>(9)?,
-                ))
-            })
-            .map_err(Error::storage)?;
-        for row in rows {
-            let (idx, header, score_int, score_text, frequency) = row.map_err(Error::storage)?;
-            let Some(&ord) = filtered_ords.get(idx) else {
-                return Err(Error::InvalidStore(
-                    "batch lookup index out of bounds".into(),
-                ));
-            };
-            let score = match score_text {
-                None => Score::Int(score_int),
-                Some(raw) => Score::parse(&raw)?,
-            };
-            results[ord].push(RankedHit {
-                hit: self.build_hit(queries[ord].0, header)?,
-                score,
-                dictionary_order: 0,
-                frequency,
-            });
+        for (result, &(query, class)) in results.iter_mut().zip(queries) {
+            if remaining == 0 {
+                break;
+            }
+            if !self.filter.contains(query) {
+                continue;
+            }
+            let mask = class.map_or(0, InflectionClass::rule_bit);
+            let rows = statement
+                .query(params![query, mask])
+                .map_err(Error::storage)?;
+            *result = self.ranked_key(query, rows, remaining, frequency)?;
+            remaining -= result.len();
         }
         Ok(results)
+    }
+
+    /// The best `limit` rows of one key. Every row is ranked before the cut: a later row may be the preferred spelling
+    /// or score. A key with many homographs is cut as it is read, so its size does not set the memory use.
+    fn ranked_key(
+        &self,
+        query: &str,
+        mut rows: rusqlite::Rows<'_>,
+        limit: usize,
+        frequency: bool,
+    ) -> Result<Vec<RankedHit>, Error> {
+        let held = limit.saturating_mul(2).max(RANKED_ROWS);
+        let mut ranked = Vec::new();
+        while let Some(row) = rows.next().map_err(Error::storage)? {
+            if ranked.len() == held {
+                ranked.sort_unstable_by(RankedHit::cmp_in_key);
+                ranked.truncate(limit);
+            }
+            ranked.push(self.ranked_hit(query, row, frequency)?);
+        }
+        ranked.sort_unstable_by(RankedHit::cmp_in_key);
+        ranked.truncate(limit);
+        Ok(ranked)
+    }
+
+    /// A row of [`RANKED_SQL`] or [`FORM_OF_TARGETS_SQL`].
+    fn ranked_hit(
+        &self,
+        query: &str,
+        row: &rusqlite::Row<'_>,
+        frequency: bool,
+    ) -> Result<RankedHit, Error> {
+        let header = (
+            row.get(0).map_err(Error::storage)?,
+            row.get(1).map_err(Error::storage)?,
+            row.get(2).map_err(Error::storage)?,
+            row.get(3).map_err(Error::storage)?,
+            row.get(4).map_err(Error::storage)?,
+            (row.get::<_, i64>(5).map_err(Error::storage)? & HAS_FORM_OF_BIT) != 0,
+        );
+        let hit = self.build_hit(query, header)?;
+        let score = match row.get_ref(7).map_err(Error::storage)?.as_str_or_null() {
+            Ok(None) => Score::Int(row.get(6).map_err(Error::storage)?),
+            Ok(Some(raw)) => Score::parse(raw)?,
+            Err(error) => return Err(Error::storage(error.into())),
+        };
+        let effective = if hit.reading.is_empty() {
+            &hit.term
+        } else {
+            &hit.reading
+        };
+        let frequency = self
+            .frequency
+            .as_ref()
+            .filter(|_| frequency)
+            .and_then(|profile| profile.order_key(&hit.term, effective));
+        Ok(RankedHit {
+            hit,
+            score,
+            dictionary_order: 0,
+            frequency,
+        })
     }
 
     /// Keep the same source order as unranked FormOf resolution when a budget cuts off the targets.
@@ -821,44 +879,16 @@ impl Reader {
         let limit = i64::try_from(limit).map_err(|_| Error::InvalidLimit)?;
         let mut statement = self
             .connection
-            .prepare_cached(
-                "SELECT id, bank, row, term, reading, rules_mask, score_int, score_frac,
-                    CASE WHEN ?3 THEN jp_frequency(term, reading) ELSE NULL END
-                 FROM entries WHERE term = ?1 OR (reading != '' AND reading = ?1)
-                 ORDER BY id LIMIT +?2",
-            )
+            .prepare_cached(FORM_OF_TARGETS_SQL)
             .map_err(Error::storage)?;
-        let rows = statement
-            .query_map(params![query, limit, frequency], |row| {
-                Ok((
-                    (
-                        row.get(0)?,
-                        row.get(1)?,
-                        row.get(2)?,
-                        row.get(3)?,
-                        row.get(4)?,
-                        (row.get::<_, i64>(5)? & HAS_FORM_OF_BIT) != 0,
-                    ),
-                    row.get(6)?,
-                    row.get::<_, Option<String>>(7)?,
-                    row.get(8)?,
-                ))
-            })
+        let mut rows = statement
+            .query(params![query, limit])
             .map_err(Error::storage)?;
-        rows.map(|row| {
-            let (header, score_int, score_text, frequency) = row.map_err(Error::storage)?;
-            let score = match score_text {
-                None => Score::Int(score_int),
-                Some(raw) => Score::parse(&raw)?,
-            };
-            Ok(RankedHit {
-                hit: self.build_hit(query, header)?,
-                score,
-                dictionary_order: 0,
-                frequency,
-            })
-        })
-        .collect()
+        let mut targets = Vec::new();
+        while let Some(row) = rows.next().map_err(Error::storage)? {
+            targets.push(self.ranked_hit(query, row, frequency)?);
+        }
+        Ok(targets)
     }
 
     fn build_hit(
@@ -905,9 +935,10 @@ impl Reader {
             return Ok(Vec::new());
         }
         let limit = i64::try_from(limit).map_err(|_| Error::InvalidLimit)?;
-        let mut statement = self.connection.prepare_cached(
-            "SELECT position,term,rules_json FROM form_of WHERE entry_id=?1 ORDER BY position LIMIT +?2"
-        ).map_err(Error::storage)?;
+        let mut statement = self
+            .connection
+            .prepare_cached(FORM_OF_LINKS_SQL)
+            .map_err(Error::storage)?;
         let rows = statement
             .query_map(params![source.entry.0, limit], |row| {
                 Ok((
@@ -946,18 +977,15 @@ impl Reader {
             .map_err(Error::storage)?
             .ok_or(Error::EntryNotFound(reference.clone()))?;
         // An entry row without a body is a damaged snapshot, not a missing entry.
-        let json = self
+        let (record, _) = self
             .connection
             .prepare_cached("SELECT json FROM bodies WHERE entry_id=?1")
             .map_err(Error::storage)?
-            .query_row([reference.entry.0], |row| {
-                Ok(self.body_json(row.get_ref(0)?))
-            })
+            .query_row([reference.entry.0], |row| Ok(self.body(row.get_ref(0)?)))
             .optional()
             .map_err(Error::storage)?
-            .unwrap_or_else(|| Err(Error::InvalidStore("entry without a body".into())));
+            .unwrap_or_else(|| Err(Error::InvalidStore("entry without a body".into())))?;
         let source = SourceLocation { bank, row };
-        let record: TermEntry = serde_json::from_slice(&json?).map_err(json_error)?;
         Ok(Entry::new(source, record))
     }
 
@@ -976,9 +1004,15 @@ impl Reader {
         while let Some(row) = rows.next().map_err(Error::storage)? {
             let term: String = row.get(0).map_err(Error::storage)?;
             let reading: String = row.get(1).map_err(Error::storage)?;
-            let record: TermEntry =
-                serde_json::from_slice(&self.body_json(row.get_ref(2).map_err(Error::storage)?)?)
-                    .map_err(json_error)?;
+            let (record, _) = self.body(row.get_ref(2).map_err(Error::storage)?)?;
+            // Loading an article trusts the stored kinds and JSON; the scan does not.
+            for item in &record.glossary {
+                let parsed: Glossary =
+                    serde_json::from_str(item.raw_json_str()).map_err(json_error)?;
+                if parsed.kind() != item.kind() {
+                    return Err(Error::InvalidStore("inconsistent glossary kind".into()));
+                }
+            }
             if (term.is_empty() && reading.is_empty())
                 || (!term.is_empty() && !self.filter.contains(&term))
                 || (!reading.is_empty() && !self.filter.contains(&reading))
@@ -1024,7 +1058,7 @@ impl Reader {
         }
         let mut statement = self
             .connection
-            .prepare_cached("SELECT mode, reading, data FROM term_meta WHERE term = ?1 ORDER BY id")
+            .prepare_cached(TERM_META_SQL)
             .map_err(Error::storage)?;
         let rows = statement
             .query_map([term], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
@@ -1033,6 +1067,23 @@ impl Reader {
     }
 
     pub(crate) fn tags(&self) -> Result<Vec<Tag>, Error> {
+        Ok(self.tag_bank()?.rows.clone())
+    }
+
+    pub(crate) fn tag_bank(&self) -> Result<&TagBank, Error> {
+        if let Some(bank) = self.tag_bank.get() {
+            return Ok(bank);
+        }
+        let rows = self.read_tags()?;
+        let names = rows
+            .iter()
+            .enumerate()
+            .map(|(index, tag)| (tag.name.clone(), index))
+            .collect();
+        Ok(self.tag_bank.get_or_init(|| TagBank { rows, names }))
+    }
+
+    fn read_tags(&self) -> Result<Vec<Tag>, Error> {
         let mut statement = self
             .connection
             .prepare_cached("SELECT name, category, ord, notes, score FROM tags ORDER BY ord, name")
@@ -1051,18 +1102,30 @@ impl Reader {
         rows.collect::<Result<_, _>>().map_err(Error::storage)
     }
 
-    /// JSON bytes of a stored zstd frame; any other storage type is a corrupt snapshot.
-    fn body_json(&self, stored: rusqlite::types::ValueRef<'_>) -> Result<Vec<u8>, Error> {
+    /// The record of a stored zstd frame and the size of its body; any other storage type is a corrupt snapshot.
+    fn body(&self, stored: rusqlite::types::ValueRef<'_>) -> Result<(TermEntry, usize), Error> {
         let rusqlite::types::ValueRef::Blob(frame) = stored else {
             return Err(Error::InvalidStore(
                 "article body has an unexpected storage type".into(),
             ));
         };
-        self.bodies
+        let body = self
+            .bodies
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .decompress(frame, MAX_BODY_BYTES)
-            .map_err(Error::InvalidStore)
+            .map_err(Error::InvalidStore)?;
+        let bytes = body.len();
+        let record = match self.body_codec {
+            BodyCodec::Split => super::body::decode(body)?,
+            BodyCodec::Json => {
+                // Checking the encoding once lets `serde_json` borrow every raw value without validating it again.
+                let json = std::str::from_utf8(&body)
+                    .map_err(|_| Error::InvalidStore("article body is not UTF-8".into()))?;
+                serde_json::from_str(json).map_err(json_error)?
+            }
+        };
+        Ok((record, bytes))
     }
 
     pub(crate) fn resource(&self, path: &str) -> Result<Option<Vec<u8>>, Error> {
@@ -1074,6 +1137,9 @@ impl Reader {
             .map_err(Error::storage)
     }
 }
+
+#[cfg(all(test, feature = "import", not(target_family = "wasm")))]
+mod tests;
 
 /// Synchronous test probes at the first row of a batch, isolated from parallel test threads.
 #[cfg(all(test, feature = "import", not(target_family = "wasm")))]

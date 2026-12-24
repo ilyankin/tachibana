@@ -88,6 +88,20 @@ export default defineConfig({
 
 If a custom bundler or strict CSP requires hosting the Worker or `.wasm` at explicit URLs, pass `workerUrl` and `wasmUrl` to `Tachibana.open({ workerUrl, wasmUrl })`.
 
+## Import workers
+
+To import a dictionary with more than 1 MB of term banks, the worker starts up to two more workers and stops them when
+the import ends. They parse and compress term banks; the first worker alone reads and writes the database.
+
+| Condition | Effect |
+|---|---|
+| No COOP or COEP headers | Works. The workers exchange messages and share no memory. |
+| Custom `workerUrl` | The extra workers load the same script. Its URL must stay valid during the import, so revoke a `blob:` URL later. |
+| `navigator.hardwareConcurrency` is 1, CSP forbids the workers, or they fail | The first worker imports the dictionary alone. |
+
+A Kolobok import took 3.8 s instead of 7.5 s in Chromium on an Apple Silicon Mac, and the peak memory of the page's
+process grew from about 450 MB to 500 MB.
+
 ## Multi-tab coordination
 
 SQLite’s `opfs-sahpool` needs exclusive access to its files. In the default

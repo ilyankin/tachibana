@@ -1,9 +1,15 @@
 use crate::{
     AlreadyInstalled, DictionaryId, DictionaryInfo, DictionaryKind, DictionaryMetadata, Error,
     FrequencyMode, HostStore, ImportOptions, ImportPhase, ImportProgress, SnapshotId,
-    import::yomitan::{self, ArchiveItem},
+    import::{
+        workers::{self, BankWorkers, NoWorkers},
+        yomitan::{self, ArchiveItem, Preparation},
+    },
     installation::SnapshotPin,
-    storage::{DirectoryLock, Location, SNAPSHOTS, catalog, snapshot_name, sqlite, sync_directory},
+    storage::{
+        DirectoryLock, Location, SNAPSHOTS, catalog, prepared::EntryStage, snapshot_name, sqlite,
+        sync_directory,
+    },
 };
 use rusqlite::{TransactionBehavior, params};
 use sha2::{Digest, Sha256};
@@ -358,9 +364,21 @@ impl Catalog {
     /// over. `progress` runs on the importing thread; cancellation before publication rolls back.
     pub fn import_reader(
         &self,
+        source: impl Read + Seek,
+        options: &ImportOptions,
+        progress: impl FnMut(ImportProgress),
+    ) -> Result<DictionaryInfo, Error> {
+        workers::run(self.import_with(source, options, progress, None::<&NoWorkers>))
+    }
+
+    /// [`Self::import_reader`] with the term banks prepared by `workers`, if there are any. Dropping the future rolls
+    /// back.
+    pub(crate) async fn import_with(
+        &self,
         mut source: impl Read + Seek,
         options: &ImportOptions,
         mut progress: impl FnMut(ImportProgress),
+        workers: Option<&impl BankWorkers>,
     ) -> Result<DictionaryInfo, Error> {
         options.cancellation.check()?;
         // Both checks fail before the long write; they run again inside the publishing transaction.
@@ -403,10 +421,20 @@ impl Catalog {
             processed_bytes,
             total_bytes,
         });
-        let summary = yomitan::visit_archive(&mut archive, options, |item| {
+        let stage = EntryStage {
+            dictionary: &body_dictionary,
+        };
+        let preparation = match workers {
+            Some(workers) => Preparation::Workers {
+                workers,
+                dictionary: &body_dictionary,
+            },
+            None => Preparation::Threads,
+        };
+        let summary = yomitan::visit_archive(&mut archive, options, &stage, preparation, |item| {
             match item {
-                ArchiveItem::Entry { location, record } => {
-                    writer.entry(location, &record)?;
+                ArchiveItem::Entry(record) => {
+                    writer.entry(&record)?;
                     entries += 1;
                     if entries <= 64 || entries.is_multiple_of(256) {
                         progress(ImportProgress {
@@ -485,7 +513,8 @@ impl Catalog {
                 }
             }
             Ok(())
-        })?;
+        })
+        .await?;
         drop(archive);
         let info = writer.finish(&summary, &dictionary, &snapshot, source_hash)?;
         if let Staging::Directory { dir, .. } = &staging {

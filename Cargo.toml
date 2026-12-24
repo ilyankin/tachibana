@@ -6,7 +6,7 @@ exclude = ["third_party", "fuzz"]
 resolver = "3"
 
 [workspace.package]
-version = "2.0.0"
+version = "2.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT OR Apache-2.0"
@@ -159,6 +159,11 @@ opt-level = "s"
 lto = true
 strip = "none"
 panic = "abort"
+
+# The same bundle optimized for speed; `TACHIBANA_WASM_SPEED=1` in the package build selects it and adds SIMD.
+[profile.wasm-speed]
+inherits = "wasm-release"
+opt-level = 3
 
 [lints]
 workspace = true

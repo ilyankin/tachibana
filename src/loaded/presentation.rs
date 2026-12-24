@@ -3,6 +3,7 @@ use std::{collections::HashMap, sync::Arc};
 use crate::{
     AnalyzedToken, DictionaryId, DictionaryInfo, Entry, EntryRef, Error, OwnedWord, SnapshotId,
     SourcedFrequency, Tag, TermMeta, WordId, resolution::grammar::PART_OF_SPEECH,
+    storage::sqlite::TagBank,
 };
 
 const NAME: &str = "name";
@@ -106,7 +107,7 @@ pub(super) fn assemble(
     token: Option<&AnalyzedToken>,
     mut meta: TermMeta,
     bodies: &HashMap<EntryRef, Arc<Entry>>,
-    banks: &HashMap<SnapshotId, Vec<Tag>>,
+    banks: &HashMap<SnapshotId, &TagBank>,
     dictionaries: &HashMap<SnapshotId, &DictionaryInfo>,
 ) -> Result<LoadedWord, Error> {
     // Equal display values from the same source make one badge, even if the rows have different reading restrictions.
@@ -146,7 +147,7 @@ pub(super) fn assemble(
             .get(entry)
             .ok_or_else(|| Error::EntryNotFound(entry.clone()))?;
         let record = body.record();
-        let bank = banks.get(snapshot).map_or(&[][..], Vec::as_slice);
+        let bank = banks.get(snapshot).copied();
         for name in record
             .definition_tags
             .as_deref()
@@ -194,9 +195,8 @@ pub(super) fn assemble(
     })
 }
 
-fn tag_chip(name: &str, bank: &[Tag]) -> Tag {
-    bank.iter()
-        .find(|tag| tag.name == name)
+fn tag_chip(name: &str, bank: Option<&TagBank>) -> Tag {
+    bank.and_then(|bank| bank.get(name))
         .cloned()
         .unwrap_or_else(|| new_tag(name, "", 0))
 }

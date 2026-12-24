@@ -535,19 +535,80 @@ pub(crate) fn desire_before_final_na(text: &str, span: Utf8Span) -> bool {
         })
 }
 
-pub(crate) struct Candidate {
-    pub word: String,
+pub(crate) struct Candidate<'a> {
+    pub word: &'a String,
     pub span: Utf8Span,
     pub source_chars: usize,
     pub class: Option<InflectionClass>,
-    pub normalizations: Vec<NormalizationStep>,
-    pub steps: Vec<DeinflectionStep>,
+    pub normalizations: &'a Vec<NormalizationStep>,
+    pub depth: usize,
+    pub cost: u32,
+    pub reverse_kana: bool,
+    nodes: &'a [Node],
+    index: usize,
 }
-
+impl Candidate<'_> {
+    pub(crate) fn steps(&self) -> Vec<DeinflectionStep> {
+        let mut curr = &self.nodes[self.index];
+        let mut steps = Vec::with_capacity(self.depth);
+        while let Some(parent_idx) = curr.parent {
+            let parent = &self.nodes[parent_idx as usize];
+            steps.push(DeinflectionStep {
+                from: parent.word.clone(),
+                to: curr.word.clone(),
+                inflection: curr.inflection.expect("derived node has inflection"),
+                required_class: curr.class.expect("derived node has class"),
+            });
+            curr = parent;
+        }
+        steps.reverse();
+        steps
+    }
+}
 pub(crate) struct Candidates {
-    pub items: Vec<Candidate>,
+    nodes: Vec<Node>,
+    norms: Vec<Vec<NormalizationStep>>,
     pub candidate_limited: bool,
     pub depth_limited: bool,
+}
+impl Candidates {
+    pub(crate) fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    /// The candidates whose word `keep` accepts, in the order they were generated.
+    pub(crate) fn items(&self, keep: impl Fn(&str) -> bool) -> Vec<Candidate<'_>> {
+        self.nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| keep(&node.word))
+            .map(|(index, node)| {
+                let normalizations = &self.norms[node.norm_id as usize];
+                let mut cost = super::cost::normalizations(normalizations);
+                let mut curr = node;
+                while let Some(parent_idx) = curr.parent {
+                    cost += super::cost::inflection(
+                        curr.inflection.expect("derived node has inflection"),
+                    );
+                    curr = &self.nodes[parent_idx as usize];
+                }
+                Candidate {
+                    word: &node.word,
+                    span: node.span,
+                    source_chars: node.source_chars,
+                    class: node.class,
+                    normalizations,
+                    depth: node.depth,
+                    cost,
+                    nodes: &self.nodes,
+                    index,
+                    reverse_kana: normalizations
+                        .iter()
+                        .any(|s| s.rule == normalize::NormalizationRule::HiraganaToKatakana),
+                }
+            })
+            .collect()
+    }
 }
 
 /// Optional rule groups on top of the base conjugations.
@@ -598,6 +659,7 @@ pub(crate) fn generate(
         });
     }
     if normalization.is_some() || rule_set.auxiliary {
+        let triggers = normalize::TriggerMap::new(text, &spans);
         'norm_spans: for &span in &spans {
             cancellation.check()?;
             let source = &text[span.range()];
@@ -607,7 +669,15 @@ pub(crate) fn generate(
             // One extra variant lets the loop report Candidates when normalization exhausts the shared budget.
             let max_variants = max_candidates - nodes.len() + 1;
             let mut variants = normalization
-                .map(|norm| normalize::expand(source, norm, rule_set.weighted, max_variants))
+                .map(|norm| {
+                    normalize::expand_known(
+                        source,
+                        triggers.of(span),
+                        norm,
+                        rule_set.weighted,
+                        max_variants,
+                    )
+                })
                 .unwrap_or_default();
             if !ascii_bounds {
                 variants.retain(|v| {
@@ -728,34 +798,9 @@ pub(crate) fn generate(
         }
         index += 1;
     }
-    let items = nodes
-        .iter()
-        .map(|node| {
-            let mut steps = Vec::with_capacity(node.depth);
-            let mut curr = node;
-            while let Some(parent_idx) = curr.parent {
-                let parent = &nodes[parent_idx as usize];
-                steps.push(DeinflectionStep {
-                    from: parent.word.clone(),
-                    to: curr.word.clone(),
-                    inflection: curr.inflection.expect("derived node has inflection"),
-                    required_class: curr.class.expect("derived node has class"),
-                });
-                curr = parent;
-            }
-            steps.reverse();
-            Candidate {
-                word: node.word.clone(),
-                span: node.span,
-                source_chars: node.source_chars,
-                class: node.class,
-                normalizations: norm_arena[node.norm_id as usize].clone(),
-                steps,
-            }
-        })
-        .collect();
     Ok(Candidates {
-        items,
+        nodes,
+        norms: norm_arena,
         candidate_limited,
         depth_limited,
     })

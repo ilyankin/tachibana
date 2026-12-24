@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Faster lookups and article loading.** Existing installations need no reimport, but only newly imported
+  dictionaries use the faster article format. Tachibana 2.0.0 cannot open dictionaries imported by this version.
+- **Faster imports.** Importing a large term dictionary takes about a third of the time in native builds and in the
+  browser. Term banks are prepared on up to three extra threads, or two extra Web Workers for the duration of the import.
+  The progress callback still runs on the calling thread, and the browser package still needs no COOP or COEP headers.
+- `Glossary::raw_json` is deprecated. Use `raw_json_str` for the JSON text or `try_raw_json` for a `RawValue`.
+
 ## 2.0.0
 
 Tachibana 2.0 brings Japanese reader lookup into the Rust engine. Rust, Kotlin, Swift,

@@ -12,7 +12,7 @@ publish = false
 autotests = false
 
 [dependencies]
-tachibana = { path = "../..", version = "2.0.0", default-features = false }
+tachibana = { path = "../..", version = "2.1.0", default-features = false }
 sudachi = { path = "../../third_party/sudachi-rs/sudachi" }
 
 [dev-dependencies]

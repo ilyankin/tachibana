@@ -1,4 +1,4 @@
-use super::{BATCH_LIMIT, Reader, json_error};
+use super::{BATCH_LIMIT, Reader};
 use crate::{CancellationToken, Entry, EntryId, Error, SourceLocation};
 use rusqlite::params_from_iter;
 use std::sync::Arc;
@@ -10,8 +10,17 @@ impl Reader {
         ids: &[EntryId],
         cancel: &CancellationToken,
     ) -> Result<Vec<(EntryId, Arc<Entry>)>, Error> {
+        cancel.check()?;
         let mut entries = Vec::with_capacity(ids.len());
-        for chunk in ids.chunks(BATCH_LIMIT) {
+        let mut missing = Vec::new();
+        let mut cache = self.articles.borrow_mut();
+        for &id in ids {
+            match cache.get(id) {
+                Some(article) => entries.push((id, article)),
+                None => missing.push(id),
+            }
+        }
+        for chunk in missing.chunks(BATCH_LIMIT) {
             cancel.check()?;
             let placeholders = vec!["?"; chunk.len()].join(",");
             // Keep entries with missing bodies visible as corrupt rows.
@@ -37,9 +46,10 @@ impl Reader {
                     bank: row.get(1).map_err(Error::storage)?,
                     row: row.get(2).map_err(Error::storage)?,
                 };
-                let json = self.body_json(row.get_ref(3).map_err(Error::storage)?)?;
-                let record = serde_json::from_slice(&json).map_err(json_error)?;
-                entries.push((id, Arc::new(Entry::new(source, record))));
+                let (record, bytes) = self.body(row.get_ref(3).map_err(Error::storage)?)?;
+                let article = Arc::new(Entry::new(source, record));
+                cache.insert(id, Arc::clone(&article), bytes);
+                entries.push((id, article));
             }
         }
         Ok(entries)

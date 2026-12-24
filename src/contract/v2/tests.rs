@@ -121,6 +121,8 @@ fn token_cancellation_reaches_bodies_and_preserves_selection() {
             1
         );
     }
+    // A new session has no cached articles, so the lookup reads a body.
+    let (_dir, s, req) = fixture();
     let cancel = CancellationToken::default();
     let signal = cancel.clone();
     on_row(false, move || signal.cancel());

@@ -21,8 +21,8 @@ sourceSets {
 
 dependencies {
     implementation(project(":jna-fixture"))
-    implementation(files(File(repoRoot, "packages/kmp/build/libs/tachibana-kmp-jvm-2.0.0.jar")))
-    implementation(files(File(repoRoot, "packages/kmp/tachibana-bindings/build/libs/tachibana-bindings-jvm-2.0.0.jar")))
+    implementation(files(File(repoRoot, "packages/kmp/build/libs/tachibana-kmp-jvm-2.1.0.jar")))
+    implementation(files(File(repoRoot, "packages/kmp/tachibana-bindings/build/libs/tachibana-bindings-jvm-2.1.0.jar")))
     implementation("dev.oxikt:runtime-jvm:1.5.0")
     implementation("net.java.dev.jna:jna:5.19.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")

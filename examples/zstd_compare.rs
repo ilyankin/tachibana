@@ -2,7 +2,7 @@
 //! reads the other's frames, the compressed body size for each trained dictionary, and step timings.
 //!
 //! cargo run --release --example zstd_compare -- <root>/snapshots/<id>/dictionary.sqlite3
-//! The snapshot must have `bodies_codec` `zstd-dict-1`, as the import of this build writes it.
+//! Reads snapshots of either `bodies_codec`: only the contents of the frames differ.
 use rusqlite::Connection;
 use std::time::Instant;
 use structured_zstd::{

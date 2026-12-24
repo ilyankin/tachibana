@@ -51,9 +51,13 @@ pub(crate) fn path(normalization: &[NormalizationStep], inflections: &[Deinflect
     normalizations(normalization)
         + inflections
             .iter()
-            .map(|step| match step.inflection {
-                Inflection::SoundChange | Inflection::NContraction => 15,
-                _ => 1,
-            })
+            .map(|step| inflection(step.inflection))
             .sum::<u32>()
+}
+
+pub(crate) fn inflection(inflection: Inflection) -> u32 {
+    match inflection {
+        Inflection::SoundChange | Inflection::NContraction => 15,
+        _ => 1,
+    }
 }

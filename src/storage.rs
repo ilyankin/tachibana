@@ -1,6 +1,9 @@
+pub(crate) mod body;
 pub(crate) mod catalog;
 pub(crate) mod codec;
 pub(crate) mod filter;
+#[cfg(feature = "import")]
+pub(crate) mod prepared;
 pub(crate) mod sqlite;
 
 use crate::{Error, HostStore, SnapshotId, installation::SnapshotPin};

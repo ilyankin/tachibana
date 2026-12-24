@@ -6,6 +6,7 @@ use crate::{
     engine::SessionIdentity,
     resolution::WordGroup,
 };
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::{collections::HashMap, sync::Arc};
 
 /// Stage that produced a retained match.
@@ -120,7 +121,7 @@ impl MatchedEntry {
 /// Identifies a word only within its original resolution and detached copies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct WordId {
-    scope: uuid::Uuid,
+    scope: u64,
     index: usize,
 }
 
@@ -290,7 +291,9 @@ impl OwnedResolution {
         observer: &mut dyn Observer,
     ) -> Self {
         let dictionaries = session.dictionaries().map(|d| &d.snapshot_id);
-        let scope = uuid::Uuid::new_v4();
+        // `WordId` never leaves the process, so a counter tells resolutions apart without asking for entropy per tap.
+        static NEXT_SCOPE: AtomicU64 = AtomicU64::new(0);
+        let scope = NEXT_SCOPE.fetch_add(1, Ordering::Relaxed);
         let sections: HashMap<_, _> = dictionaries.enumerate().map(|(i, id)| (id, i)).collect();
         let mut words: Vec<WordData> = Vec::new();
         for group in groups {

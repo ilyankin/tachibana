@@ -9,7 +9,7 @@
 -resolver = "3"
 -
 -[workspace.package]
--version = "2.0.0"
+-version = "2.1.0"
 -edition = "2024"
 -rust-version = "1.100"
 -license = "MIT OR Apache-2.0"
@@ -66,7 +66,7 @@
  [features]
  default = ["import", "zstd-c"]
  # ZIP readers and installation management. Disable defaults for a reader-only library.
-@@ -141,41 +95,6 @@
+@@ -141,46 +95,6 @@
  
  # Dependencies are built optimized in dev and test builds: the tests parse and compress whole dictionaries, and
  # unoptimized serde_json, memchr and zlib-rs made one of them 64 s instead of 25 s. The crate itself stays debuggable.
@@ -88,6 +88,11 @@
 -lto = true
 -strip = "none"
 -panic = "abort"
+-
+-# The same bundle optimized for speed; `TACHIBANA_WASM_SPEED=1` in the package build selects it and adds SIMD.
+-[profile.wasm-speed]
+-inherits = "wasm-release"
+-opt-level = 3
 -
  [lints]
  workspace = true
@@ -112,7 +117,7 @@
 +++ b/crates/tachibana-ffi/Cargo.toml
 @@ -22,7 +22,7 @@
  [dependencies]
- tachibana = { path = "../..", version = "2.0.0", features = ["import", "zstd-c", "uniffi"] }
+ tachibana = { path = "../..", version = "2.1.0", features = ["import", "zstd-c", "uniffi"] }
  tachibana-sudachi = { path = "../tachibana-sudachi", optional = true }
 -uniffi = "=0.32.0"
 +uniffi = "=0.33.0"

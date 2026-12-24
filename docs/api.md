@@ -577,8 +577,10 @@ and the original glossary. Repeated sequence numbers remain separate rows.
 JSON whitespace outside the glossary and escaping in headers can change.
 
 `Glossary` stores raw JSON and identifies text, structured content, images,
-FormOf, and unknown objects. `raw_json()` returns the saved fragment. `json()`
-parses it on demand. `DictionaryMetadata::raw_json()` preserves the source `index.json`.
+FormOf, and unknown objects. `raw_json_str()` returns the saved fragment. `json()`
+parses it on demand, and `try_raw_json()` checks it and returns a `RawValue`. `Glossary::raw_json()`
+is deprecated: it panics if a damaged installation holds invalid JSON.
+`DictionaryMetadata::raw_json()` preserves the source `index.json`.
 `Entry::record()` returns the entry and `source()` identifies the one-based bank and row.
 
 Use `Entry::meanings()` for translations marked by Jitendex-compatible dictionaries.

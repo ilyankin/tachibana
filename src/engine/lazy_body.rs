@@ -33,7 +33,10 @@ fn resolve_is_lazy_and_load_reads_each_selected_row_once() {
     assert_eq!(one.words()[0].sections()[0].articles().len(), 2);
     assert_eq!(session.article_reads(), 2);
     assert_eq!(result.load().unwrap().words().len(), 2);
-    assert_eq!(session.article_reads(), 5);
+    assert_eq!(session.article_reads(), 3);
+    // The session keeps decoded articles; a new session starts empty.
+    assert_eq!(result.load().unwrap().words().len(), 2);
+    assert_eq!(session.article_reads(), 3);
 }
 
 #[test]

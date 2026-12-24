@@ -183,17 +183,21 @@ fn load(
             banks.entry(reference.snapshot().clone())
         {
             cancel.check()?;
-            slot.insert(session.tags(reference.snapshot())?);
+            slot.insert(session.tag_bank(reference.snapshot())?);
         }
     }
     let dictionaries = session
         .dictionaries()
         .map(|info| (info.snapshot_id.clone(), info))
         .collect();
+    let keys = words
+        .iter()
+        .map(|word| (word.term(), word.reading()))
+        .collect::<Vec<_>>();
+    let metadata = session.metadata_for(&keys, cancel)?;
     let mut loaded = Vec::with_capacity(words.len());
-    for word in words {
+    for (word, meta) in words.iter().zip(metadata) {
         cancel.check()?;
-        let meta = session.metadata_for(word.term(), word.reading())?;
         loaded.push(presentation::assemble(
             word,
             token,

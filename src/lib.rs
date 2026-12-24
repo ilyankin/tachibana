@@ -64,6 +64,13 @@ pub mod search;
 mod storage;
 mod text;
 
+/// How `tachibana-wasm` spreads an import over Web Workers. Not covered by semver.
+#[cfg(feature = "import")]
+#[doc(hidden)]
+pub mod import_workers {
+    pub use crate::import::workers::{BankPreparer, BankWorkers};
+}
+
 #[cfg(feature = "import")]
 pub use archive::YomitanArchive;
 #[cfg(feature = "import")]

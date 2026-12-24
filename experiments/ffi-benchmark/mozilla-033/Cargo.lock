@@ -1240,7 +1240,7 @@ dependencies = [
 
 [[package]]
 name = "tachibana"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "libtest-mimic",
  "rusqlite",
@@ -1262,7 +1262,7 @@ dependencies = [
 
 [[package]]
 name = "tachibana-ffi"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "tachibana",
  "tachibana-sudachi",
@@ -1273,7 +1273,7 @@ dependencies = [
 
 [[package]]
 name = "tachibana-jni-033"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "tachibana",
  "tachibana-ffi",
@@ -1284,7 +1284,7 @@ dependencies = [
 
 [[package]]
 name = "tachibana-sudachi"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "serde_json",
  "sha2",

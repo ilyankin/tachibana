@@ -1,3 +1,6 @@
+use super::rows::BankRows;
+use super::terms::{self, Bank, TermStage};
+use super::workers::{self, BankWorkers, NoWorkers};
 use crate::storage::validate_path;
 
 use crate::{
@@ -32,11 +35,9 @@ impl MetaMode {
     }
 }
 
-pub(crate) enum ArchiveItem<'a> {
-    Entry {
-        location: SourceLocation,
-        record: TermEntry,
-    },
+pub(crate) enum ArchiveItem<'a, T> {
+    /// A term row after its [`TermStage`].
+    Entry(T),
     Meta {
         term: String,
         /// Empty when the row applies to every reading of the term.
@@ -83,22 +84,42 @@ pub(crate) fn read_archive(
     mut accept: impl FnMut(SourceLocation, TermEntry) -> Result<(), Error>,
 ) -> Result<DictionaryMetadata, Error> {
     let mut archive = ZipArchive::new(reader).map_err(Error::zip)?;
-    Ok(
-        visit_archive(&mut archive, &ImportOptions::default(), |item| {
-            if let ArchiveItem::Entry { location, record } = item {
+    Ok(workers::run(visit_archive(
+        &mut archive,
+        &ImportOptions::default(),
+        &terms::Records,
+        Preparation::<NoWorkers>::Inline,
+        |item| {
+            if let ArchiveItem::Entry((location, record)) = item {
                 accept(location, record)?;
             }
             Ok(())
-        })?
-        .metadata,
-    )
+        },
+    ))?
+    .metadata)
 }
 
-/// Reads each file once, checks actual decoded bytes, and emits bounded records/files.
-pub(crate) fn visit_archive<R: Read + Seek>(
+/// Who takes the term rows through their stage.
+pub(crate) enum Preparation<'a, W> {
+    /// The calling thread.
+    Inline,
+    /// As many threads as suit the archive and the machine.
+    Threads,
+    /// `workers`, given the compression dictionary, unless the archive is too small for them.
+    Workers {
+        workers: &'a W,
+        dictionary: &'a [u8],
+    },
+}
+
+/// Reads each file once, checks actual decoded bytes, and emits bounded records/files. Term rows go through `stage` as
+/// `preparation` says; `accept` runs on the calling thread. Only workers make the future wait.
+pub(crate) async fn visit_archive<R: Read + Seek, S: TermStage, W: BankWorkers>(
     archive: &mut ZipArchive<R>,
     options: &ImportOptions,
-    mut accept: impl FnMut(ArchiveItem<'_>) -> Result<(), Error>,
+    stage: &S,
+    preparation: Preparation<'_, W>,
+    mut accept: impl FnMut(ArchiveItem<'_, S::Row<'_>>) -> Result<(), Error>,
 ) -> Result<ArchiveSummary, Error> {
     options.cancellation.check()?;
     if archive.len() > options.limits.max_files {
@@ -179,60 +200,70 @@ pub(crate) fn visit_archive<R: Read + Seek>(
     })?;
     let mut entries: u64 = 0;
     let mut form_of: u64 = 0;
-    for (bank, name) in banks {
-        let size = size_of(&name);
-        let bytes = read_file(archive, &name, options, &mut total)?;
-        let rows: Vec<&RawValue> =
-            serde_json::from_slice(&bytes).map_err(|source| Error::Json {
-                file: name.clone(),
-                source,
-            })?;
-        let row_count = rows.len() as u128;
-        for (index, raw) in rows.into_iter().enumerate() {
-            if entries <= 64 || entries.is_multiple_of(256) {
-                options.cancellation.check()?;
-            }
-            if entries >= options.limits.max_entries {
-                return Err(Error::LimitExceeded {
-                    what: "entries",
-                    limit: options.limits.max_entries,
-                });
-            }
-            if raw.get().len() > options.limits.max_row_bytes {
-                return Err(Error::LimitExceeded {
-                    what: "row bytes",
-                    limit: options.limits.max_row_bytes as u64,
-                });
-            }
-            let location = SourceLocation {
-                bank,
-                row: index as u64 + 1,
-            };
-            let record: TermEntry = serde_json::from_str(raw.get())
-                .map_err(|source| Error::InvalidEntry { location, source })?;
-            if record.term.is_empty() && record.reading.is_empty() {
-                return Err(Error::InvalidArchive(format!(
-                    "{name}, row {}: term and reading are both empty",
-                    index + 1
-                )));
-            }
-            entries += 1;
-            form_of += record.form_of().count() as u64;
-            // The bank is parsed as a whole, so its bytes are spread over its rows.
-            accept(ArchiveItem::Bytes {
-                processed: processed_bytes
-                    .saturating_add((u128::from(size) * (index as u128 + 1) / row_count) as u64),
+    let banks: Vec<Bank> = banks
+        .into_iter()
+        .map(|(number, name)| Bank {
+            number,
+            size: size_of(&name),
+            name,
+        })
+        .collect();
+    let accept_term = |bank: &Bank, row: Option<terms::TermRow<S::Row<'_>>>| {
+        let Some(row) = row else {
+            processed_bytes = processed_bytes.saturating_add(bank.size);
+            return accept(ArchiveItem::Bytes {
+                processed: processed_bytes,
                 total: total_bytes,
-                checkpoint: false,
-            })?;
-            accept(ArchiveItem::Entry { location, record })?;
+                checkpoint: true,
+            });
+        };
+        if entries >= options.limits.max_entries {
+            return Err(Error::LimitExceeded {
+                what: "entries",
+                limit: options.limits.max_entries,
+            });
         }
-        processed_bytes = processed_bytes.saturating_add(size);
+        entries += 1;
+        form_of += row.form_of;
         accept(ArchiveItem::Bytes {
-            processed: processed_bytes,
+            processed: processed_bytes.saturating_add(row.position),
             total: total_bytes,
-            checkpoint: true,
+            checkpoint: false,
         })?;
+        accept(ArchiveItem::Entry(row.row))
+    };
+    let (threads, workers) = match preparation {
+        Preparation::Inline => (1, None),
+        Preparation::Threads => (terms::thread_count(&banks), None),
+        Preparation::Workers {
+            workers,
+            dictionary,
+        } if terms::worth_sharing(&banks) => (1, Some((workers, workers.start(dictionary)))),
+        Preparation::Workers { .. } => (1, None),
+    };
+    match workers {
+        Some((workers, capacity)) if capacity > 0 => {
+            terms::visit_workers(
+                archive,
+                options,
+                &banks,
+                workers,
+                capacity,
+                stage,
+                &mut total,
+                accept_term,
+            )
+            .await?;
+        }
+        _ => terms::visit(
+            archive,
+            options,
+            &banks,
+            threads,
+            stage,
+            &mut total,
+            accept_term,
+        )?,
     }
     let mut counts = [0u64; 3];
     let mut meta_rows: u64 = 0;
@@ -320,7 +351,7 @@ pub(crate) fn visit_archive<R: Read + Seek>(
     })
 }
 
-/// Serialized bodies of the first `limit` term rows, used to train the compression dictionary.
+/// Encoded bodies of the first `limit` term rows, used to train the compression dictionary.
 pub(crate) fn sample_bodies<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     options: &ImportOptions,
@@ -346,14 +377,23 @@ pub(crate) fn sample_bodies<R: Read + Seek>(
             break;
         }
         let bytes = read_file(archive, &name, options, &mut total)?;
-        let rows: Vec<&RawValue> =
-            serde_json::from_slice(&bytes).map_err(|source| Error::Json {
+        let mut rows = BankRows::new(&bytes);
+        for _ in 0..limit - samples.len() {
+            let Some(row) = rows.next().map_err(|source| Error::Json {
                 file: name.clone(),
                 source,
-            })?;
-        for raw in rows.into_iter().take(limit - samples.len()) {
-            if raw.get().len() <= options.limits.max_row_bytes {
-                samples.push(raw.get().as_bytes().to_vec());
+            })?
+            else {
+                break;
+            };
+            if row.byte_len() > options.limits.max_row_bytes {
+                continue;
+            }
+            // The import itself reports a row that does not parse.
+            if let Ok(record) = row.into_record() {
+                let mut body = Vec::new();
+                crate::storage::body::encode(&record, &mut body);
+                samples.push(body);
             }
         }
     }
@@ -417,14 +457,14 @@ struct ByteSpan {
     total: u64,
 }
 
-fn stream_meta_bank<R: Read + Seek>(
+fn stream_meta_bank<R: Read + Seek, T>(
     archive: &mut ZipArchive<R>,
     name: &str,
     options: &ImportOptions,
     total: &mut u64,
     meta_rows: &mut u64,
     span: ByteSpan,
-    mut accept: impl FnMut(ArchiveItem<'_>) -> Result<(), Error>,
+    mut accept: impl FnMut(ArchiveItem<'_, T>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     options.cancellation.check()?;
     let exceeded = Cell::new(false);
@@ -493,11 +533,11 @@ fn stream_meta_bank<R: Read + Seek>(
 }
 
 /// Turns one `[term, mode, data]` row into an item; unknown modes are skipped.
-fn meta_item<'a>(
+fn meta_item<'a, T>(
     file: &str,
     row: usize,
     raw: &'a RawValue,
-) -> Result<Option<ArchiveItem<'a>>, Error> {
+) -> Result<Option<ArchiveItem<'a, T>>, Error> {
     let invalid = |message: String| Error::InvalidMeta {
         file: file.to_owned(),
         row,
@@ -530,7 +570,7 @@ fn meta_item<'a>(
 }
 
 /// `tag_bank` rows are `[name, category, order, notes, score]`; trailing parts may be missing.
-fn parse_tags(file: &str, bytes: &[u8]) -> Result<Vec<ArchiveItem<'static>>, Error> {
+fn parse_tags<T>(file: &str, bytes: &[u8]) -> Result<Vec<ArchiveItem<'static, T>>, Error> {
     let rows: Vec<Vec<serde_json::Value>> =
         serde_json::from_slice(bytes).map_err(|source| Error::Json {
             file: file.to_owned(),

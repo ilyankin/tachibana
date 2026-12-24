@@ -519,7 +519,7 @@ def run_mozilla_033_variant(variant: str, args: argparse.Namespace) -> int:
 
 def ensure_android_panama_artifacts() -> dict[str, object]:
     panama_dir = EXP_DIR / "android-panama"
-    aar = ROOT / "packages/kmp/build/bridge-repo/io/github/ilyankin/tachibana-bindings-android/2.0.0/tachibana-bindings-android-2.0.0.aar"
+    aar = ROOT / "packages/kmp/build/bridge-repo/io/github/ilyankin/tachibana-bindings-android/2.1.0/tachibana-bindings-android-2.1.0.aar"
     if not aar.is_file():
         raise SystemExit(f"Task 6 published AAR not found at {aar}. Publish bridge-repo first.")
 
@@ -655,8 +655,8 @@ def ensure_oxikt_fixture_bindings(fixture_lib: Path) -> None:
         if not bindgens:
             raise SystemExit("Could not locate OxiKT uniffi-bindgen-kotlin-multiplatform binary")
         run_cmd([str(bindgens[0]), "--library", str(fixture_lib), "--out-dir", str(out_dir)])
-    kmp_jar = ROOT / "packages/kmp/build/libs/tachibana-kmp-jvm-2.0.0.jar"
-    bindings_jar = ROOT / "packages/kmp/tachibana-bindings/build/libs/tachibana-bindings-jvm-2.0.0.jar"
+    kmp_jar = ROOT / "packages/kmp/build/libs/tachibana-kmp-jvm-2.1.0.jar"
+    bindings_jar = ROOT / "packages/kmp/tachibana-bindings/build/libs/tachibana-bindings-jvm-2.1.0.jar"
     if not kmp_jar.is_file() or not bindings_jar.is_file():
         run_cmd([str(ROOT / "packages/kmp/gradlew"), "-p", str(ROOT / "packages/kmp"), ":jvmJar", ":tachibana-bindings:jvmJar"])
 

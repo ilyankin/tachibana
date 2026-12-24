@@ -11,7 +11,7 @@ use crate::{
     ranking::RankedHit,
     storage::{
         Location, catalog,
-        sqlite::{self, Reader},
+        sqlite::{self, Reader, TagBank},
         validate_path,
     },
 };
@@ -580,6 +580,11 @@ impl LookupSession {
         Ok(hits)
     }
 
+    /// Whether some dictionary can hold `word` as a headword or a reading. False means that none does.
+    pub(crate) fn may_contain(&self, word: &str) -> bool {
+        self.readers.iter().any(|reader| reader.may_contain(word))
+    }
+
     pub(crate) fn lookup_ranked_batch(
         &self,
         queries: &[(&str, Option<InflectionClass>)],
@@ -831,46 +836,62 @@ impl LookupSession {
 
     /// Frequency, pitch and IPA rows for each key, in key order. Dictionaries without metadata contribute nothing.
     pub fn term_meta(&self, keys: &[TermKey]) -> Result<Vec<TermMeta>, Error> {
-        keys.iter()
-            .map(|key| self.metadata_for(&key.term, &key.reading))
-            .collect()
+        let keys: Vec<_> = keys
+            .iter()
+            .map(|key| (key.term.as_str(), key.reading.as_str()))
+            .collect();
+        self.metadata_for(&keys, &CancellationToken::default())
     }
 
-    pub(crate) fn metadata_for(&self, term: &str, reading: &str) -> Result<TermMeta, Error> {
-        let mut found = TermMeta::default();
+    /// [`Self::term_meta`] for borrowed `(term, reading)` keys. Each dictionary reads a distinct term once.
+    pub(crate) fn metadata_for(
+        &self,
+        keys: &[(&str, &str)],
+        cancel: &CancellationToken,
+    ) -> Result<Vec<TermMeta>, Error> {
+        let mut found = vec![TermMeta::default(); keys.len()];
         for reader in &self.readers {
             let source = MetaSource {
                 dictionary_id: reader.info.dictionary_id.clone(),
                 snapshot_id: reader.info.snapshot_id.clone(),
                 title: reader.info.title.clone(),
             };
-            for (mode, row_reading, data) in reader.term_meta_rows(term)? {
-                if !meta::reading_matches(&row_reading, reading) {
-                    continue;
-                }
-                let data: Box<RawValue> = serde_json::from_str(&data)
-                    .map_err(|error| Error::InvalidStore(error.to_string()))?;
-                let corrupt = |message: String| {
-                    Error::InvalidStore(format!("term_meta row of {term}: {message}"))
+            let mut terms = HashMap::new();
+            for (found, &(term, reading)) in found.iter_mut().zip(keys) {
+                cancel.check()?;
+                let rows = match terms.entry(term) {
+                    MapEntry::Occupied(rows) => rows.into_mut(),
+                    MapEntry::Vacant(slot) => slot.insert(reader.term_meta_rows(term)?),
                 };
-                match mode.as_str() {
-                    "freq" => found.frequencies.push(SourcedFrequency {
-                        source: source.clone(),
-                        value: meta::parse_frequency(&data).map_err(corrupt)?,
-                    }),
-                    "pitch" => found.pitches.push(SourcedPitch {
-                        source: source.clone(),
-                        pitch: meta::parse_pitch(&data).map_err(corrupt)?,
-                    }),
-                    "ipa" => {
-                        let (reading, transcriptions) = meta::parse_ipa(&data).map_err(corrupt)?;
-                        found.ipa.push(SourcedIpa {
-                            source: source.clone(),
-                            reading,
-                            transcriptions,
-                        });
+                for (mode, row_reading, data) in rows {
+                    if !meta::reading_matches(row_reading, reading) {
+                        continue;
                     }
-                    _ => {}
+                    let data: Box<RawValue> = serde_json::from_str(data)
+                        .map_err(|error| Error::InvalidStore(error.to_string()))?;
+                    let corrupt = |message: String| {
+                        Error::InvalidStore(format!("term_meta row of {term}: {message}"))
+                    };
+                    match mode.as_str() {
+                        "freq" => found.frequencies.push(SourcedFrequency {
+                            source: source.clone(),
+                            value: meta::parse_frequency(&data).map_err(corrupt)?,
+                        }),
+                        "pitch" => found.pitches.push(SourcedPitch {
+                            source: source.clone(),
+                            pitch: meta::parse_pitch(&data).map_err(corrupt)?,
+                        }),
+                        "ipa" => {
+                            let (reading, transcriptions) =
+                                meta::parse_ipa(&data).map_err(corrupt)?;
+                            found.ipa.push(SourcedIpa {
+                                source: source.clone(),
+                                reading,
+                                transcriptions,
+                            });
+                        }
+                        _ => {}
+                    }
                 }
             }
         }
@@ -890,6 +911,10 @@ impl LookupSession {
     ) -> Result<Option<Vec<u8>>, Error> {
         validate_path(path)?;
         self.reader(snapshot)?.resource(path)
+    }
+
+    pub(crate) fn tag_bank(&self, snapshot: &SnapshotId) -> Result<&TagBank, Error> {
+        self.reader(snapshot)?.tag_bank()
     }
 
     fn reader(&self, snapshot: &SnapshotId) -> Result<&Reader, Error> {
