@@ -1,7 +1,12 @@
 //! Source records preserved independently of their text projection.
 
-use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de, ser};
 use serde_json::{Value, value::RawValue};
+use std::{
+    fmt,
+    ops::Range,
+    sync::{Arc, OnceLock},
+};
 
 /// Original index.json, including fields this reader does not interpret.
 #[derive(Debug)]
@@ -134,13 +139,13 @@ pub struct FormOf {
     pub rules: Vec<String>,
 }
 
-/// Classification only; full object attributes remain in raw_json.
+/// Classification only; full object attributes remain in the JSON of the item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum GlossaryKind {
     /// Plain text definition string.
     Text(String),
-    /// Yomitan `structured-content` object; inspect via [`Glossary::raw_json`] or [`Glossary::json`].
+    /// Yomitan `structured-content` object; inspect via [`Glossary::raw_json_str`] or [`Glossary::json`].
     StructuredContent,
     /// Yomitan `image` object referencing an embedded archive resource.
     Image {
@@ -154,25 +159,76 @@ pub enum GlossaryKind {
 }
 
 /// An original glossary value, without a permanently allocated JSON tree.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Glossary {
-    raw: Box<RawValue>,
+    /// The items of a stored article share its text.
+    text: Arc<String>,
+    range: Range<usize>,
     kind: GlossaryKind,
+    /// Filled by the first [`Self::try_raw_json`].
+    value: OnceLock<Box<RawValue>>,
 }
 
 impl Glossary {
+    /// An item of a stored article. The JSON at `range` was checked when the article was imported.
+    pub(crate) fn stored(text: &Arc<String>, range: Range<usize>, kind: GlossaryKind) -> Self {
+        Self {
+            text: Arc::clone(text),
+            range,
+            kind,
+            value: OnceLock::new(),
+        }
+    }
+
     /// Shallow classification of this glossary item.
     pub fn kind(&self) -> &GlossaryKind {
         &self.kind
     }
+
+    /// Original JSON text of this glossary item.
+    ///
+    /// An article of an installation is not parsed when it is loaded. Its JSON was valid at import, and a checksum
+    /// guards the stored bytes.
+    pub fn raw_json_str(&self) -> &str {
+        &self.text[self.range.clone()]
+    }
+
+    /// Original JSON of this glossary item as a `RawValue`. The first call checks the syntax and copies the text; use
+    /// [`Self::raw_json_str`] when the text is enough.
+    pub fn try_raw_json(&self) -> serde_json::Result<&RawValue> {
+        if let Some(value) = self.value.get() {
+            return Ok(value);
+        }
+        let value = RawValue::from_string(self.raw_json_str().to_owned())?;
+        Ok(self.value.get_or_init(|| value))
+    }
+
     /// Original unparsed JSON slice for this glossary item.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a damaged installation holds invalid JSON that its checksum did not reveal.
+    #[deprecated(
+        since = "2.1.0",
+        note = "use `raw_json_str` for the text or `try_raw_json` for a `RawValue`"
+    )]
     pub fn raw_json(&self) -> &RawValue {
-        &self.raw
+        self.try_raw_json()
+            .expect("the glossary JSON was valid at import")
     }
 
     /// Parses all structured nodes and attributes on demand.
     pub fn json(&self) -> serde_json::Result<Value> {
-        serde_json::from_str(self.raw.get())
+        serde_json::from_str(self.raw_json_str())
+    }
+}
+
+impl fmt::Debug for Glossary {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Glossary")
+            .field("raw", &self.raw_json_str())
+            .field("kind", &self.kind)
+            .finish()
     }
 }
 
@@ -193,16 +249,29 @@ struct GlossaryObjectHeader<'a> {
 impl<'de> Deserialize<'de> for Glossary {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let raw = Box::<RawValue>::deserialize(deserializer)?;
-        let trimmed = raw.get().trim_start();
-        let kind = match trimmed.as_bytes().first().copied() {
+        let kind = GlossaryKind::of_json(raw.get()).map_err(de::Error::custom)?;
+        let text = String::from(Box::<str>::from(raw));
+        Ok(Self {
+            range: 0..text.len(),
+            text: Arc::new(text),
+            kind,
+            value: OnceLock::new(),
+        })
+    }
+}
+
+impl GlossaryKind {
+    /// The kind of an item from its JSON, which must be valid.
+    pub(crate) fn of_json(raw: &str) -> serde_json::Result<Self> {
+        let trimmed = raw.trim_start();
+        Ok(match trimmed.as_bytes().first().copied() {
             Some(b'"') => {
-                let text: String = serde_json::from_str(trimmed).map_err(de::Error::custom)?;
+                let text: String = serde_json::from_str(trimmed)?;
                 GlossaryKind::Text(text)
             }
             Some(b'{') if is_plain_structured_content(trimmed) => GlossaryKind::StructuredContent,
             Some(b'{') => {
-                let header: GlossaryObjectHeader<'_> =
-                    serde_json::from_str(trimmed).map_err(de::Error::custom)?;
+                let header: GlossaryObjectHeader<'_> = serde_json::from_str(trimmed)?;
                 let kind_str = header
                     .kind
                     .and_then(|k| serde_json::from_str::<std::borrow::Cow<'_, str>>(k.get()).ok());
@@ -229,8 +298,7 @@ impl<'de> Deserialize<'de> for Glossary {
                 }
             }
             Some(b'[') => {
-                let (term, rules): (String, Vec<String>) =
-                    serde_json::from_str(trimmed).map_err(de::Error::custom)?;
+                let (term, rules): (String, Vec<String>) = serde_json::from_str(trimmed)?;
                 GlossaryKind::FormOf(FormOf { term, rules })
             }
             _ => {
@@ -238,8 +306,7 @@ impl<'de> Deserialize<'de> for Glossary {
                     "expected text, a glossary object or FormOf",
                 ));
             }
-        };
-        Ok(Self { raw, kind })
+        })
     }
 }
 
@@ -261,7 +328,9 @@ fn is_plain_structured_content(object: &str) -> bool {
 
 impl Serialize for Glossary {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.raw.serialize(serializer)
+        self.try_raw_json()
+            .map_err(ser::Error::custom)?
+            .serialize(serializer)
     }
 }
 

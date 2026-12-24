@@ -320,7 +320,7 @@ pub(crate) fn visit_archive<R: Read + Seek>(
     })
 }
 
-/// Serialized bodies of the first `limit` term rows, used to train the compression dictionary.
+/// Encoded bodies of the first `limit` term rows, used to train the compression dictionary.
 pub(crate) fn sample_bodies<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     options: &ImportOptions,
@@ -352,8 +352,14 @@ pub(crate) fn sample_bodies<R: Read + Seek>(
                 source,
             })?;
         for raw in rows.into_iter().take(limit - samples.len()) {
-            if raw.get().len() <= options.limits.max_row_bytes {
-                samples.push(raw.get().as_bytes().to_vec());
+            if raw.get().len() > options.limits.max_row_bytes {
+                continue;
+            }
+            // The import itself reports a row that does not parse.
+            if let Ok(record) = serde_json::from_str(raw.get()) {
+                let mut body = Vec::new();
+                crate::storage::body::encode(&record, &mut body);
+                samples.push(body);
             }
         }
     }

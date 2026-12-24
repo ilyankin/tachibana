@@ -614,7 +614,7 @@ impl Article {
             .glossary
             .iter()
             .map(|item| {
-                let raw = item.raw_json().get().to_owned();
+                let raw = item.raw_json_str().to_owned();
                 match item.kind() {
                     GlossaryKind::Text(text) => GlossaryItem::Text { text: text.clone() },
                     GlossaryKind::StructuredContent => {

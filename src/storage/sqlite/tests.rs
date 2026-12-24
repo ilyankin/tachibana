@@ -1,12 +1,14 @@
 //! Cost invariants of the reader that results cannot show.
 use super::{
-    FORM_OF_LINKS_SQL, FORM_OF_TARGETS_SQL, LOOKUP_SQL, RANKED_ROWS, RANKED_SQL, Reader,
+    BodyCodec, FORM_OF_LINKS_SQL, FORM_OF_TARGETS_SQL, LOOKUP_SQL, RANKED_ROWS, RANKED_SQL, Reader,
     TERM_META_SQL,
 };
 use crate::{
-    CancellationToken, Catalog, EntryId, EntryRef, engine::header_batch::install, storage::Location,
+    CancellationToken, Catalog, EntryId, EntryRef, Error,
+    engine::header_batch::install,
+    storage::{Location, body, codec::Compressor},
 };
-use rusqlite::StatementStatus;
+use rusqlite::{Connection, StatementStatus};
 use serde_json::json;
 
 fn snapshot(root: &std::path::Path) -> Reader {
@@ -182,6 +184,95 @@ fn ranked_key_cuts_after_ranking_all_rows() {
     assert_eq!(ids(count + 1), expected);
     for limit in [1, 2, 31, 32, 33, RANKED_ROWS, RANKED_ROWS + 1, count] {
         assert_eq!(ids(limit), expected[..limit], "limit {limit}");
+    }
+}
+
+/// Replaces every body of the snapshot of `reader` and opens it again. The fixture is too small to have a dictionary.
+fn with_bodies(
+    root: &std::path::Path,
+    reader: Reader,
+    codec: BodyCodec,
+    body: impl Fn(&crate::TermEntry) -> Vec<u8>,
+) -> Reader {
+    let info = reader.info.clone();
+    let ids: Vec<_> = (1..=info.entry_count as i64).map(EntryId).collect();
+    let articles = reader
+        .articles(&ids, &CancellationToken::default())
+        .unwrap();
+    drop(reader);
+    let file = root
+        .join("snapshots")
+        .join(info.snapshot_id.as_str())
+        .join(super::FILE);
+    let connection = Connection::open(file).unwrap();
+    let mut compressor = Compressor::new(1, &[]).unwrap();
+    for (id, article) in articles {
+        connection
+            .execute(
+                "UPDATE bodies SET json = ?1 WHERE entry_id = ?2",
+                (compressor.compress(&body(article.record())).unwrap(), id.0),
+            )
+            .unwrap();
+    }
+    connection
+        .execute(
+            "UPDATE metadata SET value = ?1 WHERE key = 'bodies_codec'",
+            [codec.name()],
+        )
+        .unwrap();
+    drop(connection);
+    Reader::open(
+        &Location::Directory(root.into()),
+        &info.dictionary_id,
+        &info.snapshot_id,
+        None,
+    )
+    .unwrap()
+}
+
+#[test]
+fn snapshots_with_json_bodies_stay_readable() {
+    let temp = tempfile::tempdir().unwrap();
+    let reader = snapshot(temp.path());
+    let records = |reader: &Reader| -> Vec<String> {
+        (1..=reader.info.entry_count as i64)
+            .map(|id| {
+                let entry = EntryRef {
+                    snapshot: reader.info.snapshot_id.clone(),
+                    entry: EntryId(id),
+                };
+                serde_json::to_string(reader.article(&entry).unwrap().record()).unwrap()
+            })
+            .collect()
+    };
+    let split = records(&reader);
+    let old = with_bodies(temp.path(), reader, BodyCodec::Json, |record| {
+        serde_json::to_vec(record).unwrap()
+    });
+    assert_eq!(records(&old), split);
+    old.verify_integrity().unwrap();
+}
+
+/// Loading trusts the kinds and the JSON of the items, so only the scan finds a body that was written wrong.
+#[test]
+fn the_integrity_scan_parses_every_glossary_item() {
+    // The kind and the length of the item in the header, then its JSON.
+    for (from, to) in [("T\u{5}", "U\u{5}"), ("\"eat\"", "\"e\"t\"")] {
+        let temp = tempfile::tempdir().unwrap();
+        let reader = snapshot(temp.path());
+        reader.verify_integrity().unwrap();
+        let reader = with_bodies(temp.path(), reader, BodyCodec::Split, |record| {
+            let mut bytes = Vec::new();
+            body::encode(record, &mut bytes);
+            let text = String::from_utf8(bytes).unwrap();
+            text.replacen(from, to, 1).into_bytes()
+        });
+        let cancel = CancellationToken::default();
+        assert_eq!(reader.articles(&[EntryId(1)], &cancel).unwrap().len(), 1);
+        assert!(
+            matches!(reader.verify_integrity(), Err(Error::InvalidStore(_))),
+            "{to}"
+        );
     }
 }
 

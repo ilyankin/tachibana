@@ -18,6 +18,22 @@ On 64-bit native targets a snapshot reader maps up to 256 MiB of its file (`mmap
 the resident set. Do not truncate or rewrite a snapshot file while a session is open: a read of a lost page ends the
 process with `SIGBUS`.
 
+## Article bodies
+
+`bodies` holds one zstd frame per entry, compressed with the dictionary in the `codec` table.
+The `bodies_codec` row of `metadata` names the format inside the frames:
+
+| `bodies_codec` | Written by | Contents |
+|---|---|---|
+| `zstd-split-1` | Imports after 2.0.0 | Field lengths, then the fields and the original JSON of each glossary item. Each frame has a checksum. See the [layout](../src/storage/body.rs). |
+| `zstd-dict-1` | Imports up to 2.0.0 | The term-bank row as JSON. |
+
+The reader supports both, so an existing installation needs no reimport. Reimport a dictionary to load its articles
+faster. Tachibana 2.0.0 and older return `InvalidStore` for a `zstd-split-1` snapshot.
+
+Loading an article checks the frame checksum and the field lengths. It does not parse the glossary JSON.
+`verify_integrity` parses every item.
+
 ## Read headers in a pinned session
 
 The internal [header batch](../src/engine.rs) groups references by snapshot and fetches each

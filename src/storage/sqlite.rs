@@ -9,7 +9,7 @@ use crate::{
     FormOfLink, FrequencyDictionary, FrequencyMode, LookupHit, MatchKind, SnapshotId,
     installation::SnapshotPin,
     meta::Tag,
-    model::{Entry, FormOf, SourceLocation, TermEntry},
+    model::{Entry, FormOf, Glossary, SourceLocation, TermEntry},
     ranking::{RankedHit, Score},
 };
 use rusqlite::{Connection, OptionalExtension, params};
@@ -34,8 +34,25 @@ const BATCH_LIMIT: usize = 2;
 
 pub(crate) const FILE: &str = "dictionary.sqlite3";
 
-/// `metadata.bodies_codec` of the zstd frames in `bodies.json`.
-const BODY_CODEC: &str = "zstd-dict-1";
+/// `metadata.bodies_codec`: what the zstd frames in `bodies.json` hold.
+#[derive(Clone, Copy)]
+enum BodyCodec {
+    /// The term-bank row as JSON. Imports up to 2.0 wrote it; snapshots are immutable, so readers keep reading it.
+    Json,
+    /// The layout of [`super::body`], with a checksum in each frame.
+    Split,
+}
+
+impl BodyCodec {
+    const ALL: [Self; 2] = [Self::Json, Self::Split];
+
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Json => "zstd-dict-1",
+            Self::Split => "zstd-split-1",
+        }
+    }
+}
 /// Starting values; the import measurements of wave 1 decide the final ones.
 #[cfg(feature = "import")]
 pub(crate) const DICTIONARY_BYTES: usize = 65_536;
@@ -141,7 +158,7 @@ pub(crate) struct Writer {
     filter: super::filter::TermFilterBuilder,
     meta_filter: super::filter::TermFilterBuilder,
     freq_builder: crate::frequency::FrequencyBuilder,
-    json_buf: Vec<u8>,
+    body_buf: Vec<u8>,
 }
 
 #[cfg(feature = "import")]
@@ -178,7 +195,7 @@ impl Writer {
             filter: super::filter::TermFilterBuilder::default(),
             meta_filter: super::filter::TermFilterBuilder::default(),
             freq_builder: crate::frequency::FrequencyBuilder::default(),
-            json_buf: Vec::with_capacity(1024),
+            body_buf: Vec::with_capacity(1024),
         })
     }
 
@@ -216,9 +233,9 @@ impl Writer {
                 record.term_tags
             ])
             .map_err(Error::storage)?;
-        self.json_buf.clear();
-        serde_json::to_writer(&mut self.json_buf, record).map_err(json_error)?;
-        let packed = self.compressor.compress(&self.json_buf)?;
+        self.body_buf.clear();
+        super::body::encode(record, &mut self.body_buf);
+        let packed = self.compressor.compress(&self.body_buf)?;
         self.connection
             .prepare_cached("INSERT INTO bodies VALUES (?1,?2)")
             .map_err(Error::storage)?
@@ -360,7 +377,7 @@ impl Writer {
                 serde_json::to_string(&manifest).map_err(json_error)?,
             ),
             ("index", summary.metadata.raw_json().get().to_owned()),
-            ("bodies_codec", BODY_CODEC.to_owned()),
+            ("bodies_codec", BodyCodec::Split.name().to_owned()),
         ] {
             self.connection
                 .execute("INSERT INTO metadata VALUES (?1,?2)", params![key, value])
@@ -436,6 +453,7 @@ pub(crate) struct Reader {
     /// Keeps the file in a store while the connection reads it.
     _pin: Option<SnapshotPin>,
     bodies: std::sync::Mutex<super::codec::Decompressor>,
+    body_codec: BodyCodec,
     #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
     article_reads: std::cell::Cell<usize>,
     filter: super::filter::TermFilter,
@@ -480,6 +498,7 @@ fn load_summary(
 }
 
 type OpenedCodec = (
+    BodyCodec,
     std::sync::Mutex<super::codec::Decompressor>,
     super::filter::TermFilter,
     super::filter::TermFilter,
@@ -493,9 +512,10 @@ fn open_codec(connection: &Connection, info: &DictionaryInfo) -> Result<OpenedCo
             |r| r.get(0),
         )
         .map_err(Error::storage)?;
-    if codec != BODY_CODEC {
-        return Err(Error::InvalidStore(format!("unknown body codec: {codec}")));
-    }
+    let body_codec = BodyCodec::ALL
+        .into_iter()
+        .find(|known| known.name() == codec)
+        .ok_or_else(|| Error::InvalidStore(format!("unknown body codec: {codec}")))?;
     let (dictionary, filter_bytes, meta_filter_bytes): (Vec<u8>, Vec<u8>, Vec<u8>) = connection
         .query_row("SELECT dict, filter, meta_filter FROM codec", [], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
@@ -511,7 +531,12 @@ fn open_codec(connection: &Connection, info: &DictionaryInfo) -> Result<OpenedCo
     }
     let filter = super::filter::TermFilter::from_bytes(&filter_bytes)?;
     let meta_filter = super::filter::TermFilter::from_bytes(&meta_filter_bytes)?;
-    Ok((std::sync::Mutex::new(decompressor), filter, meta_filter))
+    Ok((
+        body_codec,
+        std::sync::Mutex::new(decompressor),
+        filter,
+        meta_filter,
+    ))
 }
 
 /// Cheap read of a snapshot's summary without the lookup functions a full `Reader` installs.
@@ -585,14 +610,6 @@ pub(crate) fn visit_frequency_rows(
 #[cfg(all(not(target_family = "wasm"), target_pointer_width = "64"))]
 const MMAP_BYTES: i64 = 256 * 1024 * 1024;
 
-/// An article body from its stored JSON. Checking the encoding once lets `serde_json` borrow every raw value without
-/// validating it again.
-fn parse_body(json: &[u8]) -> Result<TermEntry, Error> {
-    let json = std::str::from_utf8(json)
-        .map_err(|_| Error::InvalidStore("article body is not UTF-8".into()))?;
-    serde_json::from_str(json).map_err(json_error)
-}
-
 impl Reader {
     pub(crate) fn open(
         location: &Location,
@@ -617,13 +634,14 @@ impl Reader {
             .map_err(Error::storage)?;
         validate(&connection, SNAPSHOT_APP, "snapshot")?;
         let (info, metadata) = load_summary(&connection, dictionary, snapshot)?;
-        let (bodies, filter, meta_filter) = open_codec(&connection, &info)?;
+        let (body_codec, bodies, filter, meta_filter) = open_codec(&connection, &info)?;
         Ok(Self {
             connection,
             tag_bank: OnceCell::new(),
             articles: RefCell::default(),
             _pin: pin,
             bodies,
+            body_codec,
             #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
             article_reads: std::cell::Cell::new(0),
             filter,
@@ -977,18 +995,16 @@ impl Reader {
             .map_err(Error::storage)?
             .ok_or(Error::EntryNotFound(reference.clone()))?;
         // An entry row without a body is a damaged snapshot, not a missing entry.
-        let json = self
+        let (record, _) = self
             .connection
             .prepare_cached("SELECT json FROM bodies WHERE entry_id=?1")
             .map_err(Error::storage)?
-            .query_row([reference.entry.0], |row| {
-                Ok(self.body_json(row.get_ref(0)?))
-            })
+            .query_row([reference.entry.0], |row| Ok(self.body(row.get_ref(0)?)))
             .optional()
             .map_err(Error::storage)?
-            .unwrap_or_else(|| Err(Error::InvalidStore("entry without a body".into())));
+            .unwrap_or_else(|| Err(Error::InvalidStore("entry without a body".into())))?;
         let source = SourceLocation { bank, row };
-        Ok(Entry::new(source, parse_body(&json?)?))
+        Ok(Entry::new(source, record))
     }
 
     #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
@@ -1006,9 +1022,15 @@ impl Reader {
         while let Some(row) = rows.next().map_err(Error::storage)? {
             let term: String = row.get(0).map_err(Error::storage)?;
             let reading: String = row.get(1).map_err(Error::storage)?;
-            let record: TermEntry =
-                serde_json::from_slice(&self.body_json(row.get_ref(2).map_err(Error::storage)?)?)
-                    .map_err(json_error)?;
+            let (record, _) = self.body(row.get_ref(2).map_err(Error::storage)?)?;
+            // Loading an article trusts the stored kinds and JSON; the scan does not.
+            for item in &record.glossary {
+                let parsed: Glossary =
+                    serde_json::from_str(item.raw_json_str()).map_err(json_error)?;
+                if parsed.kind() != item.kind() {
+                    return Err(Error::InvalidStore("inconsistent glossary kind".into()));
+                }
+            }
             if (term.is_empty() && reading.is_empty())
                 || (!term.is_empty() && !self.filter.contains(&term))
                 || (!reading.is_empty() && !self.filter.contains(&reading))
@@ -1098,18 +1120,30 @@ impl Reader {
         rows.collect::<Result<_, _>>().map_err(Error::storage)
     }
 
-    /// JSON bytes of a stored zstd frame; any other storage type is a corrupt snapshot.
-    fn body_json(&self, stored: rusqlite::types::ValueRef<'_>) -> Result<Vec<u8>, Error> {
+    /// The record of a stored zstd frame and the size of its body; any other storage type is a corrupt snapshot.
+    fn body(&self, stored: rusqlite::types::ValueRef<'_>) -> Result<(TermEntry, usize), Error> {
         let rusqlite::types::ValueRef::Blob(frame) = stored else {
             return Err(Error::InvalidStore(
                 "article body has an unexpected storage type".into(),
             ));
         };
-        self.bodies
+        let body = self
+            .bodies
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .decompress(frame, MAX_BODY_BYTES)
-            .map_err(Error::InvalidStore)
+            .map_err(Error::InvalidStore)?;
+        let bytes = body.len();
+        let record = match self.body_codec {
+            BodyCodec::Split => super::body::decode(body)?,
+            BodyCodec::Json => {
+                // Checking the encoding once lets `serde_json` borrow every raw value without validating it again.
+                let json = std::str::from_utf8(&body)
+                    .map_err(|_| Error::InvalidStore("article body is not UTF-8".into()))?;
+                serde_json::from_str(json).map_err(json_error)?
+            }
+        };
+        Ok((record, bytes))
     }
 
     pub(crate) fn resource(&self, path: &str) -> Result<Option<Vec<u8>>, Error> {

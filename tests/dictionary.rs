@@ -388,7 +388,8 @@ fn preserves_original_glossary_json_spelling_and_unknown_attributes() {
         r#"{ "type":"future", "amount":1.2300e+42, "extra": {"keep":true} }"#,
     ] {
         let gloss: Glossary = serde_json::from_str(input).unwrap();
-        assert_eq!(gloss.raw_json().get(), input);
+        assert_eq!(gloss.raw_json_str(), input);
+        assert_eq!(gloss.try_raw_json().unwrap().get(), input);
         assert_eq!(serde_json::to_string(&gloss).unwrap(), input);
         assert_eq!(
             gloss.json().unwrap(),

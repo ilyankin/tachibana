@@ -1,4 +1,4 @@
-//! zstd frames of article bodies with a snapshot's shared dictionary (`bodies_codec` `zstd-dict-1`).
+//! zstd frames of article bodies with a snapshot's shared dictionary.
 //!
 //! Decoding always uses pure Rust (`structured-zstd`) so every build reads snapshots from any other build byte for byte.
 //! Encoding uses C `zstd` when `zstd-c` is enabled (the default, ~10x faster on small bodies) and falls back to
@@ -7,7 +7,7 @@
 
 use crate::Error;
 use structured_zstd::decoding::{
-    DictionaryHandle, FrameContentSize, FrameDecoder, read_frame_content_size,
+    ContentChecksum, DictionaryHandle, FrameContentSize, FrameDecoder, read_frame_content_size,
 };
 
 /// Trains the shared dictionary of `bytes` on serialized bodies.
@@ -35,7 +35,7 @@ pub(crate) fn train(samples: &[Vec<u8>], bytes: usize, level: i32) -> Option<Vec
     }
 }
 
-/// Compresses bodies one frame each, with the dictionary when it is not empty.
+/// Compresses bodies one frame each, with the dictionary when it is not empty. A frame ends with the checksum of its body.
 #[cfg(feature = "import")]
 pub(crate) struct Compressor {
     #[cfg(feature = "zstd-c")]
@@ -50,15 +50,20 @@ pub(crate) struct Compressor {
 impl Compressor {
     pub(crate) fn new(level: i32, dictionary: &[u8]) -> Result<Self, Error> {
         let inner = cfg_select! {
-            feature = "zstd-c" => if dictionary.is_empty() {
-                zstd::bulk::Compressor::new(level)
-            } else {
-                zstd::bulk::Compressor::with_dictionary(level, dictionary)
-            }
-            .map_err(Error::Io)?,
+            feature = "zstd-c" => {{
+                let mut inner = if dictionary.is_empty() {
+                    zstd::bulk::Compressor::new(level)
+                } else {
+                    zstd::bulk::Compressor::with_dictionary(level, dictionary)
+                }
+                .map_err(Error::Io)?;
+                inner.include_checksum(true).map_err(Error::Io)?;
+                inner
+            }}
             _ => {{
                 use structured_zstd::encoding::{CompressionLevel, FrameCompressor};
                 let mut inner = FrameCompressor::new(CompressionLevel::Level(level));
+                inner.set_content_checksum(true);
                 inner
                     .set_dictionary_from_bytes(dictionary)
                     .map_err(|error| Error::InvalidStore(format!("zstd dictionary: {error}")))?;
@@ -103,8 +108,11 @@ impl Decompressor {
                     .map_err(|error| Error::InvalidStore(format!("zstd dictionary: {error}")))?,
             )
         };
+        // Frames of older snapshots have no checksum and pass.
+        let mut decoder = FrameDecoder::new();
+        decoder.set_content_checksum(ContentChecksum::Verify);
         Ok(Self {
-            decoder: FrameDecoder::new(),
+            decoder,
             dictionary,
         })
     }
@@ -184,6 +192,29 @@ mod tests {
                 for frame in frames.into_iter().chain(c_frame(&dictionary, body)) {
                     assert_eq!(&decompressor.decompress(&frame, 1 << 20).unwrap(), body);
                 }
+            }
+        }
+    }
+
+    /// A changed literal still decompresses: only the checksum tells it from the original.
+    #[test]
+    fn a_changed_byte_fails_the_checksum() {
+        let bodies = bodies();
+        let trained = train(&bodies, 4096, 3).expect("a dictionary");
+        for dictionary in [Vec::new(), trained] {
+            let frame = Compressor::new(3, &dictionary)
+                .unwrap()
+                .compress(b"0123456789 abcdefghijklmnopqrstuvwxyz")
+                .unwrap()
+                .to_vec();
+            let mut decompressor = Decompressor::new(&dictionary).unwrap();
+            assert!(decompressor.decompress(&frame, 1 << 20).is_ok());
+            let literal = frame.windows(3).position(|bytes| bytes == b"abc").unwrap();
+            for at in [literal, frame.len() - 1] {
+                let mut broken = frame.clone();
+                broken[at] ^= 1;
+                let error = decompressor.decompress(&broken, 1 << 20).unwrap_err();
+                assert!(error.contains("hecksum"), "{error}");
             }
         }
     }

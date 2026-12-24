@@ -5,7 +5,7 @@ use std::{
     sync::Arc,
 };
 
-/// The entry limit covers common words of a text; the byte limit, counted over the stored JSON, keeps dictionaries
+/// The entry limit covers common words of a text; the byte limit, counted over the decompressed bodies, keeps dictionaries
 /// with long articles from growing a session.
 const MAX_ARTICLES: usize = 512;
 const MAX_ARTICLE_BYTES: usize = 4 * 1024 * 1024;
