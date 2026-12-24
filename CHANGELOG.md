@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Faster word lookups.** `lookup_words` and `load_selected` no longer format each response only to check its size.
+- **Less memory for imports in the browser.** The worker reads a `Blob` or `File` archive in parts.
+- **Browser client recovers from crashes.** After an out-of-memory crash, the next call starts another worker instead of
+  waiting forever. Calls to a tab that the system suspended reject with `LeaderDisconnected` after about 15 seconds.
+- A Sudachi dictionary that OPFS stored or read only in part is rejected.
+
 ## 2.1.0
 
 Tachibana 2.1 makes lookups and dictionary imports faster. Existing code and installations keep working.
