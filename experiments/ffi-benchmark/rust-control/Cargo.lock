@@ -923,7 +923,7 @@ dependencies = [
 
 [[package]]
 name = "tachibana"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -940,7 +940,7 @@ dependencies = [
 
 [[package]]
 name = "tachibana-sudachi"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "sudachi",
  "tachibana",
