@@ -10,7 +10,7 @@ use super::{
 use crate::diagnostics::Observer;
 use crate::diagnostics::{Reason, Stage, Trace, TraceEvent};
 use crate::language::{deinflect, japanese};
-use crate::ranking::RankedHit;
+use crate::ranking::{RankedHit, Score};
 use crate::storage::filter::{FxHashMap, FxHashSet};
 use crate::{
     CancellationToken, Error, FormOfLimit, FormOfPath, InflectionClass, LookupHit, LookupSession,
@@ -115,71 +115,55 @@ pub(super) fn collect(
     if generated.depth_limited {
         result.limits_reached.push(JapaneseLookupLimit::Depth);
     }
-    let mut candidates = generated.items();
-    result.stats.candidates_generated = u32::try_from(candidates.len()).unwrap_or(u32::MAX);
-    if options.context.filter_katakana_names {
+    result.stats.candidates_generated = u32::try_from(generated.len()).unwrap_or(u32::MAX);
+    let ranked = options.ranking != JapaneseRanking::SourceOrder;
+    let names = analysis
+        .filter(|_| options.context.filter_katakana_names)
+        .map(context::katakana_name_spans);
+    // Most candidates are in no dictionary. The ranked lookup drops them before the sort, unless the name filter has to
+    // count and trace them first.
+    let mut candidates =
+        generated.items(|word| !ranked || names.is_some() || session.may_contain(word));
+    let mut total = generated.len();
+    if let Some(names) = names {
         cancellation.check()?;
-        if let Some(analysis) = analysis {
-            let names = context::katakana_name_spans(analysis);
-            candidates.retain(|candidate| {
-                let keep = !names.contains(&candidate.span)
-                    || !candidate
-                        .normalizations
-                        .iter()
-                        .any(|step| step.rule == crate::NormalizationRule::KatakanaToHiragana);
-                if !keep && let Some(trace) = observer.trace() {
-                    let mut event = TraceEvent::new(Stage::Filtering, Reason::RejectedKatakanaName);
-                    event.old_span = Some(candidate.span);
-                    event.term = Some(candidate.word.clone());
-                    trace.create(event);
-                }
-                keep
-            });
-            result.stats.katakana_name_candidates_filtered = result
-                .stats
-                .candidates_generated
-                .saturating_sub(u32::try_from(candidates.len()).unwrap_or(u32::MAX));
-        }
-    }
-    // Stable sorting leaves rule/BFS order as the tie-breaker before installation
-    // and row order. This is an explicit heuristic, not contextual ranking.
-    if options.transformation_ranking != TransformationRanking::PathLength {
-        candidates.sort_by_key(|candidate| {
-            (
-                Reverse(candidate.source_chars),
-                candidate.reverse_kana,
-                candidate.cost,
-                candidate.span.start(),
-            )
+        candidates.retain(|candidate| {
+            let keep = !is_filtered_name(candidate, &names);
+            if !keep && let Some(trace) = observer.trace() {
+                let mut event = TraceEvent::new(Stage::Filtering, Reason::RejectedKatakanaName);
+                event.old_span = Some(candidate.span);
+                event.term = Some(candidate.word.clone());
+                trace.create(event);
+            }
+            keep
         });
-    } else {
-        candidates.sort_by_key(|candidate| {
-            (
-                Reverse(candidate.source_chars),
-                candidate.reverse_kana,
-                candidate.depth != 0,
-                candidate.depth,
-                !candidate.normalizations.is_empty(),
-                candidate.normalizations.len(),
-                candidate.span.start(),
-            )
-        });
+        result.stats.katakana_name_candidates_filtered =
+            u32::try_from(total - candidates.len()).unwrap_or(u32::MAX);
+        total = candidates.len();
     }
-    if !units.is_empty() {
-        candidates.sort_by_key(|candidate| {
-            units
-                .iter()
-                .position(|span| *span == candidate.span)
-                .unwrap_or(usize::MAX)
-        });
-    }
+    sort_candidates(&mut candidates, options, &units);
     let mut form_of_budget = form_of::FormOfBudget::default();
-    if options.ranking != JapaneseRanking::SourceOrder {
+    if ranked {
+        let mut pool = ranked_pool(session, &candidates, options, cancellation)?;
+        if pool.limited && candidates.len() < total {
+            // Where the budget cuts depends on the batches of all candidates, also those no dictionary has.
+            candidates = generated.items(|_| true);
+            sort_candidates(&mut candidates, options, &units);
+            pool = ranked_pool(session, &candidates, options, cancellation)?;
+        }
+        if pool.limited {
+            result
+                .limits_reached
+                .push(JapaneseLookupLimit::RankingCandidates);
+        } else {
+            pool.searched = total;
+        }
+        result.stats.candidates_searched = u32::try_from(pool.searched).unwrap_or(u32::MAX);
         lookup_ranked(
             session,
             text,
             position,
-            &candidates,
+            pool.hits,
             options,
             &units,
             cancellation,
@@ -290,27 +274,80 @@ pub(super) fn collect(
     Ok((result, units))
 }
 
-// The token is a separate parameter of every pipeline stage, which takes this one over the lint's limit.
-#[allow(clippy::too_many_arguments)]
-fn lookup_ranked(
-    session: &LookupSession,
-    text: &str,
-    position: Option<Utf8Offset>,
-    candidates: &[deinflect::Candidate],
+fn is_filtered_name(candidate: &deinflect::Candidate, names: &FxHashSet<Utf8Span>) -> bool {
+    names.contains(&candidate.span)
+        && candidate
+            .normalizations
+            .iter()
+            .any(|step| step.rule == crate::NormalizationRule::KatakanaToHiragana)
+}
+
+/// Stable sorting leaves rule/BFS order as the tie-breaker before installation and row order. This is an explicit
+/// heuristic, not contextual ranking.
+fn sort_candidates(
+    candidates: &mut [deinflect::Candidate],
     options: &JapaneseLookupOptions,
     units: &[Utf8Span],
+) {
+    if options.transformation_ranking != TransformationRanking::PathLength {
+        candidates.sort_by_key(|candidate| {
+            (
+                Reverse(candidate.source_chars),
+                candidate.reverse_kana,
+                candidate.cost,
+                candidate.span.start(),
+            )
+        });
+    } else {
+        candidates.sort_by_key(|candidate| {
+            (
+                Reverse(candidate.source_chars),
+                candidate.reverse_kana,
+                candidate.depth != 0,
+                candidate.depth,
+                !candidate.normalizations.is_empty(),
+                candidate.normalizations.len(),
+                candidate.span.start(),
+            )
+        });
+    }
+    if !units.is_empty() {
+        candidates.sort_by_key(|candidate| {
+            units
+                .iter()
+                .position(|span| *span == candidate.span)
+                .unwrap_or(usize::MAX)
+        });
+    }
+}
+
+/// A hit with its score, the order of its dictionary, and its frequency.
+type PoolItem = (JapaneseLookupHit, Score, usize, Option<i64>);
+
+struct Pool {
+    hits: Vec<PoolItem>,
+    /// Candidates looked up before the budget ended.
+    searched: usize,
+    /// The budget of headers or hits ended before the candidates did.
+    limited: bool,
+}
+
+fn ranked_pool(
+    session: &LookupSession,
+    candidates: &[deinflect::Candidate],
+    options: &JapaneseLookupOptions,
     cancellation: &CancellationToken,
-    form_of_budget: &mut form_of::FormOfBudget,
-    result: &mut JapaneseLookupResults,
-    mut trace: Option<&mut Trace>,
-) -> Result<(), Error> {
-    let limit = options.limit as usize;
+) -> Result<Pool, Error> {
     let max_candidates = options.max_candidates as usize;
     let mut cached: FxHashMap<(&str, Option<InflectionClass>), Vec<RankedHit>> =
         FxHashMap::default();
     let mut header_budget = max_candidates;
-    let mut pool = Vec::new();
-    'batches: for batch in candidates.chunks(SQL_BATCH_CANDIDATES) {
+    let mut pool = Pool {
+        hits: Vec::new(),
+        searched: 0,
+        limited: false,
+    };
+    for batch in candidates.chunks(SQL_BATCH_CANDIDATES) {
         cancellation.check()?;
         let mut keys = Vec::new();
         for candidate in batch {
@@ -334,16 +371,14 @@ fn lookup_ranked(
         }
         for candidate in batch {
             cancellation.check()?;
-            result.stats.candidates_searched += 1;
+            pool.searched += 1;
             for found in &cached[&(candidate.word.as_str(), candidate.class)] {
                 cancellation.check()?;
-                if pool.len() == max_candidates {
-                    result
-                        .limits_reached
-                        .push(JapaneseLookupLimit::RankingCandidates);
-                    break 'batches;
+                if pool.hits.len() == max_candidates {
+                    pool.limited = true;
+                    return Ok(pool);
                 }
-                pool.push((
+                pool.hits.push((
                     JapaneseLookupHit {
                         hit: found.hit.clone(),
                         span: candidate.span,
@@ -358,12 +393,28 @@ fn lookup_ranked(
             }
         }
         if exhausted {
-            result
-                .limits_reached
-                .push(JapaneseLookupLimit::RankingCandidates);
-            break;
+            pool.limited = true;
+            return Ok(pool);
         }
     }
+    Ok(pool)
+}
+
+// The token is a separate parameter of every pipeline stage, which takes this one over the lint's limit.
+#[allow(clippy::too_many_arguments)]
+fn lookup_ranked(
+    session: &LookupSession,
+    text: &str,
+    position: Option<Utf8Offset>,
+    pool: Vec<PoolItem>,
+    options: &JapaneseLookupOptions,
+    units: &[Utf8Span],
+    cancellation: &CancellationToken,
+    form_of_budget: &mut form_of::FormOfBudget,
+    result: &mut JapaneseLookupResults,
+    mut trace: Option<&mut Trace>,
+) -> Result<(), Error> {
+    let limit = options.limit as usize;
     // Keep the original span slots: lexical preferences must not promote a
     // different, equally long fragment across a particle or normalization boundary.
     let mut positions: Vec<_> = pool

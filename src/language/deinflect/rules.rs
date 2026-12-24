@@ -275,7 +275,7 @@ impl Rule {
             Guard::Exact if !stem.is_empty() => return None,
             _ => {}
         }
-        let to = format!("{stem}{}", self.replacement);
+        let to = [stem, self.replacement].concat();
         if to.is_empty() {
             return None;
         }

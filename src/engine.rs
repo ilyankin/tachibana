@@ -580,6 +580,11 @@ impl LookupSession {
         Ok(hits)
     }
 
+    /// Whether some dictionary can hold `word` as a headword or a reading. False means that none does.
+    pub(crate) fn may_contain(&self, word: &str) -> bool {
+        self.readers.iter().any(|reader| reader.may_contain(word))
+    }
+
     pub(crate) fn lookup_ranked_batch(
         &self,
         queries: &[(&str, Option<InflectionClass>)],

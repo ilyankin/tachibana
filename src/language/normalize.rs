@@ -365,37 +365,63 @@ fn is_kana(ch: char) -> bool {
     is_hiragana(ch) || is_katakana(ch) || ch == 'ー'
 }
 
-type Seed = (String, Vec<NormalizationStep>);
+struct Seed {
+    word: String,
+    steps: Vec<NormalizationStep>,
+    triggers: Triggers,
+}
 
-/// Adds `convert` of every seed as a variant and as a further seed.
+/// Adds `convert` of every seed that has the `trigger` as a variant and as a further seed.
 fn stage(
     source: &str,
     seeds: &mut Vec<Seed>,
     variants: &mut Vec<NormalizedVariant>,
-    rule: NormalizationRule,
+    (rule, trigger): (NormalizationRule, Triggers),
+    triggers_of: fn(&str) -> Triggers,
     weighted: bool,
     convert: impl Fn(&str) -> Option<String>,
 ) {
     // Only visit seeds present at the start; appended seeds belong to later stages.
     for index in 0..seeds.len() {
-        let (current, steps) = &seeds[index];
-        if let Some(converted) = convert(current) {
-            let mut next_steps = steps.clone();
-            next_steps.push(NormalizationStep {
-                from: current.clone(),
-                to: converted.clone(),
-                rule,
-            });
+        let seed = &seeds[index];
+        if !seed.triggers.has(trigger) {
+            continue;
+        }
+        if let Some(word) = convert(&seed.word) {
+            let steps = seed.steps_to(&word, rule);
             push_variant(
                 source,
                 variants,
-                converted.clone(),
-                next_steps.clone(),
+                word.clone(),
+                steps.clone(),
                 weighted,
                 None,
             );
-            seeds.push((converted, next_steps));
+            seeds.push(Seed {
+                triggers: triggers_of(&word),
+                word,
+                steps,
+            });
         }
+    }
+}
+
+impl Seed {
+    fn steps_to(&self, word: &str, rule: NormalizationRule) -> Vec<NormalizationStep> {
+        let mut steps = Vec::with_capacity(self.steps.len() + 1);
+        steps.extend_from_slice(&self.steps);
+        steps.push(NormalizationStep {
+            from: self.word.clone(),
+            to: word.to_owned(),
+            rule,
+        });
+        steps
+    }
+
+    fn is_converted_katakana(&self) -> bool {
+        self.steps
+            .iter()
+            .any(|step| step.rule == NormalizationRule::KatakanaToHiragana)
     }
 }
 
@@ -435,14 +461,39 @@ pub(crate) fn expand(
     weighted: bool,
     max_variants: usize,
 ) -> Vec<NormalizedVariant> {
+    expand_known(
+        source,
+        Triggers::of(source),
+        options,
+        weighted,
+        max_variants,
+    )
+}
+
+/// [`expand`] of a fragment whose triggers the caller has already read from a [`TriggerMap`].
+pub(crate) fn expand_known(
+    source: &str,
+    triggers: Triggers,
+    options: &NormalizationOptions,
+    weighted: bool,
+    max_variants: usize,
+) -> Vec<NormalizedVariant> {
     if max_variants == 0 {
         return Vec::new();
     }
-    if may_rewrite(source) {
-        return expand_full(source, options, weighted, max_variants);
+    if triggers.has(Triggers::ALL.without(Triggers::HIRAGANA)) {
+        return expand_full(
+            source,
+            triggers,
+            Triggers::of,
+            options,
+            weighted,
+            max_variants,
+        );
     }
     // Only the reverse kana spelling is left, the case for most Japanese fragments.
-    if !options.hiragana_to_katakana
+    if !triggers.has(Triggers::HIRAGANA)
+        || !options.hiragana_to_katakana
         || source.chars().count() < options.hiragana_to_katakana_min_chars() as usize
     {
         return Vec::new();
@@ -460,57 +511,201 @@ pub(crate) fn expand(
         .collect()
 }
 
-/// Whether any rule other than hiragana → katakana can change `source`. Each arm repeats the precondition of one
-/// converter below; a converter with a new trigger must be listed here, which `shortcut_matches_the_full_pipeline`
-/// checks. Extra hits are safe, because they only take the full pipeline.
-fn may_rewrite(source: &str) -> bool {
-    let mut previous = None;
-    source.chars().any(|ch| {
-        let before = previous.replace(ch);
-        match ch {
-            // Stretch marks, small vowels, iteration marks, middle dots, prolonged sound, combining marks.
-            'ー' | '〜' | '～' | '~' | 'ぁ' | 'ぃ' | 'ぅ' | 'ぇ' | 'ぉ' | 'ゝ' | 'ゞ' | '々'
-            | '・' | '゠' => true,
-            '\u{3099}'..='\u{309c}' => true,
-            // A repeated っ or full vowel is an emphatic sequence.
-            'っ' | 'あ' | 'い' | 'う' | 'え' | 'お' => before == Some(ch),
-            // Counter spellings need a number before them; か alone is ordinary text.
-            'か' | '箇' => before.is_some_and(is_quantifier_head),
-            'ぁ'..='ゖ' => false,
-            // Katakana, ASCII and variation selectors each have a rule of their own.
-            '\u{30a1}'..='\u{30fe}' | '\u{ff01}'..='\u{ff9f}' => true,
-            _ => {
-                ch.is_ascii_alphanumeric()
-                    || is_variation_selector(ch)
-                    || KANJI_VARIANTS
-                        .binary_search_by_key(&ch, |&(variant, _)| variant)
-                        .is_ok()
-                    || !(is_nfkc_stable(ch)
-                        || unicode_normalization::is_nfkc_quick(std::iter::once(ch))
-                            == unicode_normalization::IsNormalized::Yes)
+/// The converters that can change a text, each found from the characters its rule needs. One pass over the text replaces
+/// a scan per converter. A missing trigger loses variants, which `triggers_match_the_full_pipeline` checks; an extra one
+/// only runs a converter that changes nothing.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Triggers(u16);
+
+impl Triggers {
+    const NONE: Self = Self(0);
+    const ALL: Self = Self(u16::MAX);
+    const VARIATION_SELECTOR: Self = Self(1 << 0);
+    const NFKC: Self = Self(1 << 1);
+    const KANJI_VARIANT: Self = Self(1 << 2);
+    const HALFWIDTH: Self = Self(1 << 3);
+    const VOICING: Self = Self(1 << 4);
+    const KATAKANA: Self = Self(1 << 5);
+    const ITERATION: Self = Self(1 << 6);
+    const EMPHATIC: Self = Self(1 << 7);
+    const ALPHANUMERIC: Self = Self(1 << 8);
+    const MIDDLE_DOT: Self = Self(1 << 9);
+    const COUNTER: Self = Self(1 << 10);
+    const PROLONGED: Self = Self(1 << 11);
+    const HIRAGANA: Self = Self(1 << 12);
+
+    fn of(text: &str) -> Self {
+        let mut found = Self::NONE;
+        let mut previous = None;
+        for ch in text.chars() {
+            found = found.with(Self::alone(ch));
+            if let Some(previous) = previous.replace(ch) {
+                found = found.with(Self::after(previous, ch));
             }
         }
-    })
+        found
+    }
+
+    fn has(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+
+    const fn with(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    const fn without(self, other: Self) -> Self {
+        Self(self.0 & !other.0)
+    }
+
+    /// What `ch` triggers wherever it stands.
+    fn alone(ch: char) -> Self {
+        match ch {
+            'ぁ' | 'ぃ' | 'ぅ' | 'ぇ' | 'ぉ' => Self::HIRAGANA.with(Self::EMPHATIC),
+            'ぁ'..='ゖ' => Self::HIRAGANA,
+            '\u{4e00}'..='\u{9fff}' => Self::kanji_variant(ch),
+            'ゝ' | 'ゞ' => Self::HIRAGANA.with(Self::ITERATION),
+            'ヽ' | 'ヾ' => Self::KATAKANA.with(Self::ITERATION),
+            'ァ' | 'ィ' | 'ゥ' | 'ェ' | 'ォ' => Self::KATAKANA.with(Self::EMPHATIC),
+            '\u{30a1}'..='\u{30f4}' => Self::KATAKANA,
+            'ー' => Self::EMPHATIC.with(Self::PROLONGED),
+            '々' => Self::ITERATION,
+            '・' | '゠' => Self::MIDDLE_DOT,
+            '\u{3099}' | '\u{309a}' => Self::VOICING,
+            '\u{309b}' => Self::VOICING.with(Self::EMPHATIC),
+            '\u{309c}' => Self::VOICING,
+            '〜' | '~' => Self::EMPHATIC,
+            '～' => Self::EMPHATIC.with(Self::NFKC),
+            '0'..='9' | 'a'..='z' | 'A'..='Z' => Self::ALPHANUMERIC,
+            '\u{ff65}'..='\u{ff9d}' => Self::HALFWIDTH,
+            '\u{ff9e}' | '\u{ff9f}' => Self::VOICING,
+            _ if is_variation_selector(ch) => Self::VARIATION_SELECTOR,
+            _ if is_nfkc_stable(ch) => Self::NONE,
+            _ => {
+                let nfkc = if unicode_normalization::is_nfkc_quick(std::iter::once(ch))
+                    == unicode_normalization::IsNormalized::Yes
+                {
+                    Self::NONE
+                } else {
+                    Self::NFKC
+                };
+                nfkc.with(Self::kanji_variant(ch))
+            }
+        }
+    }
+
+    fn kanji_variant(ch: char) -> Self {
+        if KANJI_VARIANTS
+            .binary_search_by_key(&ch, |&(variant, _)| variant)
+            .is_ok()
+        {
+            Self::KANJI_VARIANT
+        } else {
+            Self::NONE
+        }
+    }
+
+    /// What `ch` triggers only right after `previous`.
+    fn after(previous: char, ch: char) -> Self {
+        match ch {
+            // A repeated っ or full vowel is an emphatic sequence.
+            'っ' | 'ッ' | 'あ' | 'い' | 'う' | 'え' | 'お' | 'ア' | 'イ' | 'ウ' | 'エ' | 'オ'
+                if previous == ch =>
+            {
+                Self::EMPHATIC
+            }
+            // Counter spellings need a number before them; か alone is ordinary text.
+            'ヶ' | 'ヵ' | 'か' | 'カ' | '箇' if is_quantifier_head(previous) => Self::COUNTER,
+            _ => Self::NONE,
+        }
+    }
 }
 
+/// The triggers of every character of the text around a tap. The fragments of one tap overlap, so reading each of them
+/// anew would classify a character hundreds of times.
+pub(crate) struct TriggerMap {
+    start: usize,
+    /// By byte offset from `start`; the inner bytes of a character hold nothing.
+    alone: Vec<Triggers>,
+    after: Vec<Triggers>,
+}
+
+impl TriggerMap {
+    pub(crate) fn new(text: &str, spans: &[Utf8Span]) -> Self {
+        let start = spans
+            .iter()
+            .map(|span| span.start().get())
+            .min()
+            .unwrap_or(0);
+        let end = spans.iter().map(|span| span.end().get()).max().unwrap_or(0);
+        let mut alone = vec![Triggers::NONE; end - start];
+        let mut after = vec![Triggers::NONE; end - start];
+        let mut previous = None;
+        for (at, ch) in text[start..end].char_indices() {
+            alone[at] = Triggers::alone(ch);
+            if let Some(previous) = previous.replace(ch) {
+                after[at] = Triggers::after(previous, ch);
+            }
+        }
+        Self {
+            start,
+            alone,
+            after,
+        }
+    }
+
+    /// The same as [`Triggers::of`] of the text of `span`.
+    pub(crate) fn of(&self, span: Utf8Span) -> Triggers {
+        let start = span.start().get() - self.start;
+        let end = span.end().get() - self.start;
+        // The character before the span is not part of the fragment.
+        let after = self.after.get(start + 1..end).unwrap_or_default();
+        self.alone[start..end]
+            .iter()
+            .chain(after)
+            .fold(Triggers::NONE, |found, &next| found.with(next))
+    }
+}
+
+/// The conversions of `source` in a fixed order. `triggers_of` classifies the texts the stages produce; a test passes one
+/// that runs every converter.
 fn expand_full(
     source: &str,
+    triggers: Triggers,
+    triggers_of: fn(&str) -> Triggers,
     options: &NormalizationOptions,
     weighted: bool,
     max_variants: usize,
 ) -> Vec<NormalizedVariant> {
     let mut variants: Vec<NormalizedVariant> = Vec::new();
-
-    let mut seeds = vec![(source.to_owned(), Vec::<NormalizationStep>::new())];
-
-    if options.variation_selectors {
+    let mut seeds = vec![Seed {
+        word: source.to_owned(),
+        steps: Vec::new(),
+        triggers,
+    }];
+    let run = |seeds: &mut Vec<Seed>,
+               variants: &mut Vec<NormalizedVariant>,
+               rule,
+               trigger,
+               convert: &dyn Fn(&str) -> Option<String>| {
         stage(
             source,
+            seeds,
+            variants,
+            (rule, trigger),
+            triggers_of,
+            weighted,
+            convert,
+        );
+    };
+
+    if options.variation_selectors {
+        run(
             &mut seeds,
             &mut variants,
             NormalizationRule::VariationSelector,
-            weighted,
-            |current| {
+            Triggers::VARIATION_SELECTOR,
+            &|current| {
                 current.chars().any(is_variation_selector).then(|| {
                     current
                         .chars()
@@ -520,80 +715,67 @@ fn expand_full(
             },
         );
     }
-
     if options.nfkc {
-        stage(
-            source,
+        run(
             &mut seeds,
             &mut variants,
             NormalizationRule::Nfkc,
-            weighted,
-            convert_nfkc,
+            Triggers::NFKC,
+            &convert_nfkc,
         );
     }
     if options.kanji_variants {
-        stage(
-            source,
+        run(
             &mut seeds,
             &mut variants,
             NormalizationRule::KanjiVariant,
-            weighted,
-            convert_kanji_variants,
+            Triggers::KANJI_VARIANT,
+            &convert_kanji_variants,
         );
     }
-
     if options.halfwidth_katakana {
-        stage(
-            source,
+        run(
             &mut seeds,
             &mut variants,
             NormalizationRule::HalfwidthKatakana,
-            weighted,
-            convert_halfwidth_katakana,
+            Triggers::HALFWIDTH,
+            &convert_halfwidth_katakana,
         );
     }
-
     if options.combining_voicing {
-        stage(
-            source,
+        run(
             &mut seeds,
             &mut variants,
             NormalizationRule::CombiningVoicing,
-            weighted,
-            convert_combining_voicing,
+            Triggers::VOICING,
+            &convert_combining_voicing,
         );
     }
-
     if options.katakana_to_hiragana {
-        stage(
-            source,
+        run(
             &mut seeds,
             &mut variants,
             NormalizationRule::KatakanaToHiragana,
-            weighted,
-            |current| convert_katakana_to_hiragana(current, options.kana_script_boundary),
+            Triggers::KATAKANA,
+            &|current| convert_katakana_to_hiragana(current, options.kana_script_boundary),
         );
     }
-
     if options.iteration_marks {
-        stage(
-            source,
+        run(
             &mut seeds,
             &mut variants,
             NormalizationRule::IterationMarks,
-            weighted,
-            convert_iteration_marks,
+            Triggers::ITERATION,
+            &convert_iteration_marks,
         );
     }
-
     if options.emphatic_sequences {
-        stage(
-            source,
+        run(
             &mut seeds,
             &mut variants,
             NormalizationRule::EmphaticSequence,
-            weighted,
-            convert_emphatic_sequences,
+            Triggers::EMPHATIC,
+            &convert_emphatic_sequences,
         );
     }
 
@@ -602,84 +784,71 @@ fn expand_full(
         return variants;
     }
     // Unlike the fixed stages, width, middle-dot, numeral and long-vowel variants are emitted directly without
-    // multiplying every downstream seed stage. Index them to avoid scanning all previous spellings while retaining
-    // cheaper traces of repeated spellings.
-    let mut indices = variants
-        .iter()
-        .enumerate()
-        .map(|(index, variant)| (variant.word.clone(), index))
-        .collect();
-    let mut push_unique =
-        |list: &mut Vec<NormalizedVariant>, word: String, steps: Vec<NormalizationStep>| {
-            push_variant(source, list, word, steps, weighted, Some(&mut indices));
-        };
+    // multiplying every downstream seed stage. Index a long list to avoid scanning all previous spellings while
+    // retaining cheaper traces of repeated spellings.
+    let mut indices: Option<FxHashMap<String, usize>> = None;
+    let mut push = |list: &mut Vec<NormalizedVariant>, seed: &Seed, word: String, rule| {
+        if indices.is_none() && list.len() >= INDEXED_VARIANTS {
+            indices = Some(
+                list.iter()
+                    .enumerate()
+                    .map(|(index, variant)| (variant.word.clone(), index))
+                    .collect(),
+            );
+        }
+        let steps = seed.steps_to(&word, rule);
+        push_variant(source, list, word, steps, weighted, indices.as_mut());
+        list.len() == max_variants
+    };
     if options.nfkc {
-        for (current, steps) in &seeds {
-            if !steps.iter().any(|s| {
-                matches!(
-                    s.rule,
-                    NormalizationRule::Nfkc | NormalizationRule::KatakanaToHiragana
+        for seed in &seeds {
+            if seed.triggers.has(Triggers::ALPHANUMERIC)
+                && !seed.is_converted_katakana()
+                && !seed
+                    .steps
+                    .iter()
+                    .any(|step| step.rule == NormalizationRule::Nfkc)
+                && let Some(word) = convert_fullwidth_alphanumeric(&seed.word)
+                && push(
+                    &mut variants,
+                    seed,
+                    word,
+                    NormalizationRule::FullwidthAlphanumeric,
                 )
-            }) && let Some(converted) = convert_fullwidth_alphanumeric(current)
             {
-                let mut next_steps = steps.clone();
-                next_steps.push(NormalizationStep {
-                    from: current.clone(),
-                    to: converted.clone(),
-                    rule: NormalizationRule::FullwidthAlphanumeric,
-                });
-                push_unique(&mut variants, converted, next_steps);
-                if variants.len() == max_variants {
-                    return variants;
-                }
+                return variants;
             }
-            if let Some(converted) = convert_middle_dots(current) {
-                let mut next_steps = steps.clone();
-                next_steps.push(NormalizationStep {
-                    from: current.clone(),
-                    to: converted.clone(),
-                    rule: NormalizationRule::MiddleDot,
-                });
-                push_unique(&mut variants, converted, next_steps);
-                if variants.len() == max_variants {
-                    return variants;
-                }
+            if seed.triggers.has(Triggers::MIDDLE_DOT)
+                && let Some(word) = convert_middle_dots(&seed.word)
+                && push(&mut variants, seed, word, NormalizationRule::MiddleDot)
+            {
+                return variants;
             }
         }
     }
     if options.kanji_variants {
-        for (current, steps) in &seeds {
-            if steps
-                .iter()
-                .any(|s| s.rule == NormalizationRule::KatakanaToHiragana)
+        for seed in &seeds {
+            if !seed
+                .triggers
+                .has(Triggers::ALPHANUMERIC.with(Triggers::COUNTER))
+                || seed.is_converted_katakana()
             {
                 continue;
             }
-            for converted in convert_kanji_numerals(current) {
-                let mut next_steps = steps.clone();
-                next_steps.push(NormalizationStep {
-                    from: current.clone(),
-                    to: converted.clone(),
-                    rule: NormalizationRule::KanjiNumeral,
-                });
-                push_unique(&mut variants, converted, next_steps);
-                if variants.len() == max_variants {
+            for word in convert_kanji_numerals(&seed.word) {
+                if push(&mut variants, seed, word, NormalizationRule::KanjiNumeral) {
                     return variants;
                 }
             }
         }
     }
     if options.prolonged_sound {
-        for (current, steps) in &seeds {
-            for converted in convert_prolonged_sound(current) {
-                let mut next_steps = steps.clone();
-                next_steps.push(NormalizationStep {
-                    from: current.clone(),
-                    to: converted.clone(),
-                    rule: NormalizationRule::ProlongedSound,
-                });
-                push_unique(&mut variants, converted, next_steps);
-                if variants.len() == max_variants {
+        for seed in &seeds {
+            if !seed.triggers.has(Triggers::PROLONGED) {
+                continue;
+            }
+            for word in convert_prolonged_sound(&seed.word) {
+                if push(&mut variants, seed, word, NormalizationRule::ProlongedSound) {
                     return variants;
                 }
             }
@@ -688,33 +857,32 @@ fn expand_full(
 
     // Append the reverse spelling after the existing variants so their trace order stays stable.
     if options.hiragana_to_katakana {
-        for (current, steps) in &seeds {
-            if steps
-                .iter()
-                .any(|s| s.rule == NormalizationRule::KatakanaToHiragana)
-                || current.chars().count() < options.hiragana_to_katakana_min_chars() as usize
+        for seed in &seeds {
+            if !seed.triggers.has(Triggers::HIRAGANA)
+                || seed.is_converted_katakana()
+                || seed.word.chars().count() < options.hiragana_to_katakana_min_chars() as usize
             {
                 continue;
             }
-            if let Some(converted) =
-                convert_hiragana_to_katakana(current, options.kana_script_boundary)
+            if let Some(word) =
+                convert_hiragana_to_katakana(&seed.word, options.kana_script_boundary)
+                && push(
+                    &mut variants,
+                    seed,
+                    word,
+                    NormalizationRule::HiraganaToKatakana,
+                )
             {
-                let mut next_steps = steps.clone();
-                next_steps.push(NormalizationStep {
-                    from: current.clone(),
-                    to: converted.clone(),
-                    rule: NormalizationRule::HiraganaToKatakana,
-                });
-                push_unique(&mut variants, converted, next_steps);
-                if variants.len() == max_variants {
-                    return variants;
-                }
+                return variants;
             }
         }
     }
 
     variants
 }
+
+/// Variants a linear search still finds faster than a hash index with a copy of every spelling.
+const INDEXED_VARIANTS: usize = 32;
 
 fn convert_hiragana_to_katakana(input: &str, keep_script_boundary: bool) -> Option<String> {
     if !input
@@ -1446,10 +1614,10 @@ fn hiragana_vowel(ch: char) -> Option<char> {
 
 #[cfg(test)]
 mod tests {
-    /// The shortcut in `expand` must not lose or reorder a single variant of the full pipeline.
+    /// The triggers must not lose or reorder a single variant of a pipeline that runs every converter.
     #[test]
-    fn shortcut_matches_the_full_pipeline() {
-        use super::{NormalizationOptions, NormalizedVariant, expand, expand_full};
+    fn triggers_match_the_full_pipeline() {
+        use super::{NormalizationOptions, NormalizedVariant, Triggers, expand, expand_full};
         let options = NormalizationOptions::default();
         let plain = |found: Vec<NormalizedVariant>| {
             found
@@ -1461,7 +1629,14 @@ mod tests {
             for weighted in [false, true] {
                 assert_eq!(
                     plain(expand(source, &options, weighted, 64)),
-                    plain(expand_full(source, &options, weighted, 64)),
+                    plain(expand_full(
+                        source,
+                        Triggers::ALL,
+                        |_| Triggers::ALL,
+                        &options,
+                        weighted,
+                        64
+                    )),
                     "{source:?}"
                 );
             }
@@ -1494,6 +1669,27 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn the_trigger_map_gives_each_fragment_its_own_triggers() {
+        let text = "数か月、すごおおいッッ1ヶ所ｶﾞ〜々國";
+        let bounds: Vec<usize> = text
+            .char_indices()
+            .map(|(at, _)| at)
+            .chain([text.len()])
+            .collect();
+        let spans: Vec<Utf8Span> = bounds[2..]
+            .iter()
+            .flat_map(|&end| bounds[2..].iter().map(move |&start| (start, end)))
+            .filter(|(start, end)| start < end)
+            .map(|(start, end)| Utf8Span::new(text, start..end).unwrap())
+            .collect();
+        let map = TriggerMap::new(text, &spans);
+        for span in spans {
+            let fragment = &text[span.range()];
+            assert!(map.of(span) == Triggers::of(fragment), "{fragment}");
+        }
+    }
 
     #[test]
     fn the_nfkc_stable_ranges_agree_with_the_unicode_table() {
@@ -1564,13 +1760,18 @@ mod tests {
 
     #[test]
     fn cheaper_late_normalization_path_propagates_through_subsequent_stages() {
-        let mut seeds = vec![("source".into(), Vec::new())];
+        let mut seeds = vec![Seed {
+            word: "source".into(),
+            steps: Vec::new(),
+            triggers: Triggers::ALL,
+        }];
         let mut variants = Vec::new();
         stage(
             "source",
             &mut seeds,
             &mut variants,
-            NormalizationRule::ProlongedSound,
+            (NormalizationRule::ProlongedSound, Triggers::ALL),
+            |_| Triggers::ALL,
             true,
             |word| (word == "source").then(|| "same".into()),
         );
@@ -1578,7 +1779,8 @@ mod tests {
             "source",
             &mut seeds,
             &mut variants,
-            NormalizationRule::Nfkc,
+            (NormalizationRule::Nfkc, Triggers::ALL),
+            |_| Triggers::ALL,
             true,
             |word| (word == "source").then(|| "same".into()),
         );
@@ -1586,7 +1788,8 @@ mod tests {
             "source",
             &mut seeds,
             &mut variants,
-            NormalizationRule::IterationMarks,
+            (NormalizationRule::IterationMarks, Triggers::ALL),
+            |_| Triggers::ALL,
             true,
             |word| (word == "same").then(|| "end".into()),
         );

@@ -766,6 +766,11 @@ impl Reader {
         Ok(results)
     }
 
+    /// Answers from the Bloom filter in memory.
+    pub(crate) fn may_contain(&self, word: &str) -> bool {
+        self.filter.contains(word)
+    }
+
     pub(crate) fn lookup_ranked_batch(
         &self,
         queries: &[(&str, Option<InflectionClass>)],

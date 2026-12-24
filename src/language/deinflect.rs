@@ -572,10 +572,16 @@ pub(crate) struct Candidates {
     pub depth_limited: bool,
 }
 impl Candidates {
-    pub(crate) fn items(&self) -> Vec<Candidate<'_>> {
+    pub(crate) fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
+    /// The candidates whose word `keep` accepts, in the order they were generated.
+    pub(crate) fn items(&self, keep: impl Fn(&str) -> bool) -> Vec<Candidate<'_>> {
         self.nodes
             .iter()
             .enumerate()
+            .filter(|(_, node)| keep(&node.word))
             .map(|(index, node)| {
                 let normalizations = &self.norms[node.norm_id as usize];
                 let mut cost = super::cost::normalizations(normalizations);
@@ -653,6 +659,7 @@ pub(crate) fn generate(
         });
     }
     if normalization.is_some() || rule_set.auxiliary {
+        let triggers = normalize::TriggerMap::new(text, &spans);
         'norm_spans: for &span in &spans {
             cancellation.check()?;
             let source = &text[span.range()];
@@ -662,7 +669,15 @@ pub(crate) fn generate(
             // One extra variant lets the loop report Candidates when normalization exhausts the shared budget.
             let max_variants = max_candidates - nodes.len() + 1;
             let mut variants = normalization
-                .map(|norm| normalize::expand(source, norm, rule_set.weighted, max_variants))
+                .map(|norm| {
+                    normalize::expand_known(
+                        source,
+                        triggers.of(span),
+                        norm,
+                        rule_set.weighted,
+                        max_variants,
+                    )
+                })
                 .unwrap_or_default();
             if !ascii_bounds {
                 variants.retain(|v| {
