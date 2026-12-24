@@ -151,6 +151,39 @@ pub(super) fn confidence_guarded(
     restored
 }
 
+/// The candidate is written exactly as the tapped content word, and the analyzer knows the neighbor too.
+fn keeps_whole_word(
+    candidate: &Candidate,
+    target: &AnalyzedToken,
+    neighbor: &AnalyzedToken,
+) -> bool {
+    candidate.exact()
+        && candidate.span == target.span.range()
+        && target.is_content_word()
+        && !neighbor.oov
+}
+
+/// Katakana read as another word by dropping ー or folding to hiragana.
+fn folds_katakana(candidate: &Candidate) -> bool {
+    candidate.normalizations.iter().any(|step| {
+        matches!(
+            step.rule,
+            NormalizationRule::KatakanaToHiragana | NormalizationRule::ProlongedSound
+        )
+    })
+}
+
+/// A short hiragana run read as a loanword by coincidence. A longer match is more likely a loanword the author wrote
+/// in hiragana and the analyzer split (ほてるまん for ホテルマン).
+fn short_katakana_coincidence(candidate: &Candidate) -> bool {
+    const LONGEST: usize = 4;
+    candidate.surface.chars().count() <= LONGEST
+        && candidate
+            .normalizations
+            .iter()
+            .any(|step| step.rule == NormalizationRule::HiraganaToKatakana)
+}
+
 /// A normalized hit starting inside a token can swallow both sides of a boundary (チョーしたら
 /// in カンチョーしたら). Trust the literal word on the left, or the confirmed inflection on the right.
 /// A hit starting at a token boundary can still be a whole word the analyzer split (はぁーやく).
@@ -195,6 +228,19 @@ fn spells_target(baseline: &Candidate, candidate: &Candidate, context: &Context)
     {
         return true;
     }
+    // A kana fold that ends inside the next token leaves that word without its start (ふたりど as
+    // フタリド in ふたりどこ, シーカース as 敷く in シーカーストーン).
+    if baseline.span.start == target.begin()
+        && context.tokens.get(index + 1).is_some_and(|next| {
+            next.begin() == target.end()
+                && target.end() < baseline.span.end
+                && baseline.span.end < next.end()
+                && keeps_whole_word(candidate, target, next)
+        })
+        && (folds_katakana(baseline) || short_katakana_coincidence(baseline))
+    {
+        return true;
+    }
     if target.begin() < baseline.span.start {
         return candidate.literal()
             && target.end() == candidate.span.end
@@ -223,6 +269,17 @@ fn spells_target(baseline: &Candidate, candidate: &Candidate, context: &Context)
             .normalizations
             .iter()
             .any(|s| s.rule == NormalizationRule::ProlongedSound)
+    {
+        return true;
+    }
+    // The same fold can start with the previous token and end inside this one (シーカース as 敷く
+    // for a tap on ストーン in シーカーストーン).
+    if previous.end() == target.begin()
+        && baseline.span.start == previous.begin()
+        && target.begin() < baseline.span.end
+        && baseline.span.end < target.end()
+        && keeps_whole_word(candidate, target, previous)
+        && folds_katakana(baseline)
     {
         return true;
     }

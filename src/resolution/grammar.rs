@@ -4,7 +4,9 @@ use std::ops::Range;
 
 use super::WordGroup;
 use crate::{
-    AnalyzedToken, DeinflectionStep, Inflection, NormalizationRule,
+    AnalyzedToken, DeinflectionStep, Inflection, InflectionClass, JapaneseLookupHit,
+    NormalizationRule,
+    context::Word,
     installation::EntryHeader,
     language::{
         inflection::has_sokuon_stem,
@@ -35,6 +37,143 @@ pub(super) fn crossing_volitional(group: &WordGroup, token: &AnalyzedToken) -> b
             hit.span == group.span
                 && matches!(hit.transformations.as_slice(), [step] if step.inflection == Inflection::Volitional)
         })
+}
+
+/// の stands for a noun in 子供みたいの, 猫のようなの, そんなの and そういうの: an adnominal, a demonstrative with 言う or a
+/// likeness of a noun modifies it. After another predicate (来るの, 降りそうなの) it can also turn a clause into a
+/// question.
+fn is_nominal_no(before: &[AnalyzedToken], no: &AnalyzedToken) -> bool {
+    if no.surface != "の" || !no.is_particle() {
+        return false;
+    }
+    let before = match before {
+        [rest @ .., stem, copula]
+            if copula.word() == Word::Auxiliary && stem.is_auxiliary_stem() =>
+        {
+            &before[..=rest.len()]
+        }
+        _ => before,
+    };
+    match before {
+        [.., head] if head.word() == Word::Adnominal => true,
+        [.., adverb, say] if say.is_say() => adverb.is_demonstrative_adverb(),
+        [.., noun, stem] if stem.is_auxiliary_stem() => {
+            matches!(noun.word(), Word::Noun | Word::Pronoun | Word::Suffix)
+                || (noun.is_particle() && noun.surface == "の")
+        }
+        _ => false,
+    }
+}
+
+/// Whether `token` is a か that cannot be the question particle, so that it has to open a word.
+///
+/// The particle closes a predicate (来るのか) or follows a question word (誰か, 何匹か, 誰にか). Without a question word in
+/// the clause, a か after a nominal の, a case particle or a noun is the first kana of a predicate that the analyzer cut:
+/// そんなの+か+まってる, 彼に+か+してやる, 二枚+か+いました. After a noun the particle can still join alternatives (犬か猫),
+/// so the next token must be one that does not open a phrase.
+pub(super) fn cannot_ask(token: &AnalyzedToken, tokens: &[AnalyzedToken]) -> bool {
+    if token.surface != "か" || !token.is_particle() {
+        return false;
+    }
+    let Some(index) = tokens.iter().position(|t| t.span == token.span) else {
+        return false;
+    };
+    let (before, [_, next, after @ ..]) = (&tokens[..index], &tokens[index..]) else {
+        return false;
+    };
+    if next.span.start() != token.span.end() {
+        return false;
+    }
+    // か+って hides the stem of 買って, but って also quotes a question (来るのかって聞く). A helper cannot follow a quote.
+    let geminate = next.surface.starts_with('っ');
+    if next.surface == "って"
+        && !after.first().is_some_and(|t| {
+            t.word() == Word::Auxiliary || (t.word() == Word::Verb && t.is_non_independent())
+        })
+    {
+        return false;
+    }
+    let Some((previous, rest)) = before.split_last() else {
+        return true;
+    };
+    if previous.is_clause_separator() || previous.surface == token.surface {
+        return true;
+    }
+    let asked = before
+        .iter()
+        .rev()
+        .take_while(|t| {
+            !t.is_clause_separator() && !matches!(t.word(), Word::Verb | Word::Adjective)
+        })
+        .any(AnalyzedToken::is_interrogative);
+    if asked || previous.joins_ka() {
+        return false;
+    }
+    let torn = geminate
+        || match next.word() {
+            Word::Verb => next.is_non_independent(),
+            Word::Adjective => !next.is_negative_adjective(),
+            Word::Auxiliary | Word::Interjection => true,
+            _ => false,
+        };
+    match previous.word() {
+        Word::Particle if previous.surface == "の" => is_nominal_no(rest, previous) || geminate,
+        Word::Particle => torn && previous.particle().is_some(),
+        Word::Auxiliary => torn && previous.conjugation_form() == Some("仮定形"),
+        Word::Noun | Word::Pronoun | Word::Suffix => torn,
+        Word::Adverb => geminate,
+        _ => false,
+    }
+}
+
+/// A path that starts on `token`, ends on a later token boundary and at most inflects the headword. A bare continuative
+/// stem ends a clause or joins another verb; elsewhere it is an accident (銀行+か+し+ほう as 貸し).
+pub(super) fn is_torn_path(
+    hit: &JapaneseLookupHit,
+    token: &AnalyzedToken,
+    tokens: &[AnalyzedToken],
+) -> bool {
+    let Some(last) = tokens
+        .iter()
+        .position(|t| t.span.end() == hit.span.end() && t.span.start() >= token.span.end())
+    else {
+        return false;
+    };
+    let bare_stem = matches!(
+        hit.transformations.as_slice(),
+        [step] if step.inflection == Inflection::Continuative
+    );
+    hit.span.start() == token.span.start()
+        && hit.normalizations.is_empty()
+        && (!bare_stem
+            || tokens
+                .get(last + 1)
+                .is_none_or(|next| next.is_clause_separator() || next.word() == Word::Verb))
+}
+
+/// The entry has a verb class in its Yomitan rules. する classes also mark nouns.
+pub(super) fn is_verb_entry(header: &EntryHeader) -> bool {
+    header.rules.iter().any(|rule| {
+        matches!(
+            InflectionClass::from_dictionary_rule(rule),
+            Some(InflectionClass::Godan | InflectionClass::Ichidan)
+        )
+    })
+}
+
+/// Move the longest torn predicates first, homophones included, and return their number.
+fn lead_with_torn_predicates(candidates: &mut [WordGroup]) -> usize {
+    let Some(span) = candidates
+        .iter()
+        .filter(|candidate| candidate.torn_predicate)
+        .map(|candidate| candidate.span)
+        .max_by_key(|span| span.end())
+    else {
+        return 0;
+    };
+    let leads = |candidate: &WordGroup| candidate.torn_predicate && candidate.span == span;
+    candidates.sort_by_key(|candidate| !leads(candidate));
+    candidates.iter().take_while(|c| leads(c)).count()
 }
 
 pub(super) fn matches_unit(
@@ -358,14 +497,19 @@ pub(super) fn filter_particle_homophones(
             && (spells_token(candidate.term())
                 || candidate.hits().any(|hit| spells_token(hit.term)))
     };
-    let protected = protected_prefix(candidates, text, token, tokens, expression_first);
+    let torn = lead_with_torn_predicates(candidates);
+    let protected = if torn > 0 {
+        torn
+    } else {
+        protected_prefix(candidates, text, token, tokens, expression_first)
+    };
     if let Some(spelling) = candidates.iter().position(names_token) {
         if spelling > protected {
             candidates[protected..=spelling].sort_by_key(|candidate| {
                 !names_token(candidate) && !explains_particle(candidate, text, token, tokens)
             });
         }
-        spelling > protected
+        torn > 0 || spelling > protected
     } else {
         let mut index = 0;
         candidates.retain(|candidate| {
@@ -376,7 +520,7 @@ pub(super) fn filter_particle_homophones(
             index += 1;
             keep
         });
-        false
+        torn > 0
     }
 }
 

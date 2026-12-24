@@ -137,6 +137,30 @@ impl Selection<'_> {
         Ok(())
     }
 
+    /// An inflected path is a predicate. A dictionary form (かう, かつ) can also be a noun, so its entry decides.
+    fn mark_torn_predicates(
+        &self,
+        groups: &mut [WordGroup],
+        token: &AnalyzedToken,
+        analysis: &Analysis,
+    ) -> Result<(), Error> {
+        if !grammar::cannot_ask(token, analysis.tokens()) {
+            return Ok(());
+        }
+        for group in groups {
+            let path = &group.hits[0];
+            if !grammar::is_torn_path(path, token, analysis.tokens()) {
+                continue;
+            }
+            group.torn_predicate = !path.transformations.is_empty() || {
+                let refs: Vec<_> = group.hits.iter().map(|h| h.hit.entry.clone()).collect();
+                let headers = self.session.entry_headers(&refs, self.cancel)?;
+                headers.values().any(grammar::is_verb_entry)
+            };
+        }
+        Ok(())
+    }
+
     fn select(
         &mut self,
         mut groups: Vec<WordGroup>,
@@ -150,6 +174,7 @@ impl Selection<'_> {
         if polite {
             self.filter_auxiliary(&mut groups, &token.lemma)?;
         }
+        self.mark_torn_predicates(&mut groups, token, analysis)?;
         eligibility::filter_closed_class(&mut groups, token, text, self.observer);
         let ending = token.attached_verb_ending(analysis.tokens());
         let recovery_span = match ending {
@@ -234,6 +259,7 @@ pub(crate) fn resolve_tap(
     let mut groups = grouped(lookup.hits, MatchOrigin::Direct);
     if let Some(analysis) = context.analysis() {
         display::select_paths(&mut groups, analysis, position);
+        display::select_torn_paths(&mut groups, analysis, position);
     }
     if let Some(first) = groups.first_mut() {
         first.leading = leading;
