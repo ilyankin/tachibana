@@ -3,7 +3,7 @@ use super::{Location, SNAPSHOT_APP, json_error, open_existing, snapshot_name, va
 use super::{initialize, integer};
 use crate::InflectionClass;
 #[cfg(feature = "import")]
-use crate::import::yomitan::ArchiveSummary;
+use crate::import::{terms::TermStage, yomitan::ArchiveSummary};
 use crate::{
     DictionaryId, DictionaryInfo, DictionaryKind, DictionaryMetadata, EntryId, EntryRef, Error,
     FormOfLink, FrequencyDictionary, FrequencyMode, LookupHit, MatchKind, SnapshotId,
@@ -152,11 +152,80 @@ pub(crate) struct Writer {
     entries: i64,
     meta_rows: i64,
     dictionary: Vec<u8>,
-    compressor: super::codec::Compressor,
     filter: super::filter::TermFilterBuilder,
     meta_filter: super::filter::TermFilterBuilder,
     freq_builder: crate::frequency::FrequencyBuilder,
-    body_buf: Vec<u8>,
+}
+
+/// The part of [`Writer::entry`] that needs no database, so that import workers can do it.
+#[cfg(feature = "import")]
+pub(crate) struct EntryStage<'a> {
+    /// The shared zstd dictionary of the bodies.
+    pub dictionary: &'a [u8],
+}
+
+#[cfg(feature = "import")]
+pub(crate) struct PreparedEntry {
+    location: SourceLocation,
+    term: String,
+    reading: String,
+    rules_mask: i64,
+    rules: String,
+    definition_tags: Option<String>,
+    score_int: i64,
+    score_frac: Option<String>,
+    sequence: i64,
+    term_tags: String,
+    body: Vec<u8>,
+    /// Terms and JSON lists of rules.
+    form_of: Vec<(String, String)>,
+}
+
+#[cfg(feature = "import")]
+impl TermStage for EntryStage<'_> {
+    type Row = PreparedEntry;
+    type State = (super::codec::Compressor, Vec<u8>);
+
+    fn state(&self) -> Result<Self::State, Error> {
+        let compressor = super::codec::Compressor::new(COMPRESSION_LEVEL, self.dictionary)?;
+        Ok((compressor, Vec::with_capacity(1024)))
+    }
+
+    fn prepare(
+        &self,
+        (compressor, plain): &mut Self::State,
+        location: SourceLocation,
+        record: TermEntry,
+    ) -> Result<PreparedEntry, Error> {
+        plain.clear();
+        super::body::encode(&record, plain);
+        let body = compressor.compress(plain)?.to_vec();
+        let form_of = record
+            .form_of()
+            .map(|form| {
+                let rules = serde_json::to_string(&form.rules).map_err(json_error)?;
+                Ok((form.term.clone(), rules))
+            })
+            .collect::<Result<Vec<_>, Error>>()?;
+        let (score_int, score_frac) = match record.score.get().parse::<i64>() {
+            Ok(n) if n > i64::MIN && n < i64::MAX => (n, None),
+            _ => crate::ranking::encode_storage_score(record.score.get())?,
+        };
+        Ok(PreparedEntry {
+            location,
+            rules_mask: compute_rules_mask(&record.rules, !form_of.is_empty()),
+            score_int,
+            score_frac: score_frac.map(str::to_owned),
+            term: record.term,
+            reading: record.reading,
+            rules: record.rules,
+            definition_tags: record.definition_tags,
+            sequence: record.sequence,
+            term_tags: record.term_tags,
+            body,
+            form_of,
+        })
+    }
 }
 
 #[cfg(feature = "import")]
@@ -183,71 +252,55 @@ impl Writer {
             CREATE TABLE tags(name TEXT PRIMARY KEY, category TEXT NOT NULL, ord INTEGER NOT NULL,
                 notes TEXT NOT NULL, score INTEGER NOT NULL) STRICT;
         ").map_err(Error::storage)?;
-        let compressor = super::codec::Compressor::new(COMPRESSION_LEVEL, dictionary)?;
         Ok(Self {
             connection,
             entries: 0,
             meta_rows: 0,
             dictionary: dictionary.to_vec(),
-            compressor,
             filter: super::filter::TermFilterBuilder::default(),
             meta_filter: super::filter::TermFilterBuilder::default(),
             freq_builder: crate::frequency::FrequencyBuilder::default(),
-            body_buf: Vec::with_capacity(1024),
         })
     }
 
-    pub(crate) fn entry(
-        &mut self,
-        location: SourceLocation,
-        record: &TermEntry,
-    ) -> Result<(), Error> {
+    pub(crate) fn entry(&mut self, record: &PreparedEntry) -> Result<(), Error> {
         self.entries = self.entries.checked_add(1).ok_or(Error::InvalidLimit)?;
         self.filter.insert(&record.term);
         if !record.reading.is_empty() && record.reading != record.term {
             self.filter.insert(&record.reading);
         }
-        let has_form_of = record.form_of().next().is_some();
-        let rules_mask = compute_rules_mask(&record.rules, has_form_of);
-        let (score_int, score_frac) = match record.score.get().parse::<i64>() {
-            Ok(n) if n > i64::MIN && n < i64::MAX => (n, None),
-            _ => crate::ranking::encode_storage_score(record.score.get())?,
-        };
         self.connection
             .prepare_cached("INSERT INTO entries VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)")
             .map_err(Error::storage)?
             .execute(params![
                 self.entries,
-                integer(location.bank)?,
-                integer(location.row)?,
+                integer(record.location.bank)?,
+                integer(record.location.row)?,
                 record.term,
                 record.reading,
-                rules_mask,
+                record.rules_mask,
                 record.rules,
                 record.definition_tags,
-                score_int,
-                score_frac,
+                record.score_int,
+                record.score_frac,
                 record.sequence,
                 record.term_tags
             ])
             .map_err(Error::storage)?;
-        self.body_buf.clear();
-        super::body::encode(record, &mut self.body_buf);
-        let packed = self.compressor.compress(&self.body_buf)?;
         self.connection
             .prepare_cached("INSERT INTO bodies VALUES (?1,?2)")
             .map_err(Error::storage)?
-            .execute(params![self.entries, packed])
+            .execute(params![self.entries, record.body])
             .map_err(Error::storage)?;
-        for (position, form) in record.form_of().enumerate() {
+        for (position, (term, rules)) in record.form_of.iter().enumerate() {
             self.connection
                 .prepare_cached("INSERT INTO form_of VALUES (?1,?2,?3,?4)")
                 .map_err(Error::storage)?
                 .execute(params![
                     self.entries,
                     integer(position as u64)?,
-                    form.term,
-                    serde_json::to_string(&form.rules).map_err(json_error)?
+                    term,
+                    rules
                 ])
                 .map_err(Error::storage)?;
         }

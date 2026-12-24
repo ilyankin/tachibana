@@ -403,10 +403,13 @@ impl Catalog {
             processed_bytes,
             total_bytes,
         });
-        let summary = yomitan::visit_archive(&mut archive, options, |item| {
+        let stage = sqlite::EntryStage {
+            dictionary: &body_dictionary,
+        };
+        let summary = yomitan::visit_archive(&mut archive, options, &stage, None, |item| {
             match item {
-                ArchiveItem::Entry { location, record } => {
-                    writer.entry(location, &record)?;
+                ArchiveItem::Entry(record) => {
+                    writer.entry(&record)?;
                     entries += 1;
                     if entries <= 64 || entries.is_multiple_of(256) {
                         progress(ImportProgress {

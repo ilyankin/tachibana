@@ -1,4 +1,5 @@
 use super::rows::BankRows;
+use super::terms::{self, Bank, TermStage};
 use crate::storage::validate_path;
 
 use crate::{
@@ -33,11 +34,9 @@ impl MetaMode {
     }
 }
 
-pub(crate) enum ArchiveItem<'a> {
-    Entry {
-        location: SourceLocation,
-        record: TermEntry,
-    },
+pub(crate) enum ArchiveItem<'a, T> {
+    /// A term row after its [`TermStage`].
+    Entry(T),
     Meta {
         term: String,
         /// Empty when the row applies to every reading of the term.
@@ -84,22 +83,29 @@ pub(crate) fn read_archive(
     mut accept: impl FnMut(SourceLocation, TermEntry) -> Result<(), Error>,
 ) -> Result<DictionaryMetadata, Error> {
     let mut archive = ZipArchive::new(reader).map_err(Error::zip)?;
-    Ok(
-        visit_archive(&mut archive, &ImportOptions::default(), |item| {
-            if let ArchiveItem::Entry { location, record } = item {
+    Ok(visit_archive(
+        &mut archive,
+        &ImportOptions::default(),
+        &terms::Records,
+        Some(1),
+        |item| {
+            if let ArchiveItem::Entry((location, record)) = item {
                 accept(location, record)?;
             }
             Ok(())
-        })?
-        .metadata,
-    )
+        },
+    )?
+    .metadata)
 }
 
-/// Reads each file once, checks actual decoded bytes, and emits bounded records/files.
-pub(crate) fn visit_archive<R: Read + Seek>(
+/// Reads each file once, checks actual decoded bytes, and emits bounded records/files. Term rows go through `stage` on
+/// `threads` threads, or on as many as suit the archive and the machine; `accept` runs on the calling one.
+pub(crate) fn visit_archive<R: Read + Seek, S: TermStage>(
     archive: &mut ZipArchive<R>,
     options: &ImportOptions,
-    mut accept: impl FnMut(ArchiveItem<'_>) -> Result<(), Error>,
+    stage: &S,
+    threads: Option<usize>,
+    mut accept: impl FnMut(ArchiveItem<'_, S::Row>) -> Result<(), Error>,
 ) -> Result<ArchiveSummary, Error> {
     options.cancellation.check()?;
     if archive.len() > options.limits.max_files {
@@ -180,59 +186,47 @@ pub(crate) fn visit_archive<R: Read + Seek>(
     })?;
     let mut entries: u64 = 0;
     let mut form_of: u64 = 0;
-    for (bank, name) in banks {
-        let size = size_of(&name);
-        let bytes = read_file(archive, &name, options, &mut total)?;
-        let mut rows = BankRows::new(&bytes);
-        let mut row_number = 0;
-        while let Some(row) = rows.next().map_err(|source| Error::Json {
-            file: name.clone(),
-            source,
-        })? {
-            row_number += 1;
-            if entries <= 64 || entries.is_multiple_of(256) {
-                options.cancellation.check()?;
-            }
+    let banks: Vec<Bank> = banks
+        .into_iter()
+        .map(|(number, name)| Bank {
+            number,
+            size: size_of(&name),
+            name,
+        })
+        .collect();
+    let threads = threads.unwrap_or_else(|| terms::thread_count(&banks));
+    terms::visit(
+        archive,
+        options,
+        &banks,
+        threads,
+        stage,
+        &mut total,
+        |bank, row| {
+            let Some(row) = row else {
+                processed_bytes = processed_bytes.saturating_add(bank.size);
+                return accept(ArchiveItem::Bytes {
+                    processed: processed_bytes,
+                    total: total_bytes,
+                    checkpoint: true,
+                });
+            };
             if entries >= options.limits.max_entries {
                 return Err(Error::LimitExceeded {
                     what: "entries",
                     limit: options.limits.max_entries,
                 });
             }
-            if row.byte_len() > options.limits.max_row_bytes {
-                return Err(Error::LimitExceeded {
-                    what: "row bytes",
-                    limit: options.limits.max_row_bytes as u64,
-                });
-            }
-            let location = SourceLocation {
-                bank,
-                row: row_number,
-            };
-            let record = row
-                .into_record()
-                .map_err(|source| Error::InvalidEntry { location, source })?;
-            if record.term.is_empty() && record.reading.is_empty() {
-                return Err(Error::InvalidArchive(format!(
-                    "{name}, row {row_number}: term and reading are both empty"
-                )));
-            }
             entries += 1;
-            form_of += record.form_of().count() as u64;
+            form_of += row.form_of;
             accept(ArchiveItem::Bytes {
-                processed: processed_bytes.saturating_add((rows.position() as u64).min(size)),
+                processed: processed_bytes.saturating_add(row.position),
                 total: total_bytes,
                 checkpoint: false,
             })?;
-            accept(ArchiveItem::Entry { location, record })?;
-        }
-        processed_bytes = processed_bytes.saturating_add(size);
-        accept(ArchiveItem::Bytes {
-            processed: processed_bytes,
-            total: total_bytes,
-            checkpoint: true,
-        })?;
-    }
+            accept(ArchiveItem::Entry(row.row))
+        },
+    )?;
     let mut counts = [0u64; 3];
     let mut meta_rows: u64 = 0;
     for (_, name) in meta_banks {
@@ -425,14 +419,14 @@ struct ByteSpan {
     total: u64,
 }
 
-fn stream_meta_bank<R: Read + Seek>(
+fn stream_meta_bank<R: Read + Seek, T>(
     archive: &mut ZipArchive<R>,
     name: &str,
     options: &ImportOptions,
     total: &mut u64,
     meta_rows: &mut u64,
     span: ByteSpan,
-    mut accept: impl FnMut(ArchiveItem<'_>) -> Result<(), Error>,
+    mut accept: impl FnMut(ArchiveItem<'_, T>) -> Result<(), Error>,
 ) -> Result<(), Error> {
     options.cancellation.check()?;
     let exceeded = Cell::new(false);
@@ -501,11 +495,11 @@ fn stream_meta_bank<R: Read + Seek>(
 }
 
 /// Turns one `[term, mode, data]` row into an item; unknown modes are skipped.
-fn meta_item<'a>(
+fn meta_item<'a, T>(
     file: &str,
     row: usize,
     raw: &'a RawValue,
-) -> Result<Option<ArchiveItem<'a>>, Error> {
+) -> Result<Option<ArchiveItem<'a, T>>, Error> {
     let invalid = |message: String| Error::InvalidMeta {
         file: file.to_owned(),
         row,
@@ -538,7 +532,7 @@ fn meta_item<'a>(
 }
 
 /// `tag_bank` rows are `[name, category, order, notes, score]`; trailing parts may be missing.
-fn parse_tags(file: &str, bytes: &[u8]) -> Result<Vec<ArchiveItem<'static>>, Error> {
+fn parse_tags<T>(file: &str, bytes: &[u8]) -> Result<Vec<ArchiveItem<'static, T>>, Error> {
     let rows: Vec<Vec<serde_json::Value>> =
         serde_json::from_slice(bytes).map_err(|source| Error::Json {
             file: file.to_owned(),
