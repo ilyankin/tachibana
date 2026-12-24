@@ -58,12 +58,10 @@ impl BodyCodec {
 pub(crate) const DICTIONARY_BYTES: usize = 65_536;
 #[cfg(feature = "import")]
 pub(crate) const SAMPLE_ROWS: usize = 4_000;
-/// Compression level during import: 3 with C libzstd, and 1 with `structured-zstd` (browser builds), where level 3
-/// slowed Kolobok import by ~20% for only a 4% smaller snapshot.
-#[cfg(all(feature = "import", feature = "zstd-c"))]
+/// Compression level during import. Levels 1 and 2 of `structured-zstd` 0.4.4 (browser builds) index the dictionary
+/// again for every body, which took over half of a Kolobok import in Chromium; level 3 indexes it once.
+#[cfg(feature = "import")]
 const COMPRESSION_LEVEL: i32 = 3;
-#[cfg(all(feature = "import", not(feature = "zstd-c")))]
-const COMPRESSION_LEVEL: i32 = 1;
 /// Largest article body a reader accepts after decompression.
 const MAX_BODY_BYTES: u64 = 64 * 1024 * 1024;
 
