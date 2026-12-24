@@ -545,3 +545,28 @@ test("cancelImport stops an import that waits for extra workers", async ({ page 
   expect(res.after).toBe(0);
   expect(res.count).toBe(1);
 });
+
+test("a WebAssembly trap restarts the worker and keeps the installed dictionaries", async ({ page }) => {
+  await openHarness(page);
+  await definePageHelpers(page);
+  const res = await page.evaluate(async (directory) => {
+    // The announced size does not fit into the memory of the module, which traps while reserving it.
+    const code = `self.fetch = (url, init) => String(url).endsWith("/huge.dic")
+      ? Promise.resolve(new Response("x", { headers: { "content-length": "4000000000" } }))
+      : nativeFetch(url, init);`;
+    const db = await window.Tachibana.open({
+      directory,
+      workerUrl: window.workerWith(`const nativeFetch = self.fetch.bind(self);\n${code}`),
+    });
+    await db.install(window.makeYomitanZip("Kept"));
+    const trap = db.installSudachi("https://example.invalid/huge.dic", { persist: false });
+    const queued = db.list();
+    const codes = [];
+    for (const call of [trap, queued]) codes.push(await call.then(() => null, (err) => err.code));
+    const titles = (await db.list()).map((dictionary) => dictionary.title);
+    const loaded = await db.lookupWords({ text: "食べました", position: 0 });
+    await db.close();
+    return { codes, titles, term: loaded.words[0]?.term };
+  }, `e2e-trap-${Date.now()}`);
+  expect(res).toEqual({ codes: ["WorkerClosed", "WorkerClosed"], titles: ["Kept"], term: "食べる" });
+});

@@ -150,6 +150,8 @@ export type BroadcastMessage =
       readonly rpcVersion?: number;
       readonly contractSchemaVersion?: number;
     }
+  /** Answers a ping at once, before the worker is ready. Clients of earlier versions ignore it. */
+  | { readonly kind: "leader-alive"; readonly leaderId: string }
   | {
       readonly kind: "leader-ready";
       readonly leaderId: string;

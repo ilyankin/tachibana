@@ -252,6 +252,14 @@ async function processMessage(msg: WorkerInboundMessage): Promise<void> {
     const { value, transfer } = await handleRpc(msg.id, msg.method, msg.args);
     post({ kind: "res", id: msg.id, ok: true, value }, transfer);
   } catch (err) {
+    if (err instanceof WebAssembly.RuntimeError) {
+      // A trap leaves the module in an undefined state. Report it as a crash, so that the page starts another worker.
+      engine = null;
+      setTimeout(() => {
+        throw err;
+      });
+      return;
+    }
     post({
       kind: "res",
       id: msg.id,
