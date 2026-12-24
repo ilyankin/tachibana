@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2.1.1
+
+Tachibana 2.1.1 fixes wrong words in lookups with Sudachi and makes the browser client recover from crashes.
+Existing code and installations keep working. The matching packages are `io.github.ilyankin:tachibana-kmp` 2.1.1
+and `@ilyankin/tachibana` 0.4.1. KMP 2.1.0 was not published, so KMP 2.1.1 also brings the changes of 2.1.0.
 
 - **Faster word lookups.** `lookup_words` and `load_selected` no longer format each response only to check its size.
 - **Less memory for imports in the browser.** The worker reads a `Blob` or `File` archive in parts.
