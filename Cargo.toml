@@ -160,6 +160,11 @@ lto = true
 strip = "none"
 panic = "abort"
 
+# The same bundle optimized for speed; `TACHIBANA_WASM_SPEED=1` in the package build selects it and adds SIMD.
+[profile.wasm-speed]
+inherits = "wasm-release"
+opt-level = 3
+
 [lints]
 workspace = true
 

@@ -11,6 +11,12 @@ const repoRoot = path.resolve(pkgDir, "../..");
 const wasmOutDir = path.join(pkgDir, "wasm");
 const wasmOnly = process.argv.includes("--wasm-only");
 const requireWasmOpt = process.env.REQUIRE_WASM_OPT === "1";
+// Faster lookup and import for a larger bundle that needs a browser with WebAssembly SIMD. Not what the package ships.
+const speed = process.env.TACHIBANA_WASM_SPEED === "1";
+const profile = speed ? "wasm-speed" : "wasm-release";
+if (speed) {
+  process.env.RUSTFLAGS = `${process.env.RUSTFLAGS ?? ""} -C target-feature=+simd128`.trim();
+}
 
 function run(cmd, args, cwd = repoRoot) {
   execFileSync(cmd, args, { cwd, stdio: "inherit" });
@@ -25,13 +31,13 @@ function hasCommand(cmd) {
   }
 }
 
-// 1. Compile tachibana-wasm with the dedicated wasm-release profile.
+// 1. Compile tachibana-wasm with the selected WebAssembly profile.
 run(path.join(repoRoot, "scripts/cargo-wasm.sh"), [
   "build",
   "-p",
   "tachibana-wasm",
   "--profile",
-  "wasm-release",
+  profile,
   "--locked",
 ]);
 
@@ -40,7 +46,7 @@ rmSync(wasmOutDir, { recursive: true, force: true });
 mkdirSync(wasmOutDir, { recursive: true });
 const rawWasm = path.join(
   repoRoot,
-  "target/wasm32-unknown-unknown/wasm-release/tachibana_wasm.wasm",
+  `target/wasm32-unknown-unknown/${profile}/tachibana_wasm.wasm`,
 );
 run("wasm-bindgen", ["--target", "web", "--out-dir", wasmOutDir, rawWasm]);
 rmSync(path.join(wasmOutDir, ".gitignore"), { force: true });
@@ -50,8 +56,9 @@ rmSync(path.join(wasmOutDir, "package.json"), { force: true });
 const bgWasm = path.join(wasmOutDir, "tachibana_wasm_bg.wasm");
 if (hasCommand("wasm-opt")) {
   const before = statSync(bgWasm).size;
+  const level = speed ? ["-O3", "--enable-simd"] : ["-Oz"];
   run("wasm-opt", [
-    "-Oz",
+    ...level,
     "--enable-bulk-memory",
     "--enable-nontrapping-float-to-int",
     "--enable-sign-ext",
@@ -62,7 +69,7 @@ if (hasCommand("wasm-opt")) {
   ]);
   const after = statSync(bgWasm).size;
   console.log(
-    `wasm-opt -Oz: ${(before / 1024 / 1024).toFixed(2)} MiB -> ${(after / 1024 / 1024).toFixed(2)} MiB`,
+    `wasm-opt ${level[0]}: ${(before / 1024 / 1024).toFixed(2)} MiB -> ${(after / 1024 / 1024).toFixed(2)} MiB`,
   );
 } else if (requireWasmOpt) {
   throw new Error("REQUIRE_WASM_OPT=1 is set but wasm-opt was not found on PATH");
