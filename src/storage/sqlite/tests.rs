@@ -139,3 +139,19 @@ fn ranked_batch_shares_one_budget_across_keys_in_key_order() {
     assert_eq!(found(4), expect([&["はし", "橋", "箸"], &[], &["飲む"]]));
     assert_eq!(found(99), expect([&["はし", "橋", "箸"], &[], &["飲む"]]));
 }
+
+#[test]
+fn a_reader_reads_the_tag_bank_once() {
+    let temp = tempfile::tempdir().unwrap();
+    let reader = snapshot(temp.path());
+    let first = reader.tags().unwrap();
+    // A second read of the table would fail on this view.
+    reader
+        .connection
+        .execute_batch(
+            "CREATE TEMP VIEW tags AS
+             SELECT name, category, ord, json('invalid note') AS notes, score FROM main.tags;",
+        )
+        .unwrap();
+    assert_eq!(reader.tags().unwrap(), first);
+}

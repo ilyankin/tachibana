@@ -10,8 +10,17 @@ impl Reader {
         ids: &[EntryId],
         cancel: &CancellationToken,
     ) -> Result<Vec<(EntryId, Arc<Entry>)>, Error> {
+        cancel.check()?;
         let mut entries = Vec::with_capacity(ids.len());
-        for chunk in ids.chunks(BATCH_LIMIT) {
+        let mut missing = Vec::new();
+        let mut cache = self.articles.borrow_mut();
+        for &id in ids {
+            match cache.get(id) {
+                Some(article) => entries.push((id, article)),
+                None => missing.push(id),
+            }
+        }
+        for chunk in missing.chunks(BATCH_LIMIT) {
             cancel.check()?;
             let placeholders = vec!["?"; chunk.len()].join(",");
             // Keep entries with missing bodies visible as corrupt rows.
@@ -39,7 +48,9 @@ impl Reader {
                 };
                 let json = self.body_json(row.get_ref(3).map_err(Error::storage)?)?;
                 let record = parse_body(&json)?;
-                entries.push((id, Arc::new(Entry::new(source, record))));
+                let article = Arc::new(Entry::new(source, record));
+                cache.insert(id, Arc::clone(&article), json.len());
+                entries.push((id, article));
             }
         }
         Ok(entries)

@@ -17,9 +17,14 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 #[cfg(feature = "import")]
 use std::path::Path;
-use std::sync::Arc;
+use std::{
+    cell::{OnceCell, RefCell},
+    collections::HashMap,
+    sync::Arc,
+};
 
 mod articles;
+mod cache;
 mod headers;
 
 // Stay below SQLite's historical default of 999 bound variables.
@@ -96,15 +101,6 @@ impl Manifest {
 
 const HAS_FORM_OF_BIT: i64 = 1 << 5;
 
-#[cfg(feature = "import")]
-fn compute_rules_mask(rules: &str, has_form_of: bool) -> i64 {
-    let mut mask = if has_form_of { HAS_FORM_OF_BIT } else { 0 };
-    for tag in rules.split(|c: char| matches!(c, ' ' | '\t'..='\r')) {
-        mask |= InflectionClass::from_dictionary_rule(tag).map_or(0, InflectionClass::rule_bit);
-    }
-    mask
-}
-
 // A parameter is written `+?N` where SQLite would otherwise estimate with its value: a bare `?N` in an indexed
 // comparison or in LIMIT recompiles the cached statement whenever the value changes.
 const LOOKUP_SQL: &str = "SELECT id,bank,row,term,reading,rules_mask FROM entries
@@ -128,6 +124,15 @@ const RANKED_SQL: &str = "SELECT id, bank, row, term, reading, rules_mask, score
     ORDER BY (term = ?1) DESC, score_int DESC, (score_frac IS NOT NULL) DESC,
         score_frac COLLATE jp_score DESC, frequency_key NULLS LAST, id
     LIMIT +?2";
+
+#[cfg(feature = "import")]
+fn compute_rules_mask(rules: &str, has_form_of: bool) -> i64 {
+    let mut mask = if has_form_of { HAS_FORM_OF_BIT } else { 0 };
+    for tag in rules.split(|c: char| matches!(c, ' ' | '\t'..='\r')) {
+        mask |= InflectionClass::from_dictionary_rule(tag).map_or(0, InflectionClass::rule_bit);
+    }
+    mask
+}
 
 #[cfg(feature = "import")]
 pub(crate) struct Writer {
@@ -414,8 +419,23 @@ impl Writer {
     }
 }
 
+/// The snapshot's tag rows in display order, indexed by name.
+pub(crate) struct TagBank {
+    rows: Vec<Tag>,
+    names: HashMap<String, usize>,
+}
+
+impl TagBank {
+    pub(crate) fn get(&self, name: &str) -> Option<&Tag> {
+        self.names.get(name).map(|&index| &self.rows[index])
+    }
+}
+
 pub(crate) struct Reader {
     connection: Connection,
+    /// Snapshots are immutable, so the first read stays valid.
+    tag_bank: OnceCell<TagBank>,
+    articles: RefCell<cache::ArticleCache>,
     /// Keeps the file in a store while the connection reads it.
     _pin: Option<SnapshotPin>,
     bodies: std::sync::Mutex<super::codec::Decompressor>,
@@ -620,6 +640,8 @@ impl Reader {
         let (bodies, filter, meta_filter) = open_codec(&connection, &info)?;
         Ok(Self {
             connection,
+            tag_bank: OnceCell::new(),
+            articles: RefCell::default(),
             _pin: pin,
             bodies,
             #[cfg(all(test, feature = "import", not(target_family = "wasm")))]
@@ -1043,6 +1065,23 @@ impl Reader {
     }
 
     pub(crate) fn tags(&self) -> Result<Vec<Tag>, Error> {
+        Ok(self.tag_bank()?.rows.clone())
+    }
+
+    pub(crate) fn tag_bank(&self) -> Result<&TagBank, Error> {
+        if let Some(bank) = self.tag_bank.get() {
+            return Ok(bank);
+        }
+        let rows = self.read_tags()?;
+        let names = rows
+            .iter()
+            .enumerate()
+            .map(|(index, tag)| (tag.name.clone(), index))
+            .collect();
+        Ok(self.tag_bank.get_or_init(|| TagBank { rows, names }))
+    }
+
+    fn read_tags(&self) -> Result<Vec<Tag>, Error> {
         let mut statement = self
             .connection
             .prepare_cached("SELECT name, category, ord, notes, score FROM tags ORDER BY ord, name")

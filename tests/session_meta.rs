@@ -506,3 +506,45 @@ fn reader_words_interleave_multiple_dictionaries_and_prevent_starvation() {
         "Secondary dictionary (Dict B) should not be starved by Dict A's multiple rows/readings"
     );
 }
+
+#[test]
+fn a_batch_with_repeated_terms_matches_one_request_per_key() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, rows) in [
+        (
+            "first",
+            json!([
+                ["生", "freq", {"reading": "せい", "frequency": 14}],
+                ["生", "freq", {"reading": "なま", "frequency": 63}],
+                ["空", "freq", 7]
+            ]),
+        ),
+        (
+            "second",
+            json!([["生", "freq", 3], ["空", "freq", {"reading": "そら", "frequency": 5}]]),
+        ),
+    ] {
+        let zip = dir.path().join(format!("{name}.zip"));
+        common::term_meta_zip(&zip, name, rows);
+        install(dir.path(), &zip);
+    }
+    let session = session(dir.path());
+    let keys = [
+        key("生", "せい"),
+        key("空", "そら"),
+        key("生", "なま"),
+        key("無", ""),
+        key("生", "せい"),
+        key("空", "から"),
+    ];
+    let single: Vec<TermMeta> = keys
+        .iter()
+        .flat_map(|key| {
+            session
+                .term_meta_batch(1, std::slice::from_ref(key))
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(session.term_meta_batch(2, &keys).unwrap(), single);
+    assert_eq!(single[0].frequencies.len(), 2);
+}
