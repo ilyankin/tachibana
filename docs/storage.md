@@ -14,6 +14,10 @@ uses the same SQLite schema (`SCHEMA_VERSION`). To check an installation, run
 Snapshots store entry headers, article bodies, FormOf links, and resources separately.
 Keep the catalog's SQLite `-wal` and `-shm` files under SQLite's control.
 
+On 64-bit native targets a snapshot reader maps up to 256 MiB of its file (`mmap_size`). The mapped pages count toward
+the resident set. Do not truncate or rewrite a snapshot file while a session is open: a read of a lost page ends the
+process with `SIGBUS`.
+
 ## Read headers in a pinned session
 
 The internal [header batch](../src/engine.rs) groups references by snapshot and fetches each

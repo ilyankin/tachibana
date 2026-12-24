@@ -529,6 +529,10 @@ pub(crate) fn visit_frequency_rows(
     Ok(())
 }
 
+/// Upper bound of the memory map of one snapshot; SQLite reads the rest of a larger file as before.
+#[cfg(all(not(target_family = "wasm"), target_pointer_width = "64"))]
+const MMAP_BYTES: i64 = 256 * 1024 * 1024;
+
 impl Reader {
     pub(crate) fn open(
         location: &Location,
@@ -544,6 +548,12 @@ impl Reader {
         // silent corruption risk.
         connection
             .pragma_update(None, "locking_mode", "EXCLUSIVE")
+            .map_err(Error::storage)?;
+        // Lookups read pages scattered over the whole file, far more than the page cache holds; a map spares a read
+        // call and a copy for each. A 32-bit address space has no room for one map per dictionary.
+        #[cfg(all(not(target_family = "wasm"), target_pointer_width = "64"))]
+        connection
+            .pragma_update(None, "mmap_size", MMAP_BYTES)
             .map_err(Error::storage)?;
         validate(&connection, SNAPSHOT_APP, "snapshot")?;
         connection
