@@ -1,4 +1,5 @@
 //! The correlation ID never participates in cancellation or handle ownership.
+mod bound;
 mod model;
 pub(crate) mod project;
 mod registry;
@@ -172,7 +173,7 @@ impl HostSession {
                 decision: stored.response.decision.clone(),
                 words: loaded_words,
             };
-            project::measure(&response, self.resolutions.response_limit)?;
+            project::check_size(&response, self.resolutions.response_limit)?;
             cancel.check()?;
             Ok(response)
         })
@@ -215,7 +216,7 @@ impl HostSession {
                 decision,
                 words,
             };
-            project::measure(&response, self.resolutions.response_limit)?;
+            project::check_size(&response, self.resolutions.response_limit)?;
             cancel.check()?;
             Ok((response, selection))
         })

@@ -78,6 +78,29 @@ fn budget_rejection_is_atomic_and_retryable() {
 }
 
 #[test]
+fn response_limit_is_exact_when_the_bound_exceeds_it() {
+    let (_dir, mut s, req) = fixture();
+    let cancel = Default::default();
+    let load = batch(&s, &req);
+    let words = s.lookup_words(&req, &cancel).unwrap();
+    let loaded = s.load_selected(&load, &cancel).unwrap();
+
+    let exact = serde_json::to_vec(&words).unwrap().len();
+    s.resolutions.response_limit = exact;
+    assert_eq!(s.lookup_words(&req, &cancel).unwrap(), words);
+    s.resolutions.response_limit = exact - 1;
+    let error = s.lookup_words(&req, &cancel).unwrap_err();
+    assert_eq!(error.code, Code::ResponseTooLarge);
+
+    let exact = serde_json::to_vec(&loaded).unwrap().len();
+    s.resolutions.response_limit = exact;
+    assert_eq!(s.load_selected(&load, &cancel).unwrap(), loaded);
+    s.resolutions.response_limit = exact - 1;
+    let error = s.load_selected(&load, &cancel).unwrap_err();
+    assert_eq!(error.code, Code::ResponseTooLarge);
+}
+
+#[test]
 fn release_during_body_read_preserves_only_the_admitted_load() {
     let (_dir, s, req) = fixture();
     let request = batch(&s, &req);

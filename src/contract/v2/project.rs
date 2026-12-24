@@ -1,5 +1,5 @@
 //! Build the same wire word for eager and lazy loads. Preserve original evidence order across sections.
-use super::{LookupDecision, SelectedWord, SelectedWordId, fail};
+use super::{LookupDecision, SelectedWord, SelectedWordId, bound::json_upper_bound, fail};
 use crate::contract::{
     Article, ContractError, ContractErrorCode as Code, DictionarySection, DualOffset, EntryRef,
     Tag, TermMeta, WordDetails, analysis, coordinates::map_dual_span,
@@ -161,6 +161,14 @@ fn assemble_details(
         term_tags: tags(loaded.term_tags()),
         sections,
     }
+}
+
+/// Accept a response within `limit` bytes of JSON. Only a response near the limit is formatted to get its exact size.
+pub(super) fn check_size(value: &impl serde::Serialize, limit: usize) -> Result<(), ContractError> {
+    if json_upper_bound(value).is_some_and(|bound| bound <= limit) {
+        return Ok(());
+    }
+    measure(value, limit).map(drop)
 }
 
 // Count encoded bytes without allocating a second copy of a possibly large response.
