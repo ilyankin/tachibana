@@ -33,8 +33,10 @@ concurrency:
   group: kmp-checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# Release PRs change versions and docs only. Their checks run once, on main after the merge.
 jobs:
   sdk:
+    if: ${{ !startsWith(github.head_ref, 'release/') }}
     # macos-26 ships Xcode 26 by default; Xcode 16 on macos-15 cannot read the LLVM bitcode of current rustc.
     runs-on: macos-26
     steps:
