@@ -88,7 +88,8 @@ pub struct ContextPolicies {
     /// dictionary/frequency order. The other policies of this group except `filter_katakana_names` apply with it.
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub rerank: bool,
-    /// Suppress whole-token KatakanaToHiragana paths for analyzer-confirmed personal names.
+    /// Suppress whole-token KatakanaToHiragana paths for analyzer-confirmed personal names, and for loanwords
+    /// when the path through `ー` cannot be a stressed native word (`シーカー` as `しか`, but not `ローカ` as `廊下`).
     /// Requires an attached analyzer; independent of contextual reordering.
     #[cfg_attr(feature = "uniffi", uniffi(default = false))]
     pub filter_katakana_names: bool,

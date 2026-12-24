@@ -119,7 +119,7 @@ pub(super) fn collect(
     let ranked = options.ranking != JapaneseRanking::SourceOrder;
     let names = analysis
         .filter(|_| options.context.filter_katakana_names)
-        .map(context::katakana_name_spans);
+        .map(context::FoldedSpans::new);
     // Most candidates are in no dictionary. The ranked lookup drops them before the sort, unless the name filter has to
     // count and trace them first.
     let mut candidates =
@@ -128,7 +128,11 @@ pub(super) fn collect(
     if let Some(names) = names {
         cancellation.check()?;
         candidates.retain(|candidate| {
-            let keep = !is_filtered_name(candidate, &names);
+            let keep = !names.rejects(
+                candidate.span,
+                candidate.normalizations,
+                candidate.depth > 0,
+            );
             if !keep && let Some(trace) = observer.trace() {
                 let mut event = TraceEvent::new(Stage::Filtering, Reason::RejectedKatakanaName);
                 event.old_span = Some(candidate.span);
@@ -272,14 +276,6 @@ pub(super) fn collect(
         }
     }
     Ok((result, units))
-}
-
-fn is_filtered_name(candidate: &deinflect::Candidate, names: &FxHashSet<Utf8Span>) -> bool {
-    names.contains(&candidate.span)
-        && candidate
-            .normalizations
-            .iter()
-            .any(|step| step.rule == crate::NormalizationRule::KatakanaToHiragana)
 }
 
 /// Stable sorting leaves rule/BFS order as the tie-breaker before installation and row order. This is an explicit

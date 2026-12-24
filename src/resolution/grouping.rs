@@ -15,6 +15,8 @@ pub(crate) struct WordGroup {
     pub(crate) origin: MatchOrigin,
     pub(crate) trace: Option<GroupTrace>,
     pub(crate) preferred_articles: Vec<crate::EntryRef>,
+    /// A predicate whose first kana the analyzer took for the particle か.
+    pub(super) torn_predicate: bool,
 }
 
 impl WordGroup {
@@ -50,6 +52,7 @@ pub(super) fn grouped(hits: Vec<JapaneseLookupHit>, origin: MatchOrigin) -> Vec<
             origin,
             trace: None,
             preferred_articles: Vec::new(),
+            torn_predicate: false,
         })
         .collect()
 }

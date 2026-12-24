@@ -328,8 +328,10 @@ reranking and adding hits.
 
 `context.filter_katakana_names` is a separate retrieval filter. It drops
 katakana-to-hiragana candidates for a whole katakana person-name token with a known
-analysis and no canonical kanji spelling. Direct matches, place names, and other
-paths remain. It is off by default and requires a tap position and an analyzer.
+analysis and no canonical kanji spelling. For a known katakana common noun it drops a
+fold through `ー` that inflects the noun or loses a mark (`カード` as `かど`). Direct matches,
+place names, and other paths remain, also a stressed native word such as `ローカ` for
+`廊下` or `バーカ` for `馬鹿`. It is off by default and requires a tap position and an analyzer.
 The result reports `katakana_name_candidates_filtered`.
 
 ### Inspect tokens in native Rust

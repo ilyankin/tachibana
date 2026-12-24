@@ -7,6 +7,7 @@ use crate::{
 };
 use crate::{ContextPromotion, JapaneseLookupHit, diagnostics::Trace};
 use serde_json::{Value, json};
+use std::ops::Range;
 use std::sync::Arc;
 
 fn dictionary(rows: Value) -> (tempfile::TempDir, Engine) {
@@ -799,6 +800,700 @@ fn negative_motion_without_independent_phrase_evidence_keeps_direction() {
             result.words()[0].span().range(),
             0.."泳いで行けなかった".len()
         );
+    }
+}
+
+/// Each token is written as `surface/lemma/normalized:POS1.POS2`, with `?` at the end for an unknown word.
+/// The lemma and the normalized form default to the surface.
+#[derive(Debug)]
+struct Written(Vec<&'static str>);
+impl Written {
+    fn text(&self) -> String {
+        self.0
+            .iter()
+            .map(|token| token.split([':', '/']).next().unwrap())
+            .collect()
+    }
+
+    /// Byte bounds of a token.
+    fn span(&self, index: usize) -> Range<usize> {
+        let len = |tokens: &[&'static str]| Written(tokens.to_vec()).text().len();
+        len(&self.0[..index])..len(&self.0[..=index])
+    }
+}
+impl ContextAnalyzer for Written {
+    fn analyze(&self, text: &str) -> Result<Vec<AnalyzedToken>, Error> {
+        let mut start = 0;
+        self.0
+            .iter()
+            .map(|token| {
+                let (word, pos) = token.split_once(':').unwrap();
+                let mut forms = word.split('/');
+                let surface = forms.next().unwrap();
+                let lemma = forms.next().unwrap_or(surface);
+                let span = Utf8Span::new(text, start..start + surface.len())?;
+                start = span.end().get();
+                Ok(AnalyzedToken::new(surface, span)
+                    .with_lemma(lemma)
+                    .with_normalized(forms.next().unwrap_or(lemma))
+                    .with_oov(pos.ends_with('?'))
+                    .with_pos(
+                        pos.trim_end_matches('?')
+                            .split('.')
+                            .map(String::from)
+                            .collect(),
+                    ))
+            })
+            .collect()
+    }
+}
+
+/// Headwords as (term, reading, class).
+fn headwords(rows: &[(&str, &str, &str)]) -> (tempfile::TempDir, Engine) {
+    dictionary(
+        rows.iter()
+            .zip(1..)
+            .map(|((term, reading, class), sequence)| {
+                json!([term, reading, "", class, 0, ["gloss"], sequence, ""])
+            })
+            .collect(),
+    )
+}
+
+/// Taps every character of a token and returns the words, which must not depend on the character.
+fn tap_token(
+    engine: &Engine,
+    tokens: &[&'static str],
+    index: usize,
+) -> (Vec<String>, Range<usize>) {
+    let analysis = Written(tokens.to_vec());
+    let (text, span) = (analysis.text(), analysis.span(index));
+    let engine = engine.clone().with_context_analyzer(Arc::new(analysis));
+    let mut taps = text[span.clone()].char_indices().map(|(offset, _)| {
+        let result = compare(&engine, &text, span.start + offset, &[]);
+        let words = result.words();
+        (
+            words.iter().map(|word| word.term().to_owned()).collect(),
+            result.highlight().unwrap().range(),
+        )
+    });
+    let first: (Vec<String>, _) = taps.next().unwrap();
+    for (words, highlight) in taps {
+        assert_eq!(
+            (words.first(), &highlight),
+            (first.0.first(), &first.1),
+            "{text}"
+        );
+    }
+    first
+}
+
+#[test]
+fn a_short_loanword_in_hiragana_does_not_cut_the_next_word() {
+    let (_dir, engine) = headwords(&[
+        ("フタリド", "フタリド", ""),
+        ("二人", "ふたり", ""),
+        ("ヤマト", "ヤマト", ""),
+        ("山", "やま", ""),
+        ("カタナ", "カタナ", ""),
+        ("肩", "かた", ""),
+        ("イカダ", "イカダ", ""),
+        ("烏賊", "いか", ""),
+    ]);
+    for (tokens, term) in [
+        (["ふたり/ふたり/二人:名詞.普通名詞", "どこ:代名詞"], "二人"),
+        (["ふたり/ふたり/二人:名詞.普通名詞", "どう:副詞"], "二人"),
+        (
+            [
+                "やま/やま/山:名詞.普通名詞",
+                "とおい/とおい/遠い:形容詞.一般",
+            ],
+            "山",
+        ),
+        (
+            ["かた/かた/肩:名詞.普通名詞", "なおす/なおす/直す:動詞.一般"],
+            "肩",
+        ),
+        (
+            ["いか/いか/烏賊:名詞.普通名詞", "だめ/だめ/駄目:形状詞.一般"],
+            "烏賊",
+        ),
+    ] {
+        let (words, highlight) = tap_token(&engine, &tokens, 0);
+        assert_eq!(words[0], term, "{tokens:?}");
+        assert_eq!(highlight, Written(tokens.to_vec()).span(0), "{tokens:?}");
+    }
+}
+
+#[test]
+fn a_loanword_in_hiragana_keeps_a_span_the_analysis_does_not_contradict() {
+    let (_dir, engine) = headwords(&[
+        ("ホテルマン", "ホテルマン", ""),
+        ("火照る", "ほてる", "v5"),
+        ("ヤマト", "ヤマト", ""),
+        ("山", "やま", ""),
+        ("パンダ", "パンダ", ""),
+        ("パン", "ぱん", ""),
+    ]);
+    for (tokens, term) in [
+        // A long match is a loanword that the analyzer split.
+        (
+            vec![
+                "ほてる/ほてる/火照る:動詞.一般",
+                "まんが/まんが/漫画:名詞.普通名詞",
+            ],
+            "ホテルマン",
+        ),
+        // The match ends with the next token and leaves no rest.
+        (vec!["ぱん/ぱん/パン:名詞.普通名詞", "だ:助動詞"], "パンダ"),
+        // The analyzer does not know the next word, so its start is a guess.
+        (
+            vec!["やま/やま/山:名詞.普通名詞", "とおび:名詞.普通名詞?"],
+            "ヤマト",
+        ),
+    ] {
+        let (words, _) = tap_token(&engine, &tokens[..], 0);
+        assert_eq!(words[0], term, "{tokens:?}");
+    }
+}
+
+#[test]
+fn a_katakana_fold_does_not_join_two_loanwords() {
+    let (_dir, engine) = headwords(&[
+        ("シーカー", "シーカー", ""),
+        ("ストーン", "ストーン", ""),
+        ("敷く", "しく", "v5"),
+        ("サッカー", "サッカー", ""),
+        ("クラブ", "クラブ", ""),
+        ("錯覚", "さっかく", ""),
+        ("コース", "コース", ""),
+        ("メニュー", "メニュー", ""),
+        ("狡い", "こすい", "adj-i"),
+        ("トップ", "トップ", ""),
+        ("リーダー", "リーダー", ""),
+        ("とっぷり", "とっぷり", ""),
+    ]);
+    for tokens in [
+        ["シーカー:名詞.普通名詞", "ストーン:名詞.普通名詞"],
+        ["サッカー:名詞.普通名詞", "クラブ:名詞.普通名詞"],
+        ["コース:名詞.普通名詞", "メニュー:名詞.普通名詞"],
+        ["トップ:名詞.普通名詞", "リーダー:名詞.普通名詞"],
+    ] {
+        for index in [0, 1] {
+            let (words, highlight) = tap_token(&engine, &tokens, index);
+            let term = tokens[index].split(':').next().unwrap();
+            assert_eq!(words[0], term, "{tokens:?}");
+            assert_eq!(
+                highlight,
+                Written(tokens.to_vec()).span(index),
+                "{tokens:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_fold_that_drops_the_long_vowels_of_a_loanword_is_not_a_word() {
+    let (_dir, engine) = headwords(&[
+        ("歯科", "しか", ""),
+        ("蔵", "くら", ""),
+        ("直", "ひた", ""),
+        ("出る", "でる", "v1"),
+        ("好く", "すく", "v5"),
+        ("死ぬ", "しぬ", "v5"),
+        ("殊に", "ことに", ""),
+        ("門出", "かどで", ""),
+        ("単に", "たんに", ""),
+        ("遠い", "とおい", "adj-i"),
+        ("波に", "なみに", ""),
+    ]);
+    for tokens in [
+        // Several marks are lost.
+        vec!["シーカー:名詞.普通名詞"],
+        vec!["クーラー:名詞.普通名詞"],
+        vec!["ヒーター:名詞.普通名詞"],
+        // A noun does not inflect.
+        vec!["データ:名詞.普通名詞"],
+        vec!["スキー:名詞.普通名詞"],
+        vec!["トーク:名詞.普通名詞"],
+        // One mark is lost, whatever the noun can also be except an adjectival noun.
+        vec!["シーカ:名詞.普通名詞.一般"],
+        vec!["クーラ:名詞.普通名詞.サ変可能"],
+        vec!["ヒータ:名詞.普通名詞.助数詞可能"],
+        vec!["タンニー:名詞.普通名詞.一般"],
+        // The fold takes in the particle, also after a noun that can be an adjectival noun.
+        vec!["ナーミ:名詞.普通名詞.形状詞可能", "ニ:助詞.格助詞"],
+        vec!["シーン:名詞.普通名詞", "に:助詞.格助詞"],
+        vec!["コート:名詞.普通名詞", "に:助詞.格助詞"],
+        vec!["カード:名詞.普通名詞", "で:助詞.格助詞"],
+        vec!["ターン:名詞.普通名詞", "に:助詞.格助詞"],
+    ] {
+        let (words, highlight) = tap_token(&engine, &tokens, 0);
+        assert!(words.is_empty(), "{tokens:?}: {words:?}");
+        assert_eq!(highlight, Written(tokens.clone()).span(0), "{tokens:?}");
+    }
+}
+
+#[test]
+fn a_native_word_stressed_in_katakana_is_found() {
+    let (_dir, engine) = headwords(&[
+        ("廊下", "ろうか", ""),
+        ("道路", "どうろ", ""),
+        ("豪華", "ごうか", ""),
+        ("馬鹿", "ばか", ""),
+        ("駄目", "だめ", ""),
+        ("凄い", "すごい", "adj-i"),
+        ("本当", "ほんとう", ""),
+        ("花", "はな", ""),
+        ("魚", "さかな", ""),
+        ("歯科", "しか", ""),
+    ]);
+    for (token, term) in [
+        // ー writes the vowel of the native spelling.
+        ("ローカ:名詞.普通名詞", "廊下"),
+        ("ドーロ:名詞.普通名詞", "道路"),
+        ("ゴーカ:名詞.普通名詞", "豪華"),
+        // One stretched vowel.
+        ("バーカ:名詞.普通名詞.形状詞可能", "馬鹿"),
+        ("ダーメ:名詞.普通名詞.形状詞可能", "駄目"),
+        // The analyzer confirms the native word.
+        ("スゴーイ/スゴーイ/凄い:名詞.普通名詞", "凄い"),
+        ("ホントー/ホントー/本当:名詞.普通名詞", "本当"),
+        ("サーカーナ/サーカーナ/魚:名詞.普通名詞", "魚"),
+        // No long vowel, or a word the analyzer does not know.
+        ("ハナ:名詞.普通名詞", "花"),
+        ("シーカー:名詞.普通名詞?", "歯科"),
+    ] {
+        let (words, highlight) = tap_token(&engine, &[token], 0);
+        assert_eq!(words.first().map(String::as_str), Some(term), "{token}");
+        assert_eq!(highlight, Written(vec![token]).span(0), "{token}");
+    }
+}
+
+#[test]
+fn an_exact_loanword_leads_its_native_homophones() {
+    let (_dir, engine) = headwords(&[
+        ("角", "かど", ""),
+        ("カード", "カード", ""),
+        ("景気", "けいき", ""),
+        ("ケーキ", "ケーキ", ""),
+    ]);
+    for (token, expected) in [
+        ("カード:名詞.普通名詞", vec!["カード"]),
+        ("ケーキ:名詞.普通名詞", vec!["ケーキ", "景気"]),
+    ] {
+        assert_eq!(tap_token(&engine, &[token], 0).0, expected, "{token}");
+    }
+}
+
+#[test]
+fn a_stressed_native_word_can_start_a_compound() {
+    let (_dir, engine) = headwords(&[("道路脇", "どうろわき", ""), ("道路", "どうろ", "")]);
+    let tokens = ["ドーロ:名詞.普通名詞", "ワキ:名詞.普通名詞"];
+    let (words, _) = tap_token(&engine, &tokens, 0);
+    assert!(words.iter().any(|word| word == "道路脇"), "{words:?}");
+}
+
+/// How the analyzer cuts a verb that starts with か: the tokens after か, the verb and its class.
+const CUT_VERBS: [(&[&str], &str, &str, &str); 5] = [
+    (
+        &["まっ/まつ/待つ:動詞.一般", "てる:助動詞"],
+        "構う",
+        "かまう",
+        "v5",
+    ),
+    (
+        &["し/する/為る:動詞.非自立可能", "てる:助動詞"],
+        "貸す",
+        "かす",
+        "v5",
+    ),
+    (
+        &["い/いる/居る:動詞.非自立可能", "た:助動詞"],
+        "書く",
+        "かく",
+        "v5",
+    ),
+    (
+        &["たっ/たつ:動詞.一般", "てる:助動詞"],
+        "語る",
+        "かたる",
+        "v5",
+    ),
+    (
+        &["つい/つく/付く:動詞.非自立可能", "でる/でる/てる:助動詞"],
+        "担ぐ",
+        "かつぐ",
+        "v5",
+    ),
+];
+const NO: &str = "の:助詞.準体助詞";
+const KA: &str = "か:助詞.副助詞";
+const NA: &str = "な/だ:助動詞";
+const LIKE: &str = "みたい:形状詞.助動詞語幹";
+
+/// Which verbs of [`CUT_VERBS`] lead, by the first token after か.
+type Leads = fn(&str) -> bool;
+const EVERY: Leads = |_| true;
+const HELPER: Leads = |next| next.contains("非自立可能");
+const NONE: Leads = |_| false;
+
+/// Taps か between each context and every verb of [`CUT_VERBS`], with and without an entry for the particle.
+/// Where the verb
+/// does not lead, the particle or the bare token does.
+fn check_cut_verbs(contexts: &[&[&'static str]], leads: Leads) {
+    for (tail, verb, reading, class) in CUT_VERBS {
+        for particle in [false, true] {
+            let mut rows = vec![(verb, reading, class), ("香", "か", "")];
+            if particle {
+                rows.push(("か", "か", ""));
+            }
+            let (_dir, engine) = headwords(&rows);
+            for &before in contexts {
+                let tokens = [before, &[KA], tail, &["人:名詞.普通名詞"]].concat();
+                let ka = before.len();
+                let (words, highlight) = tap_token(&engine, &tokens, ka);
+                let analysis = Written(tokens);
+                let (text, span) = (analysis.text(), analysis.span(ka));
+                if leads(tail[0]) {
+                    assert_eq!(words[0], verb, "{text}");
+                    let end = analysis.span(ka + tail.len()).end;
+                    assert_eq!(highlight, span.start..end, "{text}");
+                    assert_eq!(words.iter().any(|word| word == "か"), particle, "{text}");
+                } else {
+                    assert!(!words.iter().any(|word| word == verb), "{text}: {words:?}");
+                    assert_eq!(highlight, span, "{text}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_verb_after_a_nominal_no_is_not_cut_into_a_question_particle() {
+    let say = "いう/いう/言う:動詞.一般";
+    let contexts = [
+        // An adnominal.
+        &["そんな:連体詞", NO] as &[&str],
+        &["いろんな:連体詞", NO],
+        &["同じ:連体詞", NO],
+        &["大きな:連体詞", NO],
+        // A demonstrative with 言う.
+        &["そう:副詞", say, NO],
+        &["こー/こー/こう:副詞", "ゆー/ゆう/言う:動詞.一般", NO],
+        &["ああ:副詞", say, NO],
+        // A likeness of a noun, a pronoun or a suffixed word, with and without the copula.
+        &["おまえ/おまえ/御前:代名詞", LIKE, NO],
+        &["子供:名詞.普通名詞", LIKE, NO],
+        &["子供:名詞.普通名詞", LIKE, NA, NO],
+        &["あいつ:代名詞", "ら/ら/等:接尾辞.名詞的", LIKE, NA, NO],
+        &[
+            "犬:名詞.普通名詞",
+            "の:助詞.格助詞",
+            "よう:形状詞.助動詞語幹",
+            NA,
+            NO,
+        ],
+    ];
+    check_cut_verbs(&contexts, EVERY);
+}
+
+#[test]
+fn a_particle_needs_something_to_close() {
+    let contexts = [
+        &[] as &[&str],
+        &["はい:感動詞", "、:補助記号.読点"],
+        // The particle already stands there: 誰かかいた.
+        &["誰:代名詞", KA],
+    ];
+    check_cut_verbs(&contexts, EVERY);
+}
+
+#[test]
+fn a_helper_verb_does_not_follow_a_particle_without_a_question_word() {
+    let contexts = [
+        // Nouns, pronouns and counters.
+        &["鉛筆:名詞.普通名詞"] as &[&str],
+        &["大きな:連体詞", "犬:名詞.普通名詞"],
+        &["これ:代名詞"],
+        &["二:名詞.数詞?", "枚:接尾辞.名詞的"],
+        // Case, binding and conjunctive particles, and a condition.
+        &["彼:代名詞", "に:助詞.格助詞"],
+        &["私:代名詞", "は:助詞.係助詞"],
+        &["急い/急ぐ:動詞.一般", "で/で/て:助詞.接続助詞"],
+        &["暇:名詞.普通名詞", "なら/だ:助動詞.*.*.*.*.仮定形-一般"],
+        // The question word belongs to another clause.
+        &[
+            "誰:代名詞",
+            "？:補助記号.句点",
+            "彼:代名詞",
+            "に:助詞.格助詞",
+        ],
+        &[
+            "何:代名詞",
+            "食べる:動詞.一般",
+            "人:名詞.普通名詞",
+            "に:助詞.格助詞",
+        ],
+        // どうぞ is no question word.
+        &["どうぞ:副詞", "これ:代名詞"],
+    ];
+    check_cut_verbs(&contexts, HELPER);
+}
+
+#[test]
+fn a_question_particle_stays() {
+    let contexts = [
+        // The question is embedded: 来るのか待ってる.
+        &["来る:動詞.非自立可能", NO] as &[&str],
+        &["弱い:形容詞.一般", NO],
+        &["静か:形状詞.一般", NA, NO],
+        &["学生:名詞.普通名詞", NA, NO],
+        &["そう:副詞", NA, NO],
+        &["降り/降る:動詞.一般", "そう:形状詞.助動詞語幹", NA, NO],
+        &["来る:動詞.非自立可能", LIKE, NA, NO],
+        &["はっきり:副詞", "いう/いう/言う:動詞.一般", NO],
+        &["来る:動詞.非自立可能"],
+        &["必要:形状詞.一般"],
+        &["来/来る:動詞.非自立可能", "た:助動詞.*.*.*.*.終止形-一般"],
+        &["学生:名詞.普通名詞", "です:助動詞.*.*.*.*.終止形-一般"],
+        &["いい:形容詞.非自立可能", "ね:助詞.終助詞"],
+        // の after a possessor.
+        &["俺:代名詞", NO],
+        // A question word in the clause.
+        &["どんな:連体詞", NO],
+        &["どう:副詞", "いう/いう/言う:動詞.一般", NO],
+        &["誰:代名詞", LIKE, NO],
+        &["誰:代名詞"],
+        &["誰:代名詞", "に:助詞.格助詞"],
+        &["どっ:代名詞"],
+        &["何:名詞.数詞", "匹:接尾辞.名詞的"],
+        &["いく/いく/幾:名詞.数詞", "つ:接尾辞.名詞的"],
+        &[
+            "どこ:代名詞",
+            "の:助詞.格助詞",
+            "店:名詞.普通名詞",
+            "で:助詞.格助詞",
+        ],
+        // とか and しか.
+        &["本:名詞.普通名詞", "と:助詞.格助詞"],
+        &["これ:代名詞", "し:助詞.接続助詞"],
+        // After a quotation, an adverb or a bare likeness the evidence is weak.
+        &[
+            "「:補助記号.括弧開",
+            "本:名詞.普通名詞",
+            "」:補助記号.括弧閉",
+        ],
+        &["少し:副詞"],
+        &["子供:名詞.普通名詞", LIKE],
+    ];
+    check_cut_verbs(&contexts, NONE);
+}
+
+#[test]
+fn a_helper_after_tte_leaves_no_quoted_question() {
+    let (_dir, engine) = headwords(&[
+        ("買う", "かう", "v5"),
+        ("飼う", "かう", "v5"),
+        ("かって", "かって", ""),
+        ("か", "か", ""),
+    ]);
+    const TTE: &str = "って:助詞.副助詞";
+    let tap = |before: &[&'static str], after: &[&'static str]| {
+        let tokens = [before, &["か:助詞.終助詞"], after].concat();
+        tap_token(&engine, &tokens, before.len()).0
+    };
+    let give = ["くれ/くれる/呉れる:動詞.非自立可能", "た:助動詞"];
+    for before in [
+        &["本:名詞.普通名詞"] as &[_],
+        &["二:名詞.数詞?", "匹:接尾辞.名詞的"],
+        &["赤い:形容詞.一般", NO],
+        &["そんな:連体詞", NO],
+        &["また:副詞"],
+    ] {
+        for after in [
+            &[TTE, give[0], give[1]] as &[_],
+            &[TTE, "き/くる/来る:動詞.非自立可能", "た:助動詞"],
+            &[TTE, "た/てる:助動詞"],
+        ] {
+            let words = tap(before, after);
+            // The homophones cover the same text and keep the dictionary order.
+            assert_eq!(words[..2], ["買う", "飼う"], "{before:?} {after:?}");
+        }
+        for after in [
+            &[TTE, "言っ/言う:動詞.一般", "た:助動詞"] as &[_],
+            &[TTE, "聞い/聞く:動詞.一般", "た:助動詞"],
+            &[TTE, "思う:動詞.一般"],
+            &[TTE, "こと:名詞.普通名詞"],
+            &[TTE],
+        ] {
+            assert_ne!(tap(before, after)[0], "買う", "{before:?} {after:?}");
+        }
+    }
+    for before in [
+        &["誰:代名詞"] as &[_],
+        &["来る:動詞.非自立可能"],
+        &["本:名詞.普通名詞", "と:助詞.格助詞"],
+    ] {
+        assert_ne!(
+            tap(before, &[TTE, give[0], give[1]])[0],
+            "買う",
+            "{before:?}"
+        );
+    }
+}
+
+#[test]
+fn a_torn_dictionary_form_needs_a_verb_entry() {
+    let tokens = ["それ:代名詞", KA, "う:感動詞", "つもり:名詞.普通名詞"];
+    let (_dir, engine) = headwords(&[
+        ("か", "か", ""),
+        ("火宇", "かう", ""),
+        ("買う", "かう", "v5"),
+    ]);
+    assert_eq!(tap_token(&engine, &tokens, 1).0[0], "買う");
+    let (_dir, engine) = headwords(&[("か", "か", ""), ("火宇", "かう", "")]);
+    assert_eq!(tap_token(&engine, &tokens, 1).0[0], "か");
+    let (_dir, engine) = headwords(&[("か", "か", ""), ("加雨", "かう", "vs")]);
+    assert_eq!(tap_token(&engine, &tokens, 1).0[0], "か");
+}
+
+#[test]
+fn an_adjective_can_be_the_rest_of_a_torn_verb() {
+    let (_dir, engine) = headwords(&[
+        ("か", "か", ""),
+        ("買う", "かう", "v5"),
+        ("書く", "かく", "v5"),
+    ]);
+    let hurts = "いたい/いたい/痛い:形容詞.一般";
+    let (words, highlight) = tap_token(&engine, &["これ:代名詞", KA, hurts], 1);
+    assert_eq!((words[0].as_str(), highlight), ("買う", 6..18));
+    // どこか痛い.
+    let (words, _) = tap_token(&engine, &["どこ:代名詞", KA, hurts], 1);
+    assert_eq!(words[0], "か");
+}
+
+#[test]
+fn a_negative_after_the_particle_is_not_a_stem() {
+    // 叶い ends a clause, but ない after か denies: 本かない.
+    let (_dir, engine) = headwords(&[("か", "か", ""), ("叶う", "かなう", "v5")]);
+    let tokens = [
+        "本:名詞.普通名詞",
+        KA,
+        "ない/ない/無い:形容詞.非自立可能",
+        "。:補助記号.句点",
+    ];
+    assert_eq!(tap_token(&engine, &tokens, 1).0[0], "か");
+}
+
+#[test]
+fn the_longest_torn_verb_leads() {
+    let (_dir, engine) = headwords(&[
+        ("か", "か", ""),
+        ("変える", "かえる", "v1"),
+        ("返す", "かえす", "v5"),
+    ]);
+    let tokens = [
+        "車:名詞.普通名詞",
+        KA,
+        "え:感動詞",
+        "し/する/為る:動詞.非自立可能",
+        "て:助詞.接続助詞",
+    ];
+    let (words, highlight) = tap_token(&engine, &tokens, 1);
+    assert_eq!((words[0].as_str(), highlight), ("返す", 3..15));
+}
+
+#[test]
+fn a_torn_verb_is_read_as_written() {
+    let (_dir, engine) = headwords(&[("か", "か", ""), ("書く", "かく", "v5")]);
+    let past = "た:助動詞";
+    for (stem, term) in [
+        ("い/いる/居る:動詞.非自立可能", "書く"),
+        ("いー/いる/居る:動詞.非自立可能", "か"),
+    ] {
+        let tokens = ["本:名詞.普通名詞", KA, stem, past];
+        assert_eq!(tap_token(&engine, &tokens, 1).0[0], term, "{stem}");
+    }
+}
+
+#[test]
+fn homophones_of_a_torn_verb_cover_the_same_text() {
+    let verbs = ["買う", "飼う", "勝つ"];
+    let rows: Vec<_> = verbs
+        .into_iter()
+        .zip(["かう", "かう", "かつ"])
+        .map(|(verb, reading)| (verb, reading, "v5"))
+        .chain([("かって", "かって", ""), ("か", "か", "")])
+        .collect();
+    let (_dir, engine) = headwords(&rows);
+    let tokens = [
+        "本:名詞.普通名詞",
+        "か:助詞.終助詞",
+        "って:助詞.副助詞",
+        "き/くる/来る:動詞.非自立可能",
+        "て:助詞.接続助詞",
+        "くれ/くれる/呉れる:動詞.非自立可能",
+        "た:助動詞",
+    ];
+    let analysis = Written(tokens.to_vec());
+    let (text, start) = (analysis.text(), analysis.span(1).start);
+    let engine = engine.with_context_analyzer(Arc::new(analysis));
+    let result = compare(&engine, &text, start, &[]);
+    let words = result.words();
+    let mut leading: Vec<_> = words
+        .iter()
+        .take(verbs.len())
+        .map(|word| word.term())
+        .collect();
+    leading.sort_unstable();
+    let mut expected = verbs;
+    expected.sort_unstable();
+    assert_eq!(leading, expected);
+    for word in &words[..verbs.len()] {
+        assert_eq!(word.span().range(), start..text.len(), "{}", word.term());
+    }
+}
+
+#[test]
+fn a_bare_stem_ends_a_clause_or_joins_a_verb() {
+    let (_dir, engine) = headwords(&[("か", "か", ""), ("貸す", "かす", "v5")]);
+    let shi = "し/する/為る:動詞.非自立可能";
+    for (after, term) in [
+        ("、:補助記号.読点", "貸す"),
+        ("続ける:動詞.一般", "貸す"),
+        ("ほう:名詞.普通名詞", "か"),
+        ("ごと:接尾辞.名詞的", "か"),
+    ] {
+        let tokens = ["銀行:名詞.普通名詞", KA, shi, after];
+        assert_eq!(tap_token(&engine, &tokens, 1).0[0], term, "{after}");
+    }
+}
+
+#[test]
+fn a_nominal_no_alone_does_not_make_a_verb() {
+    let (_dir, engine) = headwords(&[
+        ("か", "か", ""),
+        ("構う", "かまう", "v5"),
+        ("窯", "かま", ""),
+        ("貸す", "かす", "v5"),
+        ("柿", "かき", ""),
+    ]);
+    for after in [
+        // The dictionary form of the verb ends inside a token.
+        &["しらべる:動詞.一般"] as &[_],
+        // No verb follows, or something separates it from か.
+        &["な:助詞.終助詞"],
+        &["？:補助記号", "まっ/まつ/待つ:動詞.一般", "てる:助動詞"],
+        // Only a noun ends on a token boundary.
+        &["き/くる/来る:動詞.非自立可能", "た:助動詞"],
+        // The verb is written in kanji.
+        &["待っ/待つ:動詞.一般", "てる:助動詞"],
+    ] {
+        let tokens = [&["こんな:連体詞", NO, KA], after].concat();
+        let (words, highlight) = tap_token(&engine, &tokens, 2);
+        assert_eq!(words[0], "か", "{tokens:?}: {words:?}");
+        assert_eq!(highlight, Written(tokens.clone()).span(2), "{tokens:?}");
     }
 }
 
