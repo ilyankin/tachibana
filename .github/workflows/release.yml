@@ -4,6 +4,10 @@ on:
   push:
     tags:
       - 'v*'
+  # A change of this workflow builds and checks every target before a tag depends on it; nothing is published.
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
   workflow_dispatch:
     inputs:
       tag:
@@ -51,7 +55,7 @@ jobs:
             bin: tachibana.exe
             cross: false
     env:
-      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      TAG: ${{ github.event_name == 'pull_request' && 'pr' || github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
       MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -81,6 +85,9 @@ jobs:
       - name: Build CLI with Sudachi
         shell: bash
         run: |
+          # Panic messages would otherwise name the home directory and the checkout of the runner. The replacements
+          # have no leading slash, which Git Bash on Windows would rewrite into a path of its own.
+          export RUSTFLAGS="--remap-path-prefix=${USERPROFILE:-$HOME}=home --remap-path-prefix=$GITHUB_WORKSPACE=tachibana"
           if [[ -n "${{ matrix.glibc }}" ]]; then
             cargo zigbuild --release --locked -p tachibana-cli --features sudachi --target "${{ matrix.target }}.${{ matrix.glibc }}"
           else
@@ -91,6 +98,10 @@ jobs:
         shell: bash
         run: |
           BIN="target/${{ matrix.target }}/release/${{ matrix.bin }}"
+          if grep -aqF -e "${USERPROFILE:-$HOME}" -e "$GITHUB_WORKSPACE" "$BIN"; then
+            echo "The binary names a directory of the build machine" >&2
+            exit 1
+          fi
           if [[ "${{ matrix.cross }}" == "true" ]]; then
             file "$BIN" | grep -q "x86_64"
           else
@@ -133,6 +144,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-24.04
     permissions:

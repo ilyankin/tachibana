@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The CLI release binaries no longer contain directory names of the machine that built them.
 - **Faster word lookups.** `lookup_words` and `load_selected` no longer format each response only to check its size.
 - **Less memory for imports in the browser.** The worker reads a `Blob` or `File` archive in parts.
 - **Browser client recovers from crashes.** After an out-of-memory crash, the next call starts another worker instead of
