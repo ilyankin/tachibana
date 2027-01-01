@@ -47,6 +47,10 @@ def check_archive(path, data):
                    or part.endswith(("-wal", "-shm", "-journal")) for part in parts):
                 raise ValueError(f"Unexpected payload in {path}: {name}")
             content = archive.read(info)
+            # Class file 61 is Java 17, the oldest JDK of current Android builds. A newer one comes from the JDK of the
+            # build machine, and an app on JDK 17 cannot compile against it.
+            if name.endswith(".class") and int.from_bytes(content[6:8], "big") > 61:
+                raise ValueError(f"Class newer than Java 17 in {path}: {name}")
             if name.endswith(".jar"):
                 check_archive(Path(name), content)
             if b"/Users/" in content or b"/home/" in content:

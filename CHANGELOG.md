@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Android libraries for Java 17.** The Kotlin classes no longer require the JDK that published them (Java 21 in 2.0.0).
 - The CLI release binaries no longer contain directory names of the machine that built them.
 - **Faster word lookups.** `lookup_words` and `load_selected` no longer format each response only to check its size.
 - **Less memory for imports in the browser.** The worker reads a `Blob` or `File` archive in parts.
