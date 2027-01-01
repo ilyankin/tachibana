@@ -7,6 +7,9 @@
 - **Browser client recovers from crashes.** After an out-of-memory crash, the next call starts another worker instead of
   waiting forever. Calls to a tab that the system suspended reject with `LeaderDisconnected` after about 15 seconds.
 - A Sudachi dictionary that OPFS stored or read only in part is rejected.
+- **Fewer false words in lookups with Sudachi.** `ふたり` in `ふたりどこ` no longer becomes `フタリド`, `シーカー` no longer
+  becomes `敷く` or `歯科`, and `データ` no longer becomes `出る` or `カード` `角`. A tap on `か` finds the verb that Sudachi cuts after
+  it: `構う` in `おまえみたいのかまってる`, `貸す` in `彼にかして`, `買う` in `本かってきた`.
 
 ## 2.1.0
 
