@@ -7,6 +7,8 @@
 - **Browser client recovers from crashes.** After an out-of-memory crash, the next call starts another worker instead of
   waiting forever. Calls to a tab that the system suspended reject with `LeaderDisconnected` after about 15 seconds.
 - A Sudachi dictionary that OPFS stored or read only in part is rejected.
+- **Symbols for native crashes on Android.** `libtachibana_ffi.so` now has a build ID and keeps its symbol table in the
+  AAR. An app build with the NDK strips the APK copy and adds the names to `native-debug-symbols.zip`.
 
 ## 2.1.0
 

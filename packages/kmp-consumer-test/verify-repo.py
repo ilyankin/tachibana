@@ -51,8 +51,14 @@ def check_archive(path, data):
                 check_archive(Path(name), content)
             if b"/Users/" in content or b"/home/" in content:
                 raise ValueError(f"Local path in {path}: {name}")
-            if name.endswith(".so") and (b".debug_info\0" in content or b".symtab\0" in content):
-                raise ValueError(f"Unstripped library in {path}: {name}")
+            if name.endswith(".so"):
+                # Our library keeps its symbol table and build ID: a consumer's build strips the packaged copy and
+                # saves the names for native stack traces. DWARF and other libraries' tables stay out.
+                ours = name.endswith("/libtachibana_ffi.so")
+                if b".debug_info\0" in content or (not ours and b".symtab\0" in content):
+                    raise ValueError(f"Unstripped library in {path}: {name}")
+                if ours and (b".symtab\0" not in content or b".note.gnu.build-id\0" not in content):
+                    raise ValueError(f"No symbol table or build ID in {path}: {name}")
         if path.name.endswith("-javadoc.jar"):
             archive.getinfo("index.html")
         if path.name.startswith("tachibana-bindings-android") and path.suffix == ".aar":
