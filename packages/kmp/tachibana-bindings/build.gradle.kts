@@ -86,13 +86,15 @@ tasks.withType<CargoBuildTask>().configureEach {
     val remap = "--remap-path-prefix=${System.getProperty("user.home")}=/build " +
         "--remap-path-prefix=${rootDir.parentFile.parentFile}=/src"
     if (isAndroid) {
-        // Keep private symbols in Cargo. Strip only the copies merged by OxiKT.
+        // Keep the symbols in Cargo. Only the debug info is cut, from the copies merged by OxiKT.
         if (isReleaseBuild.get()) additionalEnvironment.put("CARGO_PROFILE_RELEASE_STRIP", "none")
         additionalEnvironment.put(
             "RUSTFLAGS",
             isReleaseBuild.map { rel ->
                 if (rel) {
-                    "$remap -C link-arg=-Wl,-z,max-page-size=16384 -C opt-level=s -C panic=abort"
+                    // A native stack trace names a library by its build ID, which is how its symbols are found.
+                    "$remap -C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,--build-id=sha1 " +
+                        "-C opt-level=s -C panic=abort"
                 } else {
                     "-C link-arg=-Wl,-z,max-page-size=16384"
                 }
@@ -246,7 +248,8 @@ afterEvaluate {
     }
 }
 
-// A library AAR includes OxiKT's original JNI files even when the final APK strips them.
+// A library AAR includes OxiKT's original JNI files, so their debug info would reach every consumer. The symbol table
+// stays: the consumer's build strips the APK copy and saves the names in its native-debug-symbols.zip.
 if (isReleaseBuild.get()) {
     val ndk = providers.environmentVariable("ANDROID_NDK_HOME").orElse(
         providers.environmentVariable("ANDROID_HOME").map { "$it/ndk/29.0.14206865" },
@@ -260,7 +263,7 @@ if (isReleaseBuild.get()) {
         inputs.file(stripTool)
         doLast {
             outputDirectory.get().asFile.walkTopDown().filter { it.extension == "so" }.forEach { library ->
-                exec.operations.exec { commandLine(stripTool.get(), "--strip-unneeded", library) }
+                exec.operations.exec { commandLine(stripTool.get(), "--strip-debug", library) }
             }
         }
     }

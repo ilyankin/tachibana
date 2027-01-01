@@ -35,7 +35,8 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           unset RUSTUP_TOOLCHAIN
-          cargo +nightly fuzz run "$TARGET" -- -max_total_time=600
+          # The installed cargo-fuzz is a musl binary and would build for its own target, which has no sanitizers.
+          cargo +nightly fuzz run --target x86_64-unknown-linux-gnu "$TARGET" -- -max_total_time=600
       - name: Print the failing input
         if: failure()
         env:
