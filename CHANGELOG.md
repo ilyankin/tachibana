@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2.1.1
+
+Tachibana 2.1.1 fixes wrong words in lookups with Sudachi and makes the browser client recover from crashes.
+Existing code and installations keep working. The matching packages are `io.github.ilyankin:tachibana-kmp` 2.1.1
+and `@ilyankin/tachibana` 0.4.1. KMP 2.1.0 was not published, so KMP 2.1.1 also brings the changes of 2.1.0.
 
 - **Android libraries for Java 17.** The Kotlin classes no longer require the JDK that published them (Java 21 in 2.0.0).
 - The CLI release binaries no longer contain directory names of the machine that built them.
