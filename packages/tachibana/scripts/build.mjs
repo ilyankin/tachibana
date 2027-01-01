@@ -17,10 +17,15 @@ const speed = process.env.TACHIBANA_WASM_SPEED === "1";
 const profile = speed ? "wasm-speed" : "wasm-release";
 // Without the paths of the build machine, the same sources give the same module in any directory.
 const cargoHome = process.env.CARGO_HOME ?? path.join(homedir(), ".cargo");
+// With the rust-src component, panic locations of std name the local toolchain instead of /rustc/<commit>.
+const rustc = (...args) => execFileSync("rustc", args, { cwd: repoRoot, encoding: "utf8" });
+const rustSrc = path.join(rustc("--print", "sysroot").trim(), "lib/rustlib/src/rust");
+const rustCommit = rustc("-vV").match(/^commit-hash: (\S+)$/m)[1];
 process.env.RUSTFLAGS = [
   process.env.RUSTFLAGS,
   `--remap-path-prefix=${repoRoot}=/tachibana`,
   `--remap-path-prefix=${cargoHome}=/cargo`,
+  `--remap-path-prefix=${rustSrc}=/rustc/${rustCommit}`,
   speed && "-C target-feature=+simd128",
 ]
   .filter(Boolean)
