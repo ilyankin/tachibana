@@ -94,6 +94,7 @@ pub(super) fn filter_closed_class(
                 g.hits.iter().any(|h| h.transformations.is_empty())
                     || grammar::bare_imperative(g, token, text)
                     || grammar::crossing_volitional(g, token)
+                    || g.torn_predicate
             },
         );
     }

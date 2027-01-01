@@ -1,6 +1,35 @@
 //! Choose the primary path within a word before ruby adjusts its display bounds.
-use super::WordGroup;
+use super::{WordGroup, grammar};
 use crate::{Analysis, Inflection, Utf8Offset};
+
+/// A predicate that opens on a torn か (二枚+か+って+あげる) can carry several paths. Lead with the longest one, so that
+/// homophones cover the same text and keep their order.
+pub(super) fn select_torn_paths(
+    groups: &mut [WordGroup],
+    analysis: &Analysis,
+    position: Utf8Offset,
+) {
+    let tokens = analysis.tokens();
+    let Some(token) = analysis
+        .token_at(position)
+        .filter(|token| grammar::cannot_ask(token, tokens))
+    else {
+        return;
+    };
+    for group in groups {
+        let Some((index, hit)) = group
+            .hits
+            .iter()
+            .enumerate()
+            .filter(|(_, hit)| grammar::is_torn_path(hit, token, tokens))
+            .max_by_key(|&(index, hit)| (hit.span.end(), std::cmp::Reverse(index)))
+        else {
+            continue;
+        };
+        group.span = hit.span;
+        group.hits[..=index].rotate_right(1);
+    }
+}
 
 /// A negative potential of written motion modifying a noun can describe a trip
 /// prevented by the preceding action. Keep directional evidence as an alternative.

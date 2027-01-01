@@ -46,7 +46,7 @@ pub(crate) enum Word {
 
 /// The second level of a 助詞 that the rules tell apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Particle {
+pub(crate) enum Particle {
     /// 格助詞: が, を, に
     Case,
     /// 係助詞: は, も
@@ -131,7 +131,7 @@ impl AnalyzedToken {
     }
 
     /// The kind of a particle; `None` for other tokens and for particles the rules do not name, such as の as 準体助詞.
-    pub(super) fn particle(&self) -> Option<Particle> {
+    pub(crate) fn particle(&self) -> Option<Particle> {
         if self.word() != Word::Particle {
             return None;
         }
@@ -181,6 +181,44 @@ impl AnalyzedToken {
                     | "ふう"
                     | "の"
             )
+    }
+
+    /// A question word (何, 誰, どこ, いつ, なぜ), also as a counted quantity (何+匹, 幾+つ). UniDic spreads them over six parts
+    /// of speech without a mark of their own, so the closed set is listed. どうぞ and どんどん do not belong to it; the
+    /// analyzer cuts どっか after どっ.
+    pub(crate) fn is_interrogative(&self) -> bool {
+        self.normalized.starts_with(['何', '誰', '幾'])
+            || matches!(
+                self.normalized.as_str(),
+                "いつ"
+                    | "いずれ"
+                    | "如何"
+                    | "どう"
+                    | "どこ"
+                    | "どれ"
+                    | "どの"
+                    | "どんな"
+                    | "どちら"
+                    | "どっち"
+                    | "どっ"
+                    | "どなた"
+                    | "どういう"
+            )
+    }
+
+    /// そう, こう and ああ point at something known, so with 言う they modify a noun as そんな does. どう asks.
+    pub(crate) fn is_demonstrative_adverb(&self) -> bool {
+        self.word() == Word::Adverb && matches!(self.normalized.as_str(), "そう" | "こう" | "ああ")
+    }
+
+    /// The verb 言う in any spelling (いう, ゆう).
+    pub(crate) fn is_say(&self) -> bool {
+        self.word() == Word::Verb && self.normalized == "言う"
+    }
+
+    /// A particle that forms one particle with か: とか, しか.
+    pub(crate) fn joins_ka(&self) -> bool {
+        self.word() == Word::Particle && matches!(self.surface.as_str(), "と" | "し")
     }
 
     pub(super) fn is_conjunctive_particle(&self) -> bool {
@@ -267,7 +305,7 @@ impl AnalyzedToken {
     }
 
     /// 非自立可能: a verb or an adjective that may follow another word (いる in 読んでいる, ない).
-    pub(super) fn is_non_independent(&self) -> bool {
+    pub(crate) fn is_non_independent(&self) -> bool {
         self.level(1) == "非自立可能"
     }
 
@@ -297,7 +335,7 @@ impl AnalyzedToken {
     }
 
     /// The adjective ない, as in 食べたくない.
-    pub(super) fn is_negative_adjective(&self) -> bool {
+    pub(crate) fn is_negative_adjective(&self) -> bool {
         self.word() == Word::Adjective && self.has_negative_lemma()
     }
 
@@ -370,7 +408,7 @@ impl AnalyzedToken {
     }
 
     /// A symbol that separates clauses (punctuation or opening brackets, excluding mid-word dots like `・`).
-    pub(super) fn is_clause_separator(&self) -> bool {
+    pub(crate) fn is_clause_separator(&self) -> bool {
         self.word() == Word::Blank
             || (self.word() == Word::Symbol
                 && !self.is_closing_bracket()
@@ -385,7 +423,7 @@ impl AnalyzedToken {
     }
 
     /// The stem of an auxiliary such as そう in 降りそう.
-    pub(super) fn is_auxiliary_stem(&self) -> bool {
+    pub(crate) fn is_auxiliary_stem(&self) -> bool {
         self.word() == Word::AdjectivalNoun && self.level(1) == "助動詞語幹"
     }
 
@@ -459,5 +497,75 @@ impl AnalyzedToken {
     pub(super) fn is_polite_prefix(&self) -> bool {
         self.word() == Word::Prefix
             && (self.normalized == "御" || matches!(self.surface.as_str(), "お" | "ご" | "御"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Utf8Span;
+
+    fn token(surface: &str, normalized: &str, pos: &str) -> AnalyzedToken {
+        AnalyzedToken::new(surface, Utf8Span::new(surface, 0..surface.len()).unwrap())
+            .with_normalized(normalized)
+            .with_pos(pos.split('.').map(String::from).collect())
+    }
+
+    #[test]
+    fn question_words_are_a_closed_set_over_several_parts_of_speech() {
+        for (surface, normalized, pos) in [
+            ("なに", "何", "代名詞"),
+            ("何", "何", "名詞.数詞"),
+            ("何者", "何者", "名詞.普通名詞"),
+            ("だれ", "誰", "代名詞"),
+            ("いく", "幾", "名詞.数詞"),
+            ("いくら", "幾ら", "副詞"),
+            ("なぜ", "何故", "副詞"),
+            ("いかが", "如何", "形状詞.一般"),
+            ("いつ", "いつ", "代名詞"),
+            ("どう", "どう", "副詞"),
+            ("どんな", "どんな", "形状詞.一般"),
+            ("どの", "どの", "連体詞"),
+            ("どっ", "どっ", "代名詞"),
+        ] {
+            assert!(
+                token(surface, normalized, pos).is_interrogative(),
+                "{surface}"
+            );
+        }
+        for (surface, normalized, pos) in [
+            ("どうぞ", "どうぞ", "副詞"),
+            ("どうも", "どうも", "副詞"),
+            ("どんどん", "どんどん", "副詞"),
+            ("いつも", "いつも", "副詞"),
+            ("そんな", "そんな", "連体詞"),
+            ("ここ", "ここ", "代名詞"),
+            ("行く", "行く", "動詞.非自立可能"),
+        ] {
+            assert!(
+                !token(surface, normalized, pos).is_interrogative(),
+                "{surface}"
+            );
+        }
+    }
+
+    #[test]
+    fn demonstrative_adverbs_do_not_ask() {
+        for (surface, normalized) in [("そう", "そう"), ("こー", "こう"), ("ああ", "ああ")]
+        {
+            assert!(token(surface, normalized, "副詞").is_demonstrative_adverb());
+        }
+        assert!(!token("どう", "どう", "副詞").is_demonstrative_adverb());
+        assert!(!token("もう", "もう", "副詞").is_demonstrative_adverb());
+        // The stem そう of 降りそう.
+        assert!(!token("そう", "そう", "形状詞.助動詞語幹").is_demonstrative_adverb());
+    }
+
+    #[test]
+    fn only_particles_join_ka() {
+        assert!(token("と", "と", "助詞.格助詞").joins_ka());
+        assert!(token("し", "し", "助詞.接続助詞").joins_ka());
+        assert!(!token("に", "に", "助詞.格助詞").joins_ka());
+        assert!(!token("し", "為る", "動詞.非自立可能").joins_ka());
     }
 }

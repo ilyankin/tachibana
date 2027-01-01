@@ -11,6 +11,9 @@
 - A Sudachi dictionary that OPFS stored or read only in part is rejected.
 - **Symbols for native crashes on Android.** `libtachibana_ffi.so` now has a build ID and keeps its symbol table in the
   AAR. An app build with the NDK strips the APK copy and adds the names to `native-debug-symbols.zip`.
+- **Fewer false words in lookups with Sudachi.** `ふたり` in `ふたりどこ` no longer becomes `フタリド`, `シーカー` no longer
+  becomes `敷く` or `歯科`, and `データ` no longer becomes `出る` or `カード` `角`. A tap on `か` finds the verb that Sudachi cuts after
+  it: `構う` in `おまえみたいのかまってる`, `貸す` in `彼にかして`, `買う` in `本かってきた`.
 
 ## 2.1.0
 

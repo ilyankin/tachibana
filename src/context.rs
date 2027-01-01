@@ -17,8 +17,9 @@ mod katakana;
 mod pos;
 mod reanalysis;
 pub(crate) use boundaries::before_negative_motion;
+pub(crate) use pos::Word;
 
-pub(crate) use katakana::name_spans as katakana_name_spans;
+pub(crate) use katakana::FoldedSpans;
 
 use crate::{Error, JapaneseLookupHit, Utf8Offset, Utf8Span};
 use boundaries::{Context, extend_explained_tail, extend_negative, extend_polite_prefix};
